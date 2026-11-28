@@ -172,6 +172,7 @@ pub(super) fn ffi_event_defaults() -> TimelineEvent {
         membership_action: String::new(),
         membership_target_user_id: String::new(),
         membership_target_name: String::new(),
+        membership_target_old_name: String::new(),
         membership_target_avatar_url: String::new(),
         membership_reason: String::new(),
         room_name_new: String::new(),
@@ -2197,6 +2198,13 @@ pub(super) async fn timeline_item_to_ffi_opts(
             Some(c) => c.new.clone().unwrap_or_default(),
             None => sender_name.clone(),
         };
+        let target_old_name = name.and_then(|c| c.old.clone()).unwrap_or_default();
+        // A change that leaves the avatar alone shows the member's current one
+        // (the sender is the target of their own profile change).
+        let target_avatar_url = match avatar {
+            Some(c) => c.new.as_ref().map(|u| u.to_string()).unwrap_or_default(),
+            None => sender_avatar_url.clone(),
+        };
         return Some(TimelineEvent {
             room_id: room_id.to_owned(),
             msg_type: "m.room.member".to_owned(),
@@ -2213,10 +2221,8 @@ pub(super) async fn timeline_item_to_ffi_opts(
             membership_action: action.to_owned(),
             membership_target_user_id: p.user_id().to_string(),
             membership_target_name: target_name,
-            membership_target_avatar_url: avatar
-                .and_then(|c| c.new.as_ref())
-                .map(|u| u.to_string())
-                .unwrap_or_default(),
+            membership_target_old_name: target_old_name,
+            membership_target_avatar_url: target_avatar_url,
             timestamp: event_item.timestamp().get().into(),
             ..ffi_event_defaults()
         });

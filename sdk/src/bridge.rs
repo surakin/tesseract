@@ -815,6 +815,9 @@ pub mod ffi {
         /// "m.room.member" only: target's display name as recorded in this
         /// state event's content. Empty when the target had no display name.
         membership_target_name: String,
+        /// "m.room.member" display-name changes only: the name the target
+        /// had before this event. Empty when unknown or previously unset.
+        membership_target_old_name: String,
         /// "m.room.member" only: mxc:// avatar URL of the target as
         /// recorded in this state event's content. Empty when absent.
         membership_target_avatar_url: String,

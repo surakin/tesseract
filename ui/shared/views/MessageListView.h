@@ -374,6 +374,7 @@ struct MessageRowData
     tesseract::MembershipAction membership_action = tesseract::MembershipAction::Joined;
     std::string membership_target_user_id;
     std::string membership_target_name;
+    std::string membership_target_old_name;   // before a display-name change; may be empty
     std::string membership_target_avatar_url; // mxc
     std::string membership_reason;            // free-text kick/ban/… reason; may be empty
 

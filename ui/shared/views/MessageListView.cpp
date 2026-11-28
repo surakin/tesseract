@@ -930,6 +930,7 @@ MessageRowData make_row_data(const tesseract::Event& ev, const std::string& my_u
         row.membership_action = mem.action;
         row.membership_target_user_id = mem.target_user_id;
         row.membership_target_name = mem.target_display_name;
+        row.membership_target_old_name = mem.target_old_display_name;
         row.membership_target_avatar_url = mem.target_avatar_url;
         row.membership_reason = mem.reason;
         break;
@@ -1701,11 +1702,14 @@ std::string membership_expanded_phrase_base(const MessageRowData& m)
     case A::AvatarRemoved:
         return tk::trf(tk::tr("{0} removed their avatar"), {t});
     case A::DisplayNameChanged:
-        // The old name isn't known here; the Matrix ID names who it was.
+        // Named by the old name; the Matrix ID when there was none.
         return tk::trf(tk::tr("{0} changed their display name to {1}"),
-                       {m.membership_target_user_id, t});
+                       {m.membership_target_old_name.empty() ? m.membership_target_user_id
+                                                             : m.membership_target_old_name,
+                        t});
     case A::DisplayNameRemoved:
-        return tk::trf(tk::tr("{0} removed their display name"), {t});
+        return tk::trf(tk::tr("{0} removed their display name"),
+                       {m.membership_target_old_name.empty() ? t : m.membership_target_old_name});
     case A::ProfileChanged:
         return tk::trf(tk::tr("{0} changed their display name and avatar"), {t});
     }

@@ -839,6 +839,29 @@ TEST_CASE("expanded phrase of an ACL row is its ACL phrase", "[message_list][acl
     CHECK(p.find("IP literals no longer allowed") != std::string::npos);
 }
 
+TEST_CASE("display-name change is named by the old name", "[message_list][membership]")
+{
+    MessageRowData m = membership_row("$n1", MembershipAction::DisplayNameChanged);
+    m.sender = "@alice:x";
+    m.membership_target_user_id = "@alice:x";
+    m.membership_target_name = "Ally";
+    m.membership_target_old_name = "Alice";
+    CHECK(tesseract::views::membership_expanded_phrase(m) ==
+          "Alice changed their display name to Ally");
+
+    // No previous name: the Matrix ID names who it was.
+    m.membership_target_old_name.clear();
+    CHECK(tesseract::views::membership_expanded_phrase(m) ==
+          "@alice:x changed their display name to Ally");
+
+    // Removing the name keeps the old one in the sentence.
+    MessageRowData r = membership_row("$n2", MembershipAction::DisplayNameRemoved);
+    r.sender = "@alice:x";
+    r.membership_target_user_id = "@alice:x";
+    r.membership_target_old_name = "Alice";
+    CHECK(tesseract::views::membership_expanded_phrase(r) == "Alice removed their display name");
+}
+
 namespace
 {
 // Content height of `rows` laid out in a Classic-layout list, minus the

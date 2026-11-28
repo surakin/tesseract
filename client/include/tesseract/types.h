@@ -695,9 +695,10 @@ struct MembershipStateEvent : public Event
     }
     MembershipAction action = MembershipAction::Joined;
     std::string target_user_id;
-    std::string target_display_name; ///< as recorded in this state event; may be empty
-    std::string target_avatar_url;   ///< mxc:// or empty
-    std::string reason;              ///< free-text reason from the event content; may be empty
+    std::string target_display_name;     ///< as recorded in this state event; may be empty
+    std::string target_old_display_name; ///< before a display-name change; may be empty
+    std::string target_avatar_url;       ///< mxc:// or empty
+    std::string reason;                  ///< free-text reason from the event content; may be empty
 };
 
 /// Ordered list of timeline events (oldest-first), as passed to
