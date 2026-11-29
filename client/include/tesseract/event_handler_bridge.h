@@ -128,6 +128,7 @@ public:
     void on_invites_updated(const rust::Vec<InviteInfo>& invites) const;
     void on_my_knocks_updated(const rust::Vec<KnockedRoomInfo>& knocks) const;
     void on_error(rust::Str context, rust::Str message, bool soft_logout) const;
+    void on_server_reachability(bool reachable) const;
     void on_session_refreshed(rust::Str session_json) const;
     void on_backup_progress(const BackupProgress& progress) const;
     void on_enable_recovery_progress(std::uint8_t step, rust::Str recovery_key,

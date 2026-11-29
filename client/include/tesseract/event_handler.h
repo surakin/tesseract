@@ -132,6 +132,14 @@ public:
     virtual void on_sync_error(const std::string& context, const std::string& description,
                                bool soft_logout) = 0;
 
+    /// Fired when the homeserver stops (`false`) or starts again (`true`)
+    /// answering. A failed sync alone does not fire `false`: the SDK first
+    /// checks `/_matrix/client/versions`, so a slow sync against a healthy
+    /// server never reports the server as unreachable.
+    virtual void on_server_reachability(bool /*reachable*/)
+    {
+    }
+
     /// Fired whenever the SDK rotates OAuth tokens. Persist the JSON so the
     /// next launch can call restore_session().
     ///

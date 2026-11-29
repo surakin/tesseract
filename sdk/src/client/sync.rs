@@ -1288,11 +1288,14 @@ impl ClientFfi {
         // Start SyncService and observe state. Transient transport failures
         // are handled by the supervisor itself (Running → Offline → Running
         // via the `/_matrix/client/versions` poller, enabled by
-        // `with_offline_mode` above), so the monitor's only job is to surface
-        // a single "we're offline" notification per outage to the UI and let
-        // the supervisor recover on its own. State::Error from the supervisor
-        // is now terminal — it only fires when the offline poller's own
-        // `/versions` request returned a non-recoverable error.
+        // `with_offline_mode` above). A failed sync is not proof the server is
+        // unreachable, though: a slow catch-up sync after a long absence times
+        // out against a perfectly healthy server. So Offline/Error only arm
+        // our own reachability check (see `probe_server_reachable`), and the
+        // UI's offline banner follows that check, not the sync state.
+        // State::Error is terminal (the offline poller's own `/versions`
+        // request returned a non-recoverable error) and is still reported so
+        // the shell restarts sync.
         let svc_clone = Arc::clone(&sync_service);
         let h_state = Arc::clone(&handler);
         let mut stop_rx_sv = stop_rx.clone();
@@ -1325,14 +1328,19 @@ impl ClientFfi {
             );
         }
 
+        let client_probe = client.clone();
         self.spawn_tracked("sync-supervisor", async move {
             svc_clone.start().await;
 
             use matrix_sdk_ui::sync_service::State as SyncServiceState;
             let mut state_stream = svc_clone.state();
-            // Edge-trigger the notification: only fire on the Running→Offline
-            // transition, not on every poll inside the offline loop.
-            let mut notified_offline = false;
+            // When the next reachability check is due; `None` while sync is
+            // running (no checks then).
+            let mut next_probe: Option<tokio::time::Instant> = None;
+            // Failed checks in a row, for the retry backoff.
+            let mut probe_failures: u32 = 0;
+            // Whether this supervisor told the UI the server is unreachable.
+            let mut reported_unreachable = false;
 
             loop {
                 tokio::select! {
@@ -1345,25 +1353,26 @@ impl ClientFfi {
                     Some(state) = state_stream.next() => {
                         match state {
                             SyncServiceState::Running => {
-                                notified_offline = false;
+                                next_probe = None;
+                                probe_failures = 0;
                                 super::activity::set_error("sync-supervisor", None);
                                 super::activity::set_detail("sync-supervisor", "running");
-                            }
-                            SyncServiceState::Offline
-                                if !notified_offline => {
-                                    notified_offline = true;
-                                    super::activity::set_detail("sync-supervisor", "offline, retrying");
-                                    {
-                                        let guard = h_state.lock();
-                                        guard.on_error(
-                                            "sync_offline",
-                                            "Lost contact with server; retrying…",
-                                            false,
-                                        );
-                                    }
+                                if reported_unreachable {
+                                    reported_unreachable = false;
+                                    h_state.lock().on_server_reachability(true);
                                 }
+                            }
+                            SyncServiceState::Offline => {
+                                super::activity::set_detail("sync-supervisor", "offline, retrying");
+                                if next_probe.is_none() {
+                                    next_probe = Some(tokio::time::Instant::now());
+                                }
+                            }
                             SyncServiceState::Error(e) => {
                                 super::activity::set_error("sync-supervisor", Some(e.to_string()));
+                                if next_probe.is_none() {
+                                    next_probe = Some(tokio::time::Instant::now());
+                                }
                                 {
                                     let guard = h_state.lock();
                                     guard.on_error(
@@ -1374,6 +1383,30 @@ impl ClientFfi {
                                 }
                             }
                             _ => {}
+                        }
+                    }
+                    reachable = async {
+                        if let Some(at) = next_probe {
+                            tokio::time::sleep_until(at).await;
+                        }
+                        probe_server_reachable(&client_probe).await
+                    }, if next_probe.is_some() => {
+                        if reachable {
+                            next_probe = None;
+                            probe_failures = 0;
+                            if reported_unreachable {
+                                reported_unreachable = false;
+                                h_state.lock().on_server_reachability(true);
+                            }
+                        } else {
+                            probe_failures = probe_failures.saturating_add(1);
+                            next_probe = Some(
+                                tokio::time::Instant::now() + probe_retry_delay(probe_failures),
+                            );
+                            if !reported_unreachable {
+                                reported_unreachable = true;
+                                h_state.lock().on_server_reachability(false);
+                            }
                         }
                     }
                 }
@@ -2464,6 +2497,34 @@ async fn fetch_dm_members_once(
 const DM_MEMBER_FETCH_CONCURRENCY: usize = 4;
 /// Give up on one DM's member list after this long; the next start retries.
 const DM_MEMBER_FETCH_TIMEOUT_S: u64 = 15;
+
+/// How long one reachability check may take before the server counts as
+/// unreachable.
+const PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Wait before the next reachability check after `failures` failed checks in
+/// a row: 5 s, 10 s, 20 s, then every 30 s.
+fn probe_retry_delay(failures: u32) -> std::time::Duration {
+    let secs = 5u64.saturating_mul(1u64 << failures.saturating_sub(1).min(3));
+    std::time::Duration::from_secs(secs.min(30))
+}
+
+/// One unauthenticated `GET /_matrix/client/versions`, no retries. The server
+/// is reachable if it answers at all, except with a 5xx (a reverse proxy in
+/// front of a homeserver that is down answers 502/503).
+async fn probe_server_reachable(client: &matrix_sdk::Client) -> bool {
+    use matrix_sdk::config::RequestConfig;
+    let config = RequestConfig::new()
+        .timeout(PROBE_TIMEOUT)
+        .retry_limit(0)
+        .skip_auth();
+    match client.fetch_server_versions(Some(config)).await {
+        Ok(_) => true,
+        Err(e) => e
+            .as_client_api_error()
+            .is_some_and(|api| !api.status_code.is_server_error()),
+    }
+}
 
 /// RoomListService state watcher: emit an initial snapshot, then surface each
 /// sliding-sync phase transition via `on_room_list_state`.

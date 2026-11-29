@@ -5,6 +5,7 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- fix(sync): the "cannot contact server" banner only shows when the homeserver really doesn't answer, not when a catch-up sync is slow. Linux release build, ctest 4102/4103 (one flaky, passes on rerun), cargo 1770/1770
 - fix(timeline): display-name changes now name the member by their old name and show their avatar, also in the profile panel opened from them. Linux release build, ctest 4102/4102, cargo 1770/1770
 - fix(windows): Windows users with accented user names no longer get a garbled folder in C:\Users holding their account data. Linux release build, ctest 4101/4101
 - fix(packs): the pickers no longer show an old-format copy of an image pack whose images are all in a newer pack shown alongside it. Linux release build, ctest 4290/4290, cargo 1836/1836

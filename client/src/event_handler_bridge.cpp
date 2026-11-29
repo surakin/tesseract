@@ -364,6 +364,15 @@ void EventHandlerBridge::on_error(rust::Str context, rust::Str message, bool sof
                  });
 }
 
+void EventHandlerBridge::on_server_reachability(bool reachable) const
+{
+    with_handler("on_server_reachability", slot_,
+                 [&](tesseract::IEventHandler* handler_)
+                 {
+                     handler_->on_server_reachability(reachable);
+                 });
+}
+
 void EventHandlerBridge::on_session_refreshed(rust::Str session_json) const
 {
     with_handler("on_session_refreshed", slot_,

@@ -1800,6 +1800,11 @@ pub mod ffi {
         /// carried by this callback directly.
         fn on_my_knocks_updated(self: &EventHandlerBridge, knocks: &Vec<KnockedRoomInfo>);
         fn on_error(self: &EventHandlerBridge, context: &str, message: &str, soft_logout: bool);
+        /// Fired when the homeserver stops or starts answering. Sync failing
+        /// arms a `/_matrix/client/versions` check; `false` comes only when
+        /// that check fails, `true` when a later check or a resumed sync shows
+        /// the server is back. Drives the offline banner.
+        fn on_server_reachability(self: &EventHandlerBridge, reachable: bool);
         fn on_session_refreshed(self: &EventHandlerBridge, session_json: &str);
         /// Synchronously persist a refreshed OAuth session blob to the
         /// platform-authoritative secret store (SessionStore::save_account ->
