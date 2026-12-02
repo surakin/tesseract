@@ -68,18 +68,16 @@ public:
         // programmatically after parsing to avoid pipeline injection.
         gchar* desc =
             use_mjpg
-                ? g_strdup_printf(
-                      "v4l2src name=cam_src ! "
-                      "image/jpeg,width=640,height=480;image/jpeg ! jpegdec ! "
-                      "videoconvert ! videoscale ! "
-                      "video/x-raw,format=%s,width=640,height=480 ! "
-                      "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
-                      format)
-                : g_strdup_printf(
-                      "v4l2src name=cam_src ! videoconvert ! videoscale ! "
-                      "video/x-raw,format=%s,width=640,height=480 ! "
-                      "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
-                      format);
+                ? g_strdup_printf("v4l2src name=cam_src ! "
+                                  "image/jpeg,width=640,height=480;image/jpeg ! jpegdec ! "
+                                  "videoconvert ! videoscale ! "
+                                  "video/x-raw,format=%s,width=640,height=480 ! "
+                                  "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
+                                  format)
+                : g_strdup_printf("v4l2src name=cam_src ! videoconvert ! videoscale ! "
+                                  "video/x-raw,format=%s,width=640,height=480 ! "
+                                  "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
+                                  format);
 
         GError* err = nullptr;
         pipeline_ = gst_parse_launch(desc, &err);
