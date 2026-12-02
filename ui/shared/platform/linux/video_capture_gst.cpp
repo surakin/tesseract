@@ -29,6 +29,11 @@
 #include <gst/app/gstappsink.h>
 #include <gst/gst.h>
 
+#include <fcntl.h>
+#include <linux/videodev2.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <cctype>
 #include <mutex>
@@ -54,29 +59,39 @@ public:
         clear_error_();
 
         const char* format = bgra_mode_ ? "BGRA" : "I420";
+        const std::string& cam_pref = tesseract::Settings::instance().camera_device_id;
+        // Prefer MJPG + jpegdec automatically when supported by the V4L2 device:
+        // some USB 2.0 UVC webcams list YUYV first but deliver truncated/empty
+        // frames in YUYV.
+        const bool use_mjpg = device_supports_mjpg_(cam_pref);
         // Build pipeline with a named v4l2src; set the device property
         // programmatically after parsing to avoid pipeline injection.
         gchar* desc =
-            g_strdup_printf("v4l2src name=cam_src ! videoconvert ! videoscale ! "
-                            "video/x-raw,format=%s,width=640,height=480 ! "
-                            "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
-                            format);
+            use_mjpg
+                ? g_strdup_printf(
+                      "v4l2src name=cam_src ! "
+                      "image/jpeg,width=640,height=480;image/jpeg ! jpegdec ! "
+                      "videoconvert ! videoscale ! "
+                      "video/x-raw,format=%s,width=640,height=480 ! "
+                      "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
+                      format)
+                : g_strdup_printf(
+                      "v4l2src name=cam_src ! videoconvert ! videoscale ! "
+                      "video/x-raw,format=%s,width=640,height=480 ! "
+                      "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
+                      format);
 
         GError* err = nullptr;
         pipeline_ = gst_parse_launch(desc, &err);
         g_free(desc);
 
-        if (pipeline_)
+        if (pipeline_ && !cam_pref.empty())
         {
-            const std::string& cam_pref = tesseract::Settings::instance().camera_device_id;
-            if (!cam_pref.empty())
+            GstElement* src_elem = gst_bin_get_by_name(GST_BIN(pipeline_), "cam_src");
+            if (src_elem)
             {
-                GstElement* src_elem = gst_bin_get_by_name(GST_BIN(pipeline_), "cam_src");
-                if (src_elem)
-                {
-                    g_object_set(src_elem, "device", cam_pref.c_str(), nullptr);
-                    gst_object_unref(src_elem);
-                }
+                g_object_set(src_elem, "device", cam_pref.c_str(), nullptr);
+                gst_object_unref(src_elem);
             }
         }
 
@@ -175,6 +190,38 @@ public:
     }
 
 private:
+    static bool device_supports_mjpg_(const std::string& device)
+    {
+        GstElementFactory* jpegdec = gst_element_factory_find("jpegdec");
+        if (!jpegdec)
+        {
+            return false;
+        }
+        gst_object_unref(jpegdec);
+
+        const char* path = device.empty() ? "/dev/video0" : device.c_str();
+        int fd = ::open(path, O_RDONLY | O_NONBLOCK);
+        if (fd < 0)
+        {
+            return false;
+        }
+
+        bool has_mjpg = false;
+        v4l2_fmtdesc fmt{};
+        fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        while (::ioctl(fd, VIDIOC_ENUM_FMT, &fmt) == 0)
+        {
+            if (fmt.pixelformat == V4L2_PIX_FMT_MJPEG)
+            {
+                has_mjpg = true;
+                break;
+            }
+            ++fmt.index;
+        }
+        ::close(fd);
+        return has_mjpg;
+    }
+
     // Detaches the bus handler (it holds a raw `this`) and drops the pipeline.
     void release_pipeline_()
     {
