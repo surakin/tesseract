@@ -5780,7 +5780,6 @@ mod tests_latest_event_body {
     fn remote_invite_returns_default() {
         let v = LatestEventValue::RemoteInvite {
             event_id: None,
-            timestamp: MilliSecondsSinceUnixEpoch(ruma::uint!(0)),
             inviter: None,
         };
         assert_eq!(latest_event_preview(&v), LatestPreview::default());
