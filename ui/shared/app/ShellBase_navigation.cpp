@@ -1255,7 +1255,7 @@ void ShellBase::on_tab_state_changed_ui_()
         tb->clear();
         for (const auto& t : tabs_)
         {
-            const tk::Image* avatar = nullptr;
+            tk::TabBar::AvatarProvider avatar;
             std::string name;
             if (const auto* r = room_by_id_(t.room_id))
             {
@@ -1263,10 +1263,13 @@ void ShellBase::on_tab_state_changed_ui_()
                 const std::string& av_mxc = r->effective_avatar_url();
                 if (!av_mxc.empty())
                 {
-                    avatar = avatar_image_(av_mxc);
+                    avatar = [this, av_mxc]
+                    {
+                        return avatar_image_(av_mxc);
+                    };
                 }
             }
-            tb->add_tab(t.room_id, name, avatar);
+            tb->add_tab(t.room_id, name, std::move(avatar));
         }
 
         if (active_tab_idx_ < tabs_.size())

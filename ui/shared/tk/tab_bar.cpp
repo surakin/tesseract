@@ -16,12 +16,12 @@ TabBar::TabBar()
 
 // ── Public mutators ────────────────────────────────────────────────────────
 
-void TabBar::add_tab(std::string room_id, std::string display_name, const Image* avatar)
+void TabBar::add_tab(std::string room_id, std::string display_name, AvatarProvider avatar)
 {
     TabItem item;
     item.room_id = std::move(room_id);
     item.display_name = std::move(display_name);
-    item.avatar = avatar;
+    item.avatar = std::move(avatar);
     items_.push_back(std::move(item));
     if (static_cast<int>(items_.size()) > 1)
     {
@@ -90,14 +90,14 @@ void TabBar::set_active(const std::string& room_id)
     }
 }
 
-void TabBar::update_tab(const std::string& room_id, std::string display_name, const Image* avatar)
+void TabBar::update_tab(const std::string& room_id, std::string display_name, AvatarProvider avatar)
 {
     for (auto& t : items_)
     {
         if (t.room_id == room_id)
         {
             t.display_name = std::move(display_name);
-            t.avatar = avatar;
+            t.avatar = std::move(avatar);
             t.layout.reset(); // force TextLayout rebuild
             return;
         }
@@ -250,9 +250,10 @@ void TabBar::paint_before_children(PaintCtx& ctx)
 
         // Avatar or initials fallback.
         Point av_centre{tx + kPadOuter + kAvatarSz * 0.5f, bounds_.y + kHeight * 0.5f};
-        if (t.avatar)
+        const auto* avatar = t.avatar ? t.avatar() : nullptr;
+        if (avatar)
         {
-            c.draw_circle_image(*t.avatar, av_centre, kAvatarSz);
+            c.draw_circle_image(*avatar, av_centre, kAvatarSz);
         }
         else
         {

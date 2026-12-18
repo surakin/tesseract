@@ -35,10 +35,12 @@ protected:
 public:
     ~TabBar() override = default;
 
+    using AvatarProvider = std::function<const Image*()>;
+
     // Add a tab. If this makes count > 1 the bar becomes visible.
     // The new tab is NOT automatically made active.
     // avatar may be nullptr — falls back to initials disc.
-    void add_tab(std::string room_id, std::string display_name, const Image* avatar);
+    void add_tab(std::string room_id, std::string display_name, AvatarProvider avatar);
 
     // Remove the tab for room_id. If count drops to 1 the bar hides itself.
     // No-op if room_id is absent.
@@ -48,7 +50,7 @@ public:
     void set_active(const std::string& room_id);
 
     // Update display_name and avatar for an existing tab. No-op if absent.
-    void update_tab(const std::string& room_id, std::string display_name, const Image* avatar);
+    void update_tab(const std::string& room_id, std::string display_name, AvatarProvider avatar);
 
     // Remove all tabs and reset scroll. Use before a full rebuild.
     void clear();
@@ -192,9 +194,9 @@ private:
     {
         std::string room_id;
         std::string display_name;
-        const Image* avatar = nullptr; // non-owning
-        float x = 0.f;                 // left edge in scroll-space
-        float width = 0.f;             // set by arrange()
+        AvatarProvider avatar;
+        float x = 0.f;     // left edge in scroll-space
+        float width = 0.f; // set by arrange()
         bool hovered = false;
         bool close_hovered = false;
         // Cached name TextLayout; rebuilt when display_name or width changes.
