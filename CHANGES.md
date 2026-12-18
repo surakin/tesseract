@@ -5,6 +5,7 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- fix(tabs): prevent a crash when redrawing a room tab after its avatar leaves the cache. Linux Qt6 build, 9/9 tab bar tests
 - fix(security): update the Matrix SDK to 0.21.0, which fixes critical flaws in device verification, cross-signing and new encrypted rooms. cargo 1770/1770
 - fix(sync): the "cannot contact server" banner only shows when the homeserver really doesn't answer, not when a catch-up sync is slow. Linux release build, ctest 4102/4103 (one flaky, passes on rerun), cargo 1770/1770
 - fix(timeline): display-name changes now name the member by their old name and show their avatar, also in the profile panel opened from them. Linux release build, ctest 4102/4102, cargo 1770/1770
