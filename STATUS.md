@@ -1,6 +1,25 @@
 # Tesseract — Implemented Features
 
-Snapshot of every feature that has landed on `main`. Last updated **2026-11-27**. 4093 C++ + 1747 Rust tests.
+Snapshot of every feature that has landed on `main`. Last updated **2026-12-20**. 4106 C++ + 1770 Rust tests.
+
+> **Matrix SDK 0.21, presence and power levels (2026-12-20, v0.9.11).**
+> The Matrix SDK is updated to 0.21.0, which fixes critical flaws in device
+> verification, cross-signing and newly created encrypted rooms. Direct
+> messages and user profiles show the other person's presence, and room
+> history shows join rule, history visibility and power level changes when
+> "Show state events" is on. A member's power level can be changed from their
+> context menu, and the member list labels owners, admins and moderators. The
+> preview of a room you can join uses the panel's width and wraps long names.
+> Homebrew installs on macOS are documented, and the pickers hide old-format
+> duplicates of image packs.
+
+> **Fixes (2026-12-20, v0.9.11).**
+> The "cannot contact server" banner only shows when the homeserver really
+> doesn't answer, and display-name changes name the member by their old name.
+> Room tabs no longer crash when redrawing an avatar, rooms with newer-style
+> IDs can be added to a space, and sliders snap to their steps. Windows user
+> names with accents no longer garble the account data folder, and macOS
+> composers keep their text colour and follow the system language in menus.
 
 > **Single sign-on, translations and chat commands (2026-11-21, v0.9.10).**
 > Servers that use single sign-on (`m.login.sso`) get a sign-in button per

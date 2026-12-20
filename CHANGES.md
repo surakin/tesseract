@@ -5,6 +5,10 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+## v0.9.11 — 2026-12-20
+
+### Summary
+
 - fix(ui): the preview of a room you can join now widens with the window and wraps long room names. Linux Qt6 build
 - fix(tabs): prevent a crash when redrawing a room tab after its avatar leaves the cache. Linux Qt6 build, 9/9 tab bar tests
 - fix(security): update the Matrix SDK to 0.21.0, which fixes critical flaws in device verification, cross-signing and new encrypted rooms. cargo 1770/1770
