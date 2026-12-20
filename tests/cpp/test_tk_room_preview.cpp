@@ -1,6 +1,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include "views/RoomPreviewView.h"
 #include "tesseract/types.h"
+#include "tk/theme.h"
+#include "tk_test_host.h"
+#include "tk_test_surface.h"
+
+#include <string>
 
 using namespace tesseract::views;
 
@@ -64,4 +69,46 @@ TEST_CASE("RoomPreviewView: set_state Joining disables join button", "[roomprevi
     CHECK(!v.join_button_enabled());
     v.set_state(RoomPreviewView::State::Idle);
     CHECK(v.join_button_enabled());
+}
+
+TEST_CASE("RoomPreviewView: text width follows the panel", "[roompreview]")
+{
+    // Wide panel: a share of it.
+    CHECK(RoomPreviewView::text_width_for(1000.0f) == 800.0f);
+    // Medium panel: never narrower than the button row.
+    CHECK(RoomPreviewView::text_width_for(360.0f) == 300.0f);
+    // Narrow panel: fits inside the side margins instead of overflowing.
+    CHECK(RoomPreviewView::text_width_for(280.0f) == 248.0f);
+    CHECK(RoomPreviewView::text_width_for(0.0f) == 0.0f);
+}
+
+TEST_CASE("RoomPreviewView: a long name wraps, up to three lines", "[roompreview]")
+{
+    auto surface = TestSurface::create(500, 600);
+    StubHost host;
+    auto view = tk::create_root_widget<RoomPreviewView>(&host);
+
+    auto lines_for = [&](const std::string& name)
+    {
+        view->set_summary(make_summary("!a:s", name));
+        tk::LayoutCtx lc{surface->factory(), tk::Theme::light()};
+        view->arrange(lc, {0, 0, 500, 600});
+        tk::PaintCtx pc{surface->canvas(), surface->factory(), tk::Theme::light()};
+        view->paint(pc);
+        return view->name_line_count_for_test();
+    };
+
+    CHECK(lines_for("Short") == 1);
+
+    const int wrapped = lines_for("A room name long enough that it cannot fit on a single line "
+                                  "of the preview column");
+    CHECK(wrapped >= 2);
+    CHECK(wrapped <= 3);
+
+    std::string huge;
+    for (int i = 0; i < 400; ++i)
+    {
+        huge += "w\xc3\xb6rd ";
+    }
+    CHECK(lines_for(huge) == 3);
 }

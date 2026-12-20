@@ -4,6 +4,7 @@
 #include "tk/i18n.h"
 #include "tk/theme.h"
 
+#include <algorithm>
 #include <string>
 
 namespace tesseract::views
@@ -118,6 +119,49 @@ std::string RoomPreviewView::join_rule_label_() const
     return tk::tr("Private");
 }
 
+// The name is remote-controlled and can be huge, so it is cut to kNameMaxLines.
+// Done on the string: not every backend honours max_height on wrapped text.
+std::unique_ptr<tk::TextLayout> RoomPreviewView::build_name_(tk::CanvasFactory& factory,
+                                                             const std::string& name,
+                                                             const tk::TextStyle& style)
+{
+    auto full = factory.build_text(name, style);
+    if (!full || full->line_count() <= kNameMaxLines)
+    {
+        return full;
+    }
+
+    // Byte offsets where a UTF-8 code point starts, i.e. the possible cuts.
+    std::vector<std::size_t> cuts;
+    for (std::size_t i = 0; i < name.size(); ++i)
+    {
+        if ((static_cast<unsigned char>(name[i]) & 0xC0) != 0x80)
+        {
+            cuts.push_back(i);
+        }
+    }
+
+    // Longest prefix that still fits with the ellipsis.
+    std::unique_ptr<tk::TextLayout> best;
+    std::size_t lo = 0;
+    std::size_t hi = cuts.size();
+    while (lo < hi)
+    {
+        const std::size_t mid = lo + (hi - lo) / 2;
+        auto candidate = factory.build_text(name.substr(0, cuts[mid]) + "\xe2\x80\xa6", style);
+        if (candidate && candidate->line_count() <= kNameMaxLines)
+        {
+            best = std::move(candidate);
+            lo = mid + 1;
+        }
+        else
+        {
+            hi = mid;
+        }
+    }
+    return best;
+}
+
 void RoomPreviewView::reset_layouts_()
 {
     name_layout_.reset();
@@ -152,6 +196,12 @@ bool RoomPreviewView::wants_knock_() const
 
 // ── layout ───────────────────────────────────────────────────────────────────
 
+float RoomPreviewView::text_width_for(float panel_w)
+{
+    const float avail = std::max(0.0f, panel_w - 2.0f * kPadX);
+    return std::min(avail, std::max(kContentW, panel_w * kTextWidthFraction));
+}
+
 tk::Size RoomPreviewView::measure(tk::LayoutCtx&, tk::Size constraints)
 {
     return constraints;
@@ -166,9 +216,10 @@ void RoomPreviewView::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
     }
 
     // Pin buttons to the bottom of the panel so the topic can grow freely.
-    const float cx = bounds.x + (bounds.w - kContentW) * 0.5f;
+    const float row_w = std::min(kContentW, std::max(0.0f, bounds.w - 2.0f * kPadX));
+    const float cx = bounds.x + (bounds.w - row_w) * 0.5f;
     const float btn_y = bounds.y + bounds.h - kPadY - kBtnH;
-    const float btn_w = (kContentW - kBtnGap) * 0.5f;
+    const float btn_w = std::max(0.0f, (row_w - kBtnGap) * 0.5f);
     if (join_btn_)
     {
         join_btn_->arrange(lc, {cx, btn_y, btn_w, kBtnH});
@@ -194,10 +245,12 @@ void RoomPreviewView::paint_before_children(tk::PaintCtx& ctx)
 
     cv.fill_rect(bounds_, pal.bg);
 
-    if (&ctx.factory != factory_seen_)
+    const float text_w = text_width_for(bounds_.w);
+    if (&ctx.factory != factory_seen_ || text_w != last_text_w_)
     {
         reset_layouts_();
         factory_seen_ = &ctx.factory;
+        last_text_w_ = text_w;
     }
 
     // Fixed single-line layouts (don't depend on available height).
@@ -205,15 +258,15 @@ void RoomPreviewView::paint_before_children(tk::PaintCtx& ctx)
     {
         tk::TextStyle name_style{};
         name_style.role = tk::FontRole::Title;
-        name_style.trim = tk::TextTrim::Ellipsis;
-        name_style.max_width = kContentW;
+        name_style.wrap = true;
+        name_style.max_width = text_w;
         const std::string& nm = s.name.empty() ? s.room_id : s.name;
-        name_layout_ = ctx.factory.build_text(nm, name_style);
+        name_layout_ = build_name_(ctx.factory, nm, name_style);
 
         tk::TextStyle meta_style{};
         meta_style.role = tk::FontRole::SidebarPreview;
         meta_style.trim = tk::TextTrim::Ellipsis;
-        meta_style.max_width = kContentW;
+        meta_style.max_width = text_w;
         const std::string meta =
             tk::trf(tk::tr("{0} members \xc2\xb7 {1}"),
                     {std::to_string(s.num_joined_members), join_rule_label_()});
@@ -224,7 +277,7 @@ void RoomPreviewView::paint_before_children(tk::PaintCtx& ctx)
             tk::TextStyle alias_style{};
             alias_style.role = tk::FontRole::Body;
             alias_style.trim = tk::TextTrim::Ellipsis;
-            alias_style.max_width = kContentW;
+            alias_style.max_width = text_w;
             alias_layout_ = ctx.factory.build_text(s.canonical_alias, alias_style);
         }
     }
@@ -255,17 +308,17 @@ void RoomPreviewView::paint_before_children(tk::PaintCtx& ctx)
         ts.role = tk::FontRole::Body;
         ts.trim = tk::TextTrim::Ellipsis;
         ts.wrap = true;
-        ts.max_width = kContentW;
+        ts.max_width = text_w;
         ts.max_height = std::max(16.0f, max_h);
         topic_layout_ = ctx.factory.build_text(s.topic, ts);
     }
 
-    const float cx = bounds_.x + (bounds_.w - kContentW) * 0.5f;
+    const float cx = bounds_.x + (bounds_.w - text_w) * 0.5f;
     float cy = bounds_.y + kPadY;
 
     // ── Avatar ────────────────────────────────────────────────────────────
 
-    const tk::Point av_centre{cx + kContentW * 0.5f, cy + kAvatarD * 0.5f};
+    const tk::Point av_centre{cx + text_w * 0.5f, cy + kAvatarD * 0.5f};
     const tk::Image* av_img =
         (!s.avatar_url.empty() && avatar_provider_) ? avatar_provider_(s.avatar_url) : nullptr;
     if (!av_img && !s.avatar_url.empty() && on_avatar_needed)
@@ -283,7 +336,7 @@ void RoomPreviewView::paint_before_children(tk::PaintCtx& ctx)
     if (name_layout_)
     {
         const auto nm = name_layout_->measure();
-        cv.draw_text(*name_layout_, {cx + (kContentW - nm.w) * 0.5f, cy}, pal.text_primary);
+        cv.draw_text(*name_layout_, {cx + (text_w - nm.w) * 0.5f, cy}, pal.text_primary);
         cy += nm.h + kGap * 0.5f;
     }
 
@@ -292,7 +345,7 @@ void RoomPreviewView::paint_before_children(tk::PaintCtx& ctx)
     if (alias_layout_)
     {
         const auto al = alias_layout_->measure();
-        cv.draw_text(*alias_layout_, {cx + (kContentW - al.w) * 0.5f, cy}, pal.text_secondary);
+        cv.draw_text(*alias_layout_, {cx + (text_w - al.w) * 0.5f, cy}, pal.text_secondary);
         cy += al.h + kGap * 0.5f;
     }
 
@@ -301,7 +354,7 @@ void RoomPreviewView::paint_before_children(tk::PaintCtx& ctx)
     if (topic_layout_)
     {
         const auto tp = topic_layout_->measure();
-        cv.draw_text(*topic_layout_, {cx, cy}, pal.text_secondary);
+        cv.draw_text(*topic_layout_, {cx + (text_w - tp.w) * 0.5f, cy}, pal.text_secondary);
         cy += tp.h + kGap;
     }
 
@@ -313,7 +366,7 @@ void RoomPreviewView::paint_before_children(tk::PaintCtx& ctx)
     {
         const auto mt = meta_layout_->measure();
         const float btn_y = bounds_.y + bounds_.h - kPadY - kBtnH;
-        cv.draw_text(*meta_layout_, {cx + (kContentW - mt.w) * 0.5f, btn_y - kGap - mt.h},
+        cv.draw_text(*meta_layout_, {cx + (text_w - mt.w) * 0.5f, btn_y - kGap - mt.h},
                      pal.text_secondary);
     }
 }

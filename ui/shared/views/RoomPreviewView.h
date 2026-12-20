@@ -45,8 +45,17 @@ public:
     // Shell should kick an avatar fetch on miss and repaint.
     std::function<void(const std::string& mxc)> on_avatar_needed;
 
+    // Width of the name, alias, topic and member line for a panel this wide:
+    // 80% of it, but no narrower than the button row unless the panel is.
+    static float text_width_for(float panel_w);
+
     // Test helpers.
     bool join_button_enabled() const;
+    // Lines the painted room name takes; 0 before the first paint.
+    int name_line_count_for_test() const
+    {
+        return name_layout_ ? name_layout_->line_count() : 0;
+    }
     void trigger_join_for_test();
 
     // tk::Widget overrides.
@@ -77,9 +86,13 @@ private:
     mutable tk::CachedTextLayout meta_layout_;
     mutable tk::CanvasFactory* factory_seen_ = nullptr;
     mutable float last_bounds_h_ = -1.0f;
+    mutable float last_text_w_ = -1.0f;
 
     static constexpr float kAvatarD = 72.0f;
     static constexpr float kContentW = 300.0f;
+    static constexpr float kTextWidthFraction = 0.8f;
+    static constexpr float kPadX = 16.0f;
+    static constexpr int kNameMaxLines = 3;
     static constexpr float kPadY = 32.0f;
     static constexpr float kGap = 12.0f;
     static constexpr float kBtnH = 36.0f;
@@ -87,6 +100,8 @@ private:
 
     std::string join_rule_label_() const;
     void reset_layouts_();
+    static std::unique_ptr<tk::TextLayout>
+    build_name_(tk::CanvasFactory& factory, const std::string& name, const tk::TextStyle& style);
     void on_fonts_changed() override
     {
         factory_seen_ = nullptr;
