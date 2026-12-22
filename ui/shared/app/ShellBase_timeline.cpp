@@ -764,7 +764,10 @@ void ShellBase::handle_timeline_reset_ui_(std::string room_id, EventList snapsho
     // room_id against its own media_view_room_id() (may differ from
     // current_room_id_ if the gallery is pinned open on a room the user has
     // since navigated away from) and no-ops if the gallery isn't open for it.
-    if (main_room_pane_ && event_is_for_active_account_())
+    // Rows are only built when the gallery is open for this room: building
+    // them also runs prep_row_media_ / ensure_reply_details_.
+    if (main_room_pane_ && event_is_for_active_account_() &&
+        main_room_pane_->gallery_open_for_(room_id))
     {
         main_room_pane_->feed_gallery_reset_(room_id, build_rows_(snapshot, room_id));
     }

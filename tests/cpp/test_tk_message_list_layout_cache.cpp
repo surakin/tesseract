@@ -159,6 +159,44 @@ TEST_CASE("MessageListView re-shapes the body when its content changes",
     CHECK(st.cf.distinct_shapes() == base + 1);
 }
 
+TEST_CASE("MessageListView re-shapes when an already-hashed row copy is edited",
+          "[message_list][layout_cache]")
+{
+    // The body hash is memoized on the row; a copy that carries a valid memo
+    // and is then edited must not reuse the old hash.
+    TkMessageListLayoutCacheStage st;
+    MessageListView v;
+    MessageRowData row = make_rich("$a", "hello world");
+    v.set_messages({row}, false);
+    st.run(v, {0, 0, 600, 400});
+    st.run(v, {0, 0, 600, 400});
+    const int base = st.cf.distinct_shapes();
+
+    MessageRowData edited = row;
+    (void)edited.body_hash(); // memo now valid on the copy
+    edited.body = "edited text";
+    edited.formatted_body = "edited text";
+    v.update_message(0, edited);
+    st.run(v, {0, 0, 600, 400});
+
+    CHECK(st.cf.distinct_shapes() == base + 1);
+}
+
+TEST_CASE("MessageRowData body hash tracks body and formatted_body after a reset",
+          "[message_list][layout_cache]")
+{
+    MessageRowData a;
+    a.body = "x";
+    const std::size_t h1 = a.body_hash();
+    CHECK(a.body_hash() == h1);
+    a.body = "y";
+    a.reset_body_hash();
+    CHECK(a.body_hash() != h1);
+    MessageRowData b;
+    b.body = "y";
+    CHECK(a.body_hash() == b.body_hash());
+}
+
 TEST_CASE("MessageListView paints a real Element-sent MSC2545 emoticon "
           "message as an image span, not literal shortcode text",
           "[message_list][layout_cache][img]")

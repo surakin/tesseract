@@ -5,6 +5,10 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- perf(timeline): scrolling a room re-hashes and re-shapes less text per frame. Linux release build, ctest 4108/4108
+- perf(timeline): opening a room no longer builds gallery rows when the media gallery is closed. Linux release build, ctest 4108/4108
+- perf(sdk): plain-text messages skip a redundant JSON parse. cargo test 1772/1772
+
 ## v0.9.11 — 2026-12-20
 
 ### Summary

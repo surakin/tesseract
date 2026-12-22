@@ -625,6 +625,10 @@ public:
     // event_room_id.
     void feed_gallery_reset_(const std::string& event_room_id,
                              std::vector<views::MessageRowData> rows);
+    // True when this pane's gallery is open for room_id, i.e. when
+    // feed_gallery_*_ would deliver. Lets a caller skip building rows the
+    // feed would discard.
+    bool gallery_open_for_(const std::string& room_id) const;
     // Read-only: the room the currently-open gallery is showing (empty if
     // closed). Lets ShellBase's tab-switch handler decide whether to
     // auto-close a gallery left open on a room the user is navigating away

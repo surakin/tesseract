@@ -1922,12 +1922,12 @@ public:
 
     /// Returns "default" | "all" | "mentions" | "off" from the local push-rule
     /// cache. Blocks the calling thread — call from a worker thread.
-    std::string get_room_notification_mode(std::string room_id) const;
+    std::string get_room_notification_mode(const std::string& room_id) const;
 
     /// Set the per-room notification mode by writing push rules to the server.
     /// mode must be "default" | "all" | "mentions" | "off". Fire-and-forget.
     /// Blocks the calling thread — call from a worker thread.
-    void set_room_notification_mode(std::string room_id, std::string mode);
+    void set_room_notification_mode(const std::string& room_id, const std::string& mode);
 
     /// Whether @-mentions of the current user notify. Fails open (true) on
     /// any error. Blocks the calling thread — call from a worker thread.
@@ -1980,11 +1980,11 @@ public:
 
     /// Add/remove the m.favourite tag. Setting it clears m.lowpriority.
     /// Fire-and-forget. Blocks — call from a worker thread.
-    void set_room_favourite(std::string room_id, bool value);
+    void set_room_favourite(const std::string& room_id, bool value);
 
     /// Add/remove the m.lowpriority tag. Setting it clears m.favourite.
     /// Fire-and-forget. Blocks — call from a worker thread.
-    void set_room_low_priority(std::string room_id, bool value);
+    void set_room_low_priority(const std::string& room_id, bool value);
 
     /// Non-blocking counterpart of `ignore_user`. Returns immediately;
     /// the SDK call runs on the Rust tokio runtime. No callback on completion.

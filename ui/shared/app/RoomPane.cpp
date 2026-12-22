@@ -4685,6 +4685,11 @@ void RoomPane::feed_gallery_prepend_batch_(const std::string& event_room_id,
     maybe_resume_media_view_pagination_(/*force=*/false);
 }
 
+bool RoomPane::gallery_open_for_(const std::string& room_id) const
+{
+    return room_media_view_() && room_id == media_view_room_id_;
+}
+
 void RoomPane::feed_gallery_reset_(const std::string& event_room_id,
                                    std::vector<views::MessageRowData> rows)
 {

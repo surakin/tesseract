@@ -3626,14 +3626,15 @@ public:
 
             // Measure the "+N" overflow badge (if any) up front so the
             // cluster's full on-screen span is known before it is placed.
-            std::unique_ptr<tk::TextLayout> overflow_layout;
+            const tk::TextLayout* overflow_layout = nullptr;
             float overflow_pill_w = 0.0f;
             if (overflow > 0)
             {
                 tk::TextStyle st{};
                 st.role = tk::FontRole::UiSemibold;
-                overflow_layout =
-                    ctx.factory.build_text(std::string("+") + std::to_string(overflow), st);
+                char label[24];
+                std::snprintf(label, sizeof(label), "+%zu", overflow);
+                overflow_layout = cache_for(rp.index).overflow.get(ctx.factory, label, st);
                 if (overflow_layout)
                 {
                     overflow_pill_w = overflow_layout->measure().w + kMsgListChipPadX;
@@ -3747,8 +3748,10 @@ public:
                     {
                         tk::TextStyle ov_st{};
                         ov_st.role = tk::FontRole::UiSemibold;
-                        auto ov_layout = ctx.factory.build_text(
-                            std::string("+") + std::to_string(overflow), ov_st);
+                        char ov_label[24];
+                        std::snprintf(ov_label, sizeof(ov_label), "+%zu", overflow);
+                        const tk::TextLayout* ov_layout =
+                            cache_for(rp.index).overflow.get(ctx.factory, ov_label, ov_st);
                         if (ov_layout)
                         {
                             const float overflow_pill_w = ov_layout->measure().w + kMsgListChipPadX;
@@ -3874,7 +3877,8 @@ public:
             {
                 tk::TextStyle st{};
                 st.role = tk::FontRole::Timestamp;
-                auto layout = ctx.factory.build_text(ts, st);
+                const tk::TextLayout* layout =
+                    cache_for(rp.index).timestamp.get(ctx.factory, ts, st);
                 if (layout)
                 {
                     tk::Size sz = layout->measure();
@@ -7250,9 +7254,7 @@ private:
     // formatting change invalidates the cached layout).
     std::size_t hash_body(const MessageRowData& m) const
     {
-        std::size_t h = std::hash<std::string>{}(m.formatted_body);
-        std::size_t b = std::hash<std::string>{}(m.body);
-        std::size_t key = tk::hash_combine(h, b);
+        std::size_t key = m.body_hash();
         // When the renderer bakes a line prefix ("[HH:MM] <nick> ") into the
         // shaped body, that prefix text is part of what was shaped.
         const std::string pfx = row_renderer_ ? row_renderer_->body_prefix_key(m) : std::string{};
@@ -8719,8 +8721,35 @@ private:
         };
         std::vector<ReactionEntry> reactions;
 
+        // A short static label shaped once and reused across paints. The slot's
+        // style is fixed by its owner, so the text alone is the key.
+        struct TextSlot
+        {
+            std::string key;
+            std::unique_ptr<tk::TextLayout> layout;
+            const tk::TextLayout* get(tk::CanvasFactory& f, const std::string& text,
+                                      const tk::TextStyle& st)
+            {
+                if (!layout || key != text)
+                {
+                    layout = f.build_text(text, st);
+                    key = text;
+                }
+                return layout.get();
+            }
+            void reset()
+            {
+                key.clear();
+                layout.reset();
+            }
+        };
+        TextSlot timestamp; // hover / gutter timestamp (FontRole::Timestamp)
+        TextSlot overflow;  // "+N" read-receipt overflow (FontRole::UiSemibold)
+
         void clear()
         {
+            timestamp.reset();
+            overflow.reset();
             centered_avatar_offsets.clear();
             sender_key.clear();
             sender_col_w = -1;
@@ -9669,6 +9698,7 @@ void MessageListView::set_messages(std::vector<MessageRowData> msgs, bool room_s
         // room-list refresh happens to run.
         for (const auto& r : msgs)
         {
+            r.reset_body_hash();
             arm_live_location_expiry_(r);
         }
         messages_ = std::move(msgs);
@@ -9687,6 +9717,7 @@ void MessageListView::set_messages(std::vector<MessageRowData> msgs, bool room_s
             {
                 for (const auto& r : msgs)
                 {
+                    r.reset_body_hash();
                     arm_live_location_expiry_(r);
                 }
                 messages_ = std::move(msgs);
@@ -9769,6 +9800,7 @@ void MessageListView::insert_message(std::size_t index, MessageRowData msg)
         return;
     }
     index = std::min(index, messages_.size());
+    msg.reset_body_hash();
 
     const bool animated =
         msg.kind == MessageRowData::Kind::Video && (msg.video_autoplay || msg.video_gif);
@@ -9934,6 +9966,7 @@ void MessageListView::update_message(std::size_t index, MessageRowData msg)
                                msg.kind == MessageRowData::Kind::Location &&
                                messages_[index].event_id == msg.event_id;
     arm_live_location_expiry_(msg);
+    msg.reset_body_hash();
     messages_[index] = std::move(msg);
     if (touches_read_marker)
     {
@@ -12038,6 +12071,7 @@ void MessageListView::prepend_messages(std::vector<MessageRowData> rows)
     const std::size_t n = rows.size();
     for (const auto& r : rows)
     {
+        r.reset_body_hash();
         arm_live_location_expiry_(r);
     }
     for (std::size_t i = 0; i < n; ++i)
@@ -12081,6 +12115,7 @@ void MessageListView::append_messages(std::vector<MessageRowData> rows)
     bool marker_changed = false;
     for (auto& row : rows)
     {
+        row.reset_body_hash();
         if (!is_virtual_event(row.kind))
         {
             marker_changed |=
