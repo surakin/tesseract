@@ -225,6 +225,8 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
         audio_input_device_id = j.value("audio_input_device_id", std::string{});
         audio_output_device_id = j.value("audio_output_device_id", std::string{});
         camera_device_id = j.value("camera_device_id", std::string{});
+        camera_resolution = j.value("camera_resolution", std::string{});
+        camera_pixel_format = j.value("camera_pixel_format", std::string{});
 
         room_section_invites_collapsed = j.value("room_section_invites_collapsed", false);
         room_section_favorites_collapsed = j.value("room_section_favorites_collapsed", false);
@@ -594,6 +596,8 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
         {"audio_input_device_id", audio_input_device_id},
         {"audio_output_device_id", audio_output_device_id},
         {"camera_device_id", camera_device_id},
+        {"camera_resolution", camera_resolution},
+        {"camera_pixel_format", camera_pixel_format},
     };
     j["language"] = language;
     j["gif_api_key"] = gif_api_key;
