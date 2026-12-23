@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tesseract\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 17:31+0100\n"
+"POT-Creation-Date: 2026-12-31 17:32+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -287,10 +287,9 @@ msgstr ""
 #: ui/shared/views/RoomView.cpp:1334 ui/shared/views/RoomView.cpp:1487
 #: ui/shared/views/RoomView.cpp:1552 ui/shared/views/RoomView.cpp:1599
 #: ui/shared/views/ScreenPickerWidget.cpp:54
-#: ui/shared/views/SettingsView.cpp:280 ui/shared/views/SettingsView.cpp:302
-#: ui/shared/views/SettingsView.cpp:326
 #: ui/shared/views/settings/DevicesSection.cpp:269
-#: ui/windows/src/MainWindow.cpp:206
+#: ui/shared/views/SettingsView.cpp:280 ui/shared/views/SettingsView.cpp:302
+#: ui/shared/views/SettingsView.cpp:326 ui/windows/src/MainWindow.cpp:206
 msgid "Cancel"
 msgstr ""
 
@@ -630,7 +629,7 @@ msgstr ""
 msgid "Failed to set topic: {0}"
 msgstr ""
 
-#: ui/shared/app/RoomPane.cpp:1418 ui/shared/app/ShellBase_settings.cpp:1932
+#: ui/shared/app/RoomPane.cpp:1418 ui/shared/app/ShellBase_settings.cpp:1940
 #: ui/shared/views/settings/SettingsController.cpp:113
 #: ui/shared/views/settings/SettingsController.cpp:254
 #: ui/shared/views/settings/SettingsController.cpp:672
@@ -893,49 +892,6 @@ msgstr ""
 msgid "Rename to .{0} and open"
 msgstr ""
 
-#: ui/shared/app/ShellBase.cpp:74
-#, c++-format
-msgid "{0} request in flight"
-msgid_plural "{0} requests in flight"
-msgstr[0] ""
-msgstr[1] ""
-
-#: ui/shared/app/ShellBase.cpp:77
-#, c++-format
-msgid "media: {0} loading · fetch: {1} queued · send: {2} queued"
-msgstr ""
-
-#: ui/shared/app/ShellBase.cpp:107 ui/shared/app/ShellBase_settings.cpp:1856
-msgid "Not logged in"
-msgstr ""
-
-#: ui/shared/app/ShellBase.cpp:120 ui/shared/app/ShellBase.cpp:135
-msgid "Syncing rooms…"
-msgstr ""
-
-#: ui/shared/app/ShellBase.cpp:148
-msgid "Reconnecting…"
-msgstr ""
-
-#: ui/shared/app/ShellBase.cpp:154
-#, c++-format
-msgid "Downloading message keys ({0})…"
-msgstr ""
-
-#: ui/shared/app/ShellBase.cpp:164 ui/shared/app/ShellBase.cpp:172
-msgid "Connected"
-msgstr ""
-
-#: ui/shared/app/ShellBase.cpp:425
-#, c++-format
-msgid ""
-"Couldn't save the sign-in for {0}. You may have to sign in again next time."
-msgstr ""
-
-#: ui/shared/app/ShellBase.h:4462
-msgid "New message"
-msgstr ""
-
 #: ui/shared/app/ShellBase_accounts.cpp:247
 #: ui/shared/app/ShellBase_accounts.cpp:248
 msgid "Restoring session…"
@@ -1117,116 +1073,155 @@ msgstr ""
 msgid "Screen sharing stopped: the screen could not be captured."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:936 ui/shared/app/ShellBase_calls.cpp:1927
+#: ui/shared/app/ShellBase_calls.cpp:936 ui/shared/app/ShellBase_calls.cpp:1942
 #, c++-format
 msgid "Call failed: {0}"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1561
+#: ui/shared/app/ShellBase_calls.cpp:1576
 msgid "The world changed."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1562
+#: ui/shared/app/ShellBase_calls.cpp:1577
 #, c++-format
 msgid "The world changed: \"{0}\" by {1}."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1583
+#: ui/shared/app/ShellBase_calls.cpp:1598
 msgid "Import folder"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1584
+#: ui/shared/app/ShellBase_calls.cpp:1599
 msgid "Import zip"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1585
+#: ui/shared/app/ShellBase_calls.cpp:1600
 #: ui/shared/views/ExportHistoryDialog.cpp:34
 msgid "Export"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1676
+#: ui/shared/app/ShellBase_calls.cpp:1691
 msgid "Importing the world…"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1681
+#: ui/shared/app/ShellBase_calls.cpp:1696
 msgid "The world was published to this room."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1686
+#: ui/shared/app/ShellBase_calls.cpp:1701
 msgid "World imported"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1690
+#: ui/shared/app/ShellBase_calls.cpp:1705
 msgid "Choose a world zip"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1694
+#: ui/shared/app/ShellBase_calls.cpp:1709
 msgid "Choose a world folder"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1709
+#: ui/shared/app/ShellBase_calls.cpp:1724
 msgid "Choose where to save the world"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1718
+#: ui/shared/app/ShellBase_calls.cpp:1733
 msgid "Exporting the world…"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1724
+#: ui/shared/app/ShellBase_calls.cpp:1739
 #, c++-format
 msgid "The world was saved to {0}."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1729
+#: ui/shared/app/ShellBase_calls.cpp:1744
 msgid "World exported"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1764
+#: ui/shared/app/ShellBase_calls.cpp:1779
 msgid "An unexpected error occurred."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1780
+#: ui/shared/app/ShellBase_calls.cpp:1795
 msgid "The world could not be transferred"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1885
+#: ui/shared/app/ShellBase_calls.cpp:1900
 #, c++-format
 msgid ""
 "{0} is connected to this call but hasn't joined it in the room. Your "
 "microphone, camera and screen sharing have been turned off."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1889
+#: ui/shared/app/ShellBase_calls.cpp:1904
 msgid "Someone is listening who isn't in the call"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1891
+#: ui/shared/app/ShellBase_calls.cpp:1906
 #: ui/shared/views/CallOverlayWidget.cpp:171
 msgid "Leave call"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1892
+#: ui/shared/app/ShellBase_calls.cpp:1907
 msgid "Stay"
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1932
+#: ui/shared/app/ShellBase_calls.cpp:1947
 msgid "Call disconnected due to a network error."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1936
+#: ui/shared/app/ShellBase_calls.cpp:1951
 msgid "Call ended due to a media error."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1940
+#: ui/shared/app/ShellBase_calls.cpp:1955
 msgid "This call is not supported on your device."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1944
+#: ui/shared/app/ShellBase_calls.cpp:1959
 msgid "Call ended due to an encryption error."
 msgstr ""
 
-#: ui/shared/app/ShellBase_calls.cpp:1948
+#: ui/shared/app/ShellBase_calls.cpp:1963
 msgid "The call ended unexpectedly."
+msgstr ""
+
+#: ui/shared/app/ShellBase.cpp:74
+#, c++-format
+msgid "{0} request in flight"
+msgid_plural "{0} requests in flight"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/shared/app/ShellBase.cpp:77
+#, c++-format
+msgid "media: {0} loading · fetch: {1} queued · send: {2} queued"
+msgstr ""
+
+#: ui/shared/app/ShellBase.cpp:107 ui/shared/app/ShellBase_settings.cpp:1864
+msgid "Not logged in"
+msgstr ""
+
+#: ui/shared/app/ShellBase.cpp:120 ui/shared/app/ShellBase.cpp:135
+msgid "Syncing rooms…"
+msgstr ""
+
+#: ui/shared/app/ShellBase.cpp:148
+msgid "Reconnecting…"
+msgstr ""
+
+#: ui/shared/app/ShellBase.cpp:154
+#, c++-format
+msgid "Downloading message keys ({0})…"
+msgstr ""
+
+#: ui/shared/app/ShellBase.cpp:164 ui/shared/app/ShellBase.cpp:172
+msgid "Connected"
+msgstr ""
+
+#: ui/shared/app/ShellBase.cpp:425
+#, c++-format
+msgid ""
+"Couldn't save the sign-in for {0}. You may have to sign in again next time."
 msgstr ""
 
 #: ui/shared/app/ShellBase_encryption.cpp:318
@@ -1261,9 +1256,13 @@ msgid "Enter the password of {0} to reset its digital identity."
 msgstr ""
 
 #: ui/shared/app/ShellBase_encryption.cpp:1868
-#: ui/shared/views/SettingsView.cpp:325
 #: ui/shared/views/settings/FontsEditor.cpp:284
+#: ui/shared/views/SettingsView.cpp:325
 msgid "Reset"
+msgstr ""
+
+#: ui/shared/app/ShellBase.h:4468
+msgid "New message"
 msgstr ""
 
 #: ui/shared/app/ShellBase_media_fetch.cpp:1166
@@ -1533,149 +1532,149 @@ msgstr ""
 msgid "Tesseract {0} available"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1496
+#: ui/shared/app/ShellBase_settings.cpp:1504
 #: ui/shared/views/settings/SettingsController.cpp:1074
 msgid "Export message keys"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1500
+#: ui/shared/app/ShellBase_settings.cpp:1508
 #: ui/shared/views/settings/SettingsController.cpp:1135
 msgid "Import message keys"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1504
+#: ui/shared/app/ShellBase_settings.cpp:1512
 #: ui/shared/views/ExportHistoryDialog.cpp:799
 msgid "Export complete"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1504
+#: ui/shared/app/ShellBase_settings.cpp:1512
 #: ui/shared/views/ExportHistoryDialog.cpp:799
 msgid "Export failed"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1505
+#: ui/shared/app/ShellBase_settings.cpp:1513
 msgid "Message keys exported successfully."
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1510
+#: ui/shared/app/ShellBase_settings.cpp:1518
 msgid "Import complete"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1510
+#: ui/shared/app/ShellBase_settings.cpp:1518
 msgid "Import failed"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1511
+#: ui/shared/app/ShellBase_settings.cpp:1519
 msgid "Message keys imported successfully."
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1535
+#: ui/shared/app/ShellBase_settings.cpp:1543
 msgid "Choose a folder for the exported history"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1643
+#: ui/shared/app/ShellBase_settings.cpp:1651
 msgid "Exporting history…"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1652
+#: ui/shared/app/ShellBase_settings.cpp:1660
 #, c++-format
 msgid "Exporting history… {0} messages"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1720
+#: ui/shared/app/ShellBase_settings.cpp:1728
 #, c++-format
 msgid "Failed to upload avatar: {0}"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1725
+#: ui/shared/app/ShellBase_settings.cpp:1733
 #, c++-format
 msgid "Failed to set room avatar: {0}"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1729
+#: ui/shared/app/ShellBase_settings.cpp:1737
 #: ui/shared/views/SlashCommands.cpp:343
 msgid "Avatar updated for this room"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1856
-#: ui/shared/app/ShellBase_settings.cpp:1865
-#: ui/shared/app/ShellBase_settings.cpp:1890
-#: ui/shared/app/ShellBase_settings.cpp:1907
-#: ui/shared/app/ShellBase_settings.cpp:1941
+#: ui/shared/app/ShellBase_settings.cpp:1864
+#: ui/shared/app/ShellBase_settings.cpp:1873
+#: ui/shared/app/ShellBase_settings.cpp:1898
+#: ui/shared/app/ShellBase_settings.cpp:1915
 #: ui/shared/app/ShellBase_settings.cpp:1949
-#: ui/shared/app/ShellBase_settings.cpp:1958
-#: ui/shared/app/ShellBase_settings.cpp:1965
-#: ui/shared/app/ShellBase_settings.cpp:1974
-#: ui/shared/app/ShellBase_settings.cpp:1985
+#: ui/shared/app/ShellBase_settings.cpp:1957
+#: ui/shared/app/ShellBase_settings.cpp:1966
+#: ui/shared/app/ShellBase_settings.cpp:1973
+#: ui/shared/app/ShellBase_settings.cpp:1982
 #: ui/shared/app/ShellBase_settings.cpp:1993
 #: ui/shared/app/ShellBase_settings.cpp:2001
-#: ui/shared/app/ShellBase_settings.cpp:2010
+#: ui/shared/app/ShellBase_settings.cpp:2009
 #: ui/shared/app/ShellBase_settings.cpp:2018
-#: ui/shared/app/ShellBase_settings.cpp:2036 ui/shared/views/CallBanner.cpp:227
+#: ui/shared/app/ShellBase_settings.cpp:2026
+#: ui/shared/app/ShellBase_settings.cpp:2044 ui/shared/views/CallBanner.cpp:227
 #: ui/shared/views/ComposeBar.cpp:2270 ui/shared/views/KnockStatusCard.cpp:38
 #: ui/shared/views/MessageListView.cpp:1823
 #: ui/shared/views/MessageListView.cpp:4656
 #: ui/shared/views/MessageSearchView.cpp:182
 #: ui/shared/views/MessageSearchView.cpp:211
 #: ui/shared/views/PinnedBanner.cpp:114 ui/shared/views/RoomListView.cpp:120
+#: ui/shared/views/settings/ServerInfoPanel.cpp:186
 #: ui/shared/views/SlashCommands.cpp:790
 #: ui/shared/views/StateEventPhrases.cpp:273
 #: ui/shared/views/StateEventPhrases.cpp:330
 #: ui/shared/views/ThreadListView.cpp:555
 #: ui/shared/views/ThreadListView.cpp:581
 #: ui/shared/views/ThreadListView.cpp:624
-#: ui/shared/views/settings/ServerInfoPanel.cpp:186
 #, c++-format
 msgid "{0}: {1}"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1856
-#: ui/shared/app/ShellBase_settings.cpp:1865
+#: ui/shared/app/ShellBase_settings.cpp:1864
+#: ui/shared/app/ShellBase_settings.cpp:1873
 msgid "Image packs"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1941
+#: ui/shared/app/ShellBase_settings.cpp:1949
 #: ui/shared/views/settings/RoomGeneralSection.cpp:421
 msgid "Name"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1949
+#: ui/shared/app/ShellBase_settings.cpp:1957
 #: ui/shared/views/RoomInfoPanel.cpp:1190
 #: ui/shared/views/settings/RoomGeneralSection.cpp:439
 msgid "Topic"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1958
-#: ui/shared/app/ShellBase_settings.cpp:1965
-#: ui/shared/app/ShellBase_settings.cpp:1974
+#: ui/shared/app/ShellBase_settings.cpp:1966
+#: ui/shared/app/ShellBase_settings.cpp:1973
+#: ui/shared/app/ShellBase_settings.cpp:1982
 msgid "Avatar"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1985
+#: ui/shared/app/ShellBase_settings.cpp:1993
 #: ui/shared/views/settings/DevicesSection.cpp:727
 #: ui/shared/views/settings/RoomSecuritySection.cpp:17
 msgid "Encryption"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:1993
+#: ui/shared/app/ShellBase_settings.cpp:2001
 #: ui/shared/views/settings/RoomSecuritySection.cpp:37
 msgid "Who can join"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:2001
+#: ui/shared/app/ShellBase_settings.cpp:2009
 msgid "Guest access"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:2010
+#: ui/shared/app/ShellBase_settings.cpp:2018
 msgid "History visibility"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:2018
+#: ui/shared/app/ShellBase_settings.cpp:2026
 #: ui/shared/views/RoomSettingsView.cpp:371
 msgid "Permissions"
 msgstr ""
 
-#: ui/shared/app/ShellBase_settings.cpp:2036
+#: ui/shared/app/ShellBase_settings.cpp:2044
 #: ui/shared/views/settings/MediaSection.cpp:34
 #: ui/shared/views/settings/RoomMediaSection.cpp:55
 msgid "Media previews"
@@ -1969,6 +1968,11 @@ msgstr ""
 msgid "{0} GB"
 msgstr ""
 
+#: ui/shared/tk/keyboard_target.cpp:57
+#, c++-format
+msgid "Link {0} of {1}: {2} — press Enter to open"
+msgstr ""
+
 #: ui/shared/tk/key_chord.cpp:56
 msgid "Esc"
 msgstr ""
@@ -2031,11 +2035,6 @@ msgstr ""
 
 #: ui/shared/tk/key_chord.cpp:219
 msgid "Super"
-msgstr ""
-
-#: ui/shared/tk/keyboard_target.cpp:57
-#, c++-format
-msgid "Link {0} of {1}: {2} — press Enter to open"
 msgstr ""
 
 #: ui/shared/tk/theme.cpp:203
@@ -2377,8 +2376,9 @@ msgstr ""
 #: ui/shared/views/IdentityChangeBanner.cpp:25
 #: ui/shared/views/InviteCard.cpp:306 ui/shared/views/InviteDialog.cpp:67
 #: ui/shared/views/MessageListView.cpp:669
-#: ui/shared/views/QuickSwitcher.cpp:219 ui/shared/views/ThreadListView.cpp:632
+#: ui/shared/views/QuickSwitcher.cpp:219
 #: ui/shared/views/settings/bcp47_languages.h:420
+#: ui/shared/views/ThreadListView.cpp:632
 #, c++-format
 msgid "{0} ({1})"
 msgstr ""
@@ -2469,13 +2469,13 @@ msgstr ""
 msgid "Sent as plain text, even in encrypted rooms"
 msgstr ""
 
-#: ui/shared/views/CreateRoomView.cpp:149
-#: ui/shared/views/RoomPreviewView.cpp:177 ui/shared/views/media_utils.h:153
+#: ui/shared/views/CreateRoomView.cpp:149 ui/shared/views/media_utils.h:153
+#: ui/shared/views/RoomPreviewView.cpp:177
 msgid "Private"
 msgstr ""
 
-#: ui/shared/views/CreateRoomView.cpp:150
-#: ui/shared/views/RoomPreviewView.cpp:159 ui/shared/views/media_utils.h:133
+#: ui/shared/views/CreateRoomView.cpp:150 ui/shared/views/media_utils.h:133
+#: ui/shared/views/RoomPreviewView.cpp:159
 #: ui/shared/views/settings/RoomSecuritySection.cpp:40
 msgid "Public"
 msgstr ""
@@ -3030,8 +3030,8 @@ msgid ""
 msgstr ""
 
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1849
-#: ui/shared/views/SettingsView.cpp:1224
 #: ui/shared/views/settings/DevicesSection.cpp:286
+#: ui/shared/views/SettingsView.cpp:1224
 msgid "Sign out"
 msgstr ""
 
@@ -3772,6 +3772,52 @@ msgstr ""
 #: ui/shared/views/MediaTransportBar.cpp:216
 #, c++-format
 msgid "Playback speed: {0}"
+msgstr ""
+
+#: ui/shared/views/media_utils.h:137 ui/shared/views/RoomListView.cpp:1571
+#: ui/shared/views/settings/RoomSecuritySection.cpp:42
+msgid "Knock"
+msgstr ""
+
+#: ui/shared/views/media_utils.h:141 ui/shared/views/RoomListView.cpp:1579
+#: ui/shared/views/RoomPreviewView.cpp:171
+#: ui/shared/views/settings/RoomSecuritySection.cpp:139
+msgid "Restricted"
+msgstr ""
+
+#: ui/shared/views/media_utils.h:145
+#: ui/shared/views/settings/RoomSecuritySection.cpp:139
+msgid "Knock+Restricted"
+msgstr ""
+
+#: ui/shared/views/media_utils.h:149
+#: ui/shared/views/settings/RoomSecuritySection.cpp:41
+msgid "Invite only"
+msgstr ""
+
+#: ui/shared/views/media_utils.h:155
+#: ui/shared/views/settings/DevicesSection.cpp:392
+msgid "Unknown"
+msgstr ""
+
+#: ui/shared/views/media_viewer_items.cpp:232
+msgid "Save image"
+msgstr ""
+
+#: ui/shared/views/media_viewer_items.cpp:240
+msgid "Save video"
+msgstr ""
+
+#: ui/shared/views/media_viewer_items.cpp:250
+msgid "Videos"
+msgstr ""
+
+#: ui/shared/views/media_viewer_items.cpp:256
+msgid "Save audio"
+msgstr ""
+
+#: ui/shared/views/media_viewer_items.cpp:273
+msgid "Save file"
 msgstr ""
 
 #: ui/shared/views/MediaViewerOverlay.cpp:51
@@ -4545,6 +4591,35 @@ msgstr ""
 msgid "{0}% ({1})"
 msgstr ""
 
+#: ui/shared/views/poll_logic.cpp:92
+#, c++-format
+msgid "Poll ended · {0} vote"
+msgid_plural "Poll ended · {0} votes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/shared/views/poll_logic.cpp:96
+#, c++-format
+msgid "{0} vote"
+msgid_plural "{0} votes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/shared/views/poll_logic.cpp:98
+msgid "Results will be shown when the poll ends"
+msgstr ""
+
+#: ui/shared/views/poll_logic.cpp:111
+msgid "Select one option"
+msgstr ""
+
+#: ui/shared/views/poll_logic.cpp:114
+#, c++-format
+msgid "Select up to {0} option"
+msgid_plural "Select up to {0} options"
+msgstr[0] ""
+msgstr[1] ""
+
 #: ui/shared/views/PowerLevelDialog.cpp:66
 #: ui/shared/views/PowerLevelDialog.cpp:152
 msgid "Change power level"
@@ -4576,6 +4651,64 @@ msgstr ""
 #: ui/shared/views/PowerLevelDialog.cpp:264
 #, c++-format
 msgid "Can't be higher than your own power level ({0})."
+msgstr ""
+
+#: ui/shared/views/power_level_presets.h:31
+#: ui/shared/views/RoomInfoPanel.cpp:201
+msgid "Default"
+msgstr ""
+
+#: ui/shared/views/power_level_presets.h:35
+#: ui/shared/views/power_level_presets.h:95
+msgid "Moderator"
+msgstr ""
+
+#: ui/shared/views/power_level_presets.h:39
+#: ui/shared/views/power_level_presets.h:93
+msgid "Admin"
+msgstr ""
+
+#: ui/shared/views/power_level_presets.h:91
+msgid "Owner"
+msgstr ""
+
+#: ui/shared/views/power_level_presets.h:97
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:32
+#, c++-format
+msgid "Custom ({0})"
+msgstr ""
+
+#: ui/shared/views/presence_text.h:46 ui/shared/views/presence_text.h:53
+#: ui/shared/views/settings/DevicesSection.cpp:60
+msgid "just now"
+msgstr ""
+
+#: ui/shared/views/presence_text.h:70
+#: ui/shared/views/settings/DevicesSection.cpp:78
+#, c++-format
+msgid "{0}mo"
+msgstr ""
+
+#: ui/shared/views/presence_text.h:84
+#, c++-format
+msgid "Last seen {0}"
+msgstr ""
+
+#: ui/shared/views/presence_text.h:95
+msgid "Online"
+msgstr ""
+
+#: ui/shared/views/presence_text.h:99
+msgid "Active now"
+msgstr ""
+
+#: ui/shared/views/presence_text.h:104
+msgid "Away"
+msgstr ""
+
+#: ui/shared/views/presence_text.h:105
+#, c++-format
+msgid "Away, last seen {0}"
 msgstr ""
 
 #: ui/shared/views/QRGrantView.cpp:181
@@ -4627,6 +4760,10 @@ msgid "Read by {0} person"
 msgid_plural "Read by {0} people"
 msgstr[0] ""
 msgstr[1] ""
+
+#: ui/shared/views/room_chip_strip.cpp:83
+msgid "Unnamed"
+msgstr ""
 
 #: ui/shared/views/RoomDirectoryView.cpp:301 ui/shared/views/RoomHeader.cpp:242
 #: ui/shared/views/RoomHeader.cpp:940
@@ -4720,11 +4857,6 @@ msgstr ""
 msgid "Low priority"
 msgstr ""
 
-#: ui/shared/views/RoomInfoPanel.cpp:201
-#: ui/shared/views/power_level_presets.h:31
-msgid "Default"
-msgstr ""
-
 #: ui/shared/views/RoomInfoPanel.cpp:202
 msgid "All messages"
 msgstr ""
@@ -4796,8 +4928,9 @@ msgstr ""
 msgid "Service members ({0})"
 msgstr ""
 
-#: ui/shared/views/RoomInfoPanel.cpp:1495 ui/shared/views/SettingsView.cpp:199
+#: ui/shared/views/RoomInfoPanel.cpp:1495
 #: ui/shared/views/settings/NotificationsSection.cpp:143
+#: ui/shared/views/SettingsView.cpp:199
 msgid "Notifications"
 msgstr ""
 
@@ -4930,11 +5063,11 @@ msgid "Invitation"
 msgstr ""
 
 #: ui/shared/views/RoomListView.cpp:526 ui/shared/views/RoomListView.cpp:1558
+#: ui/shared/views/settings/NotificationsSection.cpp:165
+#: ui/shared/views/settings/RoomModerationSection.cpp:167
 #: ui/shared/views/SpaceChildRoomGrid.cpp:181
 #: ui/shared/views/SpaceChildRoomGrid.cpp:268
 #: ui/shared/views/SpaceChildRoomGrid.cpp:507
-#: ui/shared/views/settings/NotificationsSection.cpp:165
-#: ui/shared/views/settings/RoomModerationSection.cpp:167
 msgid "Loading…"
 msgstr ""
 
@@ -4942,20 +5075,9 @@ msgstr ""
 msgid "Fetching room details…"
 msgstr ""
 
-#: ui/shared/views/RoomListView.cpp:1571 ui/shared/views/media_utils.h:137
-#: ui/shared/views/settings/RoomSecuritySection.cpp:42
-msgid "Knock"
-msgstr ""
-
 #: ui/shared/views/RoomListView.cpp:1575
 #: ui/shared/views/RoomPreviewView.cpp:167
 msgid "Invite-only"
-msgstr ""
-
-#: ui/shared/views/RoomListView.cpp:1579
-#: ui/shared/views/RoomPreviewView.cpp:171 ui/shared/views/media_utils.h:141
-#: ui/shared/views/settings/RoomSecuritySection.cpp:139
-msgid "Restricted"
 msgstr ""
 
 #: ui/shared/views/RoomListView.cpp:1701 ui/shared/views/SettingsView.cpp:301
@@ -5107,8 +5229,8 @@ msgid "Search disabled — indexing is off"
 msgstr ""
 
 #: ui/shared/views/RoomSettingsView.cpp:368
-#: ui/shared/views/SettingsView.cpp:205
 #: ui/shared/views/settings/RoomListPreview.cpp:29
+#: ui/shared/views/SettingsView.cpp:205
 #: ui/shared/views/shortcut_registry.cpp:436
 msgid "General"
 msgstr ""
@@ -5210,6 +5332,258 @@ msgstr ""
 msgid "Report"
 msgstr ""
 
+#: ui/shared/views/sas_emoji_tiles.cpp:17
+msgid "Dog"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:17
+msgid "Cat"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:17
+msgid "Lion"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:17
+msgid "Horse"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:18
+msgid "Unicorn"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:18
+msgid "Pig"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:18
+msgid "Elephant"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:18
+msgid "Rabbit"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:19
+msgid "Panda"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:19
+msgid "Rooster"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:19
+msgid "Penguin"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:19
+msgid "Turtle"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:20
+msgid "Fish"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:20
+msgid "Octopus"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:20
+msgid "Butterfly"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:20
+msgid "Flower"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:21
+msgid "Tree"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:21
+msgid "Cactus"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:21
+msgid "Mushroom"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:21
+msgid "Globe"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:22
+msgid "Moon"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:22
+msgid "Cloud"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:22
+msgid "Fire"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:22
+msgid "Banana"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:23
+msgid "Apple"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:23
+msgid "Strawberry"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:23
+msgid "Corn"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:23
+msgid "Pizza"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:24
+msgid "Cake"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:24
+msgid "Heart"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:24
+msgid "Smiley"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:24
+msgid "Robot"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:25
+msgid "Hat"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:25
+msgid "Glasses"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:25
+msgid "Spanner"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:25
+msgid "Santa"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:26
+msgid "Thumbs Up"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:26
+msgid "Umbrella"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:26
+msgid "Hourglass"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:26
+msgid "Clock"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:27
+msgid "Gift"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:27
+msgid "Light Bulb"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:27
+msgid "Book"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:27
+msgid "Pencil"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:28
+msgid "Paperclip"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:28
+msgid "Scissors"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:28
+msgid "Lock"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:28
+msgid "Key"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:29
+msgid "Hammer"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:29
+msgid "Telephone"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:29
+msgid "Flag"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:29
+msgid "Train"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:30
+msgid "Bicycle"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:30
+msgid "Aeroplane"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:30
+msgid "Rocket"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:30
+msgid "Trophy"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:31
+msgid "Ball"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:31
+msgid "Guitar"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:31
+msgid "Trumpet"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:31
+msgid "Bell"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:32
+msgid "Anchor"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:32
+msgid "Headphones"
+msgstr ""
+
+#: ui/shared/views/sas_emoji_tiles.cpp:32
+msgid "Folder"
+msgstr ""
+
 #: ui/shared/views/ScreenPickerWidget.cpp:87
 #: ui/shared/views/ScreenPickerWidget.cpp:283
 #, c++-format
@@ -5218,6 +5592,317 @@ msgstr ""
 
 #: ui/shared/views/ScreenPickerWidget.cpp:203
 msgid "Select what to share"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:39
+msgid "(image)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:43
+msgid "(file)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:47
+msgid "(voice)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:51
+msgid "(audio)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:55
+msgid "(video)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:59
+msgid "(gallery)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:63
+msgid "(message)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:67
+msgid "(sticker)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:71
+msgid "(deleted)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:75
+msgid "(unavailable)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:79
+msgid "(poll)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:79
+#, c++-format
+msgid "(poll) {0}"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:85
+msgid "🔒 Sent before you joined this room"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:89
+msgid "🔒 Sender's identity changed since you verified them"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:93
+msgid "🔒 Sender's device is not signed"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:97
+msgid "🔒 Sender's device is unknown"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:101
+msgid "🔒 History unavailable (key backup is off)"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:105
+msgid "🔒 Sender blocked this device"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:109
+msgid "🔒 Key was not shared with this device"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:113
+msgid "🔒 Verify this device to access history"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:117
+msgid "🔒 Unable to decrypt"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:123
+msgid "cleared all pinned messages"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:127
+msgid "pinned a message"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:131
+msgid "unpinned a message"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:143
+msgid "changed the pinned messages"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:153
+#, c++-format
+msgid "Couldn't save your room layout: {0}"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:154
+msgid "The reset was cancelled."
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:155
+msgid "Couldn't load GIF"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:156
+msgid "Enter your recovery key or passphrase."
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:157
+msgid "No recovery key is set up for this account."
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:158
+msgid "The passphrase must not be empty."
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:159
+msgid "Your homeserver took too long to respond"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:160
+#, c++-format
+msgid "{0} took too long to respond"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:161
+#, c++-format
+msgid "Invalid server name: {0}"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:162
+msgid "Room not found"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:163
+msgid "Space not found"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:164
+msgid "Invalid user ID"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:165
+msgid "Invalid room ID or alias"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:166
+msgid "Couldn't find a server to route this room through"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:167
+#, c++-format
+msgid "Network error: {0}"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:168
+#, c++-format
+msgid "Server error: {0}"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:169
+msgid "Couldn't download the image"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:170
+msgid "Not a valid web address"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:171
+msgid "Couldn't find your membership in this room"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:172
+msgid "The encrypted sticker is too large to save"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:173
+#, c++-format
+msgid "Couldn't download the encrypted sticker: {0}"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:174
+msgid "Downloading the encrypted sticker timed out"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:175
+msgid "The encrypted sticker is not an image"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:176
+#, c++-format
+msgid "Couldn't upload the sticker: {0}"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:177
+msgid "Save the sticker before adding it to favourites"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:178
+msgid "That shortcode does not exist"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:179
+msgid "Couldn't read the room's packs; nothing was changed"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:180
+#, c++-format
+msgid "Couldn't save the image pack: {0}"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:182
+msgid ""
+"Your personal sticker pack is turned off. Turn on “Support older image "
+"packs” in Settings → Emojis & Stickers."
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:184
+msgid "Signing in the other device failed"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:186
+msgid "This message could not be decrypted, so it can't be forwarded"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:187
+#, c++-format
+msgid "{0} events can't be forwarded"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:188
+msgid "This message has nothing that can be forwarded"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:189
+msgid "This message is too large to forward"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:190
+msgid "Sign-in was interrupted; start again"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:192
+msgid "The sign-in in the browser was not completed in time; start again"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:194
+msgid "Another export is already running"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:195
+msgid "The export stopped making progress"
+msgstr ""
+
+#: ui/shared/views/sdk_text.cpp:196
+#, c++-format
+msgid "Export failed: {0}"
+msgstr ""
+
+#: ui/shared/views/send_block.cpp:29
+msgid "someone in this room"
+msgstr ""
+
+#: ui/shared/views/send_block.cpp:84
+#, c++-format
+msgid "{0}'s digital identity was reset"
+msgid_plural "The digital identities of {0} were reset"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/shared/views/send_block.cpp:90
+#, c++-format
+msgid "{0} has a device that isn't confirmed by its owner"
+msgid_plural "{0} have devices that aren't confirmed by their owners"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/shared/views/send_block.cpp:97
+msgid "This device must be confirmed before it can send messages"
+msgstr ""
+
+#: ui/shared/views/send_block.cpp:112
+#, c++-format
+msgid ""
+"{0}, so the message wasn't sent. You can withdraw your verification, which "
+"lets it go through; you can verify them again later from their profile."
+msgstr ""
+
+#: ui/shared/views/send_block.cpp:119
+#, c++-format
+msgid ""
+"{0}, so the message wasn't sent. It can be sent once they confirm or sign "
+"out that device. You can also discard the message, or turn off this check in "
+"Settings."
+msgstr ""
+
+#: ui/shared/views/send_block.cpp:124
+#, c++-format
+msgid "{0}, so the message wasn't sent."
 msgstr ""
 
 #: ui/shared/views/ServerBrowserOverlay.cpp:165
@@ -5279,14 +5964,2184 @@ msgid "Rules"
 msgstr ""
 
 #: ui/shared/views/ServerBrowserOverlay.cpp:468
-#: ui/shared/views/SettingsView.cpp:204
 #: ui/shared/views/settings/PrivacySection.cpp:20
+#: ui/shared/views/SettingsView.cpp:204
 msgid "Privacy"
 msgstr ""
 
 #: ui/shared/views/ServerPicker.cpp:32
 #: ui/shared/views/settings/ServerInfoPanel.cpp:65
 msgid "Homeserver"
+msgstr ""
+
+#: ui/shared/views/settings/AboutSection.cpp:58
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:128
+#: ui/shared/views/SettingsView.cpp:207
+msgid "Advanced"
+msgstr ""
+
+#: ui/shared/views/settings/AccountSection.cpp:147
+msgid "Display name"
+msgstr ""
+
+#: ui/shared/views/settings/AccountSection.cpp:569
+#: ui/shared/views/UserProfilePanel.cpp:684
+msgid "Timezone"
+msgstr ""
+
+#: ui/shared/views/settings/AccountSection.cpp:569
+#: ui/shared/views/UserProfilePanel.cpp:685
+msgid "Bio"
+msgstr ""
+
+#: ui/shared/views/settings/AccountSection.cpp:592
+msgid "Detect automatically"
+msgstr ""
+
+#: ui/shared/views/settings/AccountSection.cpp:596
+msgid "Short biography"
+msgstr ""
+
+#: ui/shared/views/settings/AccountSection.cpp:777
+#: ui/shared/views/settings/AccountSection.cpp:922
+#: ui/shared/views/UserProfilePanel.cpp:683
+msgid "Pronouns"
+msgstr ""
+
+#: ui/shared/views/settings/AccountSection.cpp:777
+#: ui/shared/views/settings/AccountSection.cpp:941
+#: ui/shared/views/UserProfilePanel.cpp:686
+msgid "Status"
+msgstr ""
+
+#: ui/shared/views/settings/AccountSection.cpp:1081
+#: ui/shared/views/SettingsView.cpp:279
+msgid "Log Out"
+msgstr ""
+
+#: ui/shared/views/settings/AdvancedSection.cpp:18
+#: ui/shared/views/settings/MessagesSection.cpp:107
+msgid "Timeline"
+msgstr ""
+
+#: ui/shared/views/settings/AdvancedSection.cpp:20
+msgid "Show state events in the timeline"
+msgstr ""
+
+#: ui/shared/views/settings/AdvancedSection.cpp:26
+#: ui/shared/views/settings/ServerInfoPanel.cpp:35
+msgid "Experimental"
+msgstr ""
+
+#: ui/shared/views/settings/AdvancedSection.cpp:28
+msgid "Enable 3D calls (very early prototype)"
+msgstr ""
+
+#: ui/shared/views/settings/AdvancedSection.cpp:32
+msgid "Developer"
+msgstr ""
+
+#: ui/shared/views/settings/AdvancedSection.cpp:35
+msgid "Enable developer mode"
+msgstr ""
+
+#: ui/shared/views/settings/AdvancedSection.cpp:39
+msgid "Show unhandled events in the timeline"
+msgstr ""
+
+#: ui/shared/views/settings/AdvancedSection.cpp:54
+msgid "Open Activity Monitor"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:35
+msgid "Your own messages appear on the right, in a subtle rounded bubble."
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:38
+msgid ""
+"A monospaced, mIRC-style timeline: every line is \"[time] <nick>\" with a "
+"colour per person."
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:43
+msgid "Every message is flush left, with the sender's avatar in the gutter."
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:79
+msgid "Theme"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:83
+msgid "Light"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:84
+msgid "Dark"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:93
+msgid "Accent color"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:113
+msgid "The theme follows your system's high contrast setting."
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:122
+msgid "Animate avatars"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:130
+msgid "Layout"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:132
+msgid "Message layout"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:145
+msgid "Classic"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:146
+msgid "Bubbles"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:147
+msgid "IRC"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:161
+msgid "Show my name and avatar"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:169
+msgid "Center system messages"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:236
+#: ui/shared/views/settings/AppearanceSection.cpp:247
+msgid "Timeline width"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:270
+msgid "Timeline position"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:273
+msgid "Left"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:274
+msgid "Centered"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:301
+msgid "Fonts"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:323
+#: ui/shared/views/settings/FontsEditor.cpp:37
+msgid "Room list"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:337
+msgid "Normal"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:338
+msgid "Compact"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:343
+msgid "Compact shows only room names, with smaller avatars."
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:379
+msgid "Group unread rooms"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:384
+msgid "Group inactive rooms"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:391
+msgid "1 week"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:392
+msgid "2 weeks"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:393
+msgid "1 month"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:394
+msgid "3 months"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:395
+msgid "6 months"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:403
+msgid "Scroll to rooms with new messages"
+msgstr ""
+
+#: ui/shared/views/settings/AppearanceSection.cpp:424
+#, c++-format
+msgid "{0}%"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:30
+msgid "Afar"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:31
+msgid "Abkhazian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:32
+msgid "Afrikaans"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:33
+msgid "Akan"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:34
+msgid "Albanian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:35
+msgid "Amharic"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:36
+msgid "Arabic"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:37
+msgid "Aragonese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:38
+msgid "Armenian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:39
+msgid "Assamese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:40
+msgid "Avaric"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:41
+msgid "Avestan"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:42
+msgid "Aymara"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:43
+msgid "Azerbaijani"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:44
+msgid "Bambara"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:45
+msgid "Bashkir"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:46
+msgid "Basque"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:47
+msgid "Belarusian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:48
+msgid "Bengali"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:49
+msgid "Bislama"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:50
+msgid "Bosnian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:51
+msgid "Breton"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:52
+msgid "Bulgarian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:53
+msgid "Burmese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:54
+msgid "Catalan"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:55
+msgid "Chamorro"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:56
+msgid "Chechen"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:57
+msgid "Chichewa"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:58
+msgid "Chinese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:59
+msgid "Chinese (Simplified)"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:60
+msgid "Chinese (Traditional)"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:61
+msgid "Church Slavic"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:62
+msgid "Chuvash"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:63
+msgid "Cornish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:64
+msgid "Corsican"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:65
+msgid "Cree"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:66
+msgid "Croatian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:67
+msgid "Czech"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:68
+msgid "Danish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:69
+msgid "Divehi"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:70
+msgid "Dutch"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:71
+msgid "Dzongkha"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:72
+#: ui/shared/views/settings/LanguageGroup.cpp:14
+msgid "English"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:73
+msgid "English (UK)"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:74
+msgid "English (US)"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:75
+msgid "Esperanto"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:76
+msgid "Estonian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:77
+msgid "Ewe"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:78
+msgid "Faroese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:79
+msgid "Fijian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:80
+msgid "Finnish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:81
+#: ui/shared/views/settings/LanguageGroup.cpp:16
+msgid "French"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:82
+msgid "Western Frisian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:83
+msgid "Fulah"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:84
+msgid "Scottish Gaelic"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:85
+msgid "Galician"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:86
+msgid "Ganda"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:87
+msgid "Georgian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:88
+#: ui/shared/views/settings/LanguageGroup.cpp:17
+msgid "German"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:89
+msgid "Greek"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:90
+msgid "Kalaallisut"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:91
+msgid "Guarani"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:92
+msgid "Gujarati"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:93
+msgid "Haitian Creole"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:94
+msgid "Hausa"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:95
+msgid "Hebrew"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:96
+msgid "Herero"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:97
+msgid "Hindi"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:98
+msgid "Hiri Motu"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:99
+msgid "Hungarian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:100
+msgid "Icelandic"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:101
+msgid "Ido"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:102
+msgid "Igbo"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:103
+msgid "Indonesian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:104
+msgid "Interlingua"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:105
+msgid "Interlingue"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:106
+msgid "Inuktitut"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:107
+msgid "Inupiaq"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:108
+msgid "Irish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:109
+msgid "Italian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:110
+msgid "Japanese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:111
+msgid "Javanese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:112
+msgid "Kannada"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:113
+msgid "Kanuri"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:114
+msgid "Kashmiri"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:115
+msgid "Kazakh"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:116
+msgid "Khmer"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:117
+msgid "Kikuyu"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:118
+msgid "Kinyarwanda"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:119
+msgid "Kyrgyz"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:120
+msgid "Komi"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:121
+msgid "Kongo"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:122
+msgid "Korean"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:123
+msgid "Kuanyama"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:124
+msgid "Kurdish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:125
+msgid "Lao"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:126
+#: ui/shared/views/settings/bcp47_languages.h:294
+msgid "Latin"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:127
+msgid "Latvian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:128
+msgid "Limburgish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:129
+msgid "Lingala"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:130
+msgid "Lithuanian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:131
+msgid "Luba-Katanga"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:132
+msgid "Luxembourgish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:133
+msgid "Macedonian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:134
+msgid "Malagasy"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:135
+msgid "Malay"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:136
+msgid "Malayalam"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:137
+msgid "Maltese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:138
+msgid "Manx"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:139
+msgid "Maori"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:140
+msgid "Marathi"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:141
+msgid "Marshallese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:142
+msgid "Mongolian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:143
+msgid "Nauru"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:144
+msgid "Navajo"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:145
+msgid "North Ndebele"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:146
+msgid "South Ndebele"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:147
+msgid "Ndonga"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:148
+msgid "Nepali"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:149
+msgid "Norwegian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:150
+#: ui/shared/views/settings/LanguageGroup.cpp:19
+msgid "Norwegian Bokmål"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:151
+msgid "Norwegian Nynorsk"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:152
+msgid "Nuosu"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:153
+msgid "Occitan"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:154
+msgid "Ojibwe"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:155
+msgid "Odia"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:156
+msgid "Oromo"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:157
+msgid "Ossetian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:158
+msgid "Pali"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:159
+msgid "Pashto"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:160
+msgid "Persian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:161
+msgid "Polish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:162
+#: ui/shared/views/settings/LanguageGroup.cpp:20
+msgid "Portuguese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:163
+#: ui/shared/views/settings/LanguageGroup.cpp:21
+msgid "Portuguese (Brazil)"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:164
+msgid "Punjabi"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:165
+msgid "Quechua"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:166
+msgid "Romanian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:167
+msgid "Romansh"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:168
+msgid "Rundi"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:169
+msgid "Russian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:170
+msgid "Northern Sami"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:171
+msgid "Samoan"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:172
+msgid "Sango"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:173
+msgid "Sanskrit"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:174
+msgid "Sardinian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:175
+msgid "Serbian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:176
+msgid "Shona"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:177
+msgid "Sindhi"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:178
+msgid "Sinhala"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:179
+msgid "Slovak"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:180
+msgid "Slovenian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:181
+msgid "Somali"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:182
+msgid "Southern Sotho"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:183
+#: ui/shared/views/settings/LanguageGroup.cpp:15
+msgid "Spanish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:184
+msgid "Spanish (Mexico)"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:185
+msgid "Sundanese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:186
+msgid "Swahili"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:187
+msgid "Swati"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:188
+msgid "Swedish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:189
+msgid "Tagalog"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:190
+msgid "Tahitian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:191
+msgid "Tajik"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:192
+msgid "Tamil"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:193
+msgid "Tatar"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:194
+msgid "Telugu"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:195
+msgid "Thai"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:196
+msgid "Tibetan"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:197
+msgid "Tigrinya"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:198
+msgid "Tongan"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:199
+msgid "Tsonga"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:200
+msgid "Tswana"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:201
+msgid "Turkish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:202
+msgid "Turkmen"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:203
+msgid "Twi"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:204
+msgid "Uyghur"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:205
+#: ui/shared/views/settings/LanguageGroup.cpp:18
+msgid "Ukrainian"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:206
+msgid "Urdu"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:207
+msgid "Uzbek"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:208
+msgid "Venda"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:209
+msgid "Vietnamese"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:210
+msgid "Volapük"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:211
+msgid "Walloon"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:212
+msgid "Welsh"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:213
+msgid "Wolof"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:214
+msgid "Xhosa"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:215
+msgid "Yiddish"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:216
+msgid "Yoruba"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:217
+msgid "Zhuang"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:218
+msgid "Zulu"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:241
+msgid "United States"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:242
+msgid "United Kingdom"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:243
+msgid "Australia"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:244
+msgid "Canada"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:245
+msgid "Ireland"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:246
+msgid "New Zealand"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:247
+msgid "India"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:248
+msgid "South Africa"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:249
+msgid "Brazil"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:250
+msgid "Portugal"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:251
+msgid "Spain"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:252
+msgid "Mexico"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:253
+msgid "Argentina"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:254
+msgid "Colombia"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:255
+msgid "Chile"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:256
+msgid "Peru"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:257
+msgid "Venezuela"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:258
+msgid "Latin America"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:259
+msgid "France"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:260
+msgid "Belgium"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:261
+msgid "Switzerland"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:262
+msgid "Luxembourg"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:263
+msgid "Germany"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:264
+msgid "Austria"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:265
+msgid "Italy"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:266
+msgid "Netherlands"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:267
+msgid "China"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:268
+msgid "Taiwan"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:269
+msgid "Hong Kong"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:270
+msgid "Singapore"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:271
+msgid "Japan"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:272
+msgid "South Korea"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:273
+msgid "Russia"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:274
+msgid "Ukraine"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:275
+msgid "Poland"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:276
+msgid "Sweden"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:277
+msgid "Norway"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:278
+msgid "Denmark"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:279
+msgid "Finland"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:280
+msgid "Turkey"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:281
+msgid "Greece"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:282
+msgid "Israel"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:283
+msgid "Egypt"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:284
+msgid "Saudi Arabia"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:285
+msgid "United Arab Emirates"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:286
+msgid "Philippines"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:287
+msgid "Indonesia"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:288
+msgid "Malaysia"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:289
+msgid "Thailand"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:290
+msgid "Vietnam"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:294
+msgid "Simplified"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:294
+msgid "Traditional"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:295
+msgid "Cyrillic"
+msgstr ""
+
+#: ui/shared/views/settings/bcp47_languages.h:295
+msgid "Arabic script"
+msgstr ""
+
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:48
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:284
+#: ui/shared/views/settings/FontFamilyPicker.cpp:42
+#: ui/shared/views/settings/FontFamilyPicker.cpp:63
+#: ui/shared/views/settings/MediaSection.cpp:62
+#: ui/shared/views/settings/MediaSection.cpp:67
+msgid "System default"
+msgstr ""
+
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:195
+msgid "Preview off"
+msgstr ""
+
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:228
+msgid "Starting camera..."
+msgstr ""
+
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:285
+msgid "Device"
+msgstr ""
+
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:289
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:295
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:347
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:357
+#: ui/shared/views/settings/GeneralSection.cpp:142
+#: ui/shared/views/settings/LanguageGroup.cpp:13
+msgid "Auto"
+msgstr ""
+
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:291
+msgid "Resolution"
+msgstr ""
+
+#: ui/shared/views/settings/CameraSettingsPanel.cpp:297
+msgid "Pixel format"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:45
+msgid "never"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:52
+msgid "in the future"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:167
+#: ui/shared/views/settings/DevicesSection.cpp:425
+msgid "(no name)"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:170
+#: ui/shared/views/settings/DevicesSection.cpp:407
+msgid "This device"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:174
+#: ui/shared/views/settings/DevicesSection.cpp:395
+msgid "Confirmed"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:178
+#: ui/shared/views/settings/DevicesSection.cpp:399
+msgid "Unconfirmed"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:245
+msgid "Open in browser"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:246
+#, c++-format
+msgid "Open in browser ({0})"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:257
+msgid "I've confirmed"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:434
+msgid "Complete sign-out in the browser, then click \"I've confirmed\"."
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:450
+msgid "Working…"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:723
+msgid "Devices"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:730
+msgid ""
+"No keyring was available: your sign-in details are saved unencrypted on this "
+"computer."
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:737
+msgid "Exclude unconfirmed devices"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:746
+msgid ""
+"Only send encrypted messages to devices their owner has confirmed, and hide "
+"messages sent from devices that aren't. This device must be confirmed to "
+"send, and people whose clients don't confirm their devices won't see your "
+"messages."
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:762
+msgid "Don't send to people with unconfirmed devices"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:773
+msgid ""
+"Refuse to send a message while someone you confirmed has a device they "
+"haven't confirmed, or their digital identity has changed. Turn this off to "
+"send to every device regardless; you will no longer be warned about identity "
+"changes when sending."
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:790
+msgid "Message keys"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:792
+msgid "Export message keys…"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:801
+msgid "Import message keys…"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:811
+msgid "Danger zone"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:814
+msgid "Reset digital identity…"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:982
+msgid "Loading devices…"
+msgstr ""
+
+#: ui/shared/views/settings/DevicesSection.cpp:989
+msgid "No devices."
+msgstr ""
+
+#: ui/shared/views/settings/FontFamilyPicker.cpp:24
+#: ui/shared/views/settings/FontsEditor.cpp:216
+msgid "Font"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:35
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:92
+#: ui/shared/views/SettingsView.cpp:201
+#: ui/shared/views/shortcut_registry.cpp:440
+msgid "Messages"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:36
+msgid "Secondary text"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:38
+msgid "Headings"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:39
+msgid "Buttons"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:45
+#, c++-format
+msgid "{0} pt"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:66
+#, c++-format
+msgid "Decrease {0}"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:82
+#, c++-format
+msgid "Increase {0}"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:168
+#: ui/shared/views/settings/MessageLayoutPreview.cpp:36
+#: ui/shared/views/settings/RoomListPreview.cpp:31
+msgid "Alex"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:169
+msgid "The quick brown fox jumps over the lazy dog."
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:170
+msgid "Secondary text and hints"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:200
+#: ui/shared/views/settings/FontsEditor.cpp:203
+msgid "Base size"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:236
+msgid "Monospace font"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:254
+msgid "Adjust individual text types"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:290
+#, c++-format
+msgid "Reset {0}"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:298
+msgid "Reset to defaults"
+msgstr ""
+
+#: ui/shared/views/settings/FontsEditor.cpp:385
+#, c++-format
+msgid "System ({0} pt)"
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:28
+msgid ""
+"No system tray icon is available on this system, so closing the window "
+"always quits Tesseract."
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:34
+msgid "Closing the window quits Tesseract."
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:36
+msgid "Closing the window minimizes Tesseract to the taskbar."
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:41
+msgid ""
+"Closing the window hides it to the system tray. Tesseract keeps running - "
+"use the tray icon's Quit menu item to exit."
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:64
+msgid ""
+"Background prefetching, search indexing and bridge checks are always paused. "
+"Message sync and encryption are never affected."
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:68
+msgid "Background work always runs, even on battery."
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:72
+msgid ""
+"Pauses background prefetching, search indexing and bridge checks while on "
+"battery or when the system energy saver is on. Message sync and encryption "
+"are never affected."
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:87
+msgid "Startup"
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:90
+msgid "Launch Tesseract when you log in"
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:95
+msgid "Start minimized to system tray"
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:100
+msgid "When I close the window"
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:133
+msgid "Power"
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:138
+msgid "Low power mode"
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:143
+msgid "On"
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:208
+msgid "Minimize to taskbar"
+msgstr ""
+
+#: ui/shared/views/settings/GeneralSection.cpp:212
+msgid "Hide to system tray"
+msgstr ""
+
+#: ui/shared/views/settings/ImagePacksSection.cpp:17
+msgid "Your Sticker Pack"
+msgstr ""
+
+#: ui/shared/views/settings/ImagePacksSection.cpp:21
+msgid "Support older image packs"
+msgstr ""
+
+#: ui/shared/views/settings/ImagePacksSection.cpp:31
+msgid ""
+"Also reads image packs saved in the older format, and enables your personal "
+"image pack. Turn off to use only the current format."
+msgstr ""
+
+#: ui/shared/views/settings/ImagePacksSection.cpp:77
+msgid "Subscribed Packs"
+msgstr ""
+
+#: ui/shared/views/settings/ImagePacksSection.cpp:121
+#, c++-format
+msgid "Couldn't save the images: {0}"
+msgstr ""
+
+#: ui/shared/views/settings/KnownPacksList.cpp:47
+msgid "No image packs found yet."
+msgstr ""
+
+#: ui/shared/views/settings/LanguageGroup.cpp:9
+#: ui/shared/views/settings/LanguagePicker.cpp:16
+msgid "Language"
+msgstr ""
+
+#: ui/shared/views/settings/MediaSection.cpp:37
+#: ui/shared/views/settings/RoomMediaSection.cpp:60
+msgid "Always"
+msgstr ""
+
+#: ui/shared/views/settings/MediaSection.cpp:38
+msgid "In private rooms only"
+msgstr ""
+
+#: ui/shared/views/settings/MediaSection.cpp:39
+#: ui/shared/views/settings/RoomMediaSection.cpp:61
+msgid "Never"
+msgstr ""
+
+#: ui/shared/views/settings/MediaSection.cpp:46
+msgid "Pre-load full images while scrolling"
+msgstr ""
+
+#: ui/shared/views/settings/MediaSection.cpp:51
+msgid "Open images, videos and files in the system's default viewer"
+msgstr ""
+
+#: ui/shared/views/settings/MediaSection.cpp:57
+msgid "Audio devices"
+msgstr ""
+
+#: ui/shared/views/settings/MediaSection.cpp:63
+msgid "Microphone"
+msgstr ""
+
+#: ui/shared/views/settings/MediaSection.cpp:68
+msgid "Speaker"
+msgstr ""
+
+#: ui/shared/views/settings/MediaSection.cpp:72
+msgid "Camera"
+msgstr ""
+
+#: ui/shared/views/settings/MessageLayoutPreview.cpp:37
+#: ui/shared/views/settings/RoomListPreview.cpp:32
+msgid "Hello my friend!"
+msgstr ""
+
+#: ui/shared/views/settings/MessageLayoutPreview.cpp:46
+msgid "Hi! How are you?"
+msgstr ""
+
+#. TRANSLATORS: only what stands between the 1 and the zeros is used.
+#: ui/shared/views/settings/MessagesSection.cpp:23
+msgid "1,000"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:56
+msgid "Composer"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:59
+msgid "Replace text emoticons like :-) with emoji"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:64
+msgid "Send Google Maps / OpenStreetMap links as locations"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:75
+msgid ""
+"When a composed message is nothing but a Google Maps or OpenStreetMap link, "
+"send it as an interactive location instead of plain text. Resolving some "
+"link formats (shortlinks) requires an outbound network request to the maps "
+"provider before sending."
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:91
+msgid "Recompress images before sending (animated images are never changed)"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:97
+msgid "Show a formatting preview while typing"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:101
+msgid "Show formatting buttons"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:110
+msgid "Show room join/leave events"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:115
+msgid "Show deleted messages"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:122
+msgid "Show status emoji next to names"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:128
+msgid "Show timezone difference next to names"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:134
+msgid "Link previews"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:139
+msgid ""
+"Your homeserver doesn't provide link previews, so links you receive won't "
+"show a preview."
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:147
+msgid "Show link previews in encrypted rooms"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:153
+msgid "Include link previews in messages I send"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:156
+msgid "Fetch link previews directly instead of through my homeserver"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:182
+msgid ""
+"Ask your homeserver for previews of links in encrypted rooms. Your "
+"homeserver will see those links, and the linked sites can tell when you open "
+"the room. Previews the sender attached are always shown."
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:202
+msgid ""
+"Before sending a message that contains links, ask your homeserver for a "
+"preview of each link and attach it to the message, so recipients see it "
+"without fetching it themselves. Sending such messages can take a few seconds "
+"longer."
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:222
+msgid ""
+"Fetch the linked pages from this device instead of asking your homeserver, "
+"falling back to the homeserver if that fails. Every site you link will see "
+"your IP address. Addresses on your local network are never fetched."
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:241
+msgid "Index messages for search (stores decrypted text on this device)"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:253
+#: ui/shared/views/settings/MessagesSection.cpp:299
+msgid "Indexing your messages…"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:303
+msgid "up to date"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:303
+msgid "indexing…"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:305
+#, c++-format
+msgid "{0} message"
+msgid_plural "{0} messages"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:308
+#: ui/shared/views/SpaceRootView.cpp:495
+#, c++-format
+msgid "{0} room"
+msgid_plural "{0} rooms"
+msgstr[0] ""
+msgstr[1] ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:310
+#, c++-format
+msgid "{0} across {1} · {2}"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp:324
+#, c++-format
+msgid "Covers messages since {0}"
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:68
+#, c++-format
+msgid "Remove keyword \"{0}\""
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:146
+msgid "Enable notifications on this device"
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:151
+msgid "Hide message content in notifications"
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:156
+msgid "Show image & sticker previews in notifications"
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:163
+msgid "Mentions & Keywords"
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:170
+msgid "Notify me for @mentions"
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:181
+msgid "Notify me when @room is used"
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:192
+msgid "Notify me for all messages"
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:203
+msgid "Notify on keywords"
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:217
+msgid "Add a keyword…"
+msgstr ""
+
+#: ui/shared/views/settings/NotificationsSection.cpp:227
+msgid "Add"
+msgstr ""
+
+#: ui/shared/views/settings/PrivacySection.cpp:23
+msgid "Send and receive presence status"
+msgstr ""
+
+#: ui/shared/views/settings/PrivacySection.cpp:26
+msgid "Show avatars in invites"
+msgstr ""
+
+#: ui/shared/views/settings/PrivacySection.cpp:41
+#: ui/shared/views/settings/PrivacySection.cpp:52
+msgid "Data sharing"
+msgstr ""
+
+#: ui/shared/views/settings/PrivacySection.cpp:43
+msgid "Check for updates automatically"
+msgstr ""
+
+#: ui/shared/views/settings/PrivacySection.cpp:55
+msgid "Save a local crash report if the app crashes"
+msgstr ""
+
+#: ui/shared/views/settings/PrivacySection.cpp:64
+msgid ""
+"When enabled, a plain-text stack trace is written to a file on this device "
+"if the app crashes. Nothing is sent anywhere automatically — you can find "
+"and share the file yourself if you want to report a bug."
+msgstr ""
+
+#: ui/shared/views/settings/PronounsEditor.cpp:68
+msgid "Pronouns (e.g. she/her)"
+msgstr ""
+
+#: ui/shared/views/settings/PronounsEditor.cpp:95
+msgid "Remove pronoun language"
+msgstr ""
+
+#: ui/shared/views/settings/PronounsEditor.cpp:107
+msgid "+ Add language"
+msgstr ""
+
+#: ui/shared/views/settings/ProxyGroup.cpp:20
+msgid "Network"
+msgstr ""
+
+#: ui/shared/views/settings/ProxyGroup.cpp:24
+msgid "Use system proxy"
+msgstr ""
+
+#: ui/shared/views/settings/ProxyGroup.cpp:25
+msgid "No proxy"
+msgstr ""
+
+#: ui/shared/views/settings/ProxyGroup.cpp:26
+msgid "Manual"
+msgstr ""
+
+#: ui/shared/views/settings/ProxyGroup.cpp:36
+msgid "Proxy URL:"
+msgstr ""
+
+#: ui/shared/views/settings/ProxyGroup.cpp:39
+msgid "http://proxy.example.com:8080"
+msgstr ""
+
+#: ui/shared/views/settings/ProxyGroup.cpp:65
+msgid ""
+"HTTP and HTTPS proxies. Calls' audio/video can't go through an HTTP proxy."
+msgstr ""
+
+#: ui/shared/views/settings/ProxyGroup.cpp:70
+msgid "Enter a valid http:// or https:// proxy URL."
+msgstr ""
+
+#: ui/shared/views/settings/ProxyGroup.cpp:189
+msgid "Applied now. Calls use the new proxy after a restart."
+msgstr ""
+
+#: ui/shared/views/settings/ProxyGroup.cpp:190
+#: ui/shared/views/settings/RestartNotice.cpp:15
+msgid "Changes take effect after restart."
+msgstr ""
+
+#: ui/shared/views/settings/RestartNotice.cpp:19
+msgid "Restart now"
+msgstr ""
+
+#: ui/shared/views/settings/RoomBridgeSection.cpp:15
+msgid "Bridge Detection"
+msgstr ""
+
+#: ui/shared/views/settings/RoomBridgeSection.cpp:19
+msgid ""
+"Tesseract flagged this room as bridged to another chat network because a "
+"bridge bot in the room says so. That isn't always published correctly, so if "
+"this room isn't actually bridged, turn the override on below to stop "
+"treating it as one."
+msgstr ""
+
+#: ui/shared/views/settings/RoomBridgeSection.cpp:30
+msgid "This room isn't actually bridged"
+msgstr ""
+
+#: ui/shared/views/settings/RoomGeneralSection.cpp:358
+msgid "Copy room ID"
+msgstr ""
+
+#: ui/shared/views/settings/RoomGeneralSection.cpp:375
+msgid "Room ID"
+msgstr ""
+
+#: ui/shared/views/settings/RoomGeneralSection.cpp:456
+msgid "Room Address"
+msgstr ""
+
+#: ui/shared/views/settings/RoomListPreview.cpp:40
+msgid "Design"
+msgstr ""
+
+#: ui/shared/views/settings/RoomListPreview.cpp:42
+msgid "Sam"
+msgstr ""
+
+#: ui/shared/views/settings/RoomListPreview.cpp:43
+msgid "The new icons look great"
+msgstr ""
+
+#: ui/shared/views/settings/RoomListPreview.cpp:49
+msgid "Jordan"
+msgstr ""
+
+#: ui/shared/views/settings/RoomListPreview.cpp:52
+msgid "See you tomorrow"
+msgstr ""
+
+#: ui/shared/views/settings/RoomMediaSection.cpp:59
+msgid "Use global default"
+msgstr ""
+
+#: ui/shared/views/settings/RoomModerationSection.cpp:50
+#, c++-format
+msgid "Banned by {0}"
+msgstr ""
+
+#: ui/shared/views/settings/RoomModerationSection.cpp:59
+msgid "Unban"
+msgstr ""
+
+#: ui/shared/views/settings/RoomModerationSection.cpp:73
+msgid "Banned users"
+msgstr ""
+
+#: ui/shared/views/settings/RoomModerationSection.cpp:174
+msgid ""
+"Some bans may be missing: the room's member list did not fully load. Reopen "
+"settings to try again."
+msgstr ""
+
+#: ui/shared/views/settings/RoomModerationSection.cpp:182
+msgid "No banned users"
+msgstr ""
+
+#: ui/shared/views/settings/RoomModerationSection.cpp:204
+msgid "Show more"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:43
+msgid "This change would prevent you from editing permissions again."
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:55
+msgid ""
+"No one else in this room would be able to edit permissions if you did this."
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:84
+msgid "Default Role"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:88
+msgid "New members"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:96
+msgid "Send messages"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:98
+msgid "Remove messages sent by others"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:103
+msgid "Membership"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:107
+msgid "Invite users"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:110
+msgid "Kick users"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:113
+msgid "Ban users"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:117
+msgid "Calls"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:121
+msgid "Start calls"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:124
+msgid "Join calls"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:132
+msgid "Change settings"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:135
+msgid "Change permissions"
+msgstr ""
+
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:137
+msgid "Notify everyone (@room)"
+msgstr ""
+
+#: ui/shared/views/settings/RoomSecuritySection.cpp:31
+msgid "Once enabled, encryption cannot be turned off."
+msgstr ""
+
+#: ui/shared/views/settings/RoomSecuritySection.cpp:58
+msgid "Guest Access"
+msgstr ""
+
+#: ui/shared/views/settings/RoomSecuritySection.cpp:59
+msgid "Allow guests to join"
+msgstr ""
+
+#: ui/shared/views/settings/RoomSecuritySection.cpp:70
+msgid "History Visibility"
+msgstr ""
+
+#: ui/shared/views/settings/RoomSecuritySection.cpp:140
+#, c++-format
+msgid "{0} (managed elsewhere)"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:33
+msgid "Not supported"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:35
+msgid "Stable"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:46
+msgid "Single sign-on"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:50
+msgid "Token"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:74
+msgid "Software"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:90
+msgid "Matrix versions"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:96
+msgid "Maximum upload size"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:115
+msgid "Login methods"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:129
+msgid "Jump to date"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:133
+#: ui/shared/views/settings/ServerInfoPanel.cpp:137
+msgid "Profile fields"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:133
+#: ui/shared/views/settings/ServerInfoPanel.cpp:146
+msgid "Disabled by server"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:141
+msgid "QR code login"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:142
+msgid "Invite reasons"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:143
+msgid "Voice and video calls"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:145
+msgid "URL previews"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:146
+msgid "Enabled"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:153
+msgid "Allowed"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:153
+msgid "Not allowed"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:155
+msgid "Change password"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:156
+msgid "Change display name"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:161
+msgid "Default room version"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:253
+msgid "Server"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:254
+msgid "Features"
+msgstr ""
+
+#: ui/shared/views/settings/ServerInfoPanel.cpp:255
+msgid "Capabilities"
+msgstr ""
+
+#: ui/shared/views/settings/SettingsController.cpp:82
+msgid ""
+"The device is still signed in. Finish signing it out in the browser first."
+msgstr ""
+
+#: ui/shared/views/settings/SettingsController.cpp:86
+msgid "The server does not provide an account-management page."
+msgstr ""
+
+#: ui/shared/views/settings/StatusEditor.cpp:28
+msgid "Choose status emoji"
+msgstr ""
+
+#: ui/shared/views/settings/StatusEditor.cpp:44
+msgid "Clear status emoji"
+msgstr ""
+
+#: ui/shared/views/settings/StatusEditor.cpp:53
+msgid "What's your status?"
+msgstr ""
+
+#: ui/shared/views/settings/StorageGroup.cpp:40
+#, c++-format
+msgid "Hits: {0}  ·  Misses: {1}"
+msgstr ""
+
+#: ui/shared/views/settings/StorageGroup.cpp:45
+#, c++-format
+msgid "Hits: {0}  ·  Misses: {1}  ({2}% hit rate)"
+msgstr ""
+
+#: ui/shared/views/settings/StorageGroup.cpp:339
+msgid "Storage"
+msgstr ""
+
+#: ui/shared/views/settings/StorageGroup.cpp:341
+msgid "In-memory cache"
+msgstr ""
+
+#: ui/shared/views/settings/StorageGroup.cpp:342
+msgid "Local cache"
+msgstr ""
+
+#: ui/shared/views/settings/StorageGroup.cpp:343
+msgid "SDK store"
+msgstr ""
+
+#: ui/shared/views/settings/StorageGroup.cpp:345
+msgid "Clear all caches"
+msgstr ""
+
+#: ui/shared/views/settings/TimezonePicker.cpp:32
+msgid "Timezone (e.g. Europe/London)"
 msgstr ""
 
 #: ui/shared/views/SettingsView.cpp:85
@@ -5305,13 +8160,6 @@ msgstr ""
 msgid "Appearance"
 msgstr ""
 
-#: ui/shared/views/SettingsView.cpp:201
-#: ui/shared/views/settings/FontsEditor.cpp:35
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:92
-#: ui/shared/views/shortcut_registry.cpp:440
-msgid "Messages"
-msgstr ""
-
 #: ui/shared/views/SettingsView.cpp:202
 msgid "Media & Calls"
 msgstr ""
@@ -5320,23 +8168,12 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-#: ui/shared/views/SettingsView.cpp:207
-#: ui/shared/views/settings/AboutSection.cpp:58
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:128
-msgid "Advanced"
-msgstr ""
-
 #: ui/shared/views/SettingsView.cpp:277
 msgid "Log out?"
 msgstr ""
 
 #: ui/shared/views/SettingsView.cpp:278
 msgid "You will need to sign in again to access your messages."
-msgstr ""
-
-#: ui/shared/views/SettingsView.cpp:279
-#: ui/shared/views/settings/AccountSection.cpp:1081
-msgid "Log Out"
 msgstr ""
 
 #: ui/shared/views/SettingsView.cpp:295
@@ -5375,6 +8212,295 @@ msgstr ""
 #: ui/shared/views/SettingsView.cpp:1390
 #, c++-format
 msgid "Could not remove keyword \"{0}\""
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:52
+msgid "Show keyboard shortcuts"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:57
+msgid "Jump to a room"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:62
+msgid "Find in this room"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:67
+msgid "Search your messages"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:69
+msgid "Show room info"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:70 ui/windows/src/main.cpp:509
+msgid "Open settings"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:71
+msgid "Add a room"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:72
+msgid "Insert an emoji"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:77
+msgid "Move to the next / previous control"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:82
+msgid "Activate the focused control"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:85
+msgid "Open the menu for the focused item"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:89
+msgid "Close the open dialog, panel or menu"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:96
+msgid "Go back to the previous room"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:101
+msgid "Go forward to the next room"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:107
+msgid "Cycle through recent rooms"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:112
+msgid "Cycle through recent rooms backward"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:117
+msgid "Scroll up / down a page"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:122
+msgid "Scroll to the top / bottom"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:129
+msgid "Select the previous / next message"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:134
+msgid "Move a page of messages up / down"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:139
+msgid "Select the oldest loaded message"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:144
+msgid "Select the newest message"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:149
+msgid "Jump to the first unread message"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:154
+msgid "Step through links and attachments in a message"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:159
+msgid "Open the selected part or the message's actions"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:164
+msgid "Copy the selected text or message"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:169
+msgid "Go back to the message box"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:176
+msgid "Send the message"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:181
+msgid "Start a new line"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:186
+msgid "Edit your last message (in an empty message box)"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:188
+msgid "Bold"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:189
+msgid "Italic"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:193
+msgid "Strikethrough"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:198
+msgid "Inline code"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:204
+msgid "Code block"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:206
+msgid "Link"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:211
+msgid "Quote"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:218
+msgid "Move through suggestions and results"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:223
+msgid "Choose the highlighted suggestion"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:228
+msgid "Choose a skin tone for the selected emoji"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:233
+msgid "Remove the selected room from the space"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:240
+msgid "Move by day / week"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:245
+msgid "Go to the start / end of the week"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:260
+msgid "Previous year"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:265
+msgid "Next year"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:270
+msgid "Go to today"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:275
+msgid "Pick the selected date"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:283
+msgid "Zoom in"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:288
+msgid "Zoom out"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:293
+msgid "Fit the image to the window"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:298
+msgid "Pan a zoomed image"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:303
+msgid "Play / pause media"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:308
+msgid "Skip back 5 seconds"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:313
+msgid "Skip forward 5 seconds"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:318
+msgid "Restart the video"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:325
+msgid "Previous item in a gallery"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:330
+msgid "Next item in a gallery"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:339
+msgid "Walk forward"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:344
+msgid "Walk back"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:346
+msgid "Strafe left"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:347
+msgid "Strafe right"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:348
+msgid "Turn left"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:352
+msgid "Turn right"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:358
+msgid "Look around"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:360
+msgid "Drag"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:364
+msgid "Show or hide the world's buttons"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:438
+msgid "Navigation"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:442
+msgid "Message box"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:444
+msgid "Pickers and lists"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:446
+msgid "Date picker"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:448
+msgid "Media viewer"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp:450
+#: ui/shared/views/world/world_transfer.cpp:436
+msgid "World"
 msgstr ""
 
 #: ui/shared/views/SkinTonePopover.cpp:20
@@ -5588,14 +8714,6 @@ msgstr ""
 #: ui/shared/views/SpaceRootView.cpp:165
 msgid "Space settings"
 msgstr ""
-
-#: ui/shared/views/SpaceRootView.cpp:495
-#: ui/shared/views/settings/MessagesSection.cpp:308
-#, c++-format
-msgid "{0} room"
-msgid_plural "{0} rooms"
-msgstr[0] ""
-msgstr[1] ""
 
 #: ui/shared/views/SpaceRootView.cpp:500
 #, c++-format
@@ -6173,28 +9291,6 @@ msgstr ""
 msgid "In a call"
 msgstr ""
 
-#: ui/shared/views/UserProfilePanel.cpp:683
-#: ui/shared/views/settings/AccountSection.cpp:777
-#: ui/shared/views/settings/AccountSection.cpp:922
-msgid "Pronouns"
-msgstr ""
-
-#: ui/shared/views/UserProfilePanel.cpp:684
-#: ui/shared/views/settings/AccountSection.cpp:569
-msgid "Timezone"
-msgstr ""
-
-#: ui/shared/views/UserProfilePanel.cpp:685
-#: ui/shared/views/settings/AccountSection.cpp:569
-msgid "Bio"
-msgstr ""
-
-#: ui/shared/views/UserProfilePanel.cpp:686
-#: ui/shared/views/settings/AccountSection.cpp:777
-#: ui/shared/views/settings/AccountSection.cpp:941
-msgid "Status"
-msgstr ""
-
 #: ui/shared/views/UserProfilePanel.cpp:687
 msgid "Activity"
 msgstr ""
@@ -6232,3096 +9328,6 @@ msgstr ""
 
 #: ui/shared/views/WorldConsentDialog.cpp:175
 msgid "Don't run"
-msgstr ""
-
-#: ui/shared/views/media_utils.h:145
-#: ui/shared/views/settings/RoomSecuritySection.cpp:139
-msgid "Knock+Restricted"
-msgstr ""
-
-#: ui/shared/views/media_utils.h:149
-#: ui/shared/views/settings/RoomSecuritySection.cpp:41
-msgid "Invite only"
-msgstr ""
-
-#: ui/shared/views/media_utils.h:155
-#: ui/shared/views/settings/DevicesSection.cpp:392
-msgid "Unknown"
-msgstr ""
-
-#: ui/shared/views/media_viewer_items.cpp:232
-msgid "Save image"
-msgstr ""
-
-#: ui/shared/views/media_viewer_items.cpp:240
-msgid "Save video"
-msgstr ""
-
-#: ui/shared/views/media_viewer_items.cpp:250
-msgid "Videos"
-msgstr ""
-
-#: ui/shared/views/media_viewer_items.cpp:256
-msgid "Save audio"
-msgstr ""
-
-#: ui/shared/views/media_viewer_items.cpp:273
-msgid "Save file"
-msgstr ""
-
-#: ui/shared/views/poll_logic.cpp:92
-#, c++-format
-msgid "Poll ended · {0} vote"
-msgid_plural "Poll ended · {0} votes"
-msgstr[0] ""
-msgstr[1] ""
-
-#: ui/shared/views/poll_logic.cpp:96
-#, c++-format
-msgid "{0} vote"
-msgid_plural "{0} votes"
-msgstr[0] ""
-msgstr[1] ""
-
-#: ui/shared/views/poll_logic.cpp:98
-msgid "Results will be shown when the poll ends"
-msgstr ""
-
-#: ui/shared/views/poll_logic.cpp:111
-msgid "Select one option"
-msgstr ""
-
-#: ui/shared/views/poll_logic.cpp:114
-#, c++-format
-msgid "Select up to {0} option"
-msgid_plural "Select up to {0} options"
-msgstr[0] ""
-msgstr[1] ""
-
-#: ui/shared/views/power_level_presets.h:35
-#: ui/shared/views/power_level_presets.h:95
-msgid "Moderator"
-msgstr ""
-
-#: ui/shared/views/power_level_presets.h:39
-#: ui/shared/views/power_level_presets.h:93
-msgid "Admin"
-msgstr ""
-
-#: ui/shared/views/power_level_presets.h:91
-msgid "Owner"
-msgstr ""
-
-#: ui/shared/views/power_level_presets.h:97
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:32
-#, c++-format
-msgid "Custom ({0})"
-msgstr ""
-
-#: ui/shared/views/presence_text.h:46 ui/shared/views/presence_text.h:53
-#: ui/shared/views/settings/DevicesSection.cpp:60
-msgid "just now"
-msgstr ""
-
-#: ui/shared/views/presence_text.h:70
-#: ui/shared/views/settings/DevicesSection.cpp:78
-#, c++-format
-msgid "{0}mo"
-msgstr ""
-
-#: ui/shared/views/presence_text.h:84
-#, c++-format
-msgid "Last seen {0}"
-msgstr ""
-
-#: ui/shared/views/presence_text.h:95
-msgid "Online"
-msgstr ""
-
-#: ui/shared/views/presence_text.h:99
-msgid "Active now"
-msgstr ""
-
-#: ui/shared/views/presence_text.h:104
-msgid "Away"
-msgstr ""
-
-#: ui/shared/views/presence_text.h:105
-#, c++-format
-msgid "Away, last seen {0}"
-msgstr ""
-
-#: ui/shared/views/room_chip_strip.cpp:83
-msgid "Unnamed"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:17
-msgid "Dog"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:17
-msgid "Cat"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:17
-msgid "Lion"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:17
-msgid "Horse"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:18
-msgid "Unicorn"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:18
-msgid "Pig"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:18
-msgid "Elephant"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:18
-msgid "Rabbit"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:19
-msgid "Panda"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:19
-msgid "Rooster"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:19
-msgid "Penguin"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:19
-msgid "Turtle"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:20
-msgid "Fish"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:20
-msgid "Octopus"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:20
-msgid "Butterfly"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:20
-msgid "Flower"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:21
-msgid "Tree"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:21
-msgid "Cactus"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:21
-msgid "Mushroom"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:21
-msgid "Globe"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:22
-msgid "Moon"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:22
-msgid "Cloud"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:22
-msgid "Fire"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:22
-msgid "Banana"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:23
-msgid "Apple"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:23
-msgid "Strawberry"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:23
-msgid "Corn"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:23
-msgid "Pizza"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:24
-msgid "Cake"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:24
-msgid "Heart"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:24
-msgid "Smiley"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:24
-msgid "Robot"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:25
-msgid "Hat"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:25
-msgid "Glasses"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:25
-msgid "Spanner"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:25
-msgid "Santa"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:26
-msgid "Thumbs Up"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:26
-msgid "Umbrella"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:26
-msgid "Hourglass"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:26
-msgid "Clock"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:27
-msgid "Gift"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:27
-msgid "Light Bulb"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:27
-msgid "Book"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:27
-msgid "Pencil"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:28
-msgid "Paperclip"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:28
-msgid "Scissors"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:28
-msgid "Lock"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:28
-msgid "Key"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:29
-msgid "Hammer"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:29
-msgid "Telephone"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:29
-msgid "Flag"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:29
-msgid "Train"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:30
-msgid "Bicycle"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:30
-msgid "Aeroplane"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:30
-msgid "Rocket"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:30
-msgid "Trophy"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:31
-msgid "Ball"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:31
-msgid "Guitar"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:31
-msgid "Trumpet"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:31
-msgid "Bell"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:32
-msgid "Anchor"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:32
-msgid "Headphones"
-msgstr ""
-
-#: ui/shared/views/sas_emoji_tiles.cpp:32
-msgid "Folder"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:39
-msgid "(image)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:43
-msgid "(file)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:47
-msgid "(voice)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:51
-msgid "(audio)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:55
-msgid "(video)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:59
-msgid "(gallery)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:63
-msgid "(message)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:67
-msgid "(sticker)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:71
-msgid "(deleted)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:75
-msgid "(unavailable)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:79
-msgid "(poll)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:79
-#, c++-format
-msgid "(poll) {0}"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:85
-msgid "🔒 Sent before you joined this room"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:89
-msgid "🔒 Sender's identity changed since you verified them"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:93
-msgid "🔒 Sender's device is not signed"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:97
-msgid "🔒 Sender's device is unknown"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:101
-msgid "🔒 History unavailable (key backup is off)"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:105
-msgid "🔒 Sender blocked this device"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:109
-msgid "🔒 Key was not shared with this device"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:113
-msgid "🔒 Verify this device to access history"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:117
-msgid "🔒 Unable to decrypt"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:123
-msgid "cleared all pinned messages"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:127
-msgid "pinned a message"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:131
-msgid "unpinned a message"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:143
-msgid "changed the pinned messages"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:153
-#, c++-format
-msgid "Couldn't save your room layout: {0}"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:154
-msgid "The reset was cancelled."
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:155
-msgid "Couldn't load GIF"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:156
-msgid "Enter your recovery key or passphrase."
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:157
-msgid "No recovery key is set up for this account."
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:158
-msgid "The passphrase must not be empty."
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:159
-msgid "Your homeserver took too long to respond"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:160
-#, c++-format
-msgid "{0} took too long to respond"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:161
-#, c++-format
-msgid "Invalid server name: {0}"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:162
-msgid "Room not found"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:163
-msgid "Space not found"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:164
-msgid "Invalid user ID"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:165
-msgid "Invalid room ID or alias"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:166
-msgid "Couldn't find a server to route this room through"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:167
-#, c++-format
-msgid "Network error: {0}"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:168
-#, c++-format
-msgid "Server error: {0}"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:169
-msgid "Couldn't download the image"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:170
-msgid "Not a valid web address"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:171
-msgid "Couldn't find your membership in this room"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:172
-msgid "The encrypted sticker is too large to save"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:173
-#, c++-format
-msgid "Couldn't download the encrypted sticker: {0}"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:174
-msgid "Downloading the encrypted sticker timed out"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:175
-msgid "The encrypted sticker is not an image"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:176
-#, c++-format
-msgid "Couldn't upload the sticker: {0}"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:177
-msgid "Save the sticker before adding it to favourites"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:178
-msgid "That shortcode does not exist"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:179
-msgid "Couldn't read the room's packs; nothing was changed"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:180
-#, c++-format
-msgid "Couldn't save the image pack: {0}"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:182
-msgid ""
-"Your personal sticker pack is turned off. Turn on “Support older image "
-"packs” in Settings → Emojis & Stickers."
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:184
-msgid "Signing in the other device failed"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:186
-msgid "This message could not be decrypted, so it can't be forwarded"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:187
-#, c++-format
-msgid "{0} events can't be forwarded"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:188
-msgid "This message has nothing that can be forwarded"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:189
-msgid "This message is too large to forward"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:190
-msgid "Sign-in was interrupted; start again"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:192
-msgid "The sign-in in the browser was not completed in time; start again"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:194
-msgid "Another export is already running"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:195
-msgid "The export stopped making progress"
-msgstr ""
-
-#: ui/shared/views/sdk_text.cpp:196
-#, c++-format
-msgid "Export failed: {0}"
-msgstr ""
-
-#: ui/shared/views/send_block.cpp:29
-msgid "someone in this room"
-msgstr ""
-
-#: ui/shared/views/send_block.cpp:84
-#, c++-format
-msgid "{0}'s digital identity was reset"
-msgid_plural "The digital identities of {0} were reset"
-msgstr[0] ""
-msgstr[1] ""
-
-#: ui/shared/views/send_block.cpp:90
-#, c++-format
-msgid "{0} has a device that isn't confirmed by its owner"
-msgid_plural "{0} have devices that aren't confirmed by their owners"
-msgstr[0] ""
-msgstr[1] ""
-
-#: ui/shared/views/send_block.cpp:97
-msgid "This device must be confirmed before it can send messages"
-msgstr ""
-
-#: ui/shared/views/send_block.cpp:112
-#, c++-format
-msgid ""
-"{0}, so the message wasn't sent. You can withdraw your verification, which "
-"lets it go through; you can verify them again later from their profile."
-msgstr ""
-
-#: ui/shared/views/send_block.cpp:119
-#, c++-format
-msgid ""
-"{0}, so the message wasn't sent. It can be sent once they confirm or sign "
-"out that device. You can also discard the message, or turn off this check in "
-"Settings."
-msgstr ""
-
-#: ui/shared/views/send_block.cpp:124
-#, c++-format
-msgid "{0}, so the message wasn't sent."
-msgstr ""
-
-#: ui/shared/views/settings/AccountSection.cpp:147
-msgid "Display name"
-msgstr ""
-
-#: ui/shared/views/settings/AccountSection.cpp:592
-msgid "Detect automatically"
-msgstr ""
-
-#: ui/shared/views/settings/AccountSection.cpp:596
-msgid "Short biography"
-msgstr ""
-
-#: ui/shared/views/settings/AdvancedSection.cpp:18
-#: ui/shared/views/settings/MessagesSection.cpp:107
-msgid "Timeline"
-msgstr ""
-
-#: ui/shared/views/settings/AdvancedSection.cpp:20
-msgid "Show state events in the timeline"
-msgstr ""
-
-#: ui/shared/views/settings/AdvancedSection.cpp:23
-msgid "Developer"
-msgstr ""
-
-#: ui/shared/views/settings/AdvancedSection.cpp:26
-msgid "Enable developer mode"
-msgstr ""
-
-#: ui/shared/views/settings/AdvancedSection.cpp:30
-msgid "Show unhandled events in the timeline"
-msgstr ""
-
-#: ui/shared/views/settings/AdvancedSection.cpp:45
-msgid "Open Activity Monitor"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:35
-msgid "Your own messages appear on the right, in a subtle rounded bubble."
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:38
-msgid ""
-"A monospaced, mIRC-style timeline: every line is \"[time] <nick>\" with a "
-"colour per person."
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:43
-msgid "Every message is flush left, with the sender's avatar in the gutter."
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:79
-msgid "Theme"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:83
-msgid "Light"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:84
-msgid "Dark"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:93
-msgid "Accent color"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:113
-msgid "The theme follows your system's high contrast setting."
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:122
-msgid "Animate avatars"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:130
-msgid "Layout"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:132
-msgid "Message layout"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:145
-msgid "Classic"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:146
-msgid "Bubbles"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:147
-msgid "IRC"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:161
-msgid "Show my name and avatar"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:169
-msgid "Center system messages"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:236
-#: ui/shared/views/settings/AppearanceSection.cpp:247
-msgid "Timeline width"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:270
-msgid "Timeline position"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:273
-msgid "Left"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:274
-msgid "Centered"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:301
-msgid "Fonts"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:323
-#: ui/shared/views/settings/FontsEditor.cpp:37
-msgid "Room list"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:337
-msgid "Normal"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:338
-msgid "Compact"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:343
-msgid "Compact shows only room names, with smaller avatars."
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:379
-msgid "Group unread rooms"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:384
-msgid "Group inactive rooms"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:391
-msgid "1 week"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:392
-msgid "2 weeks"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:393
-msgid "1 month"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:394
-msgid "3 months"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:395
-msgid "6 months"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:403
-msgid "Scroll to rooms with new messages"
-msgstr ""
-
-#: ui/shared/views/settings/AppearanceSection.cpp:424
-#, c++-format
-msgid "{0}%"
-msgstr ""
-
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:48
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:284
-#: ui/shared/views/settings/FontFamilyPicker.cpp:42
-#: ui/shared/views/settings/FontFamilyPicker.cpp:63
-#: ui/shared/views/settings/MediaSection.cpp:62
-#: ui/shared/views/settings/MediaSection.cpp:67
-msgid "System default"
-msgstr ""
-
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:195
-msgid "Preview off"
-msgstr ""
-
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:228
-msgid "Starting camera..."
-msgstr ""
-
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:285
-msgid "Device"
-msgstr ""
-
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:289
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:295
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:347
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:357
-#: ui/shared/views/settings/GeneralSection.cpp:142
-#: ui/shared/views/settings/LanguageGroup.cpp:13
-msgid "Auto"
-msgstr ""
-
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:291
-msgid "Resolution"
-msgstr ""
-
-#: ui/shared/views/settings/CameraSettingsPanel.cpp:297
-msgid "Pixel format"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:45
-msgid "never"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:52
-msgid "in the future"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:167
-#: ui/shared/views/settings/DevicesSection.cpp:425
-msgid "(no name)"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:170
-#: ui/shared/views/settings/DevicesSection.cpp:407
-msgid "This device"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:174
-#: ui/shared/views/settings/DevicesSection.cpp:395
-msgid "Confirmed"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:178
-#: ui/shared/views/settings/DevicesSection.cpp:399
-msgid "Unconfirmed"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:245
-msgid "Open in browser"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:246
-#, c++-format
-msgid "Open in browser ({0})"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:257
-msgid "I've confirmed"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:434
-msgid "Complete sign-out in the browser, then click \"I've confirmed\"."
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:450
-msgid "Working…"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:723
-msgid "Devices"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:730
-msgid ""
-"No keyring was available: your sign-in details are saved unencrypted on this "
-"computer."
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:737
-msgid "Exclude unconfirmed devices"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:746
-msgid ""
-"Only send encrypted messages to devices their owner has confirmed, and hide "
-"messages sent from devices that aren't. This device must be confirmed to "
-"send, and people whose clients don't confirm their devices won't see your "
-"messages."
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:762
-msgid "Don't send to people with unconfirmed devices"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:773
-msgid ""
-"Refuse to send a message while someone you confirmed has a device they "
-"haven't confirmed, or their digital identity has changed. Turn this off to "
-"send to every device regardless; you will no longer be warned about identity "
-"changes when sending."
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:790
-msgid "Message keys"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:792
-msgid "Export message keys…"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:801
-msgid "Import message keys…"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:811
-msgid "Danger zone"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:814
-msgid "Reset digital identity…"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:982
-msgid "Loading devices…"
-msgstr ""
-
-#: ui/shared/views/settings/DevicesSection.cpp:989
-msgid "No devices."
-msgstr ""
-
-#: ui/shared/views/settings/FontFamilyPicker.cpp:24
-#: ui/shared/views/settings/FontsEditor.cpp:216
-msgid "Font"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:36
-msgid "Secondary text"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:38
-msgid "Headings"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:39
-msgid "Buttons"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:45
-#, c++-format
-msgid "{0} pt"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:66
-#, c++-format
-msgid "Decrease {0}"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:82
-#, c++-format
-msgid "Increase {0}"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:168
-#: ui/shared/views/settings/MessageLayoutPreview.cpp:36
-#: ui/shared/views/settings/RoomListPreview.cpp:31
-msgid "Alex"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:169
-msgid "The quick brown fox jumps over the lazy dog."
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:170
-msgid "Secondary text and hints"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:200
-#: ui/shared/views/settings/FontsEditor.cpp:203
-msgid "Base size"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:236
-msgid "Monospace font"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:254
-msgid "Adjust individual text types"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:290
-#, c++-format
-msgid "Reset {0}"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:298
-msgid "Reset to defaults"
-msgstr ""
-
-#: ui/shared/views/settings/FontsEditor.cpp:385
-#, c++-format
-msgid "System ({0} pt)"
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:28
-msgid ""
-"No system tray icon is available on this system, so closing the window "
-"always quits Tesseract."
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:34
-msgid "Closing the window quits Tesseract."
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:36
-msgid "Closing the window minimizes Tesseract to the taskbar."
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:41
-msgid ""
-"Closing the window hides it to the system tray. Tesseract keeps running - "
-"use the tray icon's Quit menu item to exit."
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:64
-msgid ""
-"Background prefetching, search indexing and bridge checks are always paused. "
-"Message sync and encryption are never affected."
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:68
-msgid "Background work always runs, even on battery."
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:72
-msgid ""
-"Pauses background prefetching, search indexing and bridge checks while on "
-"battery or when the system energy saver is on. Message sync and encryption "
-"are never affected."
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:87
-msgid "Startup"
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:90
-msgid "Launch Tesseract when you log in"
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:95
-msgid "Start minimized to system tray"
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:100
-msgid "When I close the window"
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:133
-msgid "Power"
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:138
-msgid "Low power mode"
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:143
-msgid "On"
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:208
-msgid "Minimize to taskbar"
-msgstr ""
-
-#: ui/shared/views/settings/GeneralSection.cpp:212
-msgid "Hide to system tray"
-msgstr ""
-
-#: ui/shared/views/settings/ImagePacksSection.cpp:17
-msgid "Your Sticker Pack"
-msgstr ""
-
-#: ui/shared/views/settings/ImagePacksSection.cpp:21
-msgid "Support older image packs"
-msgstr ""
-
-#: ui/shared/views/settings/ImagePacksSection.cpp:31
-msgid ""
-"Also reads image packs saved in the older format, and enables your personal "
-"image pack. Turn off to use only the current format."
-msgstr ""
-
-#: ui/shared/views/settings/ImagePacksSection.cpp:77
-msgid "Subscribed Packs"
-msgstr ""
-
-#: ui/shared/views/settings/ImagePacksSection.cpp:121
-#, c++-format
-msgid "Couldn't save the images: {0}"
-msgstr ""
-
-#: ui/shared/views/settings/KnownPacksList.cpp:47
-msgid "No image packs found yet."
-msgstr ""
-
-#: ui/shared/views/settings/LanguageGroup.cpp:9
-#: ui/shared/views/settings/LanguagePicker.cpp:16
-msgid "Language"
-msgstr ""
-
-#: ui/shared/views/settings/LanguageGroup.cpp:14
-#: ui/shared/views/settings/bcp47_languages.h:72
-msgid "English"
-msgstr ""
-
-#: ui/shared/views/settings/LanguageGroup.cpp:15
-#: ui/shared/views/settings/bcp47_languages.h:183
-msgid "Spanish"
-msgstr ""
-
-#: ui/shared/views/settings/LanguageGroup.cpp:16
-#: ui/shared/views/settings/bcp47_languages.h:81
-msgid "French"
-msgstr ""
-
-#: ui/shared/views/settings/LanguageGroup.cpp:17
-#: ui/shared/views/settings/bcp47_languages.h:88
-msgid "German"
-msgstr ""
-
-#: ui/shared/views/settings/LanguageGroup.cpp:18
-#: ui/shared/views/settings/bcp47_languages.h:205
-msgid "Ukrainian"
-msgstr ""
-
-#: ui/shared/views/settings/LanguageGroup.cpp:19
-#: ui/shared/views/settings/bcp47_languages.h:150
-msgid "Norwegian Bokmål"
-msgstr ""
-
-#: ui/shared/views/settings/LanguageGroup.cpp:20
-#: ui/shared/views/settings/bcp47_languages.h:162
-msgid "Portuguese"
-msgstr ""
-
-#: ui/shared/views/settings/LanguageGroup.cpp:21
-#: ui/shared/views/settings/bcp47_languages.h:163
-msgid "Portuguese (Brazil)"
-msgstr ""
-
-#: ui/shared/views/settings/MediaSection.cpp:37
-#: ui/shared/views/settings/RoomMediaSection.cpp:60
-msgid "Always"
-msgstr ""
-
-#: ui/shared/views/settings/MediaSection.cpp:38
-msgid "In private rooms only"
-msgstr ""
-
-#: ui/shared/views/settings/MediaSection.cpp:39
-#: ui/shared/views/settings/RoomMediaSection.cpp:61
-msgid "Never"
-msgstr ""
-
-#: ui/shared/views/settings/MediaSection.cpp:46
-msgid "Pre-load full images while scrolling"
-msgstr ""
-
-#: ui/shared/views/settings/MediaSection.cpp:51
-msgid "Open images, videos and files in the system's default viewer"
-msgstr ""
-
-#: ui/shared/views/settings/MediaSection.cpp:57
-msgid "Audio devices"
-msgstr ""
-
-#: ui/shared/views/settings/MediaSection.cpp:63
-msgid "Microphone"
-msgstr ""
-
-#: ui/shared/views/settings/MediaSection.cpp:68
-msgid "Speaker"
-msgstr ""
-
-#: ui/shared/views/settings/MediaSection.cpp:72
-msgid "Camera"
-msgstr ""
-
-#: ui/shared/views/settings/MessageLayoutPreview.cpp:37
-#: ui/shared/views/settings/RoomListPreview.cpp:32
-msgid "Hello my friend!"
-msgstr ""
-
-#: ui/shared/views/settings/MessageLayoutPreview.cpp:46
-msgid "Hi! How are you?"
-msgstr ""
-
-#. TRANSLATORS: only what stands between the 1 and the zeros is used.
-#: ui/shared/views/settings/MessagesSection.cpp:23
-msgid "1,000"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:56
-msgid "Composer"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:59
-msgid "Replace text emoticons like :-) with emoji"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:64
-msgid "Send Google Maps / OpenStreetMap links as locations"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:75
-msgid ""
-"When a composed message is nothing but a Google Maps or OpenStreetMap link, "
-"send it as an interactive location instead of plain text. Resolving some "
-"link formats (shortlinks) requires an outbound network request to the maps "
-"provider before sending."
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:91
-msgid "Recompress images before sending (animated images are never changed)"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:97
-msgid "Show a formatting preview while typing"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:101
-msgid "Show formatting buttons"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:110
-msgid "Show room join/leave events"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:115
-msgid "Show deleted messages"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:122
-msgid "Show status emoji next to names"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:128
-msgid "Show timezone difference next to names"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:134
-msgid "Link previews"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:139
-msgid ""
-"Your homeserver doesn't provide link previews, so links you receive won't "
-"show a preview."
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:147
-msgid "Show link previews in encrypted rooms"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:153
-msgid "Include link previews in messages I send"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:156
-msgid "Fetch link previews directly instead of through my homeserver"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:182
-msgid ""
-"Ask your homeserver for previews of links in encrypted rooms. Your "
-"homeserver will see those links, and the linked sites can tell when you open "
-"the room. Previews the sender attached are always shown."
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:202
-msgid ""
-"Before sending a message that contains links, ask your homeserver for a "
-"preview of each link and attach it to the message, so recipients see it "
-"without fetching it themselves. Sending such messages can take a few seconds "
-"longer."
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:222
-msgid ""
-"Fetch the linked pages from this device instead of asking your homeserver, "
-"falling back to the homeserver if that fails. Every site you link will see "
-"your IP address. Addresses on your local network are never fetched."
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:241
-msgid "Index messages for search (stores decrypted text on this device)"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:253
-#: ui/shared/views/settings/MessagesSection.cpp:299
-msgid "Indexing your messages…"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:303
-msgid "up to date"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:303
-msgid "indexing…"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:305
-#, c++-format
-msgid "{0} message"
-msgid_plural "{0} messages"
-msgstr[0] ""
-msgstr[1] ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:310
-#, c++-format
-msgid "{0} across {1} · {2}"
-msgstr ""
-
-#: ui/shared/views/settings/MessagesSection.cpp:324
-#, c++-format
-msgid "Covers messages since {0}"
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:68
-#, c++-format
-msgid "Remove keyword \"{0}\""
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:146
-msgid "Enable notifications on this device"
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:151
-msgid "Hide message content in notifications"
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:156
-msgid "Show image & sticker previews in notifications"
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:163
-msgid "Mentions & Keywords"
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:170
-msgid "Notify me for @mentions"
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:181
-msgid "Notify me when @room is used"
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:192
-msgid "Notify me for all messages"
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:203
-msgid "Notify on keywords"
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:217
-msgid "Add a keyword…"
-msgstr ""
-
-#: ui/shared/views/settings/NotificationsSection.cpp:227
-msgid "Add"
-msgstr ""
-
-#: ui/shared/views/settings/PrivacySection.cpp:23
-msgid "Send and receive presence status"
-msgstr ""
-
-#: ui/shared/views/settings/PrivacySection.cpp:26
-msgid "Show avatars in invites"
-msgstr ""
-
-#: ui/shared/views/settings/PrivacySection.cpp:41
-#: ui/shared/views/settings/PrivacySection.cpp:52
-msgid "Data sharing"
-msgstr ""
-
-#: ui/shared/views/settings/PrivacySection.cpp:43
-msgid "Check for updates automatically"
-msgstr ""
-
-#: ui/shared/views/settings/PrivacySection.cpp:55
-msgid "Save a local crash report if the app crashes"
-msgstr ""
-
-#: ui/shared/views/settings/PrivacySection.cpp:64
-msgid ""
-"When enabled, a plain-text stack trace is written to a file on this device "
-"if the app crashes. Nothing is sent anywhere automatically — you can find "
-"and share the file yourself if you want to report a bug."
-msgstr ""
-
-#: ui/shared/views/settings/PronounsEditor.cpp:68
-msgid "Pronouns (e.g. she/her)"
-msgstr ""
-
-#: ui/shared/views/settings/PronounsEditor.cpp:95
-msgid "Remove pronoun language"
-msgstr ""
-
-#: ui/shared/views/settings/PronounsEditor.cpp:107
-msgid "+ Add language"
-msgstr ""
-
-#: ui/shared/views/settings/ProxyGroup.cpp:20
-msgid "Network"
-msgstr ""
-
-#: ui/shared/views/settings/ProxyGroup.cpp:24
-msgid "Use system proxy"
-msgstr ""
-
-#: ui/shared/views/settings/ProxyGroup.cpp:25
-msgid "No proxy"
-msgstr ""
-
-#: ui/shared/views/settings/ProxyGroup.cpp:26
-msgid "Manual"
-msgstr ""
-
-#: ui/shared/views/settings/ProxyGroup.cpp:36
-msgid "Proxy URL:"
-msgstr ""
-
-#: ui/shared/views/settings/ProxyGroup.cpp:39
-msgid "http://proxy.example.com:8080"
-msgstr ""
-
-#: ui/shared/views/settings/ProxyGroup.cpp:65
-msgid ""
-"HTTP and HTTPS proxies. Calls' audio/video can't go through an HTTP proxy."
-msgstr ""
-
-#: ui/shared/views/settings/ProxyGroup.cpp:70
-msgid "Enter a valid http:// or https:// proxy URL."
-msgstr ""
-
-#: ui/shared/views/settings/ProxyGroup.cpp:189
-msgid "Applied now. Calls use the new proxy after a restart."
-msgstr ""
-
-#: ui/shared/views/settings/ProxyGroup.cpp:190
-#: ui/shared/views/settings/RestartNotice.cpp:15
-msgid "Changes take effect after restart."
-msgstr ""
-
-#: ui/shared/views/settings/RestartNotice.cpp:19
-msgid "Restart now"
-msgstr ""
-
-#: ui/shared/views/settings/RoomBridgeSection.cpp:15
-msgid "Bridge Detection"
-msgstr ""
-
-#: ui/shared/views/settings/RoomBridgeSection.cpp:19
-msgid ""
-"Tesseract flagged this room as bridged to another chat network because a "
-"bridge bot in the room says so. That isn't always published correctly, so if "
-"this room isn't actually bridged, turn the override on below to stop "
-"treating it as one."
-msgstr ""
-
-#: ui/shared/views/settings/RoomBridgeSection.cpp:30
-msgid "This room isn't actually bridged"
-msgstr ""
-
-#: ui/shared/views/settings/RoomGeneralSection.cpp:358
-msgid "Copy room ID"
-msgstr ""
-
-#: ui/shared/views/settings/RoomGeneralSection.cpp:375
-msgid "Room ID"
-msgstr ""
-
-#: ui/shared/views/settings/RoomGeneralSection.cpp:456
-msgid "Room Address"
-msgstr ""
-
-#: ui/shared/views/settings/RoomListPreview.cpp:40
-msgid "Design"
-msgstr ""
-
-#: ui/shared/views/settings/RoomListPreview.cpp:42
-msgid "Sam"
-msgstr ""
-
-#: ui/shared/views/settings/RoomListPreview.cpp:43
-msgid "The new icons look great"
-msgstr ""
-
-#: ui/shared/views/settings/RoomListPreview.cpp:49
-msgid "Jordan"
-msgstr ""
-
-#: ui/shared/views/settings/RoomListPreview.cpp:52
-msgid "See you tomorrow"
-msgstr ""
-
-#: ui/shared/views/settings/RoomMediaSection.cpp:59
-msgid "Use global default"
-msgstr ""
-
-#: ui/shared/views/settings/RoomModerationSection.cpp:50
-#, c++-format
-msgid "Banned by {0}"
-msgstr ""
-
-#: ui/shared/views/settings/RoomModerationSection.cpp:59
-msgid "Unban"
-msgstr ""
-
-#: ui/shared/views/settings/RoomModerationSection.cpp:73
-msgid "Banned users"
-msgstr ""
-
-#: ui/shared/views/settings/RoomModerationSection.cpp:174
-msgid ""
-"Some bans may be missing: the room's member list did not fully load. Reopen "
-"settings to try again."
-msgstr ""
-
-#: ui/shared/views/settings/RoomModerationSection.cpp:182
-msgid "No banned users"
-msgstr ""
-
-#: ui/shared/views/settings/RoomModerationSection.cpp:204
-msgid "Show more"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:43
-msgid "This change would prevent you from editing permissions again."
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:55
-msgid ""
-"No one else in this room would be able to edit permissions if you did this."
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:84
-msgid "Default Role"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:88
-msgid "New members"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:96
-msgid "Send messages"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:98
-msgid "Remove messages sent by others"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:103
-msgid "Membership"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:107
-msgid "Invite users"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:110
-msgid "Kick users"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:113
-msgid "Ban users"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:117
-msgid "Calls"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:121
-msgid "Start calls"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:124
-msgid "Join calls"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:132
-msgid "Change settings"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:135
-msgid "Change permissions"
-msgstr ""
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:137
-msgid "Notify everyone (@room)"
-msgstr ""
-
-#: ui/shared/views/settings/RoomSecuritySection.cpp:31
-msgid "Once enabled, encryption cannot be turned off."
-msgstr ""
-
-#: ui/shared/views/settings/RoomSecuritySection.cpp:58
-msgid "Guest Access"
-msgstr ""
-
-#: ui/shared/views/settings/RoomSecuritySection.cpp:59
-msgid "Allow guests to join"
-msgstr ""
-
-#: ui/shared/views/settings/RoomSecuritySection.cpp:70
-msgid "History Visibility"
-msgstr ""
-
-#: ui/shared/views/settings/RoomSecuritySection.cpp:140
-#, c++-format
-msgid "{0} (managed elsewhere)"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:33
-msgid "Not supported"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:35
-msgid "Stable"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:35
-msgid "Experimental"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:46
-msgid "Single sign-on"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:50
-msgid "Token"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:74
-msgid "Software"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:90
-msgid "Matrix versions"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:96
-msgid "Maximum upload size"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:115
-msgid "Login methods"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:129
-msgid "Jump to date"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:133
-#: ui/shared/views/settings/ServerInfoPanel.cpp:137
-msgid "Profile fields"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:133
-#: ui/shared/views/settings/ServerInfoPanel.cpp:146
-msgid "Disabled by server"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:141
-msgid "QR code login"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:142
-msgid "Invite reasons"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:143
-msgid "Voice and video calls"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:145
-msgid "URL previews"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:146
-msgid "Enabled"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:153
-msgid "Allowed"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:153
-msgid "Not allowed"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:155
-msgid "Change password"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:156
-msgid "Change display name"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:161
-msgid "Default room version"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:253
-msgid "Server"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:254
-msgid "Features"
-msgstr ""
-
-#: ui/shared/views/settings/ServerInfoPanel.cpp:255
-msgid "Capabilities"
-msgstr ""
-
-#: ui/shared/views/settings/SettingsController.cpp:82
-msgid ""
-"The device is still signed in. Finish signing it out in the browser first."
-msgstr ""
-
-#: ui/shared/views/settings/SettingsController.cpp:86
-msgid "The server does not provide an account-management page."
-msgstr ""
-
-#: ui/shared/views/settings/StatusEditor.cpp:28
-msgid "Choose status emoji"
-msgstr ""
-
-#: ui/shared/views/settings/StatusEditor.cpp:44
-msgid "Clear status emoji"
-msgstr ""
-
-#: ui/shared/views/settings/StatusEditor.cpp:53
-msgid "What's your status?"
-msgstr ""
-
-#: ui/shared/views/settings/StorageGroup.cpp:40
-#, c++-format
-msgid "Hits: {0}  ·  Misses: {1}"
-msgstr ""
-
-#: ui/shared/views/settings/StorageGroup.cpp:45
-#, c++-format
-msgid "Hits: {0}  ·  Misses: {1}  ({2}% hit rate)"
-msgstr ""
-
-#: ui/shared/views/settings/StorageGroup.cpp:339
-msgid "Storage"
-msgstr ""
-
-#: ui/shared/views/settings/StorageGroup.cpp:341
-msgid "In-memory cache"
-msgstr ""
-
-#: ui/shared/views/settings/StorageGroup.cpp:342
-msgid "Local cache"
-msgstr ""
-
-#: ui/shared/views/settings/StorageGroup.cpp:343
-msgid "SDK store"
-msgstr ""
-
-#: ui/shared/views/settings/StorageGroup.cpp:345
-msgid "Clear all caches"
-msgstr ""
-
-#: ui/shared/views/settings/TimezonePicker.cpp:32
-msgid "Timezone (e.g. Europe/London)"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:30
-msgid "Afar"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:31
-msgid "Abkhazian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:32
-msgid "Afrikaans"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:33
-msgid "Akan"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:34
-msgid "Albanian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:35
-msgid "Amharic"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:36
-msgid "Arabic"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:37
-msgid "Aragonese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:38
-msgid "Armenian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:39
-msgid "Assamese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:40
-msgid "Avaric"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:41
-msgid "Avestan"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:42
-msgid "Aymara"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:43
-msgid "Azerbaijani"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:44
-msgid "Bambara"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:45
-msgid "Bashkir"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:46
-msgid "Basque"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:47
-msgid "Belarusian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:48
-msgid "Bengali"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:49
-msgid "Bislama"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:50
-msgid "Bosnian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:51
-msgid "Breton"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:52
-msgid "Bulgarian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:53
-msgid "Burmese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:54
-msgid "Catalan"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:55
-msgid "Chamorro"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:56
-msgid "Chechen"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:57
-msgid "Chichewa"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:58
-msgid "Chinese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:59
-msgid "Chinese (Simplified)"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:60
-msgid "Chinese (Traditional)"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:61
-msgid "Church Slavic"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:62
-msgid "Chuvash"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:63
-msgid "Cornish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:64
-msgid "Corsican"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:65
-msgid "Cree"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:66
-msgid "Croatian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:67
-msgid "Czech"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:68
-msgid "Danish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:69
-msgid "Divehi"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:70
-msgid "Dutch"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:71
-msgid "Dzongkha"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:73
-msgid "English (UK)"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:74
-msgid "English (US)"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:75
-msgid "Esperanto"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:76
-msgid "Estonian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:77
-msgid "Ewe"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:78
-msgid "Faroese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:79
-msgid "Fijian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:80
-msgid "Finnish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:82
-msgid "Western Frisian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:83
-msgid "Fulah"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:84
-msgid "Scottish Gaelic"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:85
-msgid "Galician"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:86
-msgid "Ganda"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:87
-msgid "Georgian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:89
-msgid "Greek"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:90
-msgid "Kalaallisut"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:91
-msgid "Guarani"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:92
-msgid "Gujarati"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:93
-msgid "Haitian Creole"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:94
-msgid "Hausa"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:95
-msgid "Hebrew"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:96
-msgid "Herero"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:97
-msgid "Hindi"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:98
-msgid "Hiri Motu"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:99
-msgid "Hungarian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:100
-msgid "Icelandic"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:101
-msgid "Ido"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:102
-msgid "Igbo"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:103
-msgid "Indonesian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:104
-msgid "Interlingua"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:105
-msgid "Interlingue"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:106
-msgid "Inuktitut"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:107
-msgid "Inupiaq"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:108
-msgid "Irish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:109
-msgid "Italian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:110
-msgid "Japanese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:111
-msgid "Javanese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:112
-msgid "Kannada"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:113
-msgid "Kanuri"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:114
-msgid "Kashmiri"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:115
-msgid "Kazakh"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:116
-msgid "Khmer"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:117
-msgid "Kikuyu"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:118
-msgid "Kinyarwanda"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:119
-msgid "Kyrgyz"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:120
-msgid "Komi"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:121
-msgid "Kongo"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:122
-msgid "Korean"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:123
-msgid "Kuanyama"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:124
-msgid "Kurdish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:125
-msgid "Lao"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:126
-#: ui/shared/views/settings/bcp47_languages.h:294
-msgid "Latin"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:127
-msgid "Latvian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:128
-msgid "Limburgish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:129
-msgid "Lingala"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:130
-msgid "Lithuanian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:131
-msgid "Luba-Katanga"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:132
-msgid "Luxembourgish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:133
-msgid "Macedonian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:134
-msgid "Malagasy"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:135
-msgid "Malay"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:136
-msgid "Malayalam"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:137
-msgid "Maltese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:138
-msgid "Manx"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:139
-msgid "Maori"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:140
-msgid "Marathi"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:141
-msgid "Marshallese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:142
-msgid "Mongolian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:143
-msgid "Nauru"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:144
-msgid "Navajo"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:145
-msgid "North Ndebele"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:146
-msgid "South Ndebele"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:147
-msgid "Ndonga"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:148
-msgid "Nepali"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:149
-msgid "Norwegian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:151
-msgid "Norwegian Nynorsk"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:152
-msgid "Nuosu"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:153
-msgid "Occitan"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:154
-msgid "Ojibwe"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:155
-msgid "Odia"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:156
-msgid "Oromo"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:157
-msgid "Ossetian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:158
-msgid "Pali"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:159
-msgid "Pashto"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:160
-msgid "Persian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:161
-msgid "Polish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:164
-msgid "Punjabi"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:165
-msgid "Quechua"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:166
-msgid "Romanian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:167
-msgid "Romansh"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:168
-msgid "Rundi"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:169
-msgid "Russian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:170
-msgid "Northern Sami"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:171
-msgid "Samoan"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:172
-msgid "Sango"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:173
-msgid "Sanskrit"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:174
-msgid "Sardinian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:175
-msgid "Serbian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:176
-msgid "Shona"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:177
-msgid "Sindhi"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:178
-msgid "Sinhala"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:179
-msgid "Slovak"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:180
-msgid "Slovenian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:181
-msgid "Somali"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:182
-msgid "Southern Sotho"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:184
-msgid "Spanish (Mexico)"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:185
-msgid "Sundanese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:186
-msgid "Swahili"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:187
-msgid "Swati"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:188
-msgid "Swedish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:189
-msgid "Tagalog"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:190
-msgid "Tahitian"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:191
-msgid "Tajik"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:192
-msgid "Tamil"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:193
-msgid "Tatar"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:194
-msgid "Telugu"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:195
-msgid "Thai"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:196
-msgid "Tibetan"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:197
-msgid "Tigrinya"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:198
-msgid "Tongan"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:199
-msgid "Tsonga"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:200
-msgid "Tswana"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:201
-msgid "Turkish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:202
-msgid "Turkmen"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:203
-msgid "Twi"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:204
-msgid "Uyghur"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:206
-msgid "Urdu"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:207
-msgid "Uzbek"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:208
-msgid "Venda"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:209
-msgid "Vietnamese"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:210
-msgid "Volapük"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:211
-msgid "Walloon"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:212
-msgid "Welsh"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:213
-msgid "Wolof"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:214
-msgid "Xhosa"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:215
-msgid "Yiddish"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:216
-msgid "Yoruba"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:217
-msgid "Zhuang"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:218
-msgid "Zulu"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:241
-msgid "United States"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:242
-msgid "United Kingdom"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:243
-msgid "Australia"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:244
-msgid "Canada"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:245
-msgid "Ireland"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:246
-msgid "New Zealand"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:247
-msgid "India"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:248
-msgid "South Africa"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:249
-msgid "Brazil"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:250
-msgid "Portugal"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:251
-msgid "Spain"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:252
-msgid "Mexico"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:253
-msgid "Argentina"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:254
-msgid "Colombia"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:255
-msgid "Chile"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:256
-msgid "Peru"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:257
-msgid "Venezuela"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:258
-msgid "Latin America"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:259
-msgid "France"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:260
-msgid "Belgium"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:261
-msgid "Switzerland"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:262
-msgid "Luxembourg"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:263
-msgid "Germany"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:264
-msgid "Austria"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:265
-msgid "Italy"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:266
-msgid "Netherlands"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:267
-msgid "China"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:268
-msgid "Taiwan"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:269
-msgid "Hong Kong"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:270
-msgid "Singapore"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:271
-msgid "Japan"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:272
-msgid "South Korea"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:273
-msgid "Russia"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:274
-msgid "Ukraine"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:275
-msgid "Poland"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:276
-msgid "Sweden"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:277
-msgid "Norway"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:278
-msgid "Denmark"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:279
-msgid "Finland"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:280
-msgid "Turkey"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:281
-msgid "Greece"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:282
-msgid "Israel"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:283
-msgid "Egypt"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:284
-msgid "Saudi Arabia"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:285
-msgid "United Arab Emirates"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:286
-msgid "Philippines"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:287
-msgid "Indonesia"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:288
-msgid "Malaysia"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:289
-msgid "Thailand"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:290
-msgid "Vietnam"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:294
-msgid "Simplified"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:294
-msgid "Traditional"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:295
-msgid "Cyrillic"
-msgstr ""
-
-#: ui/shared/views/settings/bcp47_languages.h:295
-msgid "Arabic script"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:52
-msgid "Show keyboard shortcuts"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:57
-msgid "Jump to a room"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:62
-msgid "Find in this room"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:67
-msgid "Search your messages"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:69
-msgid "Show room info"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:70 ui/windows/src/main.cpp:509
-msgid "Open settings"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:71
-msgid "Add a room"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:72
-msgid "Insert an emoji"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:77
-msgid "Move to the next / previous control"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:82
-msgid "Activate the focused control"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:85
-msgid "Open the menu for the focused item"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:89
-msgid "Close the open dialog, panel or menu"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:96
-msgid "Go back to the previous room"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:101
-msgid "Go forward to the next room"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:107
-msgid "Cycle through recent rooms"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:112
-msgid "Cycle through recent rooms backward"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:117
-msgid "Scroll up / down a page"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:122
-msgid "Scroll to the top / bottom"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:129
-msgid "Select the previous / next message"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:134
-msgid "Move a page of messages up / down"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:139
-msgid "Select the oldest loaded message"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:144
-msgid "Select the newest message"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:149
-msgid "Jump to the first unread message"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:154
-msgid "Step through links and attachments in a message"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:159
-msgid "Open the selected part or the message's actions"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:164
-msgid "Copy the selected text or message"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:169
-msgid "Go back to the message box"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:176
-msgid "Send the message"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:181
-msgid "Start a new line"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:186
-msgid "Edit your last message (in an empty message box)"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:188
-msgid "Bold"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:189
-msgid "Italic"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:193
-msgid "Strikethrough"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:198
-msgid "Inline code"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:204
-msgid "Code block"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:206
-msgid "Link"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:211
-msgid "Quote"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:218
-msgid "Move through suggestions and results"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:223
-msgid "Choose the highlighted suggestion"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:228
-msgid "Choose a skin tone for the selected emoji"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:233
-msgid "Remove the selected room from the space"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:240
-msgid "Move by day / week"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:245
-msgid "Go to the start / end of the week"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:260
-msgid "Previous year"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:265
-msgid "Next year"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:270
-msgid "Go to today"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:275
-msgid "Pick the selected date"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:283
-msgid "Zoom in"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:288
-msgid "Zoom out"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:293
-msgid "Fit the image to the window"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:298
-msgid "Pan a zoomed image"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:303
-msgid "Play / pause media"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:308
-msgid "Skip back 5 seconds"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:313
-msgid "Skip forward 5 seconds"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:318
-msgid "Restart the video"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:325
-msgid "Previous item in a gallery"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:330
-msgid "Next item in a gallery"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:339
-msgid "Walk forward"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:344
-msgid "Walk back"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:346
-msgid "Strafe left"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:347
-msgid "Strafe right"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:348
-msgid "Turn left"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:352
-msgid "Turn right"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:358
-msgid "Look around"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:360
-msgid "Drag"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:364
-msgid "Show or hide the world's buttons"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:438
-msgid "Navigation"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:442
-msgid "Message box"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:444
-msgid "Pickers and lists"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:446
-msgid "Date picker"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:448
-msgid "Media viewer"
-msgstr ""
-
-#: ui/shared/views/shortcut_registry.cpp:450
-#: ui/shared/views/world/world_transfer.cpp:436
-msgid "World"
 msgstr ""
 
 #: ui/shared/views/world/WorldButtonBar.cpp:26
@@ -9371,42 +9377,6 @@ msgstr ""
 
 #: ui/shared/views/world/WorldLoader.cpp:308
 msgid "The world was not run."
-msgstr ""
-
-#: ui/shared/views/world/WorldView.cpp:52
-msgid "Waiting for your answer in the main window"
-msgstr ""
-
-#: ui/shared/views/world/WorldView.cpp:53
-msgid "Loading the world…"
-msgstr ""
-
-#: ui/shared/views/world/WorldView.cpp:429
-msgid "The 3D engine could not be loaded."
-msgstr ""
-
-#: ui/shared/views/world/WorldView.cpp:431
-msgid "This 3D engine cannot draw off-screen."
-msgstr ""
-
-#: ui/shared/views/world/WorldView.cpp:433
-msgid "No graphics device is available for the 3D view."
-msgstr ""
-
-#: ui/shared/views/world/WorldView.cpp:435
-msgid "The 3D world could not be loaded."
-msgstr ""
-
-#: ui/shared/views/world/WorldView.cpp:437
-msgid "The 3D scene could not be built."
-msgstr ""
-
-#: ui/shared/views/world/WorldView.cpp:472
-msgid "Click to look around and walk. Esc or Left Ctrl gives the mouse back."
-msgstr ""
-
-#: ui/shared/views/world/WorldView.cpp:643
-msgid "Starting the 3D view…"
 msgstr ""
 
 #: ui/shared/views/world/world_transfer.cpp:250
@@ -9499,6 +9469,50 @@ msgstr ""
 msgid "The built-in world is missing {0}."
 msgstr ""
 
+#: ui/shared/views/world/WorldView.cpp:52
+msgid "Waiting for your answer in the main window"
+msgstr ""
+
+#: ui/shared/views/world/WorldView.cpp:53
+msgid "Loading the world…"
+msgstr ""
+
+#: ui/shared/views/world/WorldView.cpp:442
+msgid "The 3D engine could not be loaded."
+msgstr ""
+
+#: ui/shared/views/world/WorldView.cpp:444
+msgid "This 3D engine cannot draw off-screen."
+msgstr ""
+
+#: ui/shared/views/world/WorldView.cpp:446
+msgid "No graphics device is available for the 3D view."
+msgstr ""
+
+#: ui/shared/views/world/WorldView.cpp:448
+msgid "The 3D world could not be loaded."
+msgstr ""
+
+#: ui/shared/views/world/WorldView.cpp:450
+msgid "The 3D scene could not be built."
+msgstr ""
+
+#: ui/shared/views/world/WorldView.cpp:485
+msgid "Click to look around and walk. Esc or Left Ctrl gives the mouse back."
+msgstr ""
+
+#: ui/shared/views/world/WorldView.cpp:656
+msgid "Starting the 3D view…"
+msgstr ""
+
+#: ui/windows/src/main.cpp:508
+msgid "Open quick switcher"
+msgstr ""
+
+#: ui/windows/src/main.cpp:509
+msgid "Search messages"
+msgstr ""
+
 #: ui/windows/src/MainWindow.cpp:3935 ui/windows/src/MainWindow.cpp:3962
 msgid "Key files"
 msgstr ""
@@ -9517,14 +9531,6 @@ msgstr ""
 
 #: ui/windows/src/Win32Taskbar.cpp:756
 msgid "Recent rooms"
-msgstr ""
-
-#: ui/windows/src/main.cpp:508
-msgid "Open quick switcher"
-msgstr ""
-
-#: ui/windows/src/main.cpp:509
-msgid "Search messages"
 msgstr ""
 
 #: client/src/emoji.cpp:210

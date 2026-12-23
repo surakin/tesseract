@@ -5,6 +5,7 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- feat(calls): an experimental 3D call world, off by default behind a build option and an Experimental setting. Linux release build, ctest 4303/4303, cargo 1838/1838
 - fix(cli): `--logoutall` no longer says an account was removed when it was kept. Linux build, ctest
 - feat(accounts): password accounts can sign out other devices and reset their digital identity. ctest, cargo test, CI build
 - feat(accounts): Tesseract now says when your sign-in is saved unencrypted for want of a keyring. ctest, cargo test, CI build

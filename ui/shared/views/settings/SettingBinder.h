@@ -81,6 +81,9 @@ enum class SettingKey
     Msc2545Compat,
     DeveloperMode,
     ShowUnhandledEvents,
+#if TESSERACT_WITH_ENGINE
+    World3d,
+#endif
     ShowStateEvents,
     CrashReporting,
     Proxy,

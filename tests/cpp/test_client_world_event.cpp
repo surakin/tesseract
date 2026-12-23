@@ -9,6 +9,9 @@
 #include <string>
 #include <vector>
 
+// The world functions of the Rust SDK exist only in builds with the 3D engine.
+#if TESSERACT_WITH_ENGINE
+
 using tesseract::Client;
 
 namespace
@@ -79,3 +82,5 @@ TEST_CASE("room_world read tells no world from an unusable event", "[client][wor
                                            "@a:e")
               .kind == Kind::World);
 }
+
+#endif // TESSERACT_WITH_ENGINE

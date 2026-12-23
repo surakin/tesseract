@@ -259,6 +259,9 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
         developer_mode = get_or(j, "developer_mode", false);
         plaintext_secrets_notice_shown = get_or(j, "plaintext_secrets_notice_shown", false);
         show_unhandled_events = get_or(j, "show_unhandled_events", false);
+#if TESSERACT_WITH_ENGINE
+        world_3d_enabled = get_or(j, "world_3d_enabled", false);
+#endif
         show_state_events = get_or(j, "show_state_events", false);
         crash_reporting_enabled = get_or(j, "crash_reporting_enabled", false);
 
@@ -626,6 +629,9 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
         {"developer_mode", developer_mode},
         {"plaintext_secrets_notice_shown", plaintext_secrets_notice_shown},
         {"show_unhandled_events", show_unhandled_events},
+#if TESSERACT_WITH_ENGINE
+        {"world_3d_enabled", world_3d_enabled},
+#endif
         {"show_state_events", show_state_events},
         {"crash_reporting_enabled", crash_reporting_enabled},
         {"room_section_invites_collapsed", room_section_invites_collapsed},

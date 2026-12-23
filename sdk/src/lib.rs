@@ -47,6 +47,7 @@ mod url_preview;
 mod waveform;
 mod waveform_store;
 mod webp_anim;
+#[cfg(any(feature = "world", test))]
 mod world_bundle;
 
 // Production cxx bridge — skipped during `cargo test` to avoid needing C++ linked.

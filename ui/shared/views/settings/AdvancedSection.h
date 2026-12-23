@@ -29,6 +29,9 @@ private:
     tk::CheckButton* developer_mode_cb_ = nullptr;
     tk::CheckButton* show_unhandled_events_cb_ = nullptr;
     tk::CheckButton* show_state_events_cb_ = nullptr;
+#if TESSERACT_WITH_ENGINE
+    tk::CheckButton* world_3d_cb_ = nullptr;
+#endif
 };
 
 } // namespace tesseract::views

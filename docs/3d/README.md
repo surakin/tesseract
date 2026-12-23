@@ -4,6 +4,10 @@
 > It is **not finished, not polished and absolutely not ready for real use.** It lives on its own branch (`3d`), is not part
 > of the normal app, and may change completely, break, or be thrown away.
 >
+> It is **off by default, twice**: normal builds of Tesseract do not contain it at all, and a build that does contain it still keeps
+> it switched off until you tick "Enable 3D calls (very early prototype)" in Settings → Advanced → Experimental. A change applies
+> from the next call.
+>
 > Please don't rely on it for anything that matters. Don't use it for an important call.
 
 ## The idea

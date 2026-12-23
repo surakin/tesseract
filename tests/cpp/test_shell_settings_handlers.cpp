@@ -190,6 +190,9 @@ TEST_CASE("settings handlers persist plain toggles", "[shell][settings_handlers]
     using K = tesseract::views::SettingKey;
     st.developer_mode = true;
     st.show_unhandled_events = true;
+#if TESSERACT_WITH_ENGINE
+    st.world_3d_enabled = true;
+#endif
     st.show_state_events = true;
     st.send_maps_urls_as_location = false;
     st.auto_replace_emoticons = true;
@@ -207,10 +210,16 @@ TEST_CASE("settings handlers persist plain toggles", "[shell][settings_handlers]
     {
         changed(s, k);
     }
+#if TESSERACT_WITH_ENGINE
+    changed(s, K::World3d);
+#endif
 
     // Every key is persisted: flip the in-memory values, reload from disk.
     st.developer_mode = false;
     st.show_unhandled_events = false;
+#if TESSERACT_WITH_ENGINE
+    st.world_3d_enabled = false;
+#endif
     st.show_state_events = false;
     st.send_maps_urls_as_location = true;
     st.auto_replace_emoticons = false;
@@ -224,6 +233,9 @@ TEST_CASE("settings handlers persist plain toggles", "[shell][settings_handlers]
     st.load_from_disk(tesseract::config_dir());
     CHECK(st.developer_mode);
     CHECK(st.show_unhandled_events);
+#if TESSERACT_WITH_ENGINE
+    CHECK(st.world_3d_enabled);
+#endif
     CHECK(st.show_state_events);
     CHECK_FALSE(st.send_maps_urls_as_location);
     CHECK(st.auto_replace_emoticons);

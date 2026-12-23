@@ -17,16 +17,19 @@ use tokio::task::AbortHandle;
 use tracing::{info, warn};
 
 use super::publish_slot::PublishSlot;
+use super::RtcParticipantInfo;
+#[cfg(any(feature = "world", test))]
 use super::{
     world_stream::{self, WorldSender, WorldTransport, MAX_WORLD_PAYLOAD},
-    RtcParticipantInfo, WORLD_CAPABILITY,
+    WORLD_CAPABILITY,
 };
 use crate::client::rtc::{
     audio_mix::RemoteAudioMixer, e2ee::SecretBytes, identity::IdentityMap, RtcEventSink,
 };
 
+#[cfg(any(feature = "world", test))]
+use livekit::data_track::{DataTrackSid, RemoteDataTrack};
 use livekit::{
-    data_track::{DataTrackSid, RemoteDataTrack},
     e2ee::{
         key_provider::{KeyDerivationAlgorithm, KeyProvider, KeyProviderOptions},
         E2eeOptions, EncryptionType,
@@ -301,8 +304,10 @@ pub struct MemberTransports(
     /// Every live member, whether or not its SFU could be told.
     Arc<parking_lot::Mutex<HashSet<(String, String)>>>,
     /// The live members that advertise the 3D call world capability.
+    #[cfg(any(feature = "world", test))]
     Arc<parking_lot::Mutex<HashSet<(String, String)>>>,
     /// This call's snapshot of whether we advertise the world capability.
+    #[cfg(any(feature = "world", test))]
     Arc<AtomicBool>,
 );
 
@@ -326,16 +331,19 @@ impl MemberTransports {
     }
 
     /// Whether this call offers the 3D call world (a per-call snapshot).
+    #[cfg(any(feature = "world", test))]
     pub fn set_local_world(&self, world: bool) {
         self.5.store(world, Ordering::SeqCst);
     }
 
+    #[cfg(any(feature = "world", test))]
     pub fn local_world(&self) -> bool {
         self.5.load(Ordering::SeqCst)
     }
 
     /// The `(user, device)`s that advertise the 3D call world capability.
     /// Returns whether the set changed.
+    #[cfg(any(feature = "world", test))]
     pub fn replace_world(&self, world: HashSet<(String, String)>) -> bool {
         let mut g = self.4.lock();
         let changed = *g != world;
@@ -343,6 +351,7 @@ impl MemberTransports {
         changed
     }
 
+    #[cfg(any(feature = "world", test))]
     fn key_of(&self, identity: &str) -> (String, String) {
         self.1
             .resolve(identity)
@@ -351,11 +360,13 @@ impl MemberTransports {
 
     /// Whether the participant `identity` (raw or hashed) advertises the 3D
     /// call world capability.
+    #[cfg(any(feature = "world", test))]
     pub fn world_capable(&self, identity: &str) -> bool {
         self.4.lock().contains(&self.key_of(identity))
     }
 
     /// Whether any member other than `local_identity` advertises it.
+    #[cfg(any(feature = "world", test))]
     pub fn any_other_world_capable(&self, local_identity: &str) -> bool {
         let me = self.key_of(local_identity);
         self.4.lock().iter().any(|k| *k != me)
@@ -554,6 +565,7 @@ impl FilteredSink {
 
     /// Re-emit one shown participant as updated, so the UI sees a changed
     /// capability. Participants not shown are left alone.
+    #[cfg(any(feature = "world", test))]
     fn refresh(
         &self,
         session_id: u64,
@@ -695,6 +707,7 @@ impl RtcEventSink for FilteredSink {
     fn accepts_participant(&self, participant_id: &str) -> bool {
         self.media_ok(participant_id)
     }
+    #[cfg(any(feature = "world", test))]
     fn on_world_frame(&self, session_id: u64, participant_id: &str, payload: &[u8]) {
         if self.media_ok(participant_id) {
             self.inner
@@ -736,8 +749,10 @@ pub struct LiveKitRoom {
     filter: Option<Arc<FilteredSink>>,
     members: MemberTransports,
     /// Sends our world poses; the latest unsent one wins.
+    #[cfg(any(feature = "world", test))]
     world_sender: WorldSender,
     /// Data track or data packets, whichever the SFU allows.
+    #[cfg(any(feature = "world", test))]
     world_transport: Arc<WorldTransport>,
     shared: SharedKeys,
     /// Monotonic start time used to generate RTP timestamps for video frames.
@@ -899,6 +914,7 @@ impl LiveKitRoom {
         if let Some(f) = filter.as_mut().and_then(Arc::get_mut) {
             f.encrypted = use_e2ee;
         }
+        #[cfg(any(feature = "world", test))]
         let world_transport = WorldTransport::new(Arc::clone(&room));
         let event_task = spawn_event_task(
             Arc::clone(&room),
@@ -909,8 +925,10 @@ impl LiveKitRoom {
             members.clone(),
             use_e2ee,
             Some(on_ended),
+            #[cfg(any(feature = "world", test))]
             Some(Arc::clone(&world_transport)),
         );
+        #[cfg(any(feature = "world", test))]
         let world_sender = {
             let transport = Arc::clone(&world_transport);
             WorldSender::spawn(Box::new(move |payload| {
@@ -919,6 +937,7 @@ impl LiveKitRoom {
             }))
         };
         // Only a call that advertises the world capability publishes a data track.
+        #[cfg(any(feature = "world", test))]
         if members.local_world() {
             world_transport.start();
         }
@@ -941,7 +960,9 @@ impl LiveKitRoom {
             event_task,
             filter,
             members,
+            #[cfg(any(feature = "world", test))]
             world_sender,
+            #[cfg(any(feature = "world", test))]
             world_transport,
             shared,
             call_start: std::time::Instant::now(),
@@ -1179,6 +1200,7 @@ impl LiveKitRoom {
 
     /// Offer our world pose to the other participants. Refused when too large or
     /// when nobody else advertises the capability.
+    #[cfg(any(feature = "world", test))]
     pub fn send_world_frame(&self, payload: &[u8]) {
         if payload.len() > MAX_WORLD_PAYLOAD
             || !self.members.any_other_world_capable(&self.local_identity)
@@ -1230,6 +1252,7 @@ impl LiveKitRoom {
     }
 
     /// Re-emit the shown remote participants with their current capabilities.
+    #[cfg(any(feature = "world", test))]
     pub fn refresh_participants(&self) {
         if let Some(ref f) = self.filter {
             for (identity, rp) in self.room.remote_participants() {
@@ -1243,8 +1266,11 @@ impl LiveKitRoom {
     pub async fn disconnect(&self) {
         let _ = self.room.close().await;
         self.event_task.abort();
-        self.world_sender.stop();
-        self.world_transport.stop();
+        #[cfg(any(feature = "world", test))]
+        {
+            self.world_sender.stop();
+            self.world_transport.stop();
+        }
     }
 }
 
@@ -1290,6 +1316,7 @@ impl RemoteSfuRoom {
             members.clone(),
             use_e2ee,
             None,
+            #[cfg(any(feature = "world", test))]
             None,
         );
         info!("rtc: connected to remote SFU {server_url} (session {session_id})");
@@ -1318,6 +1345,7 @@ impl RemoteSfuRoom {
     }
 
     /// Re-emit the shown remote participants with their current capabilities.
+    #[cfg(any(feature = "world", test))]
     pub fn refresh_participants(&self) {
         if let Some(ref f) = self.filter {
             for (identity, rp) in self.room.remote_participants() {
@@ -1492,11 +1520,15 @@ fn spawn_event_task(
     members: MemberTransports,
     use_e2ee: bool,
     on_primary_ended: Option<PrimaryEnded>,
-    world_transport: Option<Arc<WorldTransport>>,
+    #[cfg(any(feature = "world", test))] world_transport: Option<Arc<WorldTransport>>,
 ) -> AbortHandle {
+    // Only the world data tracks need to know whether the call is encrypted.
+    #[cfg(not(any(feature = "world", test)))]
+    let _ = use_e2ee;
     tokio::spawn(async move {
         // World data tracks we read; dropping this (the loop ends or the task is aborted)
         // stops every reader.
+        #[cfg(any(feature = "world", test))]
         let mut world_readers = WorldReaders::default();
         // Created on the first remote audio track; stops with this task.
         let mut audio_mixer: Option<RemoteAudioMixer> = None;
@@ -1576,6 +1608,7 @@ fn spawn_event_task(
                     if let Some(ref s) = sink {
                         s.on_participant_left(session_id, p.identity().as_str());
                     }
+                    #[cfg(any(feature = "world", test))]
                     world_readers.remove_participant(p.identity().as_str());
                 }
                 RoomEvent::TrackSubscribed {
@@ -1772,6 +1805,7 @@ fn spawn_event_task(
                 }
                 RoomEvent::Reconnected => {
                     info!("rtc: livekit reconnected");
+                    #[cfg(any(feature = "world", test))]
                     if let (Some(t), true) = (&world_transport, members.local_world()) {
                         t.on_reconnected();
                     }
@@ -1789,6 +1823,7 @@ fn spawn_event_task(
                     }
                     break;
                 }
+                #[cfg(any(feature = "world", test))]
                 RoomEvent::DataReceived {
                     payload,
                     topic,
@@ -1818,6 +1853,7 @@ fn spawn_event_task(
                         );
                     }
                 }
+                #[cfg(any(feature = "world", test))]
                 RoomEvent::DataTrackPublished(track) => {
                     let publisher = track.publisher_identity().to_owned();
                     let info = track.info();
@@ -1844,6 +1880,7 @@ fn spawn_event_task(
                     );
                     world_readers.insert(sid, publisher, reader);
                 }
+                #[cfg(any(feature = "world", test))]
                 RoomEvent::DataTrackUnpublished(sid) => {
                     world_readers.remove_track(&sid);
                 }
@@ -1864,12 +1901,14 @@ fn media_accepted(require_e2ee: bool, encryption: EncryptionType) -> bool {
 }
 
 /// The world data tracks one connection reads, and the once-per-participant warnings.
+#[cfg(any(feature = "world", test))]
 #[derive(Default)]
 struct WorldReaders {
     readers: HashMap<DataTrackSid, (String, AbortHandle)>,
     warned: HashSet<(String, &'static str)>,
 }
 
+#[cfg(any(feature = "world", test))]
 impl WorldReaders {
     fn insert(&mut self, sid: DataTrackSid, publisher: String, reader: AbortHandle) {
         if let Some((_, old)) = self.readers.insert(sid, (publisher, reader)) {
@@ -1899,6 +1938,7 @@ impl WorldReaders {
     }
 }
 
+#[cfg(any(feature = "world", test))]
 impl Drop for WorldReaders {
     fn drop(&mut self) {
         for (_, reader) in self.readers.values() {
@@ -1908,6 +1948,7 @@ impl Drop for WorldReaders {
 }
 
 /// Subscribes to a remote world data track and forwards each frame to the sink.
+#[cfg(any(feature = "world", test))]
 fn spawn_world_reader(
     track: RemoteDataTrack,
     identity: String,
@@ -1961,6 +2002,7 @@ fn participant_info(
     let (user_id, device_id) = identities
         .resolve(&identity)
         .unwrap_or_else(|| split_identity(&identity));
+    #[cfg(any(feature = "world", test))]
     let identity_for_caps = identity.clone();
     RtcParticipantInfo {
         participant_id: identity,
@@ -1969,7 +2011,10 @@ fn participant_info(
         is_audio_muted,
         is_video_muted,
         is_screen_sharing,
+        #[cfg(any(feature = "world", test))]
         world_capable: members.world_capable(&identity_for_caps),
+        #[cfg(not(any(feature = "world", test)))]
+        world_capable: false,
         is_local: false,
         ..Default::default()
     }
@@ -1986,6 +2031,8 @@ fn is_camera(kind: TrackKind, source: TrackSource) -> bool {
 }
 
 fn local_participant_info(p: &LocalParticipant, members: &MemberTransports) -> RtcParticipantInfo {
+    #[cfg(not(any(feature = "world", test)))]
+    let _ = members;
     let pubs = p.track_publications();
     let is_audio_muted = !pubs
         .values()
@@ -2005,7 +2052,10 @@ fn local_participant_info(p: &LocalParticipant, members: &MemberTransports) -> R
         is_audio_muted,
         is_video_muted,
         is_screen_sharing,
+        #[cfg(any(feature = "world", test))]
         world_capable: members.local_world(),
+        #[cfg(not(any(feature = "world", test)))]
+        world_capable: false,
         is_local: true,
         ..Default::default()
     }

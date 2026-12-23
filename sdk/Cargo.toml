@@ -24,6 +24,14 @@ legacy_login = []
 # need `--features server_browser` to build/test it.
 server_browser = []
 
+# The 3D call world's room side (3D call experiment, docs/3d/): world bundles
+# (zip validation, packing), the `dev.tesseract.world` state event with its
+# upload and download, and the handler that watches it. Without it the bridge
+# keeps its functions (the cxx bridge can't be cfg-gated, as above) but they
+# report that the build has no 3D world. Enabled by TESSERACT_WITH_ENGINE (root
+# CMakeLists.txt); `cargo test` always compiles this code.
+world = []
+
 # Per-request timing log (sdk/src/request_log.rs): when the app is launched with
 # TESSERACT_REQUEST_LOG set it writes every homeserver request's duration plus
 # a periodic per-endpoint summary. Off by default; enabled by

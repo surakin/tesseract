@@ -20,6 +20,15 @@ AdvancedSection::AdvancedSection(SettingBinder& binder)
         this, tk::tr("Show state events in the timeline"), s.show_state_events));
     binder.bind(show_state_events_cb_, &S::show_state_events, SettingKey::ShowStateEvents);
 
+#if TESSERACT_WITH_ENGINE
+    // The 3D call world is a very early prototype: off until asked for, and only offered in builds
+    // that carry the engine.
+    auto* experimental_group = add_group(tk::tr("Experimental"));
+    world_3d_cb_ = experimental_group->add_widget(tk::create_widget<tk::CheckButton>(
+        this, tk::tr("Enable 3D calls (very early prototype)"), s.world_3d_enabled));
+    binder.bind(world_3d_cb_, &S::world_3d_enabled, SettingKey::World3d);
+#endif
+
     auto* dev_group = add_group(tk::tr("Developer"));
 
     auto dev_cb =

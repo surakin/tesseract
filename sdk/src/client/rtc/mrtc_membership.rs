@@ -58,6 +58,7 @@ pub struct JoinParams {
     pub audio_only: bool,
     /// Advertise the 3D call world capability: snapshotted once when the call
     /// starts, so a refresh never changes what the call advertised.
+    #[cfg(any(feature = "world", test))]
     pub world: bool,
 }
 
@@ -70,10 +71,16 @@ pub fn build_member_join(p: &JoinParams) -> Value {
     } else {
         ("m.video", "video")
     };
-    let mut capabilities = vec!["m.render_audio", "m.render_video"];
-    if p.world {
-        capabilities.push(super::WORLD_CAPABILITY);
-    }
+    #[cfg(any(feature = "world", test))]
+    let capabilities = {
+        let mut capabilities = vec!["m.render_audio", "m.render_video"];
+        if p.world {
+            capabilities.push(super::WORLD_CAPABILITY);
+        }
+        capabilities
+    };
+    #[cfg(not(any(feature = "world", test)))]
+    let capabilities = vec!["m.render_audio", "m.render_video"];
     json!({
         "slot_id": CALL_SLOT_ID,
         "member": {
@@ -177,6 +184,7 @@ pub fn should_write_member_events(
 
 /// Why `should_write_member_events` said no (the 3D world capability rides only on the
 /// sticky `m.rtc.member`, so a call without one cannot advertise it). `None` when it writes.
+#[cfg(any(feature = "world", test))]
 pub fn member_events_skip_reason(
     sticky_supported: bool,
     slot_open: bool,
