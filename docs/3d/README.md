@@ -69,6 +69,7 @@ fine result too.
 
 These documents are written for developers and are much more detailed:
 
+- [3D-WRITING-A-WORLD.md](3D-WRITING-A-WORLD.md): how to make your own world (start here if you want to build one).
 - [3D-PLAN.md](3D-PLAN.md): what is built, what isn't verified, what is open (the best place to start).
 - [3D-CALL-ROOMS.md](3D-CALL-ROOMS.md): the design and the decisions behind it.
 - [3D-WORLD-BUNDLES.md](3D-WORLD-BUNDLES.md): how a world is packaged, shared and approved, plus the open security notes.
