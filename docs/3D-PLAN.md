@@ -5,11 +5,11 @@ The one plan for the 3D call world (branch `3d`). Background: [3D-CALL-ROOMS.md]
 publishing, consent), [3D-MSC-DRAFT.md](3D-MSC-DRAFT.md) (protocol draft, written before bundles). Finished work is in CHANGES.md; this file
 lists what is built (briefly), what is not yet verified, and what is open.
 
-## State (2026-11-25)
+## State (2026-12-23)
 
 **Built (Linux, Qt6).**
 
-- The world view in calls and the lobby, with the built-in meadow and a robot per participant; sticky `m.rtc.member` capability and slot
+- The world view in calls and the lobby, with the built-in meadow and a robot per participant that advertises the capability; sticky `m.rtc.member` capability and slot
   read; the pose stream with its tests ([3D-DATA-STREAMS.md](3D-DATA-STREAMS.md)).
 - The engine resource cache for the `.glb` files (keyed by file hash, options, engine import format and library stamp; cleared by "Clear all
   caches").
@@ -29,11 +29,18 @@ lists what is built (briefly), what is not yet verified, and what is open.
 - Windows, macOS and GTK builds of the bundle work (the world view itself was tested on Windows and macOS before it).
 - The translations of the new strings (written by a model, not reviewed by native speakers).
 - Follow-ups noted in ROADMAP.md ("3D world bar follow-ups").
+- The `smaa` setting has not been looked at in a real call (text on the robot screens, walking robots); `off` and the MSAA modes are the
+  alternatives.
+- A call with Element X or Element Call: only capable clients get a robot (unit-tested, not tried with a real second client).
+- Two open security findings (a verified sender runs a world's scripts without asking; the bundle size is checked after the download):
+  see the end of [3D-WORLD-BUNDLES.md](3D-WORLD-BUNDLES.md).
 - A custom world with no solid parts marked (`-col`, `-colonly`, `OMI_physics_*`) has no floor: the player falls and starts again. The host has
   no fallback floor yet (a static box at the spawn height); check this before custom worlds are shared.
 
 **Engine.** Resource cache API, UV transform and live spatial voices (push streams, measured delay 5.33 ms) are delivered; Tesseract does not use
-the voices yet. Shaders are re-minted for Windows and macOS.
+the voices yet. Shaders are re-minted for Windows and macOS. The build pins the engine to one commit (`cmake/Engine.cmake`, built with the
+engine's own `vsebuild`); the pin is ABI 1.1, which adds navigation and particle APIs that Tesseract does not use yet. The engine draws
+with temporal anti-aliasing by default, which trails behind moving robots and changing screens, so `EngineScene` asks for `smaa`.
 
 ## Next: per-room avatars
 
