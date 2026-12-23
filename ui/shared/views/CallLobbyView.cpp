@@ -101,6 +101,21 @@ CallLobbyView::CallLobbyView()
             close();
         });
 
+    auto settings =
+        tk::create_widget<tk::Button>(this, "", std::function<void()>{}, tk::Button::Variant::Icon);
+    settings->set_icon(kWrenchSvg, kLobbyToggleIconPx);
+    settings->set_accessible_name(tk::tr("Camera settings"));
+    settings_btn_ = add_child(std::move(settings));
+    settings_btn_->set_on_click(
+        [this]
+        {
+            close();
+            if (on_open_media_settings)
+            {
+                on_open_media_settings();
+            }
+        });
+
     auto cancel = tk::create_widget<tk::Button>(this, tk::tr("Cancel"), std::function<void()>{},
                                                 tk::Button::Variant::Subtle);
     cancel_btn_ = add_child(std::move(cancel));
@@ -322,8 +337,8 @@ void CallLobbyView::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
                                         bounds.w - kLobbyPadX * 2.0f, kLobbyErrorRowH});
     }
 
-    // Mic/camera toggle row, centred.
-    const float toggle_total_w = kLobbyToggleBtnSz * 2.0f + kLobbyToggleBtnGap;
+    // Mic/camera/settings toggle row, centred.
+    const float toggle_total_w = kLobbyToggleBtnSz * 3.0f + kLobbyToggleBtnGap * 2.0f;
     float tx = bounds.x + (bounds.w - toggle_total_w) * 0.5f;
     const float toggle_btn_y = toggle_y + (kLobbyToggleRowH - kLobbyToggleBtnSz) * 0.5f;
     if (mic_btn_)
@@ -334,6 +349,11 @@ void CallLobbyView::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
     if (cam_btn_)
     {
         cam_btn_->arrange(ctx, {tx, toggle_btn_y, kLobbyToggleBtnSz, kLobbyToggleBtnSz});
+        tx += kLobbyToggleBtnSz + kLobbyToggleBtnGap;
+    }
+    if (settings_btn_)
+    {
+        settings_btn_->arrange(ctx, {tx, toggle_btn_y, kLobbyToggleBtnSz, kLobbyToggleBtnSz});
     }
 
     // Join/Cancel row, centred, at the bottom.
@@ -435,6 +455,10 @@ void CallLobbyView::paint(tk::PaintCtx& ctx)
         cam_btn_->set_accessible_name(cam_enabled_ ? tk::tr("Turn camera off")
                                                    : tk::tr("Turn camera on"));
         cam_btn_->paint(ctx);
+    }
+    if (settings_btn_)
+    {
+        settings_btn_->paint(ctx);
     }
     if (cancel_btn_)
     {

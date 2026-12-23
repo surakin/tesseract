@@ -1959,15 +1959,22 @@ void ShellBase::configure_new_settings_view_(views::SettingsView& view)
     wire_settings_view_(&view);
     view.on_close = [this]
     {
+        auto ret = std::exchange(pending_lobby_return_, std::nullopt);
         close_app_settings_ui_();
+        if (ret && ret->room_id == current_room_id_)
+        {
+            request_call_(ret->room_id, ret->slot_id, ret->type);
+        }
     };
     view.on_logout = [this]
     {
+        pending_lobby_return_.reset();
         close_app_settings_ui_();
         logout_active_account_ui_();
     };
     view.on_reset_identity = [this]
     {
+        pending_lobby_return_.reset();
         close_app_settings_ui_();
         begin_crypto_identity_reset_();
     };
@@ -1986,6 +1993,7 @@ void ShellBase::populate_settings_view_(views::SettingsView& view)
 {
     view.set_account_info(my_display_name_, my_user_id_, my_avatar_url_);
     view.set_image_provider(make_avatar_image_provider_());
+    view.load_device_lists();
     view.load_persisted_settings();
     view.set_signed_out_mode(settings_from_login_());
     refresh_launch_at_login_pref_();

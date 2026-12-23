@@ -1009,6 +1009,15 @@ void ShellBase::request_call_(const std::string& room_id, const std::string& slo
         start_call(rid, sid, call_type, muted, video_muted);
     };
     lobby->on_cancel = [] {};
+    lobby->on_open_media_settings = [this, room_id, slot_id, type]
+    {
+        open_app_settings_ui_();
+        pending_lobby_return_ = PendingLobbyReturn{room_id, slot_id, type};
+        if (stats_settings_view_)
+        {
+            stats_settings_view_->show_media_section();
+        }
+    };
 
     lobby->open(room_id, slot_id, type);
     update_call_lobby_gate_(room_id);

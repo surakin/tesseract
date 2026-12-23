@@ -91,6 +91,7 @@ public:
                        bool start_audio_muted, bool start_video_muted)>
         on_join;
     std::function<void()> on_cancel;
+    std::function<void()> on_open_media_settings;
 
     tk::Size measure(tk::LayoutCtx&, tk::Size constraints) override;
     void arrange(tk::LayoutCtx&, tk::Rect bounds) override;
@@ -124,6 +125,7 @@ private:
     tk::Button* cam_btn_ = nullptr;
     tk::Button* join_btn_ = nullptr;
     tk::Button* cancel_btn_ = nullptr;
+    tk::Button* settings_btn_ = nullptr;
     tk::Label* cam_error_label_ = nullptr;
     tk::Label* blocked_label_ = nullptr;
     bool join_blocked_ = false;

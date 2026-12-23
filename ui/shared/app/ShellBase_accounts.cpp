@@ -522,6 +522,7 @@ bool ShellBase::switch_and_show_main_(const std::string& uid)
 
 void ShellBase::close_settings_if_open_()
 {
+    pending_lobby_return_.reset();
     if (app_settings_open_)
     {
         close_app_settings_ui_();
