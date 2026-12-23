@@ -982,7 +982,12 @@ void ShellBase::handle_messages_prepended_ui_(std::string room_id, EventList eve
         }
         if (!rows.empty())
         {
-            room_view_->prepend_messages(std::move(rows));
+            // Not into the view while older rows are still held back: they are
+            // newer than this batch.
+            if (!main_room_pane_ || !main_room_pane_->withheld_prepend(rows))
+            {
+                room_view_->prepend_messages(std::move(rows));
+            }
             // Backward pagination is exactly how older, previously-unloaded
             // history reaches the client — retry any already-rendered reply
             // row still waiting on one of these newly-loaded events.

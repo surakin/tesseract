@@ -3208,12 +3208,7 @@ void RoomPane::jump_to_unread_(const std::string& fully_read_event_id)
         // above it, as in the live timeline.
         const auto start = static_cast<std::size_t>(
             std::max<std::ptrdiff_t>(0, (marker - withheld_older_rows_.begin()) - 1));
-        const std::size_t count = withheld_older_rows_.size() - start;
-        for (std::size_t i = 0; i < count; ++i)
-        {
-            room_view_->insert_message(i, std::move(withheld_older_rows_[start + i]));
-        }
-        withheld_older_rows_.resize(start);
+        reveal_withheld_from_(start);
         ml->reset_near_top_latch();
         deps_.relayout();
         ml->jump_to_first_unread();
@@ -3265,6 +3260,47 @@ bool RoomPane::withheld_insert(std::size_t idx, views::MessageRowData& row)
     return true;
 }
 
+bool RoomPane::withheld_prepend(std::vector<views::MessageRowData>& rows)
+{
+    if (withheld_older_rows_.empty())
+    {
+        return false;
+    }
+    withheld_older_rows_.insert(withheld_older_rows_.begin(), std::make_move_iterator(rows.begin()),
+                                std::make_move_iterator(rows.end()));
+    rows.clear();
+    return true;
+}
+
+void RoomPane::reveal_withheld_from_(std::size_t start)
+{
+    const std::size_t count = withheld_older_rows_.size() - start;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        if (room_view_)
+        {
+            room_view_->insert_message(i, std::move(withheld_older_rows_[start + i]));
+        }
+    }
+    withheld_older_rows_.resize(start);
+}
+
+bool RoomPane::reveal_withheld_event(const std::string& event_id)
+{
+    const auto it = std::find_if(withheld_older_rows_.begin(), withheld_older_rows_.end(),
+                                 [&](const views::MessageRowData& r)
+                                 {
+                                     return r.event_id == event_id;
+                                 });
+    if (event_id.empty() || it == withheld_older_rows_.end())
+    {
+        return false;
+    }
+    reveal_withheld_from_(static_cast<std::size_t>(it - withheld_older_rows_.begin()));
+    deps_.relayout();
+    return true;
+}
+
 bool RoomPane::withheld_update(std::size_t idx, views::MessageRowData& row)
 {
     if (idx >= withheld_count())
@@ -3294,6 +3330,12 @@ void RoomPane::on_message_prepended(views::MessageRowData row)
         row.kind == views::MessageRowData::Kind::Video)
     {
         feed_gallery_live_(room_id_, row, /*prepend=*/true);
+    }
+    // Rows arrive newest first, so each one goes to the very front.
+    if (!withheld_older_rows_.empty())
+    {
+        withheld_older_rows_.insert(withheld_older_rows_.begin(), std::move(row));
+        return;
     }
     if (room_view_)
     {
