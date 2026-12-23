@@ -1,12 +1,8 @@
 # Tesseract 3D calls: what this is, in plain words
 
-> **This is a crazy experiment.** It is a very early prototype, built to find out whether the idea is fun or even makes sense.
-> It is **not finished, not polished and absolutely not ready for real use.** It lives on its own branch (`3d`), is not part
-> of the normal app, and may change completely, break, or be thrown away.
+> **This is a crazy experiment.** It is a very early prototype, built to find out whether the idea is fun or even makes sense. It is **not finished, not polished and absolutely not ready for real use**, and it is not part of the normal app. It may change completely, break, or be thrown away at any time.
 >
-> It is **off by default, twice**: normal builds of Tesseract do not contain it at all, and a build that does contain it still keeps
-> it switched off until you tick "Enable 3D calls (very early prototype)" in Settings → Advanced → Experimental. A change applies
-> from the next call.
+> It is **off by default, twice**: normal builds of Tesseract do not contain it at all, and a build that does contain it still keeps it switched off until you tick "Enable 3D calls (very early prototype)" in Settings → Advanced → Experimental. A change applies from the next call.
 >
 > Please don't rely on it for anything that matters. Don't use it for an important call.
 
