@@ -16,6 +16,10 @@ pub struct RtcParticipantInfo {
     pub is_unverified: bool,
     /// Unverified in an unencrypted call: they receive our audio and video.
     pub hears_us: bool,
+    /// The member advertises the 3D call world capability.
+    pub world_capable: bool,
+    /// This is our own participant (its id is our LiveKit identity).
+    pub is_local: bool,
 }
 
 // ---------------------------------------------------------------------------

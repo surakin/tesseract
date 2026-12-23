@@ -7,8 +7,11 @@
 #include <utility>
 
 #if defined(_WIN32)
+#include "tesseract/win32.h"
+#include "tesseract/win32/windows_enable.h"
 #include <mfapi.h>
 #include <objbase.h>
+#include "tesseract/win32/windows_disable.h"
 #endif
 
 namespace tk

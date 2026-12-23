@@ -47,6 +47,9 @@ public:
         std::function<void(std::string password)> on_password;
         // Fires when the user dismisses the dialog without confirming.
         std::function<void()> on_cancel;
+        // Fires when the dialog goes away without Confirm or the secondary button (Cancel, a
+        // backdrop click, Escape, close(), or an open() that replaces it).
+        std::function<void()> on_dismiss;
     };
 
     ConfirmDialog();

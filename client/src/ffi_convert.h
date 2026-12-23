@@ -101,6 +101,8 @@ inline RtcParticipantInfo from_ffi(const tesseract_ffi::RtcParticipantInfo& p)
         p.is_screen_sharing,
         p.is_unverified,
         p.hears_us,
+        p.world_capable,
+        p.is_local,
     };
 }
 

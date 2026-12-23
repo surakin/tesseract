@@ -23,10 +23,12 @@
 #include <thread>
 #include <vector>
 
+#include "tesseract/win32/windows_enable.h"
 #include <d3d11.h>
 #include <dwmapi.h>
 #include <dxgi1_2.h>
-#include <windows.h>
+#include "tesseract/win32/windows_disable.h"
+#include "tesseract/win32.h"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "dxgi.lib")

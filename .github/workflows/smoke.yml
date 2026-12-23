@@ -54,6 +54,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Install the engine's build tools (Vulkan SDK, slangc)
+        uses: ./.github/actions/engine-tools
+
       - name: Set up clang (webrtc-sys needs clang 21 or later)
         uses: ./.github/actions/setup-clang
 
@@ -177,10 +180,13 @@ jobs:
     timeout-minutes: 90
     # Matches CMAKE_OSX_DEPLOYMENT_TARGET (root CMakeLists.txt).
     env:
-      MACOSX_DEPLOYMENT_TARGET: "13.0"
+      MACOSX_DEPLOYMENT_TARGET: "13.3"
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install the engine's build tools (Vulkan SDK, slangc)
+        uses: ./.github/actions/engine-tools
 
       - name: Select Xcode
         run: |
@@ -281,6 +287,9 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install the engine's build tools (Vulkan SDK, slangc)
+        uses: ./.github/actions/engine-tools
 
       - name: Install Rust (stable)
         uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable

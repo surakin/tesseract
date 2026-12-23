@@ -1565,6 +1565,10 @@ struct RtcParticipantInfo
     bool is_unverified = false;
     /// Unverified in an unencrypted call: they receive our audio and video.
     bool hears_us = false;
+    /// The member advertises the 3D call world capability.
+    bool world_capable = false;
+    /// This is our own participant; `participant_id` is our LiveKit identity.
+    bool is_local = false;
 };
 
 /// High-level phases of the sliding-sync `RoomListService`. Surfaced via
