@@ -62,7 +62,7 @@ No Go or Perl toolchain is needed (see the note under the Linux prerequisites ab
 
 libopus is not taken from Homebrew: its bottle targets the build machine's own
 macOS, and dyld refuses to load it below that version. The first configure
-fetches libopus v1.5.2 (network access needed) and builds it for the 13.0
+fetches libopus v1.5.2 (network access needed) and builds it for the 13.3
 deployment target into `build/<preset>/opus/` (`cmake/MacOpus.cmake`); later
 configures reuse it. To use your own build instead, export `OPUS_LIB_DIR` to a
 directory holding `libopus.dylib` and `pkgconfig/opus.pc` (single-arch presets only).
@@ -391,6 +391,20 @@ field then goes straight to the default homeserver (matrix.org).
 `TESSERACT_ENABLE_LEGACY_LOGIN=ON`) adds the `--smoke-test=<result.json>`
 launch option used by the smoke workflow, see [Smoke test](#smoke-test). Keep
 it off for release builds.
+
+`-DTESSERACT_WITH_ENGINE=OFF` (default `ON` on the `3d` branch; temporary, for the 3D call room
+experiment in [3D-CALL-ROOMS.md](3D-CALL-ROOMS.md)) clones the 3D engine from
+`TESSERACT_ENGINE_GIT_REPOSITORY` at `TESSERACT_ENGINE_GIT_TAG` (default
+a pinned engine commit; `main` also works), builds it as a shared library in
+`<build>/engine/` with the engine's own build tool `vsebuild` and puts its SDK in
+`<build>/engine-sdk/` (`cmake/Engine.cmake`, `cmake/BuildEngine.cmake`). The `engine_load` ctest loads it and checks its ABI.
+
+The engine's own prerequisites are in its `BUILD.md`; it needs Clang 18 or GCC 13 or newer on Linux (x86-64 only). Two more
+matter on a fresh machine: on Windows the **Vulkan SDK** (set `ENGINE_VULKAN_SDK` or `VULKAN_SDK`, or install it under
+`C:\VulkanSDK\`; without it the engine builds its Direct3D 12 backend only), and on every platform `slangc` **exactly
+v2026.18.2** on `PATH` (or `ENGINE_SLANGC`), which re-mints the shaders (without it the engine uses its committed outputs). The CI workflows install
+both through `.github/actions/engine-tools`. A universal macOS build compiles the engine once per architecture; on Apple silicon
+the x86-64 one needs Rosetta 2.
 
 ### Unity builds and precompiled headers
 

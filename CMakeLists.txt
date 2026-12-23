@@ -170,6 +170,16 @@ if(TESSERACT_MAC_APP_STORE)
     add_compile_definitions(TESSERACT_MAC_APP_STORE_ENABLED)
 endif()
 
+# Temporary (3D call room experiment): build the 3D engine from its own
+# repository and expose its C API (cmake/Engine.cmake). On by default on the
+# 3d branch, which exists for this experiment.
+option(TESSERACT_WITH_ENGINE
+    "Build the 3D engine from its repository (experimental, cmake/Engine.cmake)"
+    ON)
+if(TESSERACT_WITH_ENGINE)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Engine.cmake)
+endif()
+
 # Route the process allocator through jemalloc. Linux-only (see the usage site
 # below); ignored on macOS/Windows. On by default because stock glibc malloc
 # retains freed memory aggressively under this app's thread count, inflating
@@ -267,12 +277,11 @@ if(TESSERACT_UI STREQUAL "macos")
     if(NOT APPLE)
         message(FATAL_ERROR "macos UI only available on macOS")
     endif()
-    # 13.0 = Ventura: SMAppService (Launch at Login) and every Apple Silicon
-    # Mac. Raised from 11.0, so a build dir still caching an older value is
-    # bumped too. Info.plist's LSMinimumSystemVersion follows this value, and
-    # the bundled libopus must be built for it (see ui/macos/CMakeLists.txt).
-    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET OR CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 13.0)
-        set(CMAKE_OSX_DEPLOYMENT_TARGET "13.0" CACHE STRING "" FORCE)
+    # 13.3 = Ventura: SMAppService (Launch at Login) and every Apple Silicon
+    # Mac. Info.plist's LSMinimumSystemVersion follows this value, and the
+    # bundled libopus must be built for it (see ui/macos/CMakeLists.txt).
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET OR CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS 13.3)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "" FORCE)
     endif()
     # The CommandLineTools install ships a stale libc++ (version 8000, pre-C++20)
     # that lacks <ranges> and other C++20 standard library headers. The macOS SDK
