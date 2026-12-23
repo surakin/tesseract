@@ -538,7 +538,7 @@ list(APPEND _app_sources
     app/CallWindowBase.cpp
 )
 if(TESSERACT_WITH_ENGINE)
-    # The 3D engine on its own thread (docs/3D-CALL-ROOMS.md); temporary experiment.
+    # The 3D engine on its own thread (docs/3d/3D-CALL-ROOMS.md); temporary experiment.
     list(APPEND _views_sources
         views/world/EngineScene.h
         views/world/EngineScene.cpp

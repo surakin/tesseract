@@ -290,7 +290,7 @@ float getf(const std::vector<std::uint8_t>& b, std::size_t at)
     return f;
 }
 
-// A pose frame of the wire format (docs/3D-DATA-STREAMS.md), as a remote client would send it.
+// A pose frame of the wire format (docs/3d/3D-DATA-STREAMS.md), as a remote client would send it.
 std::vector<std::uint8_t> pose_frame(std::uint32_t seq, std::uint32_t time_ms, const Pose& p)
 {
     std::vector<std::uint8_t> b(32, 0);

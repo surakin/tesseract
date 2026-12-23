@@ -1,4 +1,4 @@
-# Temporary, for the 3D call room experiment (docs/3D-CALL-ROOMS.md): builds the
+# Temporary, for the 3D call room experiment (docs/3d/3D-CALL-ROOMS.md): builds the
 # 3D engine from its own repository as a separate project and exposes its
 # C API to Tesseract. Nothing in the app uses it yet.
 #

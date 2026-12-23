@@ -393,7 +393,7 @@ launch option used by the smoke workflow, see [Smoke test](#smoke-test). Keep
 it off for release builds.
 
 `-DTESSERACT_WITH_ENGINE=OFF` (default `ON` on the `3d` branch; temporary, for the 3D call room
-experiment in [3D-CALL-ROOMS.md](3D-CALL-ROOMS.md)) clones the 3D engine from
+experiment in [3D-CALL-ROOMS.md](3d/3D-CALL-ROOMS.md)) clones the 3D engine from
 `TESSERACT_ENGINE_GIT_REPOSITORY` at `TESSERACT_ENGINE_GIT_TAG` (default
 a pinned engine commit; `main` also works), builds it as a shared library in
 `<build>/engine/` with the engine's own build tool `vsebuild` and puts its SDK in
