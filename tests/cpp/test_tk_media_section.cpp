@@ -33,7 +33,7 @@ struct MediaFixture
 {
     tesseract::Settings& s = tesseract::Settings::instance();
     std::string in = s.audio_input_device_id, out = s.audio_output_device_id,
-                cam = s.camera_device_id;
+                cam = s.camera_device_id, res = s.camera_resolution, fmt = s.camera_pixel_format;
     SettingBinder binder;
     int fires = 0;
     SettingKey last{};
@@ -51,6 +51,8 @@ struct MediaFixture
         s.audio_input_device_id = in;
         s.audio_output_device_id = out;
         s.camera_device_id = cam;
+        s.camera_resolution = res;
+        s.camera_pixel_format = fmt;
     }
 };
 
@@ -118,4 +120,79 @@ TEST_CASE("MediaSection: empty-string selection means system default", "[media_s
     f.sec.audio_input_combo()->on_changed("");
     REQUIRE(f.s.audio_input_device_id.empty());
     REQUIRE(f.fires == 1);
+}
+
+TEST_CASE("MediaSection: camera capabilities enable resolution and pixel format combos",
+          "[media_section]")
+{
+    MediaFixture f;
+    REQUIRE_FALSE(f.sec.camera_resolution_combo()->enabled());
+    REQUIRE_FALSE(f.sec.camera_pixel_format_combo()->enabled());
+
+    tk::CameraCapabilities caps;
+    caps.resolutions = {"640x480", "1280x720"};
+    caps.pixel_formats = {"YUYV", "MJPG"};
+    f.sec.set_camera_capabilities(caps);
+    REQUIRE(f.fires == 0);
+    REQUIRE(f.sec.camera_resolution_combo()->enabled());
+    REQUIRE(f.sec.camera_pixel_format_combo()->enabled());
+
+    f.sec.camera_resolution_combo()->on_changed("1280x720");
+    REQUIRE(f.s.camera_resolution == "1280x720");
+    REQUIRE(f.last == SettingKey::CameraResolution);
+
+    f.sec.camera_pixel_format_combo()->on_changed("MJPG");
+    REQUIRE(f.s.camera_pixel_format == "MJPG");
+    REQUIRE(f.last == SettingKey::CameraPixelFormat);
+}
+
+TEST_CASE("MediaSection: preview button starts and stops VideoCapture", "[media_section]")
+{
+    int starts = 0;
+    int stops = 0;
+    class FakeCapture : public tk::VideoCapture
+    {
+    public:
+        FakeCapture(int& st, int& sp) : starts_(st), stops_(sp)
+        {
+        }
+        void start() override
+        {
+            ++starts_;
+        }
+        void stop() override
+        {
+            ++stops_;
+        }
+        void set_callback(FrameCallback) override
+        {
+        }
+
+    private:
+        int& starts_;
+        int& stops_;
+    };
+
+    tk::VideoCapture::set_factory_for_testing(
+        [&starts, &stops]() -> std::unique_ptr<tk::VideoCapture>
+        {
+            return std::make_unique<FakeCapture>(starts, stops);
+        });
+
+    {
+        TkMediaSectionStage st;
+        MediaFixture f;
+        f.sec.camera_preview_button()->click();
+        REQUIRE(starts == 1);
+        st.run(f.sec);
+
+        f.sec.restart_camera_preview_if_active();
+        REQUIRE(starts == 2);
+        REQUIRE(stops == 1);
+
+        f.sec.stop_camera_preview();
+        REQUIRE(stops == 2);
+    }
+
+    tk::VideoCapture::set_factory_for_testing({});
 }
