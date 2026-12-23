@@ -325,7 +325,7 @@ void WorldView::update_avatar_screens_(tk::PaintCtx& ctx)
     std::set<std::string> wanted;
     for (const tesseract::RtcParticipantInfo& p : participants_)
     {
-        if (p.is_local || p.participant_id == local_id_ || videos_.count(p.participant_id) != 0)
+        if (!has_robot_(p) || videos_.count(p.participant_id) != 0)
         {
             continue;
         }
@@ -367,16 +367,29 @@ void WorldView::update_avatar_screens_(tk::PaintCtx& ctx)
     }
 }
 
-void WorldView::forward_scene_state_()
+bool WorldView::has_robot_(const tesseract::RtcParticipantInfo& p) const
+{
+    // Only a client that advertises the world capability gets a robot: the others
+    // (Element X, ...) are in the call but have no 3D view.
+    return !p.is_local && p.participant_id != local_id_ && p.world_capable;
+}
+
+std::vector<std::string> WorldView::robot_ids_() const
 {
     std::vector<std::string> robots;
     for (const tesseract::RtcParticipantInfo& p : participants_)
     {
-        if (!p.is_local && p.participant_id != local_id_)
+        if (has_robot_(p))
         {
             robots.push_back(p.participant_id);
         }
     }
+    return robots;
+}
+
+void WorldView::forward_scene_state_()
+{
+    std::vector<std::string> robots = robot_ids_();
     // Who is in the call: the world's script places everyone (and starts the local player).
     std::string key = local_id_;
     for (const std::string& id : robots)
