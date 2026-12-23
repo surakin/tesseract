@@ -240,7 +240,9 @@ int classify_room_section(const tesseract::RoomInfo& r, bool group_unread, bool 
         }
     }
 
-    if (group_inactive && !r.is_space && r.last_activity_ts != 0)
+    // Call rooms have their own section and are mostly call traffic the SDK's
+    // latest-event timestamp doesn't see, so they are never Inactive.
+    if (group_inactive && !r.is_space && !r.is_call_room && r.last_activity_ts != 0)
     {
         std::uint64_t threshold_ms = static_cast<std::uint64_t>(threshold_days) * 86'400'000ULL;
         if (r.last_activity_ts <= now_ms && now_ms - r.last_activity_ts > threshold_ms)
