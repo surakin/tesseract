@@ -2,7 +2,7 @@
 
 The one plan for the 3D call world (branch `3d`). Background: [3D-CALL-ROOMS.md](3D-CALL-ROOMS.md) (design and decisions),
 [3D-DATA-STREAMS.md](3D-DATA-STREAMS.md) (transport and pose frame), [3D-WORLD-BUNDLES.md](3D-WORLD-BUNDLES.md) (the world bundle: format,
-publishing, consent), [3D-MSC-DRAFT.md](3D-MSC-DRAFT.md) (protocol draft, written before bundles). Finished work is in CHANGES.md; this file
+publishing, consent), [3D-WRITING-A-WORLD.md](3D-WRITING-A-WORLD.md) (a guide for world authors), [3D-MSC-DRAFT.md](3D-MSC-DRAFT.md) (protocol draft, written before bundles). Finished work is in CHANGES.md; this file
 lists what is built (briefly), what is not yet verified, and what is open.
 
 ## State (2026-12-23)
