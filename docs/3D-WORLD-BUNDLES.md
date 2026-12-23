@@ -73,3 +73,30 @@ limits). See the engine's `docs/guide/scripting.md`. The world bundle controls b
 The warning is skipped for the built-in scripts, for a hash you already trusted, and for a sender you have verified. The sender is the
 `sender` of the room's state event, which only the homeserver vouches for: a hostile homeserver could name a user you verified as the
 author. "Verified sender" therefore means the account you verified, as your homeserver reports it. The sandbox above still applies.
+
+## Open security review notes (2026-12-23, nothing decided)
+
+Two findings from an automated review of the world code. Neither is fixed.
+
+### A verified sender runs a world's scripts without asking
+
+`decide_consent` (`client/src/world_trust.cpp`) returns `Run` for a built-in world, a trusted hash or a verified sender
+(`WorldLoader.cpp`); everything else asks. The rule is intended and described under *Scripts*. The exposure is that a
+verified person who is compromised, or a homeserver that names one as the author, gets their Lua run on every member's machine
+without a dialog (in the budgeted sandbox, but able to send frames to the room).
+
+Options: keep the rule; drop `sender_verified` so every new hash asks, with the verification state shown in the dialog as a hint;
+or keep auto-run only for a bundle signed with the publisher's cross-signed device key (a signature over the hash and the room ID),
+which needs a signing format. The first two are a product decision.
+
+### The bundle size is checked after the download
+
+`download_world_bundle` and the `fetch_media` closure in `set_room_world` (`sdk/src/client/world_event.rs`) call
+`get_media_content`, which buffers the whole response; `verify_bundle` compares the size afterwards. A world event can claim a
+small size and name a huge file: every member who opens the 3D view downloads it into memory, bounded only by
+`FULL_MEDIA_FETCH_TIMEOUT`.
+
+`read_body_capped` (`sdk/src/client/media.rs`) caps plain HTTP bodies, not authenticated `mxc://` downloads, and matrix-sdk has no
+capped download: the project does not patch the SDK fork or rewrite Matrix media flows. The ordinary media path checks
+`MAX_MEDIA_BYTES` after the download too. Options: accept it as a known limit; see whether the streaming download in `media.rs`
+can read `mxc://` with a cap of `min(info.size, MAX_BUNDLE_BYTES)`; or wait for a capped download in matrix-sdk.
