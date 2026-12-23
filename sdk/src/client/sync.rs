@@ -1003,6 +1003,7 @@ impl ClientFfi {
 
         // A room's world (`dev.tesseract.world`) changed: drop the cached room
         // state so the re-query reads it fresh, then ping the UI.
+        #[cfg(any(feature = "world", test))]
         {
             use matrix_sdk::ruma::events::SyncStateEvent;
             let h = Arc::clone(&handler);

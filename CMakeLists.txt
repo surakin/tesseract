@@ -171,11 +171,12 @@ if(TESSERACT_MAC_APP_STORE)
 endif()
 
 # Temporary (3D call room experiment): build the 3D engine from its own
-# repository and expose its C API (cmake/Engine.cmake). On by default on the
-# 3d branch, which exists for this experiment.
+# repository and expose its C API (cmake/Engine.cmake). Off by default: a build
+# that turns it on still keeps the feature off until the user ticks "Enable 3D
+# calls" in Settings -> Advanced.
 option(TESSERACT_WITH_ENGINE
     "Build the 3D engine from its repository (experimental, cmake/Engine.cmake)"
-    ON)
+    OFF)
 if(TESSERACT_WITH_ENGINE)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Engine.cmake)
 endif()
@@ -809,6 +810,11 @@ if(TESSERACT_ENABLE_SERVER_BROWSER)
     # declaration is unconditional).
     add_compile_definitions(TESSERACT_SERVER_BROWSER_ENABLED)
     list(APPEND _tesseract_cargo_features server_browser)
+endif()
+
+if(TESSERACT_WITH_ENGINE)
+    # The Rust side of the 3D call world (world bundles, the room's world event).
+    list(APPEND _tesseract_cargo_features world)
 endif()
 
 if(TESSERACT_ENABLE_REQUEST_LOG)

@@ -7937,3 +7937,6 @@ msgstr "{0} hat die Welt „{1}“ (ID {2}) für diesen Raum veröffentlicht. Si
 
 msgid "…"
 msgstr "…"
+
+msgid "Enable 3D calls (very early prototype)"
+msgstr "3D-Anrufe aktivieren (sehr früher Prototyp)"

@@ -617,6 +617,7 @@ pub fn transport_map(
 }
 
 /// The `(user_id, device_id)` of every member advertising the 3D call world.
+#[cfg(any(feature = "world", test))]
 pub fn world_capable_set(members: &[CallMember]) -> HashSet<(String, String)> {
     members
         .iter()

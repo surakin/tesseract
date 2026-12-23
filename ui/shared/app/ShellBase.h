@@ -3882,6 +3882,11 @@ protected:
     // Once per process, after the first sign-in/restore: asks the engine whether it can draw
     // here (off the UI thread) and advertises the capability accordingly.
     void start_world_probe_();
+    // The 3D world is offered to calls: the engine works here AND the user turned "Enable 3D
+    // calls" on. A change of either applies from the next call.
+    bool world_effective_() const;
+    // Tells the client what world_effective_() is now (the next call's membership reads it).
+    void push_world_availability_();
     // Stops the engine of the current call overlay (the choice of World stays).
     void deactivate_world_();
     // A 3D call world frame, already accepted by the SDK. Handed to the world's scripts.
@@ -3992,7 +3997,8 @@ protected:
     std::unique_ptr<CallSession> call_session_;
     // The local participant's id in this call; empty until its info arrives.
     std::string world_local_id_;
-    // The engine works on this machine (set by the startup probe; never true without the engine).
+    // The engine works on this machine (set by the probe, which only runs once "Enable 3D calls"
+    // is on; never true without the engine).
     bool world_available_ = false;
     // Whether THIS call advertised the world (world_available_ when it started). A probe that
     // finishes mid-call changes the next call, not this one: no toggle, no send tick.

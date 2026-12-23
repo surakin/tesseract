@@ -114,6 +114,7 @@ pub fn check_media_file(
 }
 
 /// Zips a world directory deterministically (see `world_bundle`).
+#[cfg(any(feature = "world", test))]
 pub fn world_bundle_pack(dir: &str) -> ffi::WorldBundlePackResult {
     match super::world_bundle::pack_dir(std::path::Path::new(dir)) {
         Ok(bytes) => ffi::WorldBundlePackResult {
@@ -130,6 +131,7 @@ pub fn world_bundle_pack(dir: &str) -> ffi::WorldBundlePackResult {
 }
 
 /// Validates a world bundle and extracts it to `dest` (created only on success).
+#[cfg(any(feature = "world", test))]
 pub fn world_bundle_extract(bytes: &[u8], dest: &str) -> ffi::WorldBundleExtractResult {
     let r = super::world_bundle::extract(
         bytes,
@@ -153,13 +155,57 @@ pub fn world_bundle_extract(bytes: &[u8], dest: &str) -> ffi::WorldBundleExtract
 
 /// Parses a `dev.tesseract.world` event's content; `sender` is the event's
 /// envelope sender, never read from the content. `present == false` if unusable.
+#[cfg(any(feature = "world", test))]
 pub fn world_event_parse(content_json: &str, sender: &str) -> ffi::RoomWorldFfi {
     super::client::world_event::parse_event_ffi(content_json, sender)
 }
 
 /// Lowercase hex SHA-256 of a world bundle.
+#[cfg(any(feature = "world", test))]
 pub fn world_bundle_hash(bytes: &[u8]) -> String {
     super::world_bundle::sha256_hex(bytes)
+}
+
+// Without the `world` feature the functions above still exist (the cxx bridge
+// can't be cfg-gated) and report that the build has no 3D world.
+#[cfg(not(any(feature = "world", test)))]
+const WORLD_OFF: &str = "this build has no 3D world support";
+
+#[cfg(not(any(feature = "world", test)))]
+pub fn world_bundle_pack(_dir: &str) -> ffi::WorldBundlePackResult {
+    ffi::WorldBundlePackResult {
+        ok: false,
+        error: WORLD_OFF.to_string(),
+        bytes: Vec::new(),
+    }
+}
+
+#[cfg(not(any(feature = "world", test)))]
+pub fn world_bundle_extract(_bytes: &[u8], _dest: &str) -> ffi::WorldBundleExtractResult {
+    ffi::WorldBundleExtractResult {
+        ok: false,
+        error: WORLD_OFF.to_string(),
+        manifest_json: String::new(),
+    }
+}
+
+#[cfg(not(any(feature = "world", test)))]
+pub fn world_event_parse(_content_json: &str, _sender: &str) -> ffi::RoomWorldFfi {
+    ffi::RoomWorldFfi {
+        present: false,
+        error: WORLD_OFF.to_string(),
+        name: String::new(),
+        hash: String::new(),
+        url: String::new(),
+        sender: String::new(),
+        size: 0,
+        format: 0,
+    }
+}
+
+#[cfg(not(any(feature = "world", test)))]
+pub fn world_bundle_hash(_bytes: &[u8]) -> String {
+    String::new()
 }
 
 pub fn compute_waveform_from_ogg(bytes: &[u8]) -> Vec<u16> {
@@ -5236,6 +5282,7 @@ impl super::client::rtc::RtcEventSink for RtcCxxBridgeSink {
         g.on_rtc_video_frame(session_id, participant_id, width, height, &rgba);
     }
 
+    #[cfg(any(feature = "world", test))]
     fn on_world_frame(&self, session_id: u64, participant_id: &str, payload: &[u8]) {
         let g = self.handler.lock();
         g.on_rtc_world_frame(session_id, participant_id, payload);

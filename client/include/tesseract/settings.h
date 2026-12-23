@@ -531,6 +531,13 @@ public:
     // (unchecking developer mode keeps this value).
     bool show_unhandled_events = false;
 
+#if TESSERACT_WITH_ENGINE
+    // Settings → Advanced → Experimental → "Enable 3D calls" (only in builds with the 3D engine).
+    // Off by default. While off the app neither loads the engine nor tells other call members it
+    // can show the 3D world; a change applies from the next call.
+    bool world_3d_enabled = false;
+#endif
+
     // Settings → Advanced → "Show state events in the timeline": rows for state
     // events such as server ACL changes, bridge information and service members.
     // Off by default; independent of developer mode.

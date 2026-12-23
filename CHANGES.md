@@ -5,6 +5,7 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- feat(calls): an experimental 3D call world, off by default behind a build option and an Experimental setting. Linux release build, ctest 4303/4303, cargo 1838/1838
 - fix(rooms): call rooms are never moved to the Inactive section. Qt6 build, ctest
 - fix(notifications): starting the app no longer shows notifications for messages sent while it was closed. Linux release build, cargo test
 - fix(timeline): late-arriving events no longer add repeated date separators such as a second "Yesterday". Linux release build, ctest

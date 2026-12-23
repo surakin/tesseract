@@ -17,26 +17,32 @@ pub mod signaling;
 pub mod slots;
 pub mod sticky;
 pub mod transport;
+#[cfg(any(feature = "world", test))]
 pub mod world_stream;
 
 pub use session::RtcSession;
 pub use signaling::RtcParticipantInfo;
 
+#[cfg(any(feature = "world", test))]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 
 /// The MatrixRTC capability a member advertises when its 3D call world is
 /// available (also the name of its data track and topic).
+#[cfg(any(feature = "world", test))]
 pub const WORLD_CAPABILITY: &str = "dev.tesseract.world.v1";
 
+#[cfg(any(feature = "world", test))]
 static WORLD_AVAILABLE: AtomicBool = AtomicBool::new(false);
 
 /// Whether this process can render the 3D call world; read when the call
 /// membership is built and for the local participant's info.
+#[cfg(any(feature = "world", test))]
 pub fn world_available() -> bool {
     WORLD_AVAILABLE.load(Ordering::Relaxed)
 }
 
+#[cfg(any(feature = "world", test))]
 pub fn set_world_available(available: bool) {
     WORLD_AVAILABLE.store(available, Ordering::Relaxed);
 }
@@ -103,6 +109,7 @@ pub trait RtcEventSink: Send + Sync + 'static {
         true
     }
     /// A 3D call world frame (already accepted by `world_stream::accept_packet`).
+    #[cfg(any(feature = "world", test))]
     fn on_world_frame(&self, _session_id: u64, _participant_id: &str, _payload: &[u8]) {}
 }
 

@@ -8037,3 +8037,6 @@ msgstr "{0} ha publicado el mundo «{1}» (id {2}) para esta sala. Contiene scri
 
 msgid "…"
 msgstr "…"
+
+msgid "Enable 3D calls (very early prototype)"
+msgstr "Activar las llamadas 3D (prototipo muy temprano)"

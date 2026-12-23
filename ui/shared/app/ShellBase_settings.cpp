@@ -789,6 +789,14 @@ void ShellBase::apply_setting_to_window_(views::SettingKey key)
             apply_show_unhandled_events_();
         }
         break;
+#if TESSERACT_WITH_ENGINE
+    case K::World3d:
+        // Probes the engine the first time it is switched on; the call already running keeps what
+        // it started with.
+        start_world_probe_();
+        push_world_availability_();
+        break;
+#endif
     case K::ShowStateEvents:
         apply_show_state_events_();
         break;

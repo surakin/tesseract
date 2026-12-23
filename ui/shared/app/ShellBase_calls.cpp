@@ -861,7 +861,7 @@ void ShellBase::start_call(const std::string& room_id, const std::string& slot_i
     }
 
     // Advertised in the membership this call publishes (the probe may have finished after login).
-    client_->rtc_set_world_available(world_available_);
+    client_->rtc_set_world_available(world_effective_());
     auto result = rtc_start_call_(room_id, slot_id, audio_only);
     if (!result.ok)
     {
@@ -874,7 +874,7 @@ void ShellBase::start_call(const std::string& room_id, const std::string& slot_i
     call_session_ = std::make_unique<CallSession>(client_, room_id, slot_id, result.session_id);
     call_account_ = active_account_;
     clear_world_();
-    call_world_offered_ = world_available_;
+    call_world_offered_ = world_effective_();
     start_world_send_tick_();
     {
         // Frames may arrive as soon as the id is set; build the output first, then publish both.
@@ -1248,10 +1248,28 @@ void ShellBase::world_send_tick_(std::uint64_t gen)
                                         }));
 }
 
+bool ShellBase::world_effective_() const
+{
+#if TESSERACT_WITH_ENGINE
+    return world_available_ && Settings::instance().world_3d_enabled;
+#else
+    return false;
+#endif
+}
+
+void ShellBase::push_world_availability_()
+{
+    if (client_)
+    {
+        client_->rtc_set_world_available(world_effective_());
+    }
+}
+
 void ShellBase::start_world_probe_()
 {
 #if TESSERACT_WITH_ENGINE
-    if (world_probe_started_)
+    // Loading the engine is for users who asked for the 3D world.
+    if (world_probe_started_ || !Settings::instance().world_3d_enabled)
     {
         return;
     }
@@ -1270,10 +1288,7 @@ void ShellBase::start_world_probe_()
                            std::fprintf(stderr, "[world] 3D engine %s (probe result %d)\n",
                                         world_available_ ? "available" : "not available",
                                         static_cast<int>(failure));
-                           if (client_)
-                           {
-                               client_->rtc_set_world_available(world_available_);
-                           }
+                           push_world_availability_();
                        });
                });
 #endif
@@ -2060,6 +2075,7 @@ void ShellBase::on_call_overlay_mode_requested_(views::CallOverlayWidget::Mode m
         {
             world_wanted_();
         };
+#if TESSERACT_WITH_ENGINE
         ov->on_world_reload = [this]
         {
             if (world_loader_)
@@ -2067,6 +2083,7 @@ void ShellBase::on_call_overlay_mode_requested_(views::CallOverlayWidget::Mode m
                 world_loader_->reload();
             }
         };
+#endif
         ov->restore(call_overlay_state_);
         install_world_actions_();
         ov->set_room_active(call_session_ && call_session_->room_id() == current_room_id_);

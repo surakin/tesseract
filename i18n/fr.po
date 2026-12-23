@@ -7939,3 +7939,6 @@ msgstr "{0} a publié le monde « {1} » (id {2}) pour ce salon. Il contient des
 
 msgid "…"
 msgstr "…"
+
+msgid "Enable 3D calls (very early prototype)"
+msgstr "Activer les appels 3D (prototype très précoce)"

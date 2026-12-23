@@ -321,7 +321,9 @@ private:
     bool world_available_ = false;
     bool world_shown_ = false;
     bool world_focus_pending_ = false; // restore() wants the world view focused once it can be
-    bool world_wanted_sent_ = false;   // on_world_wanted fired for the current time on screen
+#if TESSERACT_WITH_ENGINE
+    bool world_wanted_sent_ = false; // on_world_wanted fired for the current time on screen
+#endif
     std::string world_banner_text_;
     tk::Button* world_banner_btn_ = nullptr;
     tk::Rect world_banner_rect_{};

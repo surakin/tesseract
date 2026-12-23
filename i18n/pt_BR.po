@@ -8086,3 +8086,6 @@ msgstr "{0} publicou o mundo \"{1}\" (id {2}) para esta sala. Ele contém script
 
 msgid "…"
 msgstr "…"
+
+msgid "Enable 3D calls (very early prototype)"
+msgstr "Ativar chamadas 3D (protótipo bem inicial)"

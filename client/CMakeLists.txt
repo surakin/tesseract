@@ -34,6 +34,12 @@ add_library(tesseract_client STATIC
     src/provisioning.cpp
 )
 
+# The 3D call world setting only exists in builds that carry the engine; the
+# define must be the same for everything that includes tesseract/settings.h.
+if(TESSERACT_WITH_ENGINE)
+    target_compile_definitions(tesseract_client PUBLIC TESSERACT_WITH_ENGINE=1)
+endif()
+
 # ── Provisioning: platform source for installer/admin-provisioned defaults ──
 if(WIN32)
     target_sources(tesseract_client PRIVATE src/provisioning_windows.cpp)

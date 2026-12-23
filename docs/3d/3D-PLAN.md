@@ -7,6 +7,13 @@ lists what is built (briefly), what is not yet verified, and what is open.
 
 ## State (2026-12-23)
 
+**How it is switched on.** `-DTESSERACT_WITH_ENGINE=ON` (default `OFF`) builds the engine, the C++ world code and, through the `world`
+cargo feature, the Rust side that needs it: world bundles, the room's world event and its handler, the pose data stream (data tracks
+and packets, with their hooks in the call code) and the capability in the membership. Without the feature none of that is compiled; the
+cxx bridge cannot be cfg-gated, so its world functions still exist and report that the build has no 3D support. A build with the engine
+still keeps the world off until Settings → Advanced → Experimental → "Enable 3D calls" is ticked: only then is the engine probed and
+the capability advertised, and a change applies from the next call.
+
 **Built (Linux, Qt6).**
 
 - The world view in calls and the lobby, with the built-in meadow and a robot per participant that advertises the capability; sticky `m.rtc.member` capability and slot

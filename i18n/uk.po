@@ -8536,3 +8536,6 @@ msgstr "{0} опублікував(-ла) світ «{1}» (id {2}) для ці�
 
 msgid "…"
 msgstr "…"
+
+msgid "Enable 3D calls (very early prototype)"
+msgstr "Увімкнути 3D-дзвінки (дуже ранній прототип)"

@@ -13,6 +13,10 @@ use parking_lot::Mutex as PLMutex;
 use tokio::task::AbortHandle;
 use tracing::{info, warn};
 
+#[cfg(any(feature = "world", test))]
+use super::members::world_capable_set;
+#[cfg(any(feature = "world", test))]
+use super::mrtc_membership::member_events_skip_reason;
 use super::{
     e2ee::{
         decode_frame_key, recheck_device_id, ClientKeySender, KeyDelivery, ParkedKey, ParkedKeys,
@@ -21,13 +25,12 @@ use super::{
     identity::{classify_identity, IdentityShape},
     key_rotation::{ActivationGate, KeyRotator, RotationAction, Sessions},
     livekit_room::{LiveKitRoom, MemberTransports, PrimaryEnded, SharedKeys},
-    members::{desired_sfus, transport_map, world_capable_set, JoinCheck, LkFocus},
+    members::{desired_sfus, transport_map, JoinCheck, LkFocus},
     mrtc_membership::{
         can_send_member_event, can_send_slot, encryption_flipped_mid_call,
-        member_events_skip_reason, new_member_id as new_mrtc_member_id,
-        open_slot as open_mrtc_slot, others_may_be_present, plan_slot, send_invite,
-        should_write_member_events, withdraw_invite, JoinParams, LeaveCode, MrtcMembership,
-        SlotPlan, SlotWatch,
+        new_member_id as new_mrtc_member_id, open_slot as open_mrtc_slot, others_may_be_present,
+        plan_slot, send_invite, should_write_member_events, withdraw_invite, JoinParams, LeaveCode,
+        MrtcMembership, SlotPlan, SlotWatch,
     },
     sfu_set::{SfuContext, SfuSet},
     signaling::{self, send_msc3401_member_join, send_msc3401_member_leave, DelayedRestart},
@@ -123,6 +126,7 @@ impl RtcSession {
     }
 
     /// Offer our world pose to the call (primary connection only).
+    #[cfg(any(feature = "world", test))]
     pub fn send_world_frame(&self, payload: &[u8]) {
         self.sfus.primary.send_world_frame(payload);
     }
@@ -649,6 +653,7 @@ pub async fn start_call(
     let member_transports = MemberTransports::default();
     // Snapshot once: this call advertises (and reports for itself) the same
     // answer for its whole life, whatever the flag becomes later.
+    #[cfg(any(feature = "world", test))]
     member_transports.set_local_world(crate::client::rtc::world_available());
     let mut local_focus = LkFocus {
         service_url: local_service_url.clone(),
@@ -660,6 +665,7 @@ pub async fn start_call(
         &initial_members,
         Some((join_ts, &local_focus)),
     ));
+    #[cfg(any(feature = "world", test))]
     member_transports.replace_world(world_capable_set(&initial_members));
     member_transports
         .identities()
@@ -689,6 +695,7 @@ pub async fn start_call(
         &initial_members,
         Some((join_ts, &local_focus)),
     ));
+    #[cfg(any(feature = "world", test))]
     member_transports.replace_world(world_capable_set(&initial_members));
 
     // ── E2EE negotiation ────────────────────────────────────────────────────
@@ -829,6 +836,7 @@ pub async fn start_call(
     // join failed, since the send may still have gone through.
     let sticky_supported = client.supports_sticky_events().await.unwrap_or(false);
     let can_send_member = can_send_member_event(&room).await;
+    #[cfg(any(feature = "world", test))]
     if member_transports.local_world() {
         if let Some(why) = member_events_skip_reason(sticky_supported, slot_usable, can_send_member)
         {
@@ -847,6 +855,7 @@ pub async fn start_call(
                     sfu_url: lk_transport.server_url.clone(),
                     service_url: local_service_url.clone(),
                     audio_only,
+                    #[cfg(any(feature = "world", test))]
                     world: member_transports.local_world(),
                 },
             ));
@@ -2186,8 +2195,10 @@ async fn reconcile_loop(
         }
 
         member_transports.replace(transport_map(&members, Some((join_ts, &local_focus))));
+        #[cfg(any(feature = "world", test))]
         let world_changed = member_transports.replace_world(world_capable_set(&members));
         sfus.recheck_participants();
+        #[cfg(any(feature = "world", test))]
         if world_changed {
             sfus.refresh_participants();
         }

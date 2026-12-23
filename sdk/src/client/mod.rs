@@ -64,7 +64,10 @@ pub(crate) mod state_epoch;
 pub(crate) mod state_events;
 mod strip_av;
 mod strip_meta;
+#[cfg(any(feature = "world", test))]
 pub(crate) mod world_event;
+#[cfg(not(any(feature = "world", test)))]
+mod world_off;
 
 /// True when the image bytes can be confidently stripped of metadata (see
 /// `strip_meta::is_strippable`). Used by the C++ send policy.

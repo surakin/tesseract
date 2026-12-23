@@ -174,6 +174,7 @@ impl SfuSet {
     }
 
     /// Re-emit every shown participant so the UI sees changed capabilities.
+    #[cfg(any(feature = "world", test))]
     pub fn refresh_participants(&self) {
         self.primary.refresh_participants();
         for remote in self.remotes.lock().values() {

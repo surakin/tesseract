@@ -8476,3 +8476,6 @@ msgstr "[Flàgsx]"
 
 msgid "Owner"
 msgstr "[Öwñérx]"
+
+msgid "Enable 3D calls (very early prototype)"
+msgstr "[Éñàblé 3D çàlls (véry éàrly prötötypé)xxxxxxx]"

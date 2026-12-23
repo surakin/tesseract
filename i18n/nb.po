@@ -6301,3 +6301,6 @@ msgstr "{0} har publisert verdenen «{1}» (id {2}) for dette rommet. Den inneho
 
 msgid "…"
 msgstr "…"
+
+msgid "Enable 3D calls (very early prototype)"
+msgstr "Aktiver 3D-samtaler (veldig tidlig prototype)"

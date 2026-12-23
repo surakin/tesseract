@@ -148,6 +148,7 @@ struct CoShell : tesseract::test::TestShellBase
     using ShellBase::start_call;
     using ShellBase::start_world_send_tick_;
     using ShellBase::world_available_;
+    using ShellBase::world_effective_;
     using ShellBase::call_world_offered_;
     using ShellBase::world_tick_running_;
     using ShellBase::call_overlay_teardown_hook_;
@@ -175,6 +176,10 @@ struct CoFx
 
     CoFx()
     {
+#if TESSERACT_WITH_ENGINE
+        // The 3D world is opt-in; its tests are about a user who opted in.
+        tesseract::Settings::instance().world_3d_enabled = true;
+#endif
         s.client_ = &client;
         s.main_app_ = app.get();
         s.room_view_ = app->room_view();
@@ -489,6 +494,32 @@ TEST_CASE("a call started before the probe finished does not offer the world",
     f.s.start_call("!call:x", "slot", tesseract::views::CallType::Audio, false, false);
     f.s.on_call_overlay_mode_requested_(Mode::DockedExpanded);
     CHECK(f.s.active_call_overlay_()->world_button_visible_for_test());
+    CHECK(f.s.world_tick_running_);
+}
+
+TEST_CASE(
+    "the world is not offered while Enable 3D calls is off, and a change applies to the next call",
+    "[shell][call_overlay][world]")
+{
+    CoFx f;
+    tesseract::Settings::instance().world_3d_enabled = false;
+    f.s.call_session_.reset();
+    f.s.fake_start = true;
+    f.s.world_available_ = true; // the engine works here, the user has not asked for it
+    CHECK_FALSE(f.s.world_effective_());
+    f.s.start_call("!call:x", "slot", tesseract::views::CallType::Audio, false, false);
+    CHECK_FALSE(f.s.call_world_offered_);
+    CHECK_FALSE(f.s.world_tick_running_);
+
+    // Switched on mid-call: this call keeps what it started with.
+    tesseract::Settings::instance().world_3d_enabled = true;
+    CHECK(f.s.world_effective_());
+    CHECK_FALSE(f.s.call_world_offered_);
+
+    // The next call offers it.
+    f.s.end_call();
+    f.s.start_call("!call:x", "slot", tesseract::views::CallType::Audio, false, false);
+    CHECK(f.s.call_world_offered_);
     CHECK(f.s.world_tick_running_);
 }
 
@@ -836,8 +867,6 @@ TEST_CASE("shell_call: an import picked after the call ended does nothing and sh
     CHECK(f.s.messages.empty());
 }
 
-#endif
-
 TEST_CASE("shell_call: the world's button bar steps aside while the changed banner shows",
           "[shell][call_overlay][world]")
 {
@@ -850,3 +879,5 @@ TEST_CASE("shell_call: the world's button bar steps aside while the changed bann
     f.ov->hide_world_banner();
     CHECK(bar->own_visible());
 }
+
+#endif // TESSERACT_WITH_ENGINE

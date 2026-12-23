@@ -575,7 +575,11 @@ impl ClientFfi {
     /// Set whether the 3D call world is available (see
     /// `rtc::WORLD_CAPABILITY`); read when a call membership is built.
     pub fn rtc_set_world_available(&self, available: bool) {
+        #[cfg(any(feature = "world", test))]
         crate::client::rtc::set_world_available(available);
+        // A build without the world feature never offers it.
+        #[cfg(not(any(feature = "world", test)))]
+        let _ = available;
     }
 
     /// Mute or unmute the local video track.
@@ -608,10 +612,15 @@ impl ClientFfi {
 
     /// Offer a 3D call world pose frame to the live session; a no-op without one.
     pub fn rtc_send_world_frame(&self, payload: &[u8]) {
-        let _guard = self.rt.enter();
-        if let Some(session) = self.rtc_call.lock().session() {
-            session.send_world_frame(payload);
+        #[cfg(any(feature = "world", test))]
+        {
+            let _guard = self.rt.enter();
+            if let Some(session) = self.rtc_call.lock().session() {
+                session.send_world_frame(payload);
+            }
         }
+        #[cfg(not(any(feature = "world", test)))]
+        let _ = payload;
     }
 
     /// Start publishing a local screen share track. Blocks until the LiveKit
