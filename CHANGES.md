@@ -5,6 +5,7 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- feat(calls): Media & Calls settings now include a camera preview with resolution and pixel-format selectors, plus a shortcut from the call lobby. Linux release build, ctest 4112/4112
 - fix(rooms): call rooms are never moved to the Inactive section. Qt6 build, ctest
 - fix(notifications): starting the app no longer shows notifications for messages sent while it was closed. Linux release build, cargo test
 - fix(timeline): late-arriving events no longer add repeated date separators such as a second "Yesterday". Linux release build, ctest

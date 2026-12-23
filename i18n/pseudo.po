@@ -8,8 +8,8 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
 #: ui/linux-gtk/src/CallWindow.cpp:24 ui/linux-qt/src/CallWindow.cpp:18
-#: ui/macos/src/CallWindowController.mm:70 ui/shared/views/RoomHeader.cpp:255
-#: ui/shared/views/RoomHeader.cpp:948 ui/windows/src/CallWindow.cpp:52
+#: ui/macos/src/CallWindowController.mm:70 ui/shared/views/RoomHeader.cpp:257
+#: ui/shared/views/RoomHeader.cpp:953 ui/windows/src/CallWindow.cpp:52
 msgid "Call"
 msgstr "[Çàllx]"
 
@@ -24,13 +24,13 @@ msgstr "[Qùïtx]"
 
 #: ui/linux-gtk/src/LinuxNotifier.cpp:218 ui/linux-qt/src/LinuxNotifier.cpp:194
 #: ui/macos/src/MainWindow.mm:2958 ui/shared/views/MessageActions.cpp:22
-#: ui/shared/views/MessageListView.cpp:11535
+#: ui/shared/views/MessageListView.cpp:11654
 #: ui/windows/src/Win32Notifier.cpp:282
 msgid "Reply"
 msgstr "[Réplyx]"
 
 #: ui/linux-gtk/src/LinuxNotifier.cpp:263 ui/linux-qt/src/LinuxNotifier.cpp:248
-#: ui/shared/app/RoomPane.cpp:5586
+#: ui/shared/app/RoomPane.cpp:5670
 msgid "Open"
 msgstr "[Öpéñx]"
 
@@ -85,8 +85,8 @@ msgstr "[Thàt fïlé ïsñ't à PÑG, JPÉG, GÏF ör WébP ïmàgé.xxxxxxxxx]
 #: ui/shared/views/EncryptionSetupOverlay.cpp:147
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1768
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1770
-#: ui/shared/views/MediaOverlayBase.cpp:84 ui/shared/views/RoomView.cpp:592
-#: ui/shared/views/RoomView.cpp:3703
+#: ui/shared/views/MediaOverlayBase.cpp:84 ui/shared/views/RoomView.cpp:619
+#: ui/shared/views/RoomView.cpp:3766
 msgid "Copy"
 msgstr "[Çöpyx]"
 
@@ -96,7 +96,7 @@ msgstr "[Çöùld ñöt réàd thé rémöté fïlé (ïs kïö-fùsé ïñstàl
 
 #: ui/linux-gtk/tk/host_gtk.cpp:3398 ui/linux-gtk/tk/host_gtk.cpp:3419
 #: ui/linux-gtk/tk/host_gtk.cpp:3440 ui/linux-qt/tk/host_qt.cpp:3806
-#: ui/macos/tk/host_macos.mm:4074 ui/macos/tk/host_macos.mm:4092
+#: ui/macos/tk/host_macos.mm:4099 ui/macos/tk/host_macos.mm:4117
 #: ui/windows/tk/host_win32.cpp:5219 ui/windows/tk/host_win32.cpp:5327
 msgid "Could not read file"
 msgstr "[Çöùld ñöt réàd fïléxxx]"
@@ -136,8 +136,8 @@ msgstr "[Qùït Tésséràçtxx]"
 
 #: ui/macos/src/AppDelegate.mm:296 ui/shared/views/ComposeBar.cpp:1026
 #: ui/shared/views/FileViewerPage.cpp:61
-#: ui/shared/views/MessageListView.cpp:2190
-#: ui/shared/views/MessageListView.cpp:8404
+#: ui/shared/views/MessageListView.cpp:2258
+#: ui/shared/views/MessageListView.cpp:8492
 msgid "File"
 msgstr "[Fïléx]"
 
@@ -146,7 +146,7 @@ msgid "Add Room…"
 msgstr "[Àdd Rööm…x]"
 
 #: ui/macos/src/AppDelegate.mm:305 ui/shared/views/MessageActions.cpp:33
-#: ui/shared/views/MessageListView.cpp:11537
+#: ui/shared/views/MessageListView.cpp:11656
 msgid "Edit"
 msgstr "[Édïtx]"
 
@@ -244,7 +244,7 @@ msgid "OK"
 msgstr "[ÖKx]"
 
 #: ui/macos/src/MainWindow.mm:1881 ui/shared/app/ShellBase_rooms.cpp:634
-#: ui/shared/app/ShellBase_rooms.cpp:1014 ui/shared/views/CallLobbyView.cpp:104
+#: ui/shared/app/ShellBase_rooms.cpp:1041 ui/shared/views/CallLobbyView.cpp:119
 #: ui/shared/views/ConfirmDialog.h:30 ui/shared/views/CreatePollDialog.cpp:150
 #: ui/shared/views/CreateRoomView.cpp:184
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1417
@@ -252,17 +252,17 @@ msgstr "[ÖKx]"
 #: ui/shared/views/ExportHistoryDialog.cpp:102
 #: ui/shared/views/ForwardRoomPicker.cpp:199
 #: ui/shared/views/InviteDialog.cpp:321 ui/shared/views/JoinRoomView.cpp:139
-#: ui/shared/views/LoginView.cpp:106 ui/shared/views/QRGrantView.cpp:104
-#: ui/shared/views/QRGrantView.cpp:192 ui/shared/views/QRGrantView.cpp:205
-#: ui/shared/views/QRGrantView.cpp:211
+#: ui/shared/views/LoginView.cpp:106 ui/shared/views/PowerLevelDialog.cpp:127
+#: ui/shared/views/QRGrantView.cpp:104 ui/shared/views/QRGrantView.cpp:192
+#: ui/shared/views/QRGrantView.cpp:205 ui/shared/views/QRGrantView.cpp:211
 #: ui/shared/views/RoomDirectoryView.cpp:351
-#: ui/shared/views/RoomInfoPanel.cpp:144
-#: ui/shared/views/RoomSettingsView.cpp:127 ui/shared/views/RoomView.cpp:660
-#: ui/shared/views/RoomView.cpp:1260 ui/shared/views/RoomView.cpp:1413
-#: ui/shared/views/RoomView.cpp:1478 ui/shared/views/RoomView.cpp:1525
+#: ui/shared/views/RoomInfoPanel.cpp:146
+#: ui/shared/views/RoomSettingsView.cpp:127 ui/shared/views/RoomView.cpp:687
+#: ui/shared/views/RoomView.cpp:1313 ui/shared/views/RoomView.cpp:1466
+#: ui/shared/views/RoomView.cpp:1531 ui/shared/views/RoomView.cpp:1578
 #: ui/shared/views/ScreenPickerWidget.cpp:54
-#: ui/shared/views/SettingsView.cpp:263 ui/shared/views/SettingsView.cpp:285
-#: ui/shared/views/SettingsView.cpp:309
+#: ui/shared/views/SettingsView.cpp:271 ui/shared/views/SettingsView.cpp:293
+#: ui/shared/views/SettingsView.cpp:317
 #: ui/shared/views/settings/DevicesSection.cpp:255
 #: ui/windows/src/MainWindow.cpp:198
 msgid "Cancel"
@@ -283,25 +283,25 @@ msgid "Unable to decrypt this message"
 msgstr "[Ùñàblé tö déçrypt thïs méssàgéxxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:105
-#: ui/shared/views/MessageListView.cpp:2182
-#: ui/shared/views/MessageListView.cpp:6302
+#: ui/shared/views/MessageListView.cpp:2250
+#: ui/shared/views/MessageListView.cpp:6392
 msgid "Message deleted"
 msgstr "[Méssàgé délétédxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:106
-#: ui/shared/views/MessageListView.cpp:3945
-#: ui/shared/views/MessageListView.cpp:3972
-#: ui/shared/views/MessageListView.cpp:5970
-#: ui/shared/views/MessageListView.cpp:6020
-#: ui/shared/views/MessageListView.cpp:6049
-#: ui/shared/views/MessageListView.cpp:6077
-#: ui/shared/views/MessageListView.cpp:6097
-#: ui/shared/views/MessageListView.cpp:6209
-#: ui/shared/views/MessageListView.cpp:6235
-#: ui/shared/views/MessageListView.cpp:6284
-#: ui/shared/views/MessageListView.cpp:6387
-#: ui/shared/views/MessageListView.cpp:6460
-#: ui/shared/views/MessageListView.cpp:6530
+#: ui/shared/views/MessageListView.cpp:4036
+#: ui/shared/views/MessageListView.cpp:4063
+#: ui/shared/views/MessageListView.cpp:6060
+#: ui/shared/views/MessageListView.cpp:6110
+#: ui/shared/views/MessageListView.cpp:6139
+#: ui/shared/views/MessageListView.cpp:6167
+#: ui/shared/views/MessageListView.cpp:6187
+#: ui/shared/views/MessageListView.cpp:6299
+#: ui/shared/views/MessageListView.cpp:6325
+#: ui/shared/views/MessageListView.cpp:6374
+#: ui/shared/views/MessageListView.cpp:6477
+#: ui/shared/views/MessageListView.cpp:6550
+#: ui/shared/views/MessageListView.cpp:6620
 msgid "(edited)"
 msgstr "[(édïtéd)x]"
 
@@ -331,118 +331,118 @@ msgid "Reactions: {0}"
 msgstr "[Réàçtïöñs: {0}xx]"
 
 #: ui/shared/app/HistoryExportController.cpp:112
-#: ui/shared/views/MessageListView.cpp:1664
-#: ui/shared/views/MessageListView.cpp:1833
+#: ui/shared/views/MessageListView.cpp:1686
+#: ui/shared/views/MessageListView.cpp:1858
 #, c++-format
 msgid "{0} joined the room"
 msgstr "[{0} jöïñéd thé röömxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:113
-#: ui/shared/views/MessageListView.cpp:1666
-#: ui/shared/views/MessageListView.cpp:1835
+#: ui/shared/views/MessageListView.cpp:1688
+#: ui/shared/views/MessageListView.cpp:1860
 #, c++-format
 msgid "{0} left the room"
 msgstr "[{0} léft thé röömxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:114
-#: ui/shared/views/MessageListView.cpp:1668
+#: ui/shared/views/MessageListView.cpp:1690
 #, c++-format
 msgid "{0} was banned by {1}"
 msgstr "[{0} wàs bàññéd by {1}xxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:115
-#: ui/shared/views/MessageListView.cpp:1669
+#: ui/shared/views/MessageListView.cpp:1691
 #, c++-format
 msgid "{0} was banned"
 msgstr "[{0} wàs bàññédxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:116
-#: ui/shared/views/MessageListView.cpp:1671
+#: ui/shared/views/MessageListView.cpp:1693
 #, c++-format
 msgid "{0} was unbanned by {1}"
 msgstr "[{0} wàs ùñbàññéd by {1}xxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:117
-#: ui/shared/views/MessageListView.cpp:1672
+#: ui/shared/views/MessageListView.cpp:1694
 #, c++-format
 msgid "{0} is no longer banned"
 msgstr "[{0} ïs ñö löñgér bàññédxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:118
-#: ui/shared/views/MessageListView.cpp:1674
+#: ui/shared/views/MessageListView.cpp:1696
 #, c++-format
 msgid "{0} was removed by {1}"
 msgstr "[{0} wàs rémövéd by {1}xxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:119
-#: ui/shared/views/MessageListView.cpp:1675
+#: ui/shared/views/MessageListView.cpp:1697
 #, c++-format
 msgid "{0} was removed"
 msgstr "[{0} wàs rémövédxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:120
-#: ui/shared/views/MessageListView.cpp:1677
+#: ui/shared/views/MessageListView.cpp:1699
 #, c++-format
 msgid "{0} was invited by {1}"
 msgstr "[{0} wàs ïñvïtéd by {1}xxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:121
-#: ui/shared/views/MessageListView.cpp:1678
+#: ui/shared/views/MessageListView.cpp:1700
 #, c++-format
 msgid "{0} received an invitation"
 msgstr "[{0} réçéïvéd àñ ïñvïtàtïöñxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:122
-#: ui/shared/views/MessageListView.cpp:1680
+#: ui/shared/views/MessageListView.cpp:1702
 #, c++-format
 msgid "{0} was removed and banned by {1}"
 msgstr "[{0} wàs rémövéd àñd bàññéd by {1}xxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:123
-#: ui/shared/views/MessageListView.cpp:1681
+#: ui/shared/views/MessageListView.cpp:1703
 #, c++-format
 msgid "{0} was kicked and banned"
 msgstr "[{0} wàs kïçkéd àñd bàññédxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:124
-#: ui/shared/views/MessageListView.cpp:1683
+#: ui/shared/views/MessageListView.cpp:1705
 #, c++-format
 msgid "{0} has accepted the invitation"
 msgstr "[{0} hàs àççéptéd thé ïñvïtàtïöñxxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:125
-#: ui/shared/views/MessageListView.cpp:1685
+#: ui/shared/views/MessageListView.cpp:1707
 #, c++-format
 msgid "{0} has rejected the invitation"
 msgstr "[{0} hàs réjéçtéd thé ïñvïtàtïöñxxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:126
-#: ui/shared/views/MessageListView.cpp:1687
+#: ui/shared/views/MessageListView.cpp:1709
 #, c++-format
 msgid "{0}'s invitation was revoked by {1}"
 msgstr "[{0}'s ïñvïtàtïöñ wàs révökéd by {1}xxxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:127
-#: ui/shared/views/MessageListView.cpp:1688
+#: ui/shared/views/MessageListView.cpp:1710
 #, c++-format
 msgid "{0}'s invitation was revoked"
 msgstr "[{0}'s ïñvïtàtïöñ wàs révökédxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:128
-#: ui/shared/views/MessageListView.cpp:1690
-#: ui/shared/views/MessageListView.cpp:1860
+#: ui/shared/views/MessageListView.cpp:1712
+#: ui/shared/views/MessageListView.cpp:1885
 #, c++-format
 msgid "{0} requested to join"
 msgstr "[{0} réqùéstéd tö jöïñxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:129
-#: ui/shared/views/MessageListView.cpp:1692
+#: ui/shared/views/MessageListView.cpp:1714
 #, c++-format
 msgid "{0}'s request to join was approved by {1}"
 msgstr "[{0}'s réqùést tö jöïñ wàs àpprövéd by {1}xxxxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:130
-#: ui/shared/views/MessageListView.cpp:1693
+#: ui/shared/views/MessageListView.cpp:1715
 #, c++-format
 msgid "{0}'s join request was approved"
 msgstr "[{0}'s jöïñ réqùést wàs àpprövédxxxxxx]"
@@ -453,25 +453,25 @@ msgid "{0}'s request to join was withdrawn"
 msgstr "[{0}'s réqùést tö jöïñ wàs wïthdràwñxxxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:132
-#: ui/shared/views/MessageListView.cpp:1697
+#: ui/shared/views/MessageListView.cpp:1719
 #, c++-format
 msgid "{0}'s request to join was denied by {1}"
 msgstr "[{0}'s réqùést tö jöïñ wàs déñïéd by {1}xxxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:133
-#: ui/shared/views/MessageListView.cpp:1698
+#: ui/shared/views/MessageListView.cpp:1720
 #, c++-format
 msgid "{0}'s join request was denied"
 msgstr "[{0}'s jöïñ réqùést wàs déñïédxxxxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:134
-#: ui/shared/views/MessageListView.cpp:14791
+#: ui/shared/views/MessageListView.cpp:14914
 #, c++-format
 msgid "{0}. Reason: {1}"
 msgstr "[{0}. Réàsöñ: {1}xxx]"
 
 #: ui/shared/app/HistoryExportController.cpp:135
-#: ui/shared/views/MessageListView.cpp:2005
+#: ui/shared/views/MessageListView.cpp:2073
 #, c++-format
 msgid "{0} via {1}"
 msgstr "[{0} vïà {1}xx]"
@@ -558,22 +558,22 @@ msgstr "[Öptïöñs:x]"
 msgid "Switch to this account to open this room."
 msgstr "[Swïtçh tö thïs àççöùñt tö öpéñ thïs rööm.xxxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:523
+#: ui/shared/app/RoomPane.cpp:535
 msgid "Switch to this account to verify users."
 msgstr "[Swïtçh tö thïs àççöùñt tö vérïfy ùsérs.xxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:548 ui/shared/app/RoomPane.cpp:3865
-#: ui/shared/app/RoomPane.cpp:4015
+#: ui/shared/app/RoomPane.cpp:560 ui/shared/app/RoomPane.cpp:3936
+#: ui/shared/app/RoomPane.cpp:4086
 #, c++-format
 msgid "Couldn't update the digital identity: {0}"
 msgstr "[Çöùldñ't ùpdàté thé dïgïtàl ïdéñtïty: {0}xxxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:820
+#: ui/shared/app/RoomPane.cpp:838
 #, c++-format
 msgid "Failed to set topic: {0}"
 msgstr "[Fàïléd tö sét töpïç: {0}xxxx]"
 
-#: ui/shared/app/RoomPane.cpp:1214 ui/shared/app/ShellBase_settings.cpp:1783
+#: ui/shared/app/RoomPane.cpp:1243 ui/shared/app/ShellBase_settings.cpp:1799
 #: ui/shared/views/settings/SettingsController.cpp:114
 #: ui/shared/views/settings/SettingsController.cpp:244
 #: ui/shared/views/settings/SettingsController.cpp:662
@@ -586,61 +586,61 @@ msgstr "[Fàïléd tö sét töpïç: {0}xxxx]"
 msgid "not logged in"
 msgstr "[ñöt löggéd ïñxx]"
 
-#: ui/shared/app/RoomPane.cpp:1678
+#: ui/shared/app/RoomPane.cpp:1707
 msgid "This image can't be sent because its metadata can't be removed."
 msgstr "[Thïs ïmàgé çàñ't bé séñt béçàùsé ïts métàdàtà çàñ't bé rémövéd.xxxxxxxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:1872
+#: ui/shared/app/RoomPane.cpp:1901
 #, c++-format
 msgid "{0} image can't be sent because its metadata can't be removed. Remove it to send the rest."
 msgid_plural "{0} images can't be sent because their metadata can't be removed. Remove them to send the rest."
 msgstr[0] "[{0} ïmàgé çàñ't bé séñt béçàùsé ïts métàdàtà çàñ't bé rémövéd. Rémövé ït tö séñd thé rést.xxxxxxxxxxxxxxxxxx]"
 msgstr[1] "[{0} ïmàgés çàñ't bé séñt béçàùsé théïr métàdàtà çàñ't bé rémövéd. Rémövé thém tö séñd thé rést.xxxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:2195
+#: ui/shared/app/RoomPane.cpp:2224
 msgid "File exceeds the upload limit"
 msgstr "[Fïlé éxçééds thé ùplöàd lïmïtxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:2559
+#: ui/shared/app/RoomPane.cpp:2588
 #, c++-format
 msgid "Jump to date failed: {0}"
 msgstr "[Jùmp tö dàté fàïléd: {0}xxxx]"
 
-#: ui/shared/app/RoomPane.cpp:3452
+#: ui/shared/app/RoomPane.cpp:3523
 #, c++-format
 msgid "Send reply failed: {0}"
 msgstr "[Séñd réply fàïléd: {0}xxxx]"
 
-#: ui/shared/app/RoomPane.cpp:3546
+#: ui/shared/app/RoomPane.cpp:3617
 #, c++-format
 msgid "Edit failed: {0}"
 msgstr "[Édït fàïléd: {0}xxx]"
 
-#: ui/shared/app/RoomPane.cpp:3594
+#: ui/shared/app/RoomPane.cpp:3665
 msgid "Message reported"
 msgstr "[Méssàgé répörtédxxx]"
 
-#: ui/shared/app/RoomPane.cpp:3599
+#: ui/shared/app/RoomPane.cpp:3670
 #, c++-format
 msgid "Couldn't report message: {0}"
 msgstr "[Çöùldñ't répört méssàgé: {0}xxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:3625 ui/shared/app/RoomPane.cpp:5976
+#: ui/shared/app/RoomPane.cpp:3696 ui/shared/app/RoomPane.cpp:6060
 #: ui/shared/views/RoomSettingsView.cpp:230
 msgid "Copied to clipboard"
 msgstr "[Çöpïéd tö çlïpböàrdxxx]"
 
-#: ui/shared/app/RoomPane.cpp:3769 ui/shared/app/RoomPane.cpp:3875
+#: ui/shared/app/RoomPane.cpp:3840 ui/shared/app/RoomPane.cpp:3946
 #, c++-format
 msgid "Failed to retry sending: {0}"
 msgstr "[Fàïléd tö rétry séñdïñg: {0}xxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:3807 ui/shared/app/ShellBase_calls.cpp:671
-#: ui/shared/views/MessageListView.cpp:9856
+#: ui/shared/app/RoomPane.cpp:3878 ui/shared/app/ShellBase_calls.cpp:671
+#: ui/shared/views/MessageListView.cpp:9974
 msgid "Message not sent"
 msgstr "[Méssàgé ñöt séñtxxx]"
 
-#: ui/shared/app/RoomPane.cpp:3809
+#: ui/shared/app/RoomPane.cpp:3880
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1511
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1866
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1946
@@ -648,142 +648,142 @@ msgstr "[Méssàgé ñöt séñtxxx]"
 #: ui/shared/views/KeyboardShortcutsOverlay.cpp:227
 #: ui/shared/views/KnockRequestsPanel.cpp:210
 #: ui/shared/views/MediaOverlayBase.cpp:58 ui/shared/views/QRGrantView.cpp:122
-#: ui/shared/views/QRGrantView.cpp:223 ui/shared/views/RoomInfoPanel.cpp:1998
+#: ui/shared/views/QRGrantView.cpp:223 ui/shared/views/RoomInfoPanel.cpp:2091
 #: ui/shared/views/RoomMediaView.cpp:363 ui/shared/views/RoomSearchBar.cpp:103
 #: ui/shared/views/ServerBrowserOverlay.cpp:204
 #: ui/shared/views/ThreadListView.cpp:133 ui/shared/views/ThreadView.cpp:54
-#: ui/shared/views/UserProfilePanel.cpp:212
+#: ui/shared/views/UserProfilePanel.cpp:213
 msgid "Close"
 msgstr "[Çlöséx]"
 
-#: ui/shared/app/RoomPane.cpp:3812
+#: ui/shared/app/RoomPane.cpp:3883
 msgid "The check that blocked this message is turned off, but the change takes effect after you restart Tesseract."
 msgstr "[Thé çhéçk thàt blöçkéd thïs méssàgé ïs tùrñéd öff, bùt thé çhàñgé tàkés éfféçt àftér yöù réstàrt Tésséràçt.xxxxxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:3814 ui/shared/app/RoomPane.cpp:3899
-#: ui/shared/views/MessageListView.cpp:5004
+#: ui/shared/app/RoomPane.cpp:3885 ui/shared/app/RoomPane.cpp:3970
+#: ui/shared/views/MessageListView.cpp:5094
 msgid "Cancel sending"
 msgstr "[Çàñçél séñdïñgxx]"
 
-#: ui/shared/app/RoomPane.cpp:3833
+#: ui/shared/app/RoomPane.cpp:3904
 msgid "Withdraw verification and send"
 msgstr "[Wïthdràw vérïfïçàtïöñ àñd séñdxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:3835 ui/shared/app/RoomPane.cpp:3903
-#: ui/shared/views/RoomInfoPanel.cpp:1773
+#: ui/shared/app/RoomPane.cpp:3906 ui/shared/app/RoomPane.cpp:3974
+#: ui/shared/views/RoomInfoPanel.cpp:1835
 msgid "Show profile"
 msgstr "[Shöw pröfïléxx]"
 
-#: ui/shared/app/RoomPane.cpp:3919 ui/shared/views/LoginView.cpp:2043
-#: ui/shared/views/LoginView.cpp:2065 ui/shared/views/MessageListView.cpp:3802
+#: ui/shared/app/RoomPane.cpp:3990 ui/shared/views/LoginView.cpp:2043
+#: ui/shared/views/LoginView.cpp:2065 ui/shared/views/MessageListView.cpp:3892
 #: ui/shared/views/ServerBrowserOverlay.cpp:354
 msgid "Retry"
 msgstr "[Rétryx]"
 
-#: ui/shared/app/RoomPane.cpp:4029
+#: ui/shared/app/RoomPane.cpp:4100
 #, c++-format
 msgid "Failed to cancel message: {0}"
 msgstr "[Fàïléd tö çàñçél méssàgé: {0}xxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:4871
+#: ui/shared/app/RoomPane.cpp:4955
 #, c++-format
 msgid "Command failed: {0}"
 msgstr "[Çömmàñd fàïléd: {0}xxx]"
 
-#: ui/shared/app/RoomPane.cpp:5453
+#: ui/shared/app/RoomPane.cpp:5537
 #, c++-format
 msgid "Saved to {0}"
 msgstr "[Sàvéd tö {0}xx]"
 
-#: ui/shared/app/RoomPane.cpp:5457
+#: ui/shared/app/RoomPane.cpp:5541
 #: ui/shared/views/EncryptionSetupOverlay.cpp:344
 msgid "Couldn't save the file."
 msgstr "[Çöùldñ't sàvé thé fïlé.xxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5527
+#: ui/shared/app/RoomPane.cpp:5611
 msgid "Couldn't download the file"
 msgstr "[Çöùldñ't döwñlöàd thé fïléxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5546
+#: ui/shared/app/RoomPane.cpp:5630
 msgid "Couldn't open the file"
 msgstr "[Çöùldñ't öpéñ thé fïléxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5579
+#: ui/shared/app/RoomPane.cpp:5663
 msgid "Open this file?"
 msgstr "[Öpéñ thïs fïlé?xxx]"
 
-#: ui/shared/app/RoomPane.cpp:5581
+#: ui/shared/app/RoomPane.cpp:5665
 #, c++-format
 msgid "“{0}” isn't an image, video, audio or text file ({1}). Files like this can contain macros or run code in the app that opens them. Only open it if you trust the sender."
 msgstr "[“{0}” ïsñ't àñ ïmàgé, vïdéö, àùdïö ör téxt fïlé ({1}). Fïlés lïké thïs çàñ çöñtàïñ màçrös ör rùñ çödé ïñ thé àpp thàt öpéñs thém. Öñly öpéñ ït ïf yöù trùst thé séñdér.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5584
+#: ui/shared/app/RoomPane.cpp:5668
 msgid "unknown type"
 msgstr "[ùñkñöwñ typéxx]"
 
-#: ui/shared/app/RoomPane.cpp:5597
+#: ui/shared/app/RoomPane.cpp:5681
 msgid "Can't open this file"
 msgstr "[Çàñ't öpéñ thïs fïléxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5598
+#: ui/shared/app/RoomPane.cpp:5682
 #, c++-format
 msgid "“{0}” can run programs on your computer, so Tesseract won't open it. You can save it instead."
 msgstr "[“{0}” çàñ rùñ prögràms öñ yöùr çömpùtér, sö Tésséràçt wöñ't öpéñ ït. Yöù çàñ sàvé ït ïñstéàd.xxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5601
+#: ui/shared/app/RoomPane.cpp:5685
 msgid "Save as…"
 msgstr "[Sàvé às…x]"
 
-#: ui/shared/app/RoomPane.cpp:5611
+#: ui/shared/app/RoomPane.cpp:5695
 msgid "File contents don't match"
 msgstr "[Fïlé çöñtéñts döñ't màtçhxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5612
+#: ui/shared/app/RoomPane.cpp:5696
 msgid "File type doesn't match its name"
 msgstr "[Fïlé typé döésñ't màtçh ïts ñàméxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5615
+#: ui/shared/app/RoomPane.cpp:5699
 #, c++-format
 msgid "“{0}” doesn't look like what it claims to be."
 msgstr "[“{0}” döésñ't löök lïké whàt ït çlàïms tö bé.xxxxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5617
+#: ui/shared/app/RoomPane.cpp:5701
 #, c++-format
 msgid "“{0}” has a file extension that doesn't match its type."
 msgstr "[“{0}” hàs à fïlé éxtéñsïöñ thàt döésñ't màtçh ïts typé.xxxxxxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5624
+#: ui/shared/app/RoomPane.cpp:5708
 #, c++-format
 msgid "Detected from its contents: {0}"
 msgstr "[Détéçtéd fröm ïts çöñtéñts: {0}xxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5626
+#: ui/shared/app/RoomPane.cpp:5710
 #, c++-format
 msgid "Declared by the sender: {0}"
 msgstr "[Déçlàréd by thé séñdér: {0}xxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5627
+#: ui/shared/app/RoomPane.cpp:5711
 msgid "unknown"
 msgstr "[ùñkñöwñx]"
 
-#: ui/shared/app/RoomPane.cpp:5629
+#: ui/shared/app/RoomPane.cpp:5713
 #, c++-format
 msgid "File name extension: {0}"
 msgstr "[Fïlé ñàmé éxtéñsïöñ: {0}xxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5630
+#: ui/shared/app/RoomPane.cpp:5714
 msgid "none"
 msgstr "[ñöñéx]"
 
-#: ui/shared/app/RoomPane.cpp:5631
+#: ui/shared/app/RoomPane.cpp:5715
 msgid "Only open it if you trust the sender."
 msgstr "[Öñly öpéñ ït ïf yöù trùst thé séñdér.xxxxxxx]"
 
-#: ui/shared/app/RoomPane.cpp:5633
+#: ui/shared/app/RoomPane.cpp:5717
 msgid "Open anyway"
 msgstr "[Öpéñ àñywàyxx]"
 
-#: ui/shared/app/RoomPane.cpp:5638
+#: ui/shared/app/RoomPane.cpp:5722
 #, c++-format
 msgid "Rename to .{0} and open"
 msgstr "[Réñàmé tö .{0} àñd öpéñxxxx]"
@@ -826,7 +826,7 @@ msgstr "[Çöññéçtédx]"
 msgid "Couldn't save the sign-in for {0}. You may have to sign in again next time."
 msgstr "[Çöùldñ't sàvé thé sïgñ-ïñ för {0}. Yöù mày hàvé tö sïgñ ïñ àgàïñ ñéxt tïmé.xxxxxxxxxxxxxxx]"
 
-#: ui/shared/app/ShellBase.h:4186
+#: ui/shared/app/ShellBase.h:4195
 msgid "New message"
 msgstr "[Ñéw méssàgéxx]"
 
@@ -964,28 +964,28 @@ msgstr "[Réçöññéçtédxx]"
 msgid "Screen sharing stopped: the screen could not be captured."
 msgstr "[Sçrééñ shàrïñg stöppéd: thé sçrééñ çöùld ñöt bé çàptùréd.xxxxxxxxxxx]"
 
-#: ui/shared/app/ShellBase_calls.cpp:837 ui/shared/app/ShellBase_calls.cpp:1213
+#: ui/shared/app/ShellBase_calls.cpp:837 ui/shared/app/ShellBase_calls.cpp:1222
 #, c++-format
 msgid "Call failed: {0}"
 msgstr "[Çàll fàïléd: {0}xxx]"
 
-#: ui/shared/app/ShellBase_calls.cpp:1218
+#: ui/shared/app/ShellBase_calls.cpp:1227
 msgid "Call disconnected due to a network error."
 msgstr "[Çàll dïsçöññéçtéd dùé tö à ñétwörk érrör.xxxxxxxx]"
 
-#: ui/shared/app/ShellBase_calls.cpp:1222
+#: ui/shared/app/ShellBase_calls.cpp:1231
 msgid "Call ended due to a media error."
 msgstr "[Çàll éñdéd dùé tö à médïà érrör.xxxxxx]"
 
-#: ui/shared/app/ShellBase_calls.cpp:1226
+#: ui/shared/app/ShellBase_calls.cpp:1235
 msgid "This call is not supported on your device."
 msgstr "[Thïs çàll ïs ñöt sùppörtéd öñ yöùr dévïçé.xxxxxxxx]"
 
-#: ui/shared/app/ShellBase_calls.cpp:1230
+#: ui/shared/app/ShellBase_calls.cpp:1239
 msgid "Call ended due to an encryption error."
 msgstr "[Çàll éñdéd dùé tö àñ éñçryptïöñ érrör.xxxxxxx]"
 
-#: ui/shared/app/ShellBase_calls.cpp:1234
+#: ui/shared/app/ShellBase_calls.cpp:1243
 msgid "The call ended unexpectedly."
 msgstr "[Thé çàll éñdéd ùñéxpéçtédly.xxxxx]"
 
@@ -1035,7 +1035,7 @@ msgstr "[Yöù döñ't hàvé pérmïssïöñ tö jöïñ çàlls ïñ thïs rö
 msgid "A moderator needs to start the call."
 msgstr "[À mödéràtör ñééds tö stàrt thé çàll.xxxxxxx]"
 
-#: ui/shared/app/ShellBase_navigation.cpp:844
+#: ui/shared/app/ShellBase_navigation.cpp:839
 #, c++-format
 msgid "Subscribe failed: {0}"
 msgstr "[Sùbsçrïbé fàïléd: {0}xxxx]"
@@ -1073,155 +1073,157 @@ msgstr "[Lïñk à dévïçé…xx]"
 msgid "Log Out {0}"
 msgstr "[Lög Öùt {0}xx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:627 ui/shared/app/ShellBase_rooms.cpp:1008
-#: ui/shared/views/RoomView.cpp:1408
+#: ui/shared/app/ShellBase_rooms.cpp:627 ui/shared/app/ShellBase_rooms.cpp:1035
+#: ui/shared/views/RoomView.cpp:1461
 msgid "this room"
 msgstr "[thïs röömx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:630 ui/shared/app/ShellBase_rooms.cpp:1010
-#: ui/shared/views/RoomView.cpp:1409
+#: ui/shared/app/ShellBase_rooms.cpp:630 ui/shared/app/ShellBase_rooms.cpp:1037
+#: ui/shared/views/RoomView.cpp:1462
 #, c++-format
 msgid "Leave {0}?"
 msgstr "[Léàvé {0}?xx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:631 ui/shared/app/ShellBase_rooms.cpp:1011
-#: ui/shared/views/RoomView.cpp:1410
+#: ui/shared/app/ShellBase_rooms.cpp:631 ui/shared/app/ShellBase_rooms.cpp:1038
+#: ui/shared/views/RoomView.cpp:1463
 msgid "You will stop receiving messages and need to be re-invited to rejoin."
 msgstr "[Yöù wïll stöp réçéïvïñg méssàgés àñd ñééd tö bé ré-ïñvïtéd tö réjöïñ.xxxxxxxxxxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:633 ui/shared/app/ShellBase_rooms.cpp:1013
-#: ui/shared/views/RoomView.cpp:1412
+#: ui/shared/app/ShellBase_rooms.cpp:633 ui/shared/app/ShellBase_rooms.cpp:1040
+#: ui/shared/views/RoomView.cpp:1465
 msgid "Leave"
 msgstr "[Léàvéx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:894
+#: ui/shared/app/ShellBase_rooms.cpp:921
 msgid "Couldn't send the poll"
 msgstr "[Çöùldñ't séñd thé pöllxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:972
+#: ui/shared/app/ShellBase_rooms.cpp:999
 msgid "Usage: /dm @user:server"
 msgstr "[Ùsàgé: /dm @ùsér:sérvérxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1196
-#: ui/shared/views/MessageListView.cpp:9857
+#: ui/shared/app/ShellBase_rooms.cpp:1223
+#: ui/shared/views/MessageListView.cpp:9975
 #, c++-format
 msgid "Message not sent: {0}"
 msgstr "[Méssàgé ñöt séñt: {0}xxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1397
+#: ui/shared/app/ShellBase_rooms.cpp:1424
 #, c++-format
 msgid "Couldn't invite {0}"
 msgstr "[Çöùldñ't ïñvïté {0}xxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1418
+#: ui/shared/app/ShellBase_rooms.cpp:1445
 #, c++-format
 msgid "Couldn't kick {0}"
 msgstr "[Çöùldñ't kïçk {0}xxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1421
+#: ui/shared/app/ShellBase_rooms.cpp:1448
 #, c++-format
 msgid "Couldn't ban {0}"
 msgstr "[Çöùldñ't bàñ {0}xxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1424
+#: ui/shared/app/ShellBase_rooms.cpp:1451
 #, c++-format
 msgid "Couldn't unban {0}"
 msgstr "[Çöùldñ't ùñbàñ {0}xxx]"
 
+#: ui/shared/app/ShellBase_rooms.cpp:1454
+#, c++-format
 msgid "Couldn't change {0}'s power level"
-msgstr "[Çöùldñ't çhàñgé {0}'ś pöŵéŕ léṽél xxxxxxxxxx]"
+msgstr "[Çöùldñ't çhàñgé {0}'s pöwér lévélxxxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1458
+#: ui/shared/app/ShellBase_rooms.cpp:1488
 msgid "complete room action"
 msgstr "[çömplété rööm àçtïöñxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1462
+#: ui/shared/app/ShellBase_rooms.cpp:1492
 msgid "accept invite"
 msgstr "[àççépt ïñvïtéxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1465
+#: ui/shared/app/ShellBase_rooms.cpp:1495
 msgid "join room"
 msgstr "[jöïñ röömx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1468
+#: ui/shared/app/ShellBase_rooms.cpp:1498
 msgid "leave room"
 msgstr "[léàvé röömxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1471
+#: ui/shared/app/ShellBase_rooms.cpp:1501
 msgid "leave space"
 msgstr "[léàvé spàçéxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1474
+#: ui/shared/app/ShellBase_rooms.cpp:1504
 msgid "create room"
 msgstr "[çréàté röömxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1477
+#: ui/shared/app/ShellBase_rooms.cpp:1507
 msgid "send join request"
 msgstr "[séñd jöïñ réqùéstxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1480
+#: ui/shared/app/ShellBase_rooms.cpp:1510
 msgid "accept join request"
 msgstr "[àççépt jöïñ réqùéstxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1483
+#: ui/shared/app/ShellBase_rooms.cpp:1513
 msgid "add room to space"
 msgstr "[àdd rööm tö spàçéxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1486
+#: ui/shared/app/ShellBase_rooms.cpp:1516
 msgid "remove room from space"
 msgstr "[rémövé rööm fröm spàçéxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1489
+#: ui/shared/app/ShellBase_rooms.cpp:1519
 #, c++-format
 msgid "Couldn't {0}"
 msgstr "[Çöùldñ't {0}xx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1605
+#: ui/shared/app/ShellBase_rooms.cpp:1635
 msgid "Request sent"
 msgstr "[Réqùést séñtxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1750
+#: ui/shared/app/ShellBase_rooms.cpp:1780
 msgid "Upload failed"
 msgstr "[Ùplöàd fàïlédxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:1751
+#: ui/shared/app/ShellBase_rooms.cpp:1781
 #, c++-format
 msgid "Upload failed: {0}"
 msgstr "[Ùplöàd fàïléd: {0}xxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:2017
+#: ui/shared/app/ShellBase_rooms.cpp:2047
 msgid "Location services aren't available on this device."
 msgstr "[Löçàtïöñ sérvïçés àréñ't àvàïlàblé öñ thïs dévïçé.xxxxxxxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:2025
+#: ui/shared/app/ShellBase_rooms.cpp:2055
 msgid "Fetching your location…"
 msgstr "[Fétçhïñg yöùr löçàtïöñ…xxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:2037
+#: ui/shared/app/ShellBase_rooms.cpp:2067
 msgid "Location permission denied."
 msgstr "[Löçàtïöñ pérmïssïöñ déñïéd.xxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:2040
+#: ui/shared/app/ShellBase_rooms.cpp:2070
 msgid "Location is currently unavailable."
 msgstr "[Löçàtïöñ ïs çùrréñtly ùñàvàïlàblé.xxxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:2043
+#: ui/shared/app/ShellBase_rooms.cpp:2073
 msgid "Timed out waiting for your location."
 msgstr "[Tïméd öùt wàïtïñg för yöùr löçàtïöñ.xxxxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:2046
+#: ui/shared/app/ShellBase_rooms.cpp:2076
 msgid "Couldn't get your location."
 msgstr "[Çöùldñ't gét yöùr löçàtïöñ.xxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:2060
+#: ui/shared/app/ShellBase_rooms.cpp:2090
 msgid "Location sent."
 msgstr "[Löçàtïöñ séñt.xx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:2169
+#: ui/shared/app/ShellBase_rooms.cpp:2199
 msgid "You're signed out of this account"
 msgstr "[Yöù'ré sïgñéd öùt öf thïs àççöùñtxxxxxx]"
 
-#: ui/shared/app/ShellBase_rooms.cpp:2190
+#: ui/shared/app/ShellBase_rooms.cpp:2220
 msgid "Couldn't send your reply. Try again from the app."
 msgstr "[Çöùldñ't séñd yöùr réply. Try àgàïñ fröm thé àpp.xxxxxxxxx]"
 
@@ -1263,66 +1265,66 @@ msgstr "[Thé Àçtïvïty Möñïtör ïs ñöt àvàïlàblé öñ thïs plàt
 msgid "Tesseract {0} available"
 msgstr "[Tésséràçt {0} àvàïlàbléxxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1392
+#: ui/shared/app/ShellBase_settings.cpp:1408
 #: ui/shared/views/settings/SettingsController.cpp:1033
 msgid "Export message keys"
 msgstr "[Éxpört méssàgé kéysxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1396
+#: ui/shared/app/ShellBase_settings.cpp:1412
 #: ui/shared/views/settings/SettingsController.cpp:1090
 msgid "Import message keys"
 msgstr "[Ïmpört méssàgé kéysxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1400
+#: ui/shared/app/ShellBase_settings.cpp:1416
 #: ui/shared/views/ExportHistoryDialog.cpp:790
 msgid "Export complete"
 msgstr "[Éxpört çömplétéxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1400
+#: ui/shared/app/ShellBase_settings.cpp:1416
 #: ui/shared/views/ExportHistoryDialog.cpp:790
 msgid "Export failed"
 msgstr "[Éxpört fàïlédxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1401
+#: ui/shared/app/ShellBase_settings.cpp:1417
 msgid "Message keys exported successfully."
 msgstr "[Méssàgé kéys éxpörtéd sùççéssfùlly.xxxxxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1406
+#: ui/shared/app/ShellBase_settings.cpp:1422
 msgid "Import complete"
 msgstr "[Ïmpört çömplétéxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1406
+#: ui/shared/app/ShellBase_settings.cpp:1422
 msgid "Import failed"
 msgstr "[Ïmpört fàïlédxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1407
+#: ui/shared/app/ShellBase_settings.cpp:1423
 msgid "Message keys imported successfully."
 msgstr "[Méssàgé kéys ïmpörtéd sùççéssfùlly.xxxxxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1431
+#: ui/shared/app/ShellBase_settings.cpp:1447
 msgid "Choose a folder for the exported history"
 msgstr "[Çhöösé à földér för thé éxpörtéd hïstöryxxxxxxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1523
+#: ui/shared/app/ShellBase_settings.cpp:1539
 msgid "Exporting history…"
 msgstr "[Éxpörtïñg hïstöry…xxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1531
+#: ui/shared/app/ShellBase_settings.cpp:1547
 #, c++-format
 msgid "Exporting history… {0} messages"
 msgstr "[Éxpörtïñg hïstöry… {0} méssàgésxxxxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1598
+#: ui/shared/app/ShellBase_settings.cpp:1614
 #, c++-format
 msgid "Failed to upload avatar: {0}"
 msgstr "[Fàïléd tö ùplöàd àvàtàr: {0}xxxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1603
+#: ui/shared/app/ShellBase_settings.cpp:1619
 #, c++-format
 msgid "Failed to set room avatar: {0}"
 msgstr "[Fàïléd tö sét rööm àvàtàr: {0}xxxxxx]"
 
-#: ui/shared/app/ShellBase_settings.cpp:1607
+#: ui/shared/app/ShellBase_settings.cpp:1623
 #: ui/shared/views/SlashCommands.cpp:343
 msgid "Avatar updated for this room"
 msgstr "[Àvàtàr ùpdàtéd för thïs röömxxxxx]"
@@ -1330,13 +1332,13 @@ msgstr "[Àvàtàr ùpdàtéd för thïs röömxxxxx]"
 #: ui/shared/app/ShellBase_wiring.cpp:1213
 #: ui/shared/app/ShellBase_wiring.cpp:1219 ui/shared/views/ComposeBar.cpp:266
 #: ui/shared/views/ComposeBar.cpp:668 ui/shared/views/ComposeBar.cpp:2076
-#: ui/shared/views/MessageListView.cpp:2194
+#: ui/shared/views/MessageListView.cpp:2262
 msgid "Voice message"
 msgstr "[Vöïçé méssàgéxx]"
 
 #: ui/shared/app/ShellBase_wiring.cpp:1214
 #: ui/shared/views/AudioViewerPage.cpp:188 ui/shared/views/ComposeBar.cpp:1025
-#: ui/shared/views/MessageListView.cpp:8404
+#: ui/shared/views/MessageListView.cpp:8492
 msgid "Audio"
 msgstr "[Àùdïöx]"
 
@@ -1390,19 +1392,19 @@ msgstr "[Shàré Sçrééñxx]"
 msgid "Display {0}"
 msgstr "[Dïsplày {0}xx]"
 
-#: ui/shared/platform/video_capture.cpp:74
+#: ui/shared/platform/video_capture.cpp:92
 msgid "No camera found."
 msgstr "[Ñö çàmérà föùñd.xxx]"
 
-#: ui/shared/platform/video_capture.cpp:76
+#: ui/shared/platform/video_capture.cpp:94
 msgid "The camera is being used by another app."
 msgstr "[Thé çàmérà ïs béïñg ùséd by àñöthér àpp.xxxxxxxx]"
 
-#: ui/shared/platform/video_capture.cpp:78
+#: ui/shared/platform/video_capture.cpp:96
 msgid "Camera access is blocked. Check your system privacy settings."
 msgstr "[Çàmérà àççéss ïs blöçkéd. Çhéçk yöùr systém prïvàçy séttïñgs.xxxxxxxxxxxx]"
 
-#: ui/shared/platform/video_capture.cpp:82
+#: ui/shared/platform/video_capture.cpp:100
 msgid "The camera could not be started."
 msgstr "[Thé çàmérà çöùld ñöt bé stàrtéd.xxxxxx]"
 
@@ -1673,23 +1675,23 @@ msgstr "[Sùpérx]"
 msgid "Link {0} of {1}: {2} — press Enter to open"
 msgstr "[Lïñk {0} öf {1}: {2} — préss Éñtér tö öpéñxxxxxxxx]"
 
-#: ui/shared/tk/theme.cpp:193
+#: ui/shared/tk/theme.cpp:203
 msgid "Blue"
 msgstr "[Blùéx]"
 
-#: ui/shared/tk/theme.cpp:194
+#: ui/shared/tk/theme.cpp:204
 msgid "Forest"
 msgstr "[Föréstx]"
 
-#: ui/shared/tk/theme.cpp:195
+#: ui/shared/tk/theme.cpp:205
 msgid "Sunset"
 msgstr "[Sùñsétx]"
 
-#: ui/shared/tk/theme.cpp:196
+#: ui/shared/tk/theme.cpp:206
 msgid "Violet"
 msgstr "[Vïölétx]"
 
-#: ui/shared/tk/theme.cpp:197 ui/shared/views/settings/AppearanceSection.cpp:85
+#: ui/shared/tk/theme.cpp:207 ui/shared/views/settings/AppearanceSection.cpp:85
 #: ui/shared/views/settings/FontsEditor.cpp:386
 msgid "System"
 msgstr "[Systémx]"
@@ -1711,7 +1713,6 @@ msgid "Thread pool"
 msgstr "[Thréàd pöölxx]"
 
 #: ui/shared/views/ActivityMonitorView.cpp:48
-#: ui/shared/views/settings/PrivacySection.cpp:159
 #, c++-format
 msgid "{0}s"
 msgstr "[{0}sx]"
@@ -1777,8 +1778,8 @@ msgstr[1] "[{0} rùñsx]"
 #: ui/shared/views/JoinRoomView.cpp:100 ui/shared/views/JoinRoomView.cpp:313
 #: ui/shared/views/RoomDirectoryView.cpp:322
 #: ui/shared/views/RoomDirectoryView.cpp:574
-#: ui/shared/views/RoomPreviewView.cpp:16
-#: ui/shared/views/RoomPreviewView.cpp:53
+#: ui/shared/views/RoomPreviewView.cpp:17
+#: ui/shared/views/RoomPreviewView.cpp:54
 msgid "Join"
 msgstr "[Jöïñx]"
 
@@ -1828,13 +1829,13 @@ msgstr "[Çàll ïñ prögréssxxx]"
 
 #: ui/shared/views/CallBanner.cpp:227 ui/shared/views/ComposeBar.cpp:1904
 #: ui/shared/views/KnockStatusCard.cpp:38
-#: ui/shared/views/MessageListView.cpp:1771
-#: ui/shared/views/MessageListView.cpp:4469
+#: ui/shared/views/MessageListView.cpp:1796
+#: ui/shared/views/MessageListView.cpp:4559
 #: ui/shared/views/MessageSearchView.cpp:182
 #: ui/shared/views/MessageSearchView.cpp:211
 #: ui/shared/views/PinnedBanner.cpp:114 ui/shared/views/SlashCommands.cpp:790
-#: ui/shared/views/StateEventPhrases.cpp:267
-#: ui/shared/views/StateEventPhrases.cpp:324
+#: ui/shared/views/StateEventPhrases.cpp:273
+#: ui/shared/views/StateEventPhrases.cpp:330
 #, c++-format
 msgid "{0}: {1}"
 msgstr "[{0}: {1}x]"
@@ -1843,25 +1844,29 @@ msgstr "[{0}: {1}x]"
 msgid "Join call"
 msgstr "[Jöïñ çàllx]"
 
-#: ui/shared/views/CallLobbyView.cpp:419
+#: ui/shared/views/CallLobbyView.cpp:107
+msgid "Camera settings"
+msgstr "[Çàmérà séttïñgsxxx]"
+
+#: ui/shared/views/CallLobbyView.cpp:442
 #: ui/shared/views/CallOverlayWidget.cpp:972
 #: ui/windows/src/Win32Taskbar.cpp:421
 msgid "Mute microphone"
 msgstr "[Mùté mïçröphöñéxxx]"
 
-#: ui/shared/views/CallLobbyView.cpp:420
+#: ui/shared/views/CallLobbyView.cpp:443
 #: ui/shared/views/CallOverlayWidget.cpp:971
 #: ui/windows/src/Win32Taskbar.cpp:421
 msgid "Unmute microphone"
 msgstr "[Ùñmùté mïçröphöñéxxx]"
 
-#: ui/shared/views/CallLobbyView.cpp:435
+#: ui/shared/views/CallLobbyView.cpp:458
 #: ui/shared/views/CallOverlayWidget.cpp:989
 #: ui/windows/src/Win32Taskbar.cpp:429
 msgid "Turn camera off"
 msgstr "[Tùrñ çàmérà öffxxx]"
 
-#: ui/shared/views/CallLobbyView.cpp:436
+#: ui/shared/views/CallLobbyView.cpp:459
 #: ui/shared/views/CallOverlayWidget.cpp:988
 #: ui/windows/src/Win32Taskbar.cpp:429
 msgid "Turn camera on"
@@ -1952,7 +1957,7 @@ msgstr "[Çàñçél réplyxx]"
 msgid "Cancel recording"
 msgstr "[Çàñçél réçördïñgxxx]"
 
-#: ui/shared/views/ComposeBar.cpp:605 ui/shared/views/UserProfilePanel.cpp:340
+#: ui/shared/views/ComposeBar.cpp:605 ui/shared/views/UserProfilePanel.cpp:396
 msgid "Sending…"
 msgstr "[Séñdïñg…x]"
 
@@ -2052,8 +2057,8 @@ msgid "Invite people (optional) — Matrix IDs, one per line or comma-separated"
 msgstr "[Ïñvïté péöplé (öptïöñàl) — Màtrïx ÏDs, öñé pér lïñé ör çömmà-sépàràtédxxxxxxxxxxxxxx]"
 
 #: ui/shared/views/CreateRoomView.cpp:139 ui/shared/views/JoinRoomView.cpp:82
-#: ui/shared/views/QuickSwitcher.cpp:263 ui/shared/views/RoomView.cpp:1481
-#: ui/shared/views/RoomView.cpp:1528
+#: ui/shared/views/QuickSwitcher.cpp:263 ui/shared/views/RoomView.cpp:1534
+#: ui/shared/views/RoomView.cpp:1581
 msgid "Reason (optional)"
 msgstr "[Réàsöñ (öptïöñàl)xxx]"
 
@@ -2063,12 +2068,12 @@ msgid "Sent as plain text, even in encrypted rooms"
 msgstr "[Séñt às plàïñ téxt, évéñ ïñ éñçryptéd röömsxxxxxxxx]"
 
 #: ui/shared/views/CreateRoomView.cpp:149
-#: ui/shared/views/RoomPreviewView.cpp:118 ui/shared/views/media_utils.h:162
+#: ui/shared/views/RoomPreviewView.cpp:119 ui/shared/views/media_utils.h:162
 msgid "Private"
 msgstr "[Prïvàtéx]"
 
 #: ui/shared/views/CreateRoomView.cpp:150
-#: ui/shared/views/RoomPreviewView.cpp:100 ui/shared/views/media_utils.h:142
+#: ui/shared/views/RoomPreviewView.cpp:101 ui/shared/views/media_utils.h:142
 #: ui/shared/views/settings/RoomSecuritySection.cpp:40
 msgid "Public"
 msgstr "[Pùblïçx]"
@@ -2157,14 +2162,14 @@ msgstr "[Ñéxt möñthxx]"
 #: ui/shared/views/DatePickerView.cpp:682
 #: ui/shared/views/DatePickerView.cpp:698
 #: ui/shared/views/DatePickerView.cpp:1200
-#: ui/shared/views/MessageListView.cpp:1599
+#: ui/shared/views/MessageListView.cpp:1621
 #: ui/shared/views/ThreadListView.cpp:76
 msgid "Today"
 msgstr "[Tödàyx]"
 
 #. TRANSLATORS: date separator pattern, see tk::format_date.
 #: ui/shared/views/DatePickerView.cpp:689
-#: ui/shared/views/MessageListView.cpp:1618
+#: ui/shared/views/MessageListView.cpp:1640
 msgid "%B %-d, %Y"
 msgstr "[%B %-d, %Yxx]"
 
@@ -2228,7 +2233,7 @@ msgstr "[Ùsé à réçövéry pàssphràsé ïñstéàdxxxxxx]"
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1664
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1831
 #: ui/shared/views/LoginView.cpp:216 ui/shared/views/MainAppWidget.cpp:49
-#: ui/shared/views/RoomHeader.cpp:154
+#: ui/shared/views/RoomHeader.cpp:156
 msgid "Back"
 msgstr "[Bàçkx]"
 
@@ -2386,7 +2391,7 @@ msgid "Or the recovery passphrase you chose instead"
 msgstr "[Ör thé réçövéry pàssphràsé yöù çhösé ïñstéàdxxxxxxxx]"
 
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1377
-#: ui/shared/views/SettingsView.cpp:302
+#: ui/shared/views/SettingsView.cpp:310
 msgid "Reset digital identity?"
 msgstr "[Rését dïgïtàl ïdéñtïty?xxxx]"
 
@@ -2614,7 +2619,7 @@ msgid "Link copied"
 msgstr "[Lïñk çöpïédxx]"
 
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1935
-#: ui/shared/views/RoomView.cpp:599 ui/shared/views/RoomView.cpp:3703
+#: ui/shared/views/RoomView.cpp:626 ui/shared/views/RoomView.cpp:3766
 msgid "Copy link"
 msgstr "[Çöpy lïñkx]"
 
@@ -2742,7 +2747,8 @@ msgstr "[Éxpört çàñçéllédxxx]"
 
 #: ui/shared/views/FileViewerPage.cpp:29
 #: ui/shared/views/MediaOverlayBase.cpp:71
-#: ui/shared/views/RoomInfoPanel.cpp:142
+#: ui/shared/views/PowerLevelDialog.cpp:134
+#: ui/shared/views/RoomInfoPanel.cpp:144
 #: ui/shared/views/settings/ImagePacksSection.cpp:61
 msgid "Save"
 msgstr "[Sàvéx]"
@@ -2755,14 +2761,14 @@ msgstr "[Ñö prévïéw àvàïlàbléxxxx]"
 #: ui/shared/views/ForwardRoomPicker.cpp:137
 #: ui/shared/views/MruSwitcher.cpp:106 ui/shared/views/QuickSwitcher.cpp:106
 #: ui/shared/views/QuickSwitcher.cpp:222
-#: ui/shared/views/UserProfilePanel.cpp:67
-#: ui/shared/views/UserProfilePanel.cpp:115
+#: ui/shared/views/UserProfilePanel.cpp:68
+#: ui/shared/views/UserProfilePanel.cpp:116
 msgid "Unnamed room"
 msgstr "[Ùññàméd röömxx]"
 
 #: ui/shared/views/ForwardRoomPicker.cpp:172
 #: ui/shared/views/RoomDirectoryView.cpp:273
-#: ui/shared/views/RoomListView.cpp:1622
+#: ui/shared/views/RoomListView.cpp:1624
 msgid "Search rooms…"
 msgstr "[Séàrçh rööms…xx]"
 
@@ -2772,7 +2778,7 @@ msgid "Forward"
 msgstr "[Förwàrdx]"
 
 #: ui/shared/views/ForwardRoomPicker.cpp:216
-#: ui/shared/views/InviteDialog.cpp:335 ui/shared/views/RoomPreviewView.cpp:25
+#: ui/shared/views/InviteDialog.cpp:335 ui/shared/views/RoomPreviewView.cpp:26
 msgid "Dismiss"
 msgstr "[Dïsmïssx]"
 
@@ -2842,7 +2848,7 @@ msgid "{0}'s digital identity was reset."
 msgstr "[{0}'s dïgïtàl ïdéñtïty wàs rését.xxxxxx]"
 
 #: ui/shared/views/IdentityChangeBanner.cpp:82
-#: ui/shared/views/UserProfilePanel.cpp:465
+#: ui/shared/views/UserProfilePanel.cpp:521
 msgid "Withdraw verification"
 msgstr "[Wïthdràw vérïfïçàtïöñxxxx]"
 
@@ -2853,7 +2859,7 @@ msgstr "[Àñyx]"
 
 #: ui/shared/views/ImagePackEditorView.cpp:164
 #: ui/shared/views/ImagePackEditorView.cpp:561
-#: ui/shared/views/MessageListView.cpp:2188
+#: ui/shared/views/MessageListView.cpp:2256
 msgid "Sticker"
 msgstr "[Stïçkérx]"
 
@@ -2927,7 +2933,7 @@ msgstr "[Àççéptx]"
 msgid "Block"
 msgstr "[Blöçkx]"
 
-#: ui/shared/views/InviteCard.cpp:303 ui/shared/views/RoomListView.cpp:1271
+#: ui/shared/views/InviteCard.cpp:303 ui/shared/views/RoomListView.cpp:1273
 #, c++-format
 msgid "Invited by {0}"
 msgstr "[Ïñvïtéd by {0}xx]"
@@ -3008,7 +3014,7 @@ msgstr[1] "[Ïñvïtéd {0} péöpléxxx]"
 msgid "Invite ({0})"
 msgstr "[Ïñvïté ({0})xx]"
 
-#: ui/shared/views/JoinRoomView.cpp:52 ui/shared/views/RoomInfoPanel.cpp:69
+#: ui/shared/views/JoinRoomView.cpp:52 ui/shared/views/RoomInfoPanel.cpp:71
 #: ui/shared/views/SpaceRootView.cpp:30
 msgid "Topic links"
 msgstr "[Töpïç lïñksxx]"
@@ -3021,7 +3027,7 @@ msgstr "[#rööm:sérvér.örgxxx]"
 msgid "Look up"
 msgstr "[Löök ùpx]"
 
-#: ui/shared/views/JoinRoomView.cpp:313 ui/shared/views/RoomPreviewView.cpp:53
+#: ui/shared/views/JoinRoomView.cpp:313 ui/shared/views/RoomPreviewView.cpp:54
 msgid "Request to Join"
 msgstr "[Réqùést tö Jöïñxxx]"
 
@@ -3046,24 +3052,26 @@ msgstr "[Rööm ñöt föùñd.xxx]"
 #: ui/shared/views/JoinRoomView.cpp:845
 #: ui/shared/views/RoomDirectoryView.cpp:74
 #: ui/shared/views/RoomDirectoryView.cpp:193
-#: ui/shared/views/RoomListView.cpp:1471
-#: ui/shared/views/RoomPreviewView.cpp:331
+#: ui/shared/views/RoomListView.cpp:1473
+#: ui/shared/views/RoomPreviewView.cpp:384
 #, c++-format
 msgid "{0} member"
 msgid_plural "{0} members"
 msgstr[0] "[{0} mémbérxx]"
 msgstr[1] "[{0} mémbérsxx]"
 
-#: ui/shared/views/JoinRoomView.cpp:543 ui/shared/views/RoomListView.cpp:1589
+#: ui/shared/views/JoinRoomView.cpp:543 ui/shared/views/RoomListView.cpp:1591
 msgid "Join a Room"
 msgstr "[Jöïñ à Röömxx]"
 
+#. TRANSLATORS: a member list row read by screen readers: {0} = the
+#. member's name, {1} = their role (Admin, Moderator, ...).
 #: ui/shared/views/KeyboardShortcutsOverlay.cpp:98
-#: ui/shared/views/MessageListView.cpp:4547
-#: ui/shared/views/MessageListView.cpp:4868
+#: ui/shared/views/MessageListView.cpp:4637
+#: ui/shared/views/MessageListView.cpp:4958
 #: ui/shared/views/MessageSearchView.cpp:216
 #: ui/shared/views/RoomDirectoryView.cpp:78
-#: ui/shared/views/RoomMediaView.cpp:178
+#: ui/shared/views/RoomInfoPanel.cpp:592 ui/shared/views/RoomMediaView.cpp:178
 #: ui/shared/views/settings/DevicesSection.cpp:158
 #: ui/shared/views/settings/DevicesSection.cpp:162
 #: ui/shared/views/settings/DevicesSection.cpp:166
@@ -3076,13 +3084,13 @@ msgstr "[{0}, {1}x]"
 msgid "Deny"
 msgstr "[Déñyx]"
 
-#: ui/shared/views/KnockRequestsPanel.cpp:62 ui/shared/views/RoomView.cpp:1259
+#: ui/shared/views/KnockRequestsPanel.cpp:62 ui/shared/views/RoomView.cpp:1312
 msgid "Deny & Ban"
 msgstr "[Déñy & Bàñxx]"
 
 #: ui/shared/views/KnockRequestsPanel.cpp:190
 #: ui/shared/views/KnockRequestsPanel.cpp:368
-#: ui/shared/views/RoomListView.cpp:573
+#: ui/shared/views/RoomListView.cpp:575
 #, c++-format
 msgid "Requests to Join ({0})"
 msgstr "[Réqùésts tö Jöïñ ({0})xxxx]"
@@ -3094,7 +3102,7 @@ msgstr "[Ñö péñdïñg réqùéstsxxx]"
 
 #: ui/shared/views/KnockStatusCard.cpp:38
 #: ui/shared/views/KnockStatusCard.cpp:231
-#: ui/shared/views/RoomListView.cpp:1360
+#: ui/shared/views/RoomListView.cpp:1362
 msgid "Request pending"
 msgstr "[Réqùést péñdïñgxxx]"
 
@@ -3269,12 +3277,12 @@ msgid "Seek"
 msgstr "[Séékx]"
 
 #: ui/shared/views/MediaTransportBar.cpp:168
-#: ui/shared/views/MessageListView.cpp:4825
+#: ui/shared/views/MessageListView.cpp:4915
 msgid "Pause"
 msgstr "[Pàùséx]"
 
 #: ui/shared/views/MediaTransportBar.cpp:168
-#: ui/shared/views/MessageListView.cpp:4825
+#: ui/shared/views/MessageListView.cpp:4915
 msgid "Play"
 msgstr "[Plàyx]"
 
@@ -3305,12 +3313,12 @@ msgid "Copy event source"
 msgstr "[Çöpy évéñt söùrçéxxx]"
 
 #: ui/shared/views/MessageActions.cpp:20
-#: ui/shared/views/MessageListView.cpp:11534
+#: ui/shared/views/MessageListView.cpp:11653
 msgid "Add reaction"
 msgstr "[Àdd réàçtïöñxx]"
 
 #: ui/shared/views/MessageActions.cpp:28
-#: ui/shared/views/MessageListView.cpp:11536
+#: ui/shared/views/MessageListView.cpp:11655
 msgid "Reply in thread"
 msgstr "[Réply ïñ thréàdxxx]"
 
@@ -3356,482 +3364,482 @@ msgstr "[Wàïtïñg för löçàtïöñ…xxxx]"
 msgid "Live location ended"
 msgstr "[Lïvé löçàtïöñ éñdédxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1611
+#: ui/shared/views/MessageListView.cpp:1633
 #: ui/shared/views/ThreadListView.cpp:89
 msgid "Yesterday"
 msgstr "[Yéstérdàyx]"
 
-#: ui/shared/views/MessageListView.cpp:1695
+#: ui/shared/views/MessageListView.cpp:1717
 #, c++-format
 msgid "{0} withdrew {1} request to join"
 msgstr "[{0} wïthdréw {1} réqùést tö jöïñxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1700
+#: ui/shared/views/MessageListView.cpp:1722
 #, c++-format
 msgid "{0} changed their avatar"
 msgstr "[{0} çhàñgéd théïr àvàtàrxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1702
+#: ui/shared/views/MessageListView.cpp:1724
 #, c++-format
 msgid "{0} removed their avatar"
 msgstr "[{0} rémövéd théïr àvàtàrxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1705
+#: ui/shared/views/MessageListView.cpp:1727
 #, c++-format
 msgid "{0} changed their display name to {1}"
 msgstr "[{0} çhàñgéd théïr dïsplày ñàmé tö {1}xxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1708
+#: ui/shared/views/MessageListView.cpp:1732
 #, c++-format
 msgid "{0} removed their display name"
 msgstr "[{0} rémövéd théïr dïsplày ñàméxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1710
+#: ui/shared/views/MessageListView.cpp:1735
 #, c++-format
 msgid "{0} changed their display name and avatar"
 msgstr "[{0} çhàñgéd théïr dïsplày ñàmé àñd àvàtàrxxxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1724
+#: ui/shared/views/MessageListView.cpp:1749
 #, c++-format
 msgid "{0} removed the room name"
 msgstr "[{0} rémövéd thé rööm ñàméxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1728
+#: ui/shared/views/MessageListView.cpp:1753
 #, c++-format
 msgid "{0} set the room name to {1}"
 msgstr "[{0} sét thé rööm ñàmé tö {1}xxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1730
+#: ui/shared/views/MessageListView.cpp:1755
 #, c++-format
 msgid "{0} changed the room name to {1}"
 msgstr "[{0} çhàñgéd thé rööm ñàmé tö {1}xxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1758
+#: ui/shared/views/MessageListView.cpp:1783
 #, c++-format
 msgid "{0} removed the topic"
 msgstr "[{0} rémövéd thé töpïçxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1760
+#: ui/shared/views/MessageListView.cpp:1785
 #, c++-format
 msgid "{0} changed the topic to {1}"
 msgstr "[{0} çhàñgéd thé töpïç tö {1}xxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1768
+#: ui/shared/views/MessageListView.cpp:1793
 #, c++-format
 msgid "{0} upgraded this room"
 msgstr "[{0} ùpgràdéd thïs röömxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1785
+#: ui/shared/views/MessageListView.cpp:1810
 #, c++-format
 msgid "Room state updated: {0}"
 msgstr "[Rööm stàté ùpdàtéd: {0}xxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1787
-#: ui/shared/views/StateEventPhrases.cpp:350
-#: ui/shared/views/StateEventPhrases.cpp:529
+#: ui/shared/views/MessageListView.cpp:1812
+#: ui/shared/views/StateEventPhrases.cpp:356
+#: ui/shared/views/StateEventPhrases.cpp:535
 #, c++-format
 msgid "{0} updated the room state: {1}"
 msgstr "[{0} ùpdàtéd thé rööm stàté: {1}xxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1791
+#: ui/shared/views/MessageListView.cpp:1816
 #, c++-format
 msgid "Unhandled event: {0}"
 msgstr "[Ùñhàñdléd évéñt: {0}xxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1793
+#: ui/shared/views/MessageListView.cpp:1818
 #, c++-format
 msgid "{0} sent an unhandled event: {1}"
 msgstr "[{0} séñt àñ ùñhàñdléd évéñt: {1}xxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1810 ui/shared/views/send_block.cpp:37
+#: ui/shared/views/MessageListView.cpp:1835 ui/shared/views/send_block.cpp:37
 #, c++-format
 msgid "{0} and {1}"
 msgstr "[{0} àñd {1}xx]"
 
-#: ui/shared/views/MessageListView.cpp:1813 ui/shared/views/send_block.cpp:40
+#: ui/shared/views/MessageListView.cpp:1838 ui/shared/views/send_block.cpp:40
 #, c++-format
 msgid "{0}, {1} and {2} other"
 msgid_plural "{0}, {1} and {2} others"
 msgstr[0] "[{0}, {1} àñd {2} öthérxxxx]"
 msgstr[1] "[{0}, {1} àñd {2} öthérsxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1837
+#: ui/shared/views/MessageListView.cpp:1862
 #, c++-format
 msgid "{0} was banned from the room"
 msgid_plural "{0} were banned from the room"
 msgstr[0] "[{0} wàs bàññéd fröm thé röömxxxxx]"
 msgstr[1] "[{0} wéré bàññéd fröm thé röömxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1840
+#: ui/shared/views/MessageListView.cpp:1865
 #, c++-format
 msgid "{0} was unbanned"
 msgid_plural "{0} were unbanned"
 msgstr[0] "[{0} wàs ùñbàññédxxx]"
 msgstr[1] "[{0} wéré ùñbàññédxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1843
+#: ui/shared/views/MessageListView.cpp:1868
 #, c++-format
 msgid "{0} was removed from the room"
 msgid_plural "{0} were removed from the room"
 msgstr[0] "[{0} wàs rémövéd fröm thé röömxxxxx]"
 msgstr[1] "[{0} wéré rémövéd fröm thé röömxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1845
+#: ui/shared/views/MessageListView.cpp:1870
 #, c++-format
 msgid "{0} was invited"
 msgid_plural "{0} were invited"
 msgstr[0] "[{0} wàs ïñvïtédxxx]"
 msgstr[1] "[{0} wéré ïñvïtédxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1847
+#: ui/shared/views/MessageListView.cpp:1872
 #, c++-format
 msgid "{0} was removed and banned"
 msgid_plural "{0} were removed and banned"
 msgstr[0] "[{0} wàs rémövéd àñd bàññédxxxxx]"
 msgstr[1] "[{0} wéré rémövéd àñd bàññédxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1850
+#: ui/shared/views/MessageListView.cpp:1875
 #, c++-format
 msgid "{0} accepted the invitation"
 msgid_plural "{0} accepted their invitations"
 msgstr[0] "[{0} àççéptéd thé ïñvïtàtïöñxxxxx]"
 msgstr[1] "[{0} àççéptéd théïr ïñvïtàtïöñsxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1853
+#: ui/shared/views/MessageListView.cpp:1878
 #, c++-format
 msgid "{0} rejected the invitation"
 msgid_plural "{0} rejected their invitations"
 msgstr[0] "[{0} réjéçtéd thé ïñvïtàtïöñxxxxx]"
 msgstr[1] "[{0} réjéçtéd théïr ïñvïtàtïöñsxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1857
+#: ui/shared/views/MessageListView.cpp:1882
 #, c++-format
 msgid "{0} had {1} invitation revoked"
 msgid_plural "{0} had {1} invitations revoked"
 msgstr[0] "[{0} hàd {1} ïñvïtàtïöñ révökédxxxxxx]"
 msgstr[1] "[{0} hàd {1} ïñvïtàtïöñs révökédxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1862
+#: ui/shared/views/MessageListView.cpp:1887
 #, c++-format
 msgid "{0}'s request to join was approved"
 msgid_plural "{0}'s requests to join were approved"
 msgstr[0] "[{0}'s réqùést tö jöïñ wàs àpprövédxxxxxx]"
 msgstr[1] "[{0}'s réqùésts tö jöïñ wéré àpprövédxxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1867
+#: ui/shared/views/MessageListView.cpp:1892
 #, c++-format
 msgid "{0} cancelled {1} request to join"
 msgid_plural "{0} cancelled {1} requests to join"
 msgstr[0] "[{0} çàñçélléd {1} réqùést tö jöïñxxxxxx]"
 msgstr[1] "[{0} çàñçélléd {1} réqùésts tö jöïñxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1871
+#: ui/shared/views/MessageListView.cpp:1896
 #, c++-format
 msgid "{0}'s request to join was denied"
 msgid_plural "{0}'s requests to join were denied"
 msgstr[0] "[{0}'s réqùést tö jöïñ wàs déñïédxxxxxx]"
 msgstr[1] "[{0}'s réqùésts tö jöïñ wéré déñïédxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1874
+#: ui/shared/views/MessageListView.cpp:1899
 #, c++-format
 msgid "{0} updated their avatar"
 msgid_plural "{0} updated their avatars"
 msgstr[0] "[{0} ùpdàtéd théïr àvàtàrxxxx]"
 msgstr[1] "[{0} ùpdàtéd théïr àvàtàrsxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1877
+#: ui/shared/views/MessageListView.cpp:1902
 #, c++-format
 msgid "{0} cleared their avatar"
 msgid_plural "{0} cleared their avatars"
 msgstr[0] "[{0} çléàréd théïr àvàtàrxxxx]"
 msgstr[1] "[{0} çléàréd théïr àvàtàrsxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1881
+#: ui/shared/views/MessageListView.cpp:1906
 #, c++-format
 msgid "{0} updated their display name"
 msgid_plural "{0} updated their display names"
 msgstr[0] "[{0} ùpdàtéd théïr dïsplày ñàméxxxxxx]"
 msgstr[1] "[{0} ùpdàtéd théïr dïsplày ñàmésxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1885
+#: ui/shared/views/MessageListView.cpp:1910
 #, c++-format
 msgid "{0} cleared their display name"
 msgid_plural "{0} cleared their display names"
 msgstr[0] "[{0} çléàréd théïr dïsplày ñàméxxxxxx]"
 msgstr[1] "[{0} çléàréd théïr dïsplày ñàmésxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:1888
+#: ui/shared/views/MessageListView.cpp:1913
 #, c++-format
 msgid "{0} updated their display name and avatar"
 msgid_plural "{0} updated their display names and avatars"
 msgstr[0] "[{0} ùpdàtéd théïr dïsplày ñàmé àñd àvàtàrxxxxxxxx]"
 msgstr[1] "[{0} ùpdàtéd théïr dïsplày ñàmés àñd àvàtàrsxxxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:2030
+#: ui/shared/views/MessageListView.cpp:2098
 msgid "Sender"
 msgstr "[Séñdérx]"
 
-#: ui/shared/views/MessageListView.cpp:2042
+#: ui/shared/views/MessageListView.cpp:2110
 #, c++-format
 msgid "{0} forwarded:"
 msgstr "[{0} förwàrdéd:xx]"
 
-#: ui/shared/views/MessageListView.cpp:2043
+#: ui/shared/views/MessageListView.cpp:2111
 #, c++-format
 msgid "{0} forwarded: {1}"
 msgstr "[{0} förwàrdéd: {1}xxx]"
 
-#: ui/shared/views/MessageListView.cpp:2184
+#: ui/shared/views/MessageListView.cpp:2252
 msgid "Unable to decrypt message"
 msgstr "[Ùñàblé tö déçrypt méssàgéxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:2186
+#: ui/shared/views/MessageListView.cpp:2254
 msgid "Image"
 msgstr "[Ïmàgéx]"
 
-#: ui/shared/views/MessageListView.cpp:2192
+#: ui/shared/views/MessageListView.cpp:2260
 msgid "Audio message"
 msgstr "[Àùdïö méssàgéxx]"
 
-#: ui/shared/views/MessageListView.cpp:2196
+#: ui/shared/views/MessageListView.cpp:2264
 msgid "Video"
 msgstr "[Vïdéöx]"
 
-#: ui/shared/views/MessageListView.cpp:2206
+#: ui/shared/views/MessageListView.cpp:2274
 msgid "Location"
 msgstr "[Löçàtïöñx]"
 
-#: ui/shared/views/MessageListView.cpp:2208
-#: ui/shared/views/MessageListView.cpp:4894
+#: ui/shared/views/MessageListView.cpp:2276
+#: ui/shared/views/MessageListView.cpp:4984
 #: ui/shared/views/PollCardDisplay.cpp:58
 msgid "Poll"
 msgstr "[Pöllx]"
 
-#: ui/shared/views/MessageListView.cpp:2258
+#: ui/shared/views/MessageListView.cpp:2326
 msgid ", "
 msgstr "[, x]"
 
-#: ui/shared/views/MessageListView.cpp:2260
+#: ui/shared/views/MessageListView.cpp:2328
 msgid "; "
 msgstr "[; x]"
 
-#: ui/shared/views/MessageListView.cpp:2262
+#: ui/shared/views/MessageListView.cpp:2330
 #, c++-format
 msgid "Table, {0} rows, {1} columns: {2}"
 msgstr "[Tàblé, {0} röws, {1} çölùmñs: {2}xxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:3110
+#: ui/shared/views/MessageListView.cpp:3197
 #: ui/shared/views/SlashCommandPopup.cpp:115
 #: ui/shared/views/SlashCommandPopup.h:129
 #, c++-format
 msgid "via {0}"
 msgstr "[vïà {0}x]"
 
-#: ui/shared/views/MessageListView.cpp:4394
-#: ui/shared/views/MessageListView.cpp:5338
-#: ui/shared/views/MessageListView.cpp:8980
+#: ui/shared/views/MessageListView.cpp:4484
+#: ui/shared/views/MessageListView.cpp:5428
+#: ui/shared/views/MessageListView.cpp:9095
 msgid "New messages"
 msgstr "[Ñéw méssàgésxx]"
 
-#: ui/shared/views/MessageListView.cpp:4398
-#: ui/shared/views/MessageListView.cpp:5369
+#: ui/shared/views/MessageListView.cpp:4488
+#: ui/shared/views/MessageListView.cpp:5459
 msgid "This room continues an older conversation."
 msgstr "[Thïs rööm çöñtïñùés àñ öldér çöñvérsàtïöñ.xxxxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4399
-#: ui/shared/views/MessageListView.cpp:5370
+#: ui/shared/views/MessageListView.cpp:4489
+#: ui/shared/views/MessageListView.cpp:5460
 #: ui/shared/views/RoomSearchBar.cpp:260
 msgid "Start of conversation"
 msgstr "[Stàrt öf çöñvérsàtïöñxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4402
-#: ui/shared/views/MessageListView.cpp:4411
-#: ui/shared/views/MessageListView.cpp:4482
+#: ui/shared/views/MessageListView.cpp:4492
+#: ui/shared/views/MessageListView.cpp:4501
+#: ui/shared/views/MessageListView.cpp:4572
 #, c++-format
 msgid "{0} {1}"
 msgstr "[{0} {1}x]"
 
-#: ui/shared/views/MessageListView.cpp:4407
-#: ui/shared/views/MessageListView.cpp:5474
+#: ui/shared/views/MessageListView.cpp:4497
+#: ui/shared/views/MessageListView.cpp:5564
 msgid "started a video call"
 msgstr "[stàrtéd à vïdéö çàllxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4408
-#: ui/shared/views/MessageListView.cpp:5475
+#: ui/shared/views/MessageListView.cpp:4498
+#: ui/shared/views/MessageListView.cpp:5565
 msgid "started a voice call"
 msgstr "[stàrtéd à vöïçé çàllxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4409
-#: ui/shared/views/MessageListView.cpp:5475
+#: ui/shared/views/MessageListView.cpp:4499
+#: ui/shared/views/MessageListView.cpp:5565
 msgid "started a call"
 msgstr "[stàrtéd à çàllxx]"
 
-#: ui/shared/views/MessageListView.cpp:4441
+#: ui/shared/views/MessageListView.cpp:4531
 #, c++-format
 msgid "{0}; {1}"
 msgstr "[{0}; {1}x]"
 
-#: ui/shared/views/MessageListView.cpp:4483
+#: ui/shared/views/MessageListView.cpp:4573
 #, c++-format
 msgid "{0} ({1}): {2}"
 msgstr "[{0} ({1}): {2}xx]"
 
-#: ui/shared/views/MessageListView.cpp:4492
+#: ui/shared/views/MessageListView.cpp:4582
 #, c++-format
 msgid "{0} ({1} from you): {2}"
 msgstr "[{0} ({1} fröm yöù): {2}xxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4498
+#: ui/shared/views/MessageListView.cpp:4588
 msgid "not sent"
 msgstr "[ñöt séñtx]"
 
-#: ui/shared/views/MessageListView.cpp:4502
+#: ui/shared/views/MessageListView.cpp:4592
 msgid "sending"
 msgstr "[séñdïñgx]"
 
-#: ui/shared/views/MessageListView.cpp:4507
+#: ui/shared/views/MessageListView.cpp:4597
 msgid "in reply"
 msgstr "[ïñ réplyx]"
 
-#: ui/shared/views/MessageListView.cpp:4508
+#: ui/shared/views/MessageListView.cpp:4598
 #, c++-format
 msgid "replying to {0}"
 msgstr "[réplyïñg tö {0}xxx]"
 
-#: ui/shared/views/MessageListView.cpp:4513
+#: ui/shared/views/MessageListView.cpp:4603
 msgid "forwarded message"
 msgstr "[förwàrdéd méssàgéxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4514
+#: ui/shared/views/MessageListView.cpp:4604
 #, c++-format
 msgid "forwarded from {0}"
 msgstr "[förwàrdéd fröm {0}xxx]"
 
-#: ui/shared/views/MessageListView.cpp:4518
+#: ui/shared/views/MessageListView.cpp:4608
 #, c++-format
 msgid "bot command {0}"
 msgstr "[böt çömmàñd {0}xxx]"
 
-#: ui/shared/views/MessageListView.cpp:4522
+#: ui/shared/views/MessageListView.cpp:4612
 msgid "edited"
 msgstr "[édïtédx]"
 
-#: ui/shared/views/MessageListView.cpp:4530
+#: ui/shared/views/MessageListView.cpp:4620
 #, c++-format
 msgid "{0} reply in thread"
 msgid_plural "{0} replies in thread"
 msgstr[0] "[{0} réply ïñ thréàdxxx]"
 msgstr[1] "[{0} réplïés ïñ thréàdxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4542
+#: ui/shared/views/MessageListView.cpp:4632
 #, c++-format
 msgid "{0} reaction"
 msgid_plural "{0} reactions"
 msgstr[0] "[{0} réàçtïöñxx]"
 msgstr[1] "[{0} réàçtïöñsxx]"
 
-#: ui/shared/views/MessageListView.cpp:4599
-#: ui/shared/views/MessageListView.cpp:4626
+#: ui/shared/views/MessageListView.cpp:4689
+#: ui/shared/views/MessageListView.cpp:4716
 #, c++-format
 msgid "View profile of {0}"
 msgstr "[Vïéw pröfïlé öf {0}xxx]"
 
-#: ui/shared/views/MessageListView.cpp:4643
+#: ui/shared/views/MessageListView.cpp:4733
 msgid "Reveal spoiler"
 msgstr "[Révéàl spöïlérxx]"
 
-#: ui/shared/views/MessageListView.cpp:4657
+#: ui/shared/views/MessageListView.cpp:4747
 msgid "Expand code block"
 msgstr "[Éxpàñd çödé blöçkxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4658
+#: ui/shared/views/MessageListView.cpp:4748
 msgid "Collapse code block"
 msgstr "[Çöllàpsé çödé blöçkxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4670
+#: ui/shared/views/MessageListView.cpp:4760
 msgid "Jump to replied message"
 msgstr "[Jùmp tö réplïéd méssàgéxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4678
+#: ui/shared/views/MessageListView.cpp:4768
 msgid "View original message"
 msgstr "[Vïéw örïgïñàl méssàgéxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4723
-#: ui/shared/views/MessageListView.cpp:4724
+#: ui/shared/views/MessageListView.cpp:4813
+#: ui/shared/views/MessageListView.cpp:4814
 #, c++-format
 msgid "Link preview: {0}"
 msgstr "[Lïñk prévïéw: {0}xxx]"
 
-#: ui/shared/views/MessageListView.cpp:4741
+#: ui/shared/views/MessageListView.cpp:4831
 #, c++-format
 msgid "Open thread, {0} reply"
 msgid_plural "Open thread, {0} replies"
 msgstr[0] "[Öpéñ thréàd, {0} réplyxxxx]"
 msgstr[1] "[Öpéñ thréàd, {0} réplïésxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4761
+#: ui/shared/views/MessageListView.cpp:4851
 msgid "Show hidden media"
 msgstr "[Shöw hïddéñ médïàxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4774
+#: ui/shared/views/MessageListView.cpp:4864
 msgid "Open image"
 msgstr "[Öpéñ ïmàgéxx]"
 
-#: ui/shared/views/MessageListView.cpp:4788
+#: ui/shared/views/MessageListView.cpp:4878
 msgid "Open gallery"
 msgstr "[Öpéñ gàlléryxx]"
 
-#: ui/shared/views/MessageListView.cpp:4796
+#: ui/shared/views/MessageListView.cpp:4886
 msgid "Play video"
 msgstr "[Plày vïdéöxx]"
 
-#: ui/shared/views/MessageListView.cpp:4810
+#: ui/shared/views/MessageListView.cpp:4900
 msgid "Open file"
 msgstr "[Öpéñ fïléx]"
 
-#: ui/shared/views/MessageListView.cpp:4855
+#: ui/shared/views/MessageListView.cpp:4945
 msgid "Reactions"
 msgstr "[Réàçtïöñsx]"
 
-#: ui/shared/views/MessageListView.cpp:4864
+#: ui/shared/views/MessageListView.cpp:4954
 #, c++-format
 msgid "{0}, {1} reaction"
 msgid_plural "{0}, {1} reactions"
 msgstr[0] "[{0}, {1} réàçtïöñxxx]"
 msgstr[1] "[{0}, {1} réàçtïöñsxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4868
+#: ui/shared/views/MessageListView.cpp:4958
 msgid "reacted by you"
 msgstr "[réàçtéd by yöùxx]"
 
-#: ui/shared/views/MessageListView.cpp:4916
+#: ui/shared/views/MessageListView.cpp:5006
 #, c++-format
 msgid "{0}, {1}%"
 msgstr "[{0}, {1}%x]"
 
-#: ui/shared/views/MessageListView.cpp:4938
-#: ui/shared/views/PollCardDisplay.cpp:129 ui/shared/views/RoomView.cpp:659
+#: ui/shared/views/MessageListView.cpp:5028
+#: ui/shared/views/PollCardDisplay.cpp:129 ui/shared/views/RoomView.cpp:686
 msgid "End poll"
 msgstr "[Éñd pöllx]"
 
-#: ui/shared/views/MessageListView.cpp:4957
+#: ui/shared/views/MessageListView.cpp:5047
 msgid "Message actions"
 msgstr "[Méssàgé àçtïöñsxxx]"
 
-#: ui/shared/views/MessageListView.cpp:4978 ui/shared/views/RoomHeader.cpp:274
+#: ui/shared/views/MessageListView.cpp:5068 ui/shared/views/RoomHeader.cpp:276
 msgid "More options"
 msgstr "[Möré öptïöñsxx]"
 
-#: ui/shared/views/MessageListView.cpp:4993
+#: ui/shared/views/MessageListView.cpp:5083
 msgid "Retry sending"
 msgstr "[Rétry séñdïñgxx]"
 
-#: ui/shared/views/MessageListView.cpp:5035
+#: ui/shared/views/MessageListView.cpp:5125
 #, c++-format
 msgid "Read by {0}"
 msgstr "[Réàd by {0}xx]"
 
-#: ui/shared/views/MessageListView.cpp:5081
+#: ui/shared/views/MessageListView.cpp:5171
 #: ui/shared/views/ThreadListView.cpp:513
 #: ui/shared/views/ThreadListView.cpp:620
 #, c++-format
@@ -3840,99 +3848,99 @@ msgid_plural "{0} replies"
 msgstr[0] "[{0} réplyx]"
 msgstr[1] "[{0} réplïésxx]"
 
-#: ui/shared/views/MessageListView.cpp:5878
+#: ui/shared/views/MessageListView.cpp:5968
 msgid "Load video"
 msgstr "[Löàd vïdéöxx]"
 
-#: ui/shared/views/MessageListView.cpp:5882
+#: ui/shared/views/MessageListView.cpp:5972
 msgid "Load sticker"
 msgstr "[Löàd stïçkérxx]"
 
-#: ui/shared/views/MessageListView.cpp:5886
+#: ui/shared/views/MessageListView.cpp:5976
 msgid "Load gallery"
 msgstr "[Löàd gàlléryxx]"
 
-#: ui/shared/views/MessageListView.cpp:5888
+#: ui/shared/views/MessageListView.cpp:5978
 msgid "Load image"
 msgstr "[Löàd ïmàgéxx]"
 
-#: ui/shared/views/MessageListView.cpp:5981
-#: ui/shared/views/MessageListView.cpp:7229
-#: ui/shared/views/MessageListView.cpp:7512
-#: ui/shared/views/MessageListView.cpp:7582
+#: ui/shared/views/MessageListView.cpp:6071
+#: ui/shared/views/MessageListView.cpp:7319
+#: ui/shared/views/MessageListView.cpp:7600
+#: ui/shared/views/MessageListView.cpp:7670
 msgid "(empty message)"
 msgstr "[(émpty méssàgé)xxx]"
 
-#: ui/shared/views/MessageListView.cpp:6657
+#: ui/shared/views/MessageListView.cpp:6747
 msgid "Forwarded message"
 msgstr "[Förwàrdéd méssàgéxxx]"
 
-#: ui/shared/views/MessageListView.cpp:6658
+#: ui/shared/views/MessageListView.cpp:6748
 #, c++-format
 msgid "Forwarded from {0}"
 msgstr "[Förwàrdéd fröm {0}xxx]"
 
-#: ui/shared/views/MessageListView.cpp:6757
+#: ui/shared/views/MessageListView.cpp:6847
 #, c++-format
 msgid "Bot command: {0}"
 msgstr "[Böt çömmàñd: {0}xxx]"
 
-#: ui/shared/views/MessageListView.cpp:6908
-#: ui/shared/views/MessageListView.cpp:7003
+#: ui/shared/views/MessageListView.cpp:6998
+#: ui/shared/views/MessageListView.cpp:7093
 msgid "Original message unavailable"
 msgstr "[Örïgïñàl méssàgé ùñàvàïlàbléxxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:7087
-#: ui/shared/views/MessageListView.cpp:7159
+#: ui/shared/views/MessageListView.cpp:7177
+#: ui/shared/views/MessageListView.cpp:7249
 msgid "[Spoiler]"
 msgstr "[[Spöïlér]x]"
 
-#: ui/shared/views/MessageListView.cpp:7088
-#: ui/shared/views/MessageListView.cpp:7160
+#: ui/shared/views/MessageListView.cpp:7178
+#: ui/shared/views/MessageListView.cpp:7250
 #, c++-format
 msgid "[Spoiler: {0}]"
 msgstr "[[Spöïlér: {0}]xx]"
 
-#: ui/shared/views/MessageListView.cpp:7426
-#: ui/shared/views/MessageListView.cpp:8184
+#: ui/shared/views/MessageListView.cpp:7514
+#: ui/shared/views/MessageListView.cpp:8272
 msgid "Expand"
 msgstr "[Éxpàñdx]"
 
-#: ui/shared/views/MessageListView.cpp:7426
-#: ui/shared/views/MessageListView.cpp:8184
+#: ui/shared/views/MessageListView.cpp:7514
+#: ui/shared/views/MessageListView.cpp:8272
 msgid "Collapse"
 msgstr "[Çöllàpséx]"
 
-#: ui/shared/views/MessageListView.cpp:8423
+#: ui/shared/views/MessageListView.cpp:8511
 #, c++-format
 msgid "+{0}"
 msgstr "[+{0}x]"
 
-#: ui/shared/views/MessageListView.cpp:9316
+#: ui/shared/views/MessageListView.cpp:9431
 msgid "Jump to first unread"
 msgstr "[Jùmp tö fïrst ùñréàdxxxx]"
 
-#: ui/shared/views/MessageListView.cpp:9485
+#: ui/shared/views/MessageListView.cpp:9600
 msgid "View older messages"
 msgstr "[Vïéw öldér méssàgésxxx]"
 
-#: ui/shared/views/MessageListView.cpp:11538
+#: ui/shared/views/MessageListView.cpp:11657
 msgid "More"
 msgstr "[Möréx]"
 
-#: ui/shared/views/MessageListView.cpp:14689
+#: ui/shared/views/MessageListView.cpp:14812
 msgid "Reacted with :"
 msgstr "[Réàçtéd wïth :xx]"
 
-#: ui/shared/views/MessageListView.cpp:14698
+#: ui/shared/views/MessageListView.cpp:14821
 msgid "Reacted by:"
 msgstr "[Réàçtéd by:xx]"
 
-#: ui/shared/views/MessageListView.cpp:14702
+#: ui/shared/views/MessageListView.cpp:14825
 msgid "Reacted with "
 msgstr "[Réàçtéd wïth xx]"
 
-#: ui/shared/views/MessageListView.cpp:15133
+#: ui/shared/views/MessageListView.cpp:15256
 #, c++-format
 msgid "{0} ({1} of {2})"
 msgstr "[{0} ({1} öf {2})xxx]"
@@ -4020,6 +4028,38 @@ msgstr "[Jùmp tö pïññéd méssàgé: {0}xxxxx]"
 msgid "{0}% ({1})"
 msgstr "[{0}% ({1})xx]"
 
+#: ui/shared/views/PowerLevelDialog.cpp:66
+#: ui/shared/views/PowerLevelDialog.cpp:152
+msgid "Change power level"
+msgstr "[Çhàñgé pöwér lévélxxx]"
+
+#: ui/shared/views/PowerLevelDialog.cpp:78
+msgid "Power level"
+msgstr "[Pöwér lévélxx]"
+
+#: ui/shared/views/PowerLevelDialog.cpp:92
+#: ui/shared/views/PowerLevelDialog.cpp:93
+msgid "Custom power level"
+msgstr "[Çùstöm pöwér lévélxxx]"
+
+#: ui/shared/views/PowerLevelDialog.cpp:121
+msgid "You won't be able to undo this: they'll have the same power level as you."
+msgstr "[Yöù wöñ't bé àblé tö ùñdö thïs: théy'll hàvé thé sàmé pöwér lévél às yöù.xxxxxxxxxxxxxx]"
+
+#: ui/shared/views/PowerLevelDialog.cpp:165
+#, c++-format
+msgid "in {0}"
+msgstr "[ïñ {0}x]"
+
+#: ui/shared/views/PowerLevelDialog.cpp:168
+msgid "Custom"
+msgstr "[Çùstömx]"
+
+#: ui/shared/views/PowerLevelDialog.cpp:264
+#, c++-format
+msgid "Can't be higher than your own power level ({0})."
+msgstr "[Çàñ't bé hïghér thàñ yöùr öwñ pöwér lévél ({0}).xxxxxxxxx]"
+
 #: ui/shared/views/QRGrantView.cpp:186
 msgid "Setting up secure channel…"
 msgstr "[Séttïñg ùp séçùré çhàññél…xxxxx]"
@@ -4068,8 +4108,8 @@ msgid_plural "Read by {0} people"
 msgstr[0] "[Réàd by {0} pérsöñxxx]"
 msgstr[1] "[Réàd by {0} péöpléxxx]"
 
-#: ui/shared/views/RoomDirectoryView.cpp:301 ui/shared/views/RoomHeader.cpp:240
-#: ui/shared/views/RoomHeader.cpp:934
+#: ui/shared/views/RoomDirectoryView.cpp:301 ui/shared/views/RoomHeader.cpp:242
+#: ui/shared/views/RoomHeader.cpp:939
 #: ui/shared/views/settings/MessagesSection.cpp:243
 msgid "Search"
 msgstr "[Séàrçhx]"
@@ -4083,202 +4123,182 @@ msgstr "[Ñö rööms föùñd.xxx]"
 msgid "Loading rooms…"
 msgstr "[Löàdïñg rööms…xx]"
 
-#: ui/shared/views/RoomHeader.cpp:181 ui/shared/views/RoomHeader.cpp:963
+#: ui/shared/views/RoomHeader.cpp:183 ui/shared/views/RoomHeader.cpp:968
 msgid "Jump to Date"
 msgstr "[Jùmp tö Dàtéxx]"
 
-#: ui/shared/views/RoomHeader.cpp:189
+#: ui/shared/views/RoomHeader.cpp:191
 msgid "Room info"
 msgstr "[Rööm ïñföx]"
 
-#: ui/shared/views/RoomHeader.cpp:225 ui/shared/views/RoomHeader.cpp:856
-#: ui/shared/views/RoomHeader.cpp:920
+#: ui/shared/views/RoomHeader.cpp:227 ui/shared/views/RoomHeader.cpp:861
+#: ui/shared/views/RoomHeader.cpp:925
 msgid "Threads"
 msgstr "[Thréàdsx]"
 
-#: ui/shared/views/RoomHeader.cpp:855
+#: ui/shared/views/RoomHeader.cpp:860
 msgid "Threads (unread messages)"
 msgstr "[Thréàds (ùñréàd méssàgés)xxxxx]"
 
-#: ui/shared/views/RoomHeader.cpp:1161
+#: ui/shared/views/RoomHeader.cpp:1152
 msgid "This room is connected to another chat app. Your messages are sent there too, and that app's own rules apply, not just Matrix's."
 msgstr "[Thïs rööm ïs çöññéçtéd tö àñöthér çhàt àpp. Yöùr méssàgés àré séñt théré töö, àñd thàt àpp's öwñ rùlés àpply, ñöt jùst Màtrïx's.xxxxxxxxxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/views/RoomHeader.cpp:1164
+#: ui/shared/views/RoomHeader.cpp:1155
 #, c++-format
 msgid "This room is connected to {0}. Your messages are sent there too, and {0}'s own rules apply, not just Matrix's."
 msgstr "[Thïs rööm ïs çöññéçtéd tö {0}. Yöùr méssàgés àré séñt théré töö, àñd {0}'s öwñ rùlés àpply, ñöt jùst Màtrïx's.xxxxxxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/views/RoomHeader.cpp:1174
+#: ui/shared/views/RoomHeader.cpp:1165
 msgid "Encrypted room"
 msgstr "[Éñçryptéd röömxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:58
+#: ui/shared/views/RoomInfoPanel.cpp:60
 msgid "View room avatar"
 msgstr "[Vïéw rööm àvàtàrxxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:78
+#: ui/shared/views/RoomInfoPanel.cpp:80
 #: ui/shared/views/RoomSettingsView.cpp:367
-#: ui/shared/views/settings/MediaSection.cpp:37
+#: ui/shared/views/settings/MediaSection.cpp:223
 msgid "Media"
 msgstr "[Médïàx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:87 ui/shared/views/RoomInfoPanel.cpp:1469
+#: ui/shared/views/RoomInfoPanel.cpp:89 ui/shared/views/RoomInfoPanel.cpp:1531
 msgid "Requests to join"
 msgstr "[Réqùésts tö jöïñxxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:140
+#: ui/shared/views/RoomInfoPanel.cpp:142
 msgid "Edit topic"
 msgstr "[Édït töpïçxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:145 ui/shared/views/RoomInfoPanel.cpp:360
+#: ui/shared/views/RoomInfoPanel.cpp:147 ui/shared/views/RoomInfoPanel.cpp:362
 msgid "Show all ▾"
 msgstr "[Shöw àll ▾xx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:149
+#: ui/shared/views/RoomInfoPanel.cpp:151
 msgid "Invite people"
 msgstr "[Ïñvïté péöpléxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:151
+#: ui/shared/views/RoomInfoPanel.cpp:153
 msgid "Export History"
 msgstr "[Éxpört Hïstöryxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:153
+#: ui/shared/views/RoomInfoPanel.cpp:155
 msgid "Leave Room"
 msgstr "[Léàvé Röömxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:159
+#: ui/shared/views/RoomInfoPanel.cpp:161
 msgid "Favourite"
 msgstr "[Fàvöùrïtéx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:177
+#: ui/shared/views/RoomInfoPanel.cpp:179
 msgid "Low priority"
 msgstr "[Löw prïörïtyxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:198
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:32
+#: ui/shared/views/RoomInfoPanel.cpp:200
+#: ui/shared/views/power_level_presets.h:31
 msgid "Default"
 msgstr "[Défàùltx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:199
+#: ui/shared/views/RoomInfoPanel.cpp:201
 msgid "All messages"
 msgstr "[Àll méssàgésxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:200 ui/windows/src/Win32Taskbar.cpp:373
+#: ui/shared/views/RoomInfoPanel.cpp:202 ui/windows/src/Win32Taskbar.cpp:373
 msgid "Mentions"
 msgstr "[Méñtïöñsx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:201
+#: ui/shared/views/RoomInfoPanel.cpp:203
 #: ui/shared/views/settings/GeneralSection.cpp:144
 msgid "Off"
 msgstr "[Öffx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:432 ui/shared/views/RoomInfoPanel.cpp:436
-#: ui/shared/views/RoomInfoPanel.cpp:440 ui/shared/views/RoomInfoPanel.cpp:444
+#: ui/shared/views/RoomInfoPanel.cpp:434 ui/shared/views/RoomInfoPanel.cpp:438
+#: ui/shared/views/RoomInfoPanel.cpp:442 ui/shared/views/RoomInfoPanel.cpp:446
 #, c++-format
 msgid "History: {0}"
 msgstr "[Hïstöry: {0}xx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:432
+#: ui/shared/views/RoomInfoPanel.cpp:434
 #: ui/shared/views/settings/RoomSecuritySection.cpp:73
 msgid "Anyone"
 msgstr "[Àñyöñéx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:436
+#: ui/shared/views/RoomInfoPanel.cpp:438
 #: ui/shared/views/settings/RoomSecuritySection.cpp:74
 msgid "Members"
 msgstr "[Mémbérsx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:440
+#: ui/shared/views/RoomInfoPanel.cpp:442
 #: ui/shared/views/settings/RoomSecuritySection.cpp:75
 msgid "Members (since invited)"
 msgstr "[Mémbérs (sïñçé ïñvïtéd)xxxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:444
+#: ui/shared/views/RoomInfoPanel.cpp:446
 #: ui/shared/views/settings/RoomSecuritySection.cpp:76
 msgid "Members (since joined)"
 msgstr "[Mémbérs (sïñçé jöïñéd)xxxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:454
+#: ui/shared/views/RoomInfoPanel.cpp:456
 msgid "Encrypted"
 msgstr "[Éñçryptédx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:468
+#: ui/shared/views/RoomInfoPanel.cpp:470
 msgid "Bridged"
 msgstr "[Brïdgédx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:608
+#: ui/shared/views/RoomInfoPanel.cpp:647
 #, c++-format
 msgid "Show all ({0}) ▾"
 msgstr "[Shöw àll ({0}) ▾xxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:729 ui/shared/views/RoomInfoPanel.cpp:1197
+#: ui/shared/views/RoomInfoPanel.cpp:768 ui/shared/views/RoomInfoPanel.cpp:1235
 msgid "No topic set."
 msgstr "[Ñö töpïç sét.xx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:1045
+#: ui/shared/views/RoomInfoPanel.cpp:1083
 #, c++-format
 msgid "Member {0} of {1}"
 msgstr "[Mémbér {0} öf {1}xxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:1139
+#: ui/shared/views/RoomInfoPanel.cpp:1177
 #: ui/shared/views/settings/RoomGeneralSection.cpp:439
 msgid "Topic"
 msgstr "[Töpïçx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:1251
+#: ui/shared/views/RoomInfoPanel.cpp:1289
 #, c++-format
 msgid "Members ({0})"
 msgstr "[Mémbérs ({0})xx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:1266
+#: ui/shared/views/RoomInfoPanel.cpp:1304
 #, c++-format
 msgid "Service members ({0})"
 msgstr "[Sérvïçé mémbérs ({0})xxxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:1420 ui/shared/views/SettingsView.cpp:194
+#: ui/shared/views/RoomInfoPanel.cpp:1482 ui/shared/views/SettingsView.cpp:198
 #: ui/shared/views/settings/NotificationsSection.cpp:143
 msgid "Notifications"
 msgstr "[Ñötïfïçàtïöñsxx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:1444
+#: ui/shared/views/RoomInfoPanel.cpp:1506
 #, c++-format
 msgid "Media ({0})"
 msgstr "[Médïà ({0})xx]"
 
-#: ui/shared/views/RoomInfoPanel.cpp:1789
-msgid "Kick user…"
-msgstr "[Kïçk ùsér…xx]"
-
-#: ui/shared/views/RoomInfoPanel.cpp:1803
-msgid "Ban user…"
-msgstr "[Bàñ ùsér…x]"
-
+#: ui/shared/views/RoomInfoPanel.cpp:1858
 msgid "Change power level…"
 msgstr "[Çhàñgé pöwér lévél…xxx]"
 
-msgid "Change power level"
-msgstr "[Çhàñgé pöwér lévélxxx]"
+#: ui/shared/views/RoomInfoPanel.cpp:1872
+msgid "Kick user…"
+msgstr "[Kïçk ùsér…xx]"
 
-msgid "Power level"
-msgstr "[Pöwér lévélxx]"
+#: ui/shared/views/RoomInfoPanel.cpp:1886
+msgid "Ban user…"
+msgstr "[Bàñ ùsér…x]"
 
-msgid "Custom"
-msgstr "[Çùstömx]"
-
-msgid "Custom power level"
-msgstr "[Çùstöm pöwér lévélxxx]"
-
-msgid "in {0}"
-msgstr "[ïñ {0}x]"
-
-msgid "Can't be higher than your own power level ({0})."
-msgstr "[Çàñ't bé hïghér thàñ yöùr öwñ pöwér lévél ({0}).xxxxxxxxx]"
-
-msgid "You won't be able to undo this: they'll have the same power level as you."
-msgstr "[Yöù wöñ't bé àblé tö ùñdö thïs: théy'll hàvé thé sàmé pöwér lévél às yöù.xxxxxxxxxxxxxx]"
-
-#: ui/shared/views/RoomInfoPanel.cpp:2002
+#: ui/shared/views/RoomInfoPanel.cpp:2095
 msgid "Room settings"
 msgstr "[Rööm séttïñgsxx]"
 
@@ -4331,21 +4351,21 @@ msgstr "[{0} séñt à gàlléryxxx]"
 msgid "{0} started a poll"
 msgstr "[{0} stàrtéd à pöllxxx]"
 
-#: ui/shared/views/RoomListView.cpp:412 ui/shared/views/RoomListView.cpp:563
+#: ui/shared/views/RoomListView.cpp:414 ui/shared/views/RoomListView.cpp:565
 #, c++-format
 msgid "Invitations ({0})"
 msgstr "[Ïñvïtàtïöñs ({0})xxx]"
 
-#: ui/shared/views/RoomListView.cpp:417 ui/shared/views/RoomListView.cpp:568
+#: ui/shared/views/RoomListView.cpp:419 ui/shared/views/RoomListView.cpp:570
 #, c++-format
 msgid "Inactive ({0})"
 msgstr "[Ïñàçtïvé ({0})xx]"
 
-#: ui/shared/views/RoomListView.cpp:429
+#: ui/shared/views/RoomListView.cpp:431
 msgid "Invitation"
 msgstr "[Ïñvïtàtïöñxx]"
 
-#: ui/shared/views/RoomListView.cpp:441 ui/shared/views/RoomListView.cpp:1462
+#: ui/shared/views/RoomListView.cpp:443 ui/shared/views/RoomListView.cpp:1464
 #: ui/shared/views/SpaceChildRoomGrid.cpp:181
 #: ui/shared/views/SpaceChildRoomGrid.cpp:268
 #: ui/shared/views/SpaceChildRoomGrid.cpp:499
@@ -4354,53 +4374,53 @@ msgstr "[Ïñvïtàtïöñxx]"
 msgid "Loading…"
 msgstr "[Löàdïñg…x]"
 
-#: ui/shared/views/RoomListView.cpp:1466
+#: ui/shared/views/RoomListView.cpp:1468
 msgid "Fetching room details…"
 msgstr "[Fétçhïñg rööm détàïls…xxxx]"
 
-#: ui/shared/views/RoomListView.cpp:1475 ui/shared/views/media_utils.h:146
+#: ui/shared/views/RoomListView.cpp:1477 ui/shared/views/media_utils.h:146
 #: ui/shared/views/settings/RoomSecuritySection.cpp:42
 msgid "Knock"
 msgstr "[Kñöçkx]"
 
-#: ui/shared/views/RoomListView.cpp:1479
-#: ui/shared/views/RoomPreviewView.cpp:108
+#: ui/shared/views/RoomListView.cpp:1481
+#: ui/shared/views/RoomPreviewView.cpp:109
 msgid "Invite-only"
 msgstr "[Ïñvïté-öñlyxx]"
 
-#: ui/shared/views/RoomListView.cpp:1483
-#: ui/shared/views/RoomPreviewView.cpp:112 ui/shared/views/media_utils.h:150
+#: ui/shared/views/RoomListView.cpp:1485
+#: ui/shared/views/RoomPreviewView.cpp:113 ui/shared/views/media_utils.h:150
 #: ui/shared/views/settings/RoomSecuritySection.cpp:139
 msgid "Restricted"
 msgstr "[Réstrïçtédxx]"
 
-#: ui/shared/views/RoomListView.cpp:1605 ui/shared/views/SettingsView.cpp:284
+#: ui/shared/views/RoomListView.cpp:1607 ui/shared/views/SettingsView.cpp:292
 msgid "Clear"
 msgstr "[Çléàrx]"
 
-#: ui/shared/views/RoomListView.cpp:2880
+#: ui/shared/views/RoomListView.cpp:2882
 msgid "Open in tab"
 msgstr "[Öpéñ ïñ tàbxx]"
 
-#: ui/shared/views/RoomListView.cpp:2893
+#: ui/shared/views/RoomListView.cpp:2895
 msgid "Open in window"
 msgstr "[Öpéñ ïñ wïñdöwxx]"
 
-#: ui/shared/views/RoomListView.cpp:2910
+#: ui/shared/views/RoomListView.cpp:2912
 msgid "Mark as read"
 msgstr "[Màrk às réàdxx]"
 
-#: ui/shared/views/RoomListView.cpp:2927
+#: ui/shared/views/RoomListView.cpp:2929
 #: ui/shared/views/RoomSettingsView.cpp:129
 #: ui/shared/views/RoomSettingsView.cpp:538
 msgid "Leave room"
 msgstr "[Léàvé röömxx]"
 
-#: ui/shared/views/RoomListView.cpp:2952
+#: ui/shared/views/RoomListView.cpp:2954
 msgid "Pin to sidebar"
 msgstr "[Pïñ tö sïdébàrxx]"
 
-#: ui/shared/views/RoomListView.cpp:2968
+#: ui/shared/views/RoomListView.cpp:2970
 msgid "Leave space"
 msgstr "[Léàvé spàçéxx]"
 
@@ -4469,15 +4489,15 @@ msgstr "[Ñö médïà ïñ thïs rööm yétxxxxx]"
 msgid "Loading media…"
 msgstr "[Löàdïñg médïà…xx]"
 
-#: ui/shared/views/RoomPreviewView.cpp:104
+#: ui/shared/views/RoomPreviewView.cpp:105
 msgid "Knock to join"
 msgstr "[Kñöçk tö jöïñxx]"
 
-#: ui/shared/views/RoomPreviewView.cpp:116
+#: ui/shared/views/RoomPreviewView.cpp:117
 msgid "Knock (restricted)"
 msgstr "[Kñöçk (réstrïçtéd)xxx]"
 
-#: ui/shared/views/RoomPreviewView.cpp:218
+#: ui/shared/views/RoomPreviewView.cpp:271
 #, c++-format
 msgid "{0} members · {1}"
 msgstr "[{0} mémbérs · {1}xxx]"
@@ -4519,7 +4539,7 @@ msgid "Search disabled — indexing is off"
 msgstr "[Séàrçh dïsàbléd — ïñdéxïñg ïs öffxxxxxx]"
 
 #: ui/shared/views/RoomSettingsView.cpp:366
-#: ui/shared/views/SettingsView.cpp:200
+#: ui/shared/views/SettingsView.cpp:204
 #: ui/shared/views/settings/RoomListPreview.cpp:29
 #: ui/shared/views/shortcut_registry.cpp:366
 msgid "General"
@@ -4538,7 +4558,7 @@ msgid "Moderation"
 msgstr "[Mödéràtïöñxx]"
 
 #: ui/shared/views/RoomSettingsView.cpp:371
-#: ui/shared/views/SettingsView.cpp:198
+#: ui/shared/views/SettingsView.cpp:202
 msgid "Emojis & Stickers"
 msgstr "[Émöjïs & Stïçkérsxxx]"
 
@@ -4567,57 +4587,57 @@ msgstr "[Àùdïö çàllxx]"
 msgid "Video call"
 msgstr "[Vïdéö çàllxx]"
 
-#: ui/shared/views/RoomView.cpp:656
+#: ui/shared/views/RoomView.cpp:683
 msgid "End this poll?"
 msgstr "[Éñd thïs pöll?xx]"
 
-#: ui/shared/views/RoomView.cpp:657
+#: ui/shared/views/RoomView.cpp:684
 msgid "Voting will close and the final results will be shown to everyone."
 msgstr "[Vötïñg wïll çlösé àñd thé fïñàl résùlts wïll bé shöwñ tö évéryöñé.xxxxxxxxxxxxx]"
 
-#: ui/shared/views/RoomView.cpp:1256
+#: ui/shared/views/RoomView.cpp:1309
 msgid "Deny and ban this user?"
 msgstr "[Déñy àñd bàñ thïs ùsér?xxxx]"
 
-#: ui/shared/views/RoomView.cpp:1257
+#: ui/shared/views/RoomView.cpp:1310
 msgid "They will be removed from the room and unable to rejoin or knock again unless unbanned."
 msgstr "[Théy wïll bé rémövéd fröm thé rööm àñd ùñàblé tö réjöïñ ör kñöçk àgàïñ ùñléss ùñbàññéd.xxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/views/RoomView.cpp:1467
+#: ui/shared/views/RoomView.cpp:1520
 #, c++-format
 msgid "Ban {0}?"
 msgstr "[Bàñ {0}?x]"
 
-#: ui/shared/views/RoomView.cpp:1468
+#: ui/shared/views/RoomView.cpp:1521
 msgid "They will be removed from the room and unable to rejoin unless unbanned."
 msgstr "[Théy wïll bé rémövéd fröm thé rööm àñd ùñàblé tö réjöïñ ùñléss ùñbàññéd.xxxxxxxxxxxxxx]"
 
-#: ui/shared/views/RoomView.cpp:1470
+#: ui/shared/views/RoomView.cpp:1523
 msgid "Ban"
 msgstr "[Bàñx]"
 
-#: ui/shared/views/RoomView.cpp:1474
+#: ui/shared/views/RoomView.cpp:1527
 #, c++-format
 msgid "Remove {0} from the room?"
 msgstr "[Rémövé {0} fröm thé rööm?xxxxx]"
 
-#: ui/shared/views/RoomView.cpp:1475
+#: ui/shared/views/RoomView.cpp:1528
 msgid "They can rejoin if the room allows it."
 msgstr "[Théy çàñ réjöïñ ïf thé rööm àllöws ït.xxxxxxx]"
 
-#: ui/shared/views/RoomView.cpp:1476
+#: ui/shared/views/RoomView.cpp:1529
 msgid "Kick"
 msgstr "[Kïçkx]"
 
-#: ui/shared/views/RoomView.cpp:1520
+#: ui/shared/views/RoomView.cpp:1573
 msgid "Report this message?"
 msgstr "[Répört thïs méssàgé?xxxx]"
 
-#: ui/shared/views/RoomView.cpp:1521
+#: ui/shared/views/RoomView.cpp:1574
 msgid "The report is sent to your homeserver's administrators, not to this room's moderators. The message stays visible."
 msgstr "[Thé répört ïs séñt tö yöùr hömésérvér's àdmïñïstràtörs, ñöt tö thïs rööm's mödéràtörs. Thé méssàgé stàys vïsïblé.xxxxxxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/views/RoomView.cpp:1524
+#: ui/shared/views/RoomView.cpp:1577
 msgid "Report"
 msgstr "[Répörtx]"
 
@@ -4693,8 +4713,8 @@ msgid "Rules"
 msgstr "[Rùlésx]"
 
 #: ui/shared/views/ServerBrowserOverlay.cpp:467
-#: ui/shared/views/SettingsView.cpp:199
-#: ui/shared/views/settings/PrivacySection.cpp:29
+#: ui/shared/views/SettingsView.cpp:203
+#: ui/shared/views/settings/PrivacySection.cpp:20
 msgid "Privacy"
 msgstr "[Prïvàçyx]"
 
@@ -4707,75 +4727,75 @@ msgstr "[Hömésérvérxx]"
 msgid "← Back"
 msgstr "[← Bàçkx]"
 
-#: ui/shared/views/SettingsView.cpp:192
+#: ui/shared/views/SettingsView.cpp:196
 msgid "Account"
 msgstr "[Àççöùñtx]"
 
-#: ui/shared/views/SettingsView.cpp:193
+#: ui/shared/views/SettingsView.cpp:197
 msgid "Security & Devices"
 msgstr "[Séçùrïty & Dévïçésxxx]"
 
-#: ui/shared/views/SettingsView.cpp:195
+#: ui/shared/views/SettingsView.cpp:199
 msgid "Appearance"
 msgstr "[Àppéàràñçéxx]"
 
-#: ui/shared/views/SettingsView.cpp:196
+#: ui/shared/views/SettingsView.cpp:200
 #: ui/shared/views/settings/FontsEditor.cpp:35
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:99
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:92
 #: ui/shared/views/shortcut_registry.cpp:370
 msgid "Messages"
 msgstr "[Méssàgésx]"
 
-#: ui/shared/views/SettingsView.cpp:197
+#: ui/shared/views/SettingsView.cpp:201
 msgid "Media & Calls"
 msgstr "[Médïà & Çàllsxx]"
 
-#: ui/shared/views/SettingsView.cpp:201
+#: ui/shared/views/SettingsView.cpp:205
 msgid "About"
 msgstr "[Àböùtx]"
 
-#: ui/shared/views/SettingsView.cpp:202
+#: ui/shared/views/SettingsView.cpp:206
 #: ui/shared/views/settings/AboutSection.cpp:58
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:135
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:128
 msgid "Advanced"
 msgstr "[Àdvàñçédx]"
 
-#: ui/shared/views/SettingsView.cpp:260
+#: ui/shared/views/SettingsView.cpp:268
 msgid "Log out?"
 msgstr "[Lög öùt?x]"
 
-#: ui/shared/views/SettingsView.cpp:261
+#: ui/shared/views/SettingsView.cpp:269
 msgid "You will need to sign in again to access your messages."
 msgstr "[Yöù wïll ñééd tö sïgñ ïñ àgàïñ tö àççéss yöùr méssàgés.xxxxxxxxxxx]"
 
-#: ui/shared/views/SettingsView.cpp:262
+#: ui/shared/views/SettingsView.cpp:270
 #: ui/shared/views/settings/AccountSection.cpp:1060
 msgid "Log Out"
 msgstr "[Lög Öùtx]"
 
-#: ui/shared/views/SettingsView.cpp:278
+#: ui/shared/views/SettingsView.cpp:286
 msgid "Clear all caches?"
 msgstr "[Çléàr àll çàçhés?xxx]"
 
-#: ui/shared/views/SettingsView.cpp:279
+#: ui/shared/views/SettingsView.cpp:287
 msgid "Deletes all downloaded media and cached message history for this account, and closes open tabs and pop-out windows. Your rooms and messages reload from the server afterwards. Your sign-in and message keys are kept, so you stay logged in and confirmed."
 msgstr "[Délétés àll döwñlöàdéd médïà àñd çàçhéd méssàgé hïstöry för thïs àççöùñt, àñd çlösés öpéñ tàbs àñd pöp-öùt wïñdöws. Yöùr rööms àñd méssàgés rélöàd fröm thé sérvér àftérwàrds. Yöùr sïgñ-ïñ àñd méssàgé kéys àré képt, sö yöù stày löggéd ïñ àñd çöñfïrméd.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/views/SettingsView.cpp:303
+#: ui/shared/views/SettingsView.cpp:311
 msgid "Only do this if you've lost your recovery key and have no other signed-in device. Messages you can't read now will stay unreadable, and your other devices and the people you chat with will need to confirm you again. You'll get a new recovery key right after."
 msgstr "[Öñly dö thïs ïf yöù'vé löst yöùr réçövéry kéy àñd hàvé ñö öthér sïgñéd-ïñ dévïçé. Méssàgés yöù çàñ't réàd ñöw wïll stày ùñréàdàblé, àñd yöùr öthér dévïçés àñd thé péöplé yöù çhàt wïth wïll ñééd tö çöñfïrm yöù àgàïñ. Yöù'll gét à ñéw réçövéry kéy rïght àftér.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/views/SettingsView.cpp:308
+#: ui/shared/views/SettingsView.cpp:316
 #: ui/shared/views/settings/FontsEditor.cpp:284
 msgid "Reset"
 msgstr "[Résétx]"
 
-#: ui/shared/views/SettingsView.cpp:1283
+#: ui/shared/views/SettingsView.cpp:1319
 #, c++-format
 msgid "Could not add keyword \"{0}\""
 msgstr "[Çöùld ñöt àdd kéywörd \"{0}\"xxxxx]"
 
-#: ui/shared/views/SettingsView.cpp:1301
+#: ui/shared/views/SettingsView.cpp:1337
 #, c++-format
 msgid "Could not remove keyword \"{0}\""
 msgstr "[Çöùld ñöt rémövé kéywörd \"{0}\"xxxxxx]"
@@ -5023,7 +5043,7 @@ msgid "Drag rooms between the two lists to add or remove them, or select one and
 msgstr "[Dràg rööms bétwééñ thé twö lïsts tö àdd ör rémövé thém, ör séléçt öñé àñd préss Éñtér tö àdd / Délété tö rémövé.xxxxxxxxxxxxxxxxxxxxxx]"
 
 #: ui/shared/views/StateEventPhrases.cpp:24
-#: ui/shared/views/StateEventPhrases.cpp:449
+#: ui/shared/views/StateEventPhrases.cpp:455
 msgid "Someone"
 msgstr "[Söméöñéx]"
 
@@ -5167,310 +5187,310 @@ msgstr "[{0} sét thé pöwér lévél öf {1} tö {2}xxxxxxx]"
 msgid "{0} changed the power level of {1} from {2} to {3}"
 msgstr "[{0} çhàñgéd thé pöwér lévél öf {1} fröm {2} tö {3}xxxxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:166
+#: ui/shared/views/StateEventPhrases.cpp:167
+#, c++-format
+msgid "{0} removed the custom power level needed for {1}"
+msgstr "[{0} rémövéd thé çùstöm pöwér lévél ñéédéd för {1}xxxxxxxxx]"
+
+#: ui/shared/views/StateEventPhrases.cpp:172
 #, c++-format
 msgid "{0} set the power level needed for {1} to {2}"
 msgstr "[{0} sét thé pöwér lévél ñéédéd för {1} tö {2}xxxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:168
+#: ui/shared/views/StateEventPhrases.cpp:174
 #, c++-format
 msgid "{0} changed the power level needed for {1} from {2} to {3}"
 msgstr "[{0} çhàñgéd thé pöwér lévél ñéédéd för {1} fröm {2} tö {3}xxxxxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:171
-#, c++-format
-msgid "{0} removed the custom power level needed for {1}"
-msgstr "[{0} rémövéd thé çüstöm pöwér lévél ñéédéd för {1}xxxxxxxxxxxxx]"
-
-#: ui/shared/views/StateEventPhrases.cpp:179
-#: ui/shared/views/StateEventPhrases.cpp:516
+#: ui/shared/views/StateEventPhrases.cpp:185
+#: ui/shared/views/StateEventPhrases.cpp:522
 #, c++-format
 msgid "{0} changed permissions"
 msgstr "[{0} çhàñgéd pérmïssïöñsxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:181
+#: ui/shared/views/StateEventPhrases.cpp:187
 #, c++-format
 msgid "{0} changed {1} permission"
 msgid_plural "{0} changed {1} permissions"
 msgstr[0] "[{0} çhàñgéd {1} pérmïssïöñxxxxx]"
 msgstr[1] "[{0} çhàñgéd {1} pérmïssïöñsxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:192
+#: ui/shared/views/StateEventPhrases.cpp:198
 #, c++-format
 msgid "{0} removed the room's main address"
 msgstr "[{0} rémövéd thé rööm's màïñ àddréssxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:196
-#: ui/shared/views/StateEventPhrases.cpp:508
+#: ui/shared/views/StateEventPhrases.cpp:202
+#: ui/shared/views/StateEventPhrases.cpp:514
 #, c++-format
 msgid "{0} changed the room's main address"
 msgstr "[{0} çhàñgéd thé rööm's màïñ àddréssxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:200
+#: ui/shared/views/StateEventPhrases.cpp:206
 #, c++-format
 msgid "{0} changed the room's main address from {1} to {2}"
 msgstr "[{0} çhàñgéd thé rööm's màïñ àddréss fröm {1} tö {2}xxxxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:203
+#: ui/shared/views/StateEventPhrases.cpp:209
 #, c++-format
 msgid "{0} set the room's main address to {1}"
 msgstr "[{0} sét thé rööm's màïñ àddréss tö {1}xxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:213
+#: ui/shared/views/StateEventPhrases.cpp:219
 #, c++-format
 msgid "{0} created the room as an upgrade of {1}"
 msgstr "[{0} çréàtéd thé rööm às àñ ùpgràdé öf {1}xxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:217
+#: ui/shared/views/StateEventPhrases.cpp:223
 #, c++-format
 msgid "{0} created the room (room version {1})"
 msgstr "[{0} çréàtéd thé rööm (rööm vérsïöñ {1})xxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:219
-#: ui/shared/views/StateEventPhrases.cpp:512
+#: ui/shared/views/StateEventPhrases.cpp:225
+#: ui/shared/views/StateEventPhrases.cpp:518
 #, c++-format
 msgid "{0} created the room"
 msgstr "[{0} çréàtéd thé röömxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:231
+#: ui/shared/views/StateEventPhrases.cpp:237
 #, c++-format
 msgid "{0} removed a room from the space"
 msgstr "[{0} rémövéd à rööm fröm thé spàçéxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:232
+#: ui/shared/views/StateEventPhrases.cpp:238
 #, c++-format
 msgid "{0} added a room to the space"
 msgstr "[{0} àddéd à rööm tö thé spàçéxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:234
+#: ui/shared/views/StateEventPhrases.cpp:240
 #, c++-format
 msgid "{0} removed a parent space"
 msgstr "[{0} rémövéd à pàréñt spàçéxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:235
+#: ui/shared/views/StateEventPhrases.cpp:241
 #, c++-format
 msgid "{0} added a parent space"
 msgstr "[{0} àddéd à pàréñt spàçéxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:239
+#: ui/shared/views/StateEventPhrases.cpp:245
 #, c++-format
 msgid "{0} removed {1} from the space"
 msgstr "[{0} rémövéd {1} fröm thé spàçéxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:240
+#: ui/shared/views/StateEventPhrases.cpp:246
 #, c++-format
 msgid "{0} added {1} to the space"
 msgstr "[{0} àddéd {1} tö thé spàçéxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:242
+#: ui/shared/views/StateEventPhrases.cpp:248
 #, c++-format
 msgid "{0} removed {1} as a parent space"
 msgstr "[{0} rémövéd {1} às à pàréñt spàçéxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:243
+#: ui/shared/views/StateEventPhrases.cpp:249
 #, c++-format
 msgid "{0} added {1} as a parent space"
 msgstr "[{0} àddéd {1} às à pàréñt spàçéxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:255
+#: ui/shared/views/StateEventPhrases.cpp:261
 #, c++-format
 msgid "{0} removed a moderation policy rule"
 msgstr "[{0} rémövéd à mödéràtïöñ pölïçy rùléxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:256
+#: ui/shared/views/StateEventPhrases.cpp:262
 #, c++-format
 msgid "{0} added a moderation policy rule"
 msgstr "[{0} àddéd à mödéràtïöñ pölïçy rùléxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:262
+#: ui/shared/views/StateEventPhrases.cpp:268
 #, c++-format
 msgid "{0} removed the moderation policy rule for {1}"
 msgstr "[{0} rémövéd thé mödéràtïöñ pölïçy rùlé för {1}xxxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:263
+#: ui/shared/views/StateEventPhrases.cpp:269
 #, c++-format
 msgid "{0} added a moderation policy rule for {1}"
 msgstr "[{0} àddéd à mödéràtïöñ pölïçy rùlé för {1}xxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:292
+#: ui/shared/views/StateEventPhrases.cpp:298
 #, c++-format
 msgid "{0} server now denied"
 msgid_plural "{0} servers now denied"
 msgstr[0] "[{0} sérvér ñöw déñïédxxxx]"
 msgstr[1] "[{0} sérvérs ñöw déñïédxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:294
+#: ui/shared/views/StateEventPhrases.cpp:300
 #, c++-format
 msgid "{0} server no longer denied"
 msgid_plural "{0} servers no longer denied"
 msgstr[0] "[{0} sérvér ñö löñgér déñïédxxxxx]"
 msgstr[1] "[{0} sérvérs ñö löñgér déñïédxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:301
+#: ui/shared/views/StateEventPhrases.cpp:307
 #, c++-format
 msgid "{0} server now allowed"
 msgid_plural "{0} servers now allowed"
 msgstr[0] "[{0} sérvér ñöw àllöwédxxxx]"
 msgstr[1] "[{0} sérvérs ñöw àllöwédxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:303
+#: ui/shared/views/StateEventPhrases.cpp:309
 #, c++-format
 msgid "{0} server no longer allowed"
 msgid_plural "{0} servers no longer allowed"
 msgstr[0] "[{0} sérvér ñö löñgér àllöwédxxxxx]"
 msgstr[1] "[{0} sérvérs ñö löñgér àllöwédxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:309
+#: ui/shared/views/StateEventPhrases.cpp:315
 msgid "IP literals now allowed"
 msgstr "[ÏP lïtéràls ñöw àllöwédxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:310
+#: ui/shared/views/StateEventPhrases.cpp:316
 msgid "IP literals no longer allowed"
 msgstr "[ÏP lïtéràls ñö löñgér àllöwédxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:315
+#: ui/shared/views/StateEventPhrases.cpp:321
 msgid "The server ACL was changed"
 msgstr "[Thé sérvér ÀÇL wàs çhàñgédxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:316
+#: ui/shared/views/StateEventPhrases.cpp:322
 #, c++-format
 msgid "{0} changed the server ACL"
 msgstr "[{0} çhàñgéd thé sérvér ÀÇLxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:340
-#: ui/shared/views/StateEventPhrases.cpp:341
+#: ui/shared/views/StateEventPhrases.cpp:346
+#: ui/shared/views/StateEventPhrases.cpp:347
 msgid "Bridge information"
 msgstr "[Brïdgé ïñförmàtïöñxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:342
+#: ui/shared/views/StateEventPhrases.cpp:348
 msgid "Service members"
 msgstr "[Sérvïçé mémbérsxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:343
+#: ui/shared/views/StateEventPhrases.cpp:349
 msgid "Bridge room features"
 msgstr "[Brïdgé rööm féàtùrésxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:344
+#: ui/shared/views/StateEventPhrases.cpp:350
 msgid "Custom emoji pack"
 msgstr "[Çùstöm émöjï pàçkxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:375
-#: ui/shared/views/StateEventPhrases.cpp:488
+#: ui/shared/views/StateEventPhrases.cpp:381
+#: ui/shared/views/StateEventPhrases.cpp:494
 #, c++-format
 msgid "{0} changed the join rules"
 msgstr "[{0} çhàñgéd thé jöïñ rùlésxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:379
-#: ui/shared/views/StateEventPhrases.cpp:492
+#: ui/shared/views/StateEventPhrases.cpp:385
+#: ui/shared/views/StateEventPhrases.cpp:498
 #, c++-format
 msgid "{0} changed the history visibility"
 msgstr "[{0} çhàñgéd thé hïstöry vïsïbïlïtyxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:383
-#: ui/shared/views/StateEventPhrases.cpp:496
+#: ui/shared/views/StateEventPhrases.cpp:389
+#: ui/shared/views/StateEventPhrases.cpp:502
 #, c++-format
 msgid "{0} changed guest access"
 msgstr "[{0} çhàñgéd gùést àççéssxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:387
-#: ui/shared/views/StateEventPhrases.cpp:500
+#: ui/shared/views/StateEventPhrases.cpp:393
+#: ui/shared/views/StateEventPhrases.cpp:506
 #, c++-format
 msgid "{0} turned on end-to-end encryption"
 msgstr "[{0} tùrñéd öñ éñd-tö-éñd éñçryptïöñxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:393
+#: ui/shared/views/StateEventPhrases.cpp:399
 #, c++-format
 msgid "{0} removed the room avatar"
 msgstr "[{0} rémövéd thé rööm àvàtàrxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:395
+#: ui/shared/views/StateEventPhrases.cpp:401
 #, c++-format
 msgid "{0} set the room avatar"
 msgstr "[{0} sét thé rööm àvàtàrxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:396
-#: ui/shared/views/StateEventPhrases.cpp:504
+#: ui/shared/views/StateEventPhrases.cpp:402
+#: ui/shared/views/StateEventPhrases.cpp:510
 #, c++-format
 msgid "{0} changed the room avatar"
 msgstr "[{0} çhàñgéd thé rööm àvàtàrxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:412
+#: ui/shared/views/StateEventPhrases.cpp:418
 #, c++-format
 msgid "{0} sent a third-party invite"
 msgstr "[{0} séñt à thïrd-pàrty ïñvïtéxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:413
+#: ui/shared/views/StateEventPhrases.cpp:419
 #, c++-format
 msgid "{0} sent a third-party invite to {1}"
 msgstr "[{0} séñt à thïrd-pàrty ïñvïté tö {1}xxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:436
+#: ui/shared/views/StateEventPhrases.cpp:442
 #, c++-format
 msgid "The room settings were updated ({0} change)"
 msgid_plural "The room settings were updated ({0} changes)"
 msgstr[0] "[Thé rööm séttïñgs wéré ùpdàtéd ({0} çhàñgé)xxxxxxxx]"
 msgstr[1] "[Thé rööm séttïñgs wéré ùpdàtéd ({0} çhàñgés)xxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:440
+#: ui/shared/views/StateEventPhrases.cpp:446
 #, c++-format
 msgid "{0} updated the room settings ({1} change)"
 msgid_plural "{0} updated the room settings ({1} changes)"
 msgstr[0] "[{0} ùpdàtéd thé rööm séttïñgs ({1} çhàñgé)xxxxxxxx]"
 msgstr[1] "[{0} ùpdàtéd thé rööm séttïñgs ({1} çhàñgés)xxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:457
+#: ui/shared/views/StateEventPhrases.cpp:463
 #, c++-format
 msgid "The server ACL was changed {0} time"
 msgid_plural "The server ACL was changed {0} times"
 msgstr[0] "[Thé sérvér ÀÇL wàs çhàñgéd {0} tïméxxxxxxx]"
 msgstr[1] "[Thé sérvér ÀÇL wàs çhàñgéd {0} tïmésxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:461
+#: ui/shared/views/StateEventPhrases.cpp:467
 #, c++-format
 msgid "{0} changed the server ACL {1} time"
 msgid_plural "{0} changed the server ACL {1} times"
 msgstr[0] "[{0} çhàñgéd thé sérvér ÀÇL {1} tïméxxxxxxx]"
 msgstr[1] "[{0} çhàñgéd thé sérvér ÀÇL {1} tïmésxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:468
+#: ui/shared/views/StateEventPhrases.cpp:474
 #, c++-format
 msgid "{0} removed {1} room from the space"
 msgid_plural "{0} removed {1} rooms from the space"
 msgstr[0] "[{0} rémövéd {1} rööm fröm thé spàçéxxxxxxx]"
 msgstr[1] "[{0} rémövéd {1} rööms fröm thé spàçéxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:471
+#: ui/shared/views/StateEventPhrases.cpp:477
 #, c++-format
 msgid "{0} added {1} room to the space"
 msgid_plural "{0} added {1} rooms to the space"
 msgstr[0] "[{0} àddéd {1} rööm tö thé spàçéxxxxxx]"
 msgstr[1] "[{0} àddéd {1} rööms tö thé spàçéxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:477
+#: ui/shared/views/StateEventPhrases.cpp:483
 #, c++-format
 msgid "{0} removed {1} parent space"
 msgid_plural "{0} removed {1} parent spaces"
 msgstr[0] "[{0} rémövéd {1} pàréñt spàçéxxxxx]"
 msgstr[1] "[{0} rémövéd {1} pàréñt spàçésxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:480
+#: ui/shared/views/StateEventPhrases.cpp:486
 #, c++-format
 msgid "{0} added {1} parent space"
 msgid_plural "{0} added {1} parent spaces"
 msgstr[0] "[{0} àddéd {1} pàréñt spàçéxxxxx]"
 msgstr[1] "[{0} àddéd {1} pàréñt spàçésxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:520
+#: ui/shared/views/StateEventPhrases.cpp:526
 #, c++-format
 msgid "{0} sent third-party invites"
 msgstr "[{0} séñt thïrd-pàrty ïñvïtésxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:524
+#: ui/shared/views/StateEventPhrases.cpp:530
 #, c++-format
 msgid "{0} updated moderation policy rules"
 msgstr "[{0} ùpdàtéd mödéràtïöñ pölïçy rùlésxxxxxxx]"
 
-#: ui/shared/views/StateEventPhrases.cpp:535
+#: ui/shared/views/StateEventPhrases.cpp:541
 #, c++-format
 msgid "{0} ({1} time)"
 msgid_plural "{0} ({1} times)"
@@ -5529,77 +5549,77 @@ msgstr "[Sét stàtùsxx]"
 msgid "Click to set status"
 msgstr "[Çlïçk tö sét stàtùsxxx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:154
+#: ui/shared/views/UserProfilePanel.cpp:155
 msgid "View avatar"
 msgstr "[Vïéw àvàtàrxx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:165
+#: ui/shared/views/UserProfilePanel.cpp:166
 msgid "×"
 msgstr "[×x]"
 
-#: ui/shared/views/UserProfilePanel.cpp:167
-#: ui/shared/views/UserProfilePanel.cpp:332
+#: ui/shared/views/UserProfilePanel.cpp:168
+#: ui/shared/views/UserProfilePanel.cpp:388
 msgid "Message"
 msgstr "[Méssàgéx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:169
+#: ui/shared/views/UserProfilePanel.cpp:170
 msgid "Ignore"
 msgstr "[Ïgñöréx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:172
-#: ui/shared/views/UserProfilePanel.cpp:460
+#: ui/shared/views/UserProfilePanel.cpp:173
+#: ui/shared/views/UserProfilePanel.cpp:516
 msgid "Verify"
 msgstr "[Vérïfyx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:336
+#: ui/shared/views/UserProfilePanel.cpp:392
 msgid "Open DM"
 msgstr "[Öpéñ DMx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:429
+#: ui/shared/views/UserProfilePanel.cpp:485
 msgid "Verified"
 msgstr "[Vérïfïédx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:431
+#: ui/shared/views/UserProfilePanel.cpp:487
 msgid "Verified digital identity was reset"
 msgstr "[Vérïfïéd dïgïtàl ïdéñtïty wàs résétxxxxxxx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:445
+#: ui/shared/views/UserProfilePanel.cpp:501
 msgid "Not verified"
 msgstr "[Ñöt vérïfïédxx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:446
+#: ui/shared/views/UserProfilePanel.cpp:502
 msgid "Not verified · confirm this device first"
 msgstr "[Ñöt vérïfïéd · çöñfïrm thïs dévïçé fïrstxxxxxxxx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:607
+#: ui/shared/views/UserProfilePanel.cpp:666
 msgid "In a call"
 msgstr "[Ïñ à çàllx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:618
+#: ui/shared/views/UserProfilePanel.cpp:677
 #: ui/shared/views/settings/AccountSection.cpp:901
 msgid "Pronouns"
 msgstr "[Pröñöùñsx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:619
+#: ui/shared/views/UserProfilePanel.cpp:678
 #: ui/shared/views/settings/AccountSection.cpp:560
 msgid "Timezone"
 msgstr "[Tïmézöñéx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:620
+#: ui/shared/views/UserProfilePanel.cpp:679
 #: ui/shared/views/settings/AccountSection.cpp:560
 msgid "Bio"
 msgstr "[Bïöx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:621
+#: ui/shared/views/UserProfilePanel.cpp:680
 #: ui/shared/views/settings/AccountSection.cpp:920
 msgid "Status"
 msgstr "[Stàtùsx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:622
+#: ui/shared/views/UserProfilePanel.cpp:681
 msgid "Activity"
 msgstr "[Àçtïvïtyx]"
 
-#: ui/shared/views/UserProfilePanel.cpp:860
+#: ui/shared/views/UserProfilePanel.cpp:957
 msgid "Rooms in common"
 msgstr "[Rööms ïñ çömmöñxxx]"
 
@@ -5674,6 +5694,26 @@ msgid "Select up to {0} option"
 msgid_plural "Select up to {0} options"
 msgstr[0] "[Séléçt ùp tö {0} öptïöñxxxx]"
 msgstr[1] "[Séléçt ùp tö {0} öptïöñsxxxx]"
+
+#: ui/shared/views/power_level_presets.h:35
+#: ui/shared/views/power_level_presets.h:95
+msgid "Moderator"
+msgstr "[Mödéràtörx]"
+
+#: ui/shared/views/power_level_presets.h:39
+#: ui/shared/views/power_level_presets.h:93
+msgid "Admin"
+msgstr "[Àdmïñx]"
+
+#: ui/shared/views/power_level_presets.h:91
+msgid "Owner"
+msgstr "[Öwñérx]"
+
+#: ui/shared/views/power_level_presets.h:97
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:32
+#, c++-format
+msgid "Custom ({0})"
+msgstr "[Çùstöm ({0})xx]"
 
 #: ui/shared/views/presence_text.h:46 ui/shared/views/presence_text.h:53
 #: ui/shared/views/settings/DevicesSection.cpp:60
@@ -6135,10 +6175,10 @@ msgstr "[Föñtx]"
 
 #: ui/shared/views/settings/FontFamilyPicker.cpp:42
 #: ui/shared/views/settings/FontFamilyPicker.cpp:63
-#: ui/shared/views/settings/MediaSection.cpp:22
-#: ui/shared/views/settings/MediaSection.cpp:68
-#: ui/shared/views/settings/MediaSection.cpp:73
-#: ui/shared/views/settings/MediaSection.cpp:78
+#: ui/shared/views/settings/MediaSection.cpp:29
+#: ui/shared/views/settings/MediaSection.cpp:254
+#: ui/shared/views/settings/MediaSection.cpp:259
+#: ui/shared/views/settings/MediaSection.cpp:269
 msgid "System default"
 msgstr "[Systém défàùltxx]"
 
@@ -6264,6 +6304,10 @@ msgstr "[Löw pöwér mödéxx]"
 
 #: ui/shared/views/settings/GeneralSection.cpp:142
 #: ui/shared/views/settings/LanguageGroup.cpp:13
+#: ui/shared/views/settings/MediaSection.cpp:274
+#: ui/shared/views/settings/MediaSection.cpp:279
+#: ui/shared/views/settings/MediaSection.cpp:332
+#: ui/shared/views/settings/MediaSection.cpp:333
 msgid "Auto"
 msgstr "[Àùtöx]"
 
@@ -6344,48 +6388,77 @@ msgstr "[Pörtùgùéséxx]"
 msgid "Portuguese (Brazil)"
 msgstr "[Pörtùgùésé (Bràzïl)xxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:40
+#: ui/shared/views/settings/MediaSection.cpp:127
+msgid "Preview off"
+msgstr "[Prévïéw öffxx]"
+
+#: ui/shared/views/settings/MediaSection.cpp:160
+msgid "Starting camera..."
+msgstr "[Stàrtïñg çàmérà...xxx]"
+
+#: ui/shared/views/settings/MediaSection.cpp:226
 #: ui/shared/views/settings/RoomMediaSection.cpp:55
 msgid "Media previews"
 msgstr "[Médïà prévïéwsxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:43
+#: ui/shared/views/settings/MediaSection.cpp:229
 #: ui/shared/views/settings/RoomMediaSection.cpp:60
 msgid "Always"
 msgstr "[Àlwàysx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:44
+#: ui/shared/views/settings/MediaSection.cpp:230
 msgid "In private rooms only"
 msgstr "[Ïñ prïvàté rööms öñlyxxxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:45
+#: ui/shared/views/settings/MediaSection.cpp:231
 #: ui/shared/views/settings/RoomMediaSection.cpp:61
 msgid "Never"
 msgstr "[Ñévérx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:52
+#: ui/shared/views/settings/MediaSection.cpp:238
 msgid "Pre-load full images while scrolling"
 msgstr "[Pré-löàd fùll ïmàgés whïlé sçröllïñgxxxxxxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:57
+#: ui/shared/views/settings/MediaSection.cpp:243
 msgid "Open images, videos and files in the system's default viewer"
 msgstr "[Öpéñ ïmàgés, vïdéös àñd fïlés ïñ thé systém's défàùlt vïéwérxxxxxxxxxxxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:63
-msgid "Audio & video devices"
-msgstr "[Àùdïö & vïdéö dévïçésxxxx]"
+#: ui/shared/views/settings/MediaSection.cpp:249
+msgid "Audio devices"
+msgstr "[Àùdïö dévïçésxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:69
+#: ui/shared/views/settings/MediaSection.cpp:255
 msgid "Microphone"
 msgstr "[Mïçröphöñéxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:74
+#: ui/shared/views/settings/MediaSection.cpp:260
 msgid "Speaker"
 msgstr "[Spéàkérx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:79
+#: ui/shared/views/settings/MediaSection.cpp:264
 msgid "Camera"
 msgstr "[Çàméràx]"
+
+#: ui/shared/views/settings/MediaSection.cpp:270
+msgid "Device"
+msgstr "[Dévïçéx]"
+
+#: ui/shared/views/settings/MediaSection.cpp:275
+msgid "Resolution"
+msgstr "[Résölùtïöñxx]"
+
+#: ui/shared/views/settings/MediaSection.cpp:280
+msgid "Pixel format"
+msgstr "[Pïxél förmàtxx]"
+
+#: ui/shared/views/settings/MediaSection.cpp:288
+#: ui/shared/views/settings/MediaSection.cpp:377
+msgid "Preview"
+msgstr "[Prévïéwx]"
+
+#: ui/shared/views/settings/MediaSection.cpp:303
+msgid "Stop preview"
+msgstr "[Stöp prévïéwxx]"
 
 #: ui/shared/views/settings/MessageLayoutPreview.cpp:37
 #: ui/shared/views/settings/RoomListPreview.cpp:32
@@ -6536,29 +6609,28 @@ msgstr "[Àdd à kéywörd…xx]"
 msgid "Add"
 msgstr "[Àddx]"
 
-#: ui/shared/views/settings/PrivacySection.cpp:32
+#: ui/shared/views/settings/PrivacySection.cpp:23
 msgid "Send and receive presence status"
 msgstr "[Séñd àñd réçéïvé préséñçé stàtùsxxxxxx]"
 
-
-#: ui/shared/views/settings/PrivacySection.cpp:93
+#: ui/shared/views/settings/PrivacySection.cpp:26
 msgid "Show avatars in invites"
 msgstr "[Shöw àvàtàrs ïñ ïñvïtésxxxx]"
 
-#: ui/shared/views/settings/PrivacySection.cpp:108
-#: ui/shared/views/settings/PrivacySection.cpp:119
+#: ui/shared/views/settings/PrivacySection.cpp:41
+#: ui/shared/views/settings/PrivacySection.cpp:52
 msgid "Data sharing"
 msgstr "[Dàtà shàrïñgxx]"
 
-#: ui/shared/views/settings/PrivacySection.cpp:110
+#: ui/shared/views/settings/PrivacySection.cpp:43
 msgid "Check for updates automatically"
 msgstr "[Çhéçk för ùpdàtés àùtömàtïçàllyxxxxxx]"
 
-#: ui/shared/views/settings/PrivacySection.cpp:122
+#: ui/shared/views/settings/PrivacySection.cpp:55
 msgid "Save a local crash report if the app crashes"
 msgstr "[Sàvé à löçàl çràsh répört ïf thé àpp çràshésxxxxxxxx]"
 
-#: ui/shared/views/settings/PrivacySection.cpp:131
+#: ui/shared/views/settings/PrivacySection.cpp:64
 msgid "When enabled, a plain-text stack trace is written to a file on this device if the app crashes. Nothing is sent anywhere automatically — you can find and share the file yourself if you want to report a bug."
 msgstr "[Whéñ éñàbléd, à plàïñ-téxt stàçk tràçé ïs wrïttéñ tö à fïlé öñ thïs dévïçé ïf thé àpp çràshés. Ñöthïñg ïs séñt àñywhéré àùtömàtïçàlly — yöù çàñ fïñd àñd shàré thé fïlé yöùrsélf ïf yöù wàñt tö répört à bùg.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]"
 
@@ -6692,80 +6764,67 @@ msgstr "[Sömé bàñs mày bé mïssïñg: thé rööm's mémbér lïst dïd ñ
 msgid "No banned users"
 msgstr "[Ñö bàññéd ùsérsxxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:33
-msgid "Moderator"
-msgstr "[Mödéràtörx]"
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:34
-msgid "Admin"
-msgstr "[Àdmïñx]"
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:39
-#, c++-format
-msgid "Custom ({0})"
-msgstr "[Çùstöm ({0})xx]"
-
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:50
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:43
 msgid "This change would prevent you from editing permissions again."
 msgstr "[Thïs çhàñgé wöùld prévéñt yöù fröm édïtïñg pérmïssïöñs àgàïñ.xxxxxxxxxxxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:62
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:55
 msgid "No one else in this room would be able to edit permissions if you did this."
 msgstr "[Ñö öñé élsé ïñ thïs rööm wöùld bé àblé tö édït pérmïssïöñs ïf yöù dïd thïs.xxxxxxxxxxxxxxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:91
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:84
 msgid "Default Role"
 msgstr "[Défàùlt Röléxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:95
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:88
 msgid "New members"
 msgstr "[Ñéw mémbérsxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:103
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:96
 msgid "Send messages"
 msgstr "[Séñd méssàgésxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:105
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:98
 msgid "Remove messages sent by others"
 msgstr "[Rémövé méssàgés séñt by öthérsxxxxxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:110
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:103
 msgid "Membership"
 msgstr "[Mémbérshïpxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:114
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:107
 msgid "Invite users"
 msgstr "[Ïñvïté ùsérsxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:117
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:110
 msgid "Kick users"
 msgstr "[Kïçk ùsérsxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:120
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:113
 msgid "Ban users"
 msgstr "[Bàñ ùsérsx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:124
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:117
 msgid "Calls"
 msgstr "[Çàllsx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:128
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:121
 msgid "Start calls"
 msgstr "[Stàrt çàllsxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:131
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:124
 msgid "Join calls"
 msgstr "[Jöïñ çàllsxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:139
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:132
 msgid "Change settings"
 msgstr "[Çhàñgé séttïñgsxxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:142
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:135
 msgid "Change permissions"
 msgstr "[Çhàñgé pérmïssïöñsxxx]"
 
-#: ui/shared/views/settings/RoomPermissionsSection.cpp:144
+#: ui/shared/views/settings/RoomPermissionsSection.cpp:137
 msgid "Notify everyone (@room)"
 msgstr "[Ñötïfy évéryöñé (@rööm)xxxx]"
 
@@ -8162,6 +8221,3 @@ msgstr "[Symbölsx]"
 #: client/src/emoji.cpp:187
 msgid "Flags"
 msgstr "[Flàgsx]"
-
-msgid "Owner"
-msgstr "[Öwñérx]"

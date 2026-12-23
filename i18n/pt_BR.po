@@ -7855,3 +7855,30 @@ msgstr "Ausente, visto pela última vez {0}"
 
 msgid "Owner"
 msgstr "Proprietário"
+
+msgid "Audio devices"
+msgstr "Dispositivos de áudio"
+
+msgid "Camera settings"
+msgstr "Configurações da câmera"
+
+msgid "Device"
+msgstr "Dispositivo"
+
+msgid "Pixel format"
+msgstr "Formato de pixel"
+
+msgid "Preview"
+msgstr "Pré-visualizar"
+
+msgid "Preview off"
+msgstr "Pré-visualização desativada"
+
+msgid "Resolution"
+msgstr "Resolução"
+
+msgid "Starting camera..."
+msgstr "Iniciando câmera…"
+
+msgid "Stop preview"
+msgstr "Parar pré-visualização"

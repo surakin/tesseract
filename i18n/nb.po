@@ -6070,3 +6070,30 @@ msgstr "Borte, sist sett {0}"
 
 msgid "Owner"
 msgstr "Eier"
+
+msgid "Audio devices"
+msgstr "Lydenheter"
+
+msgid "Camera settings"
+msgstr "Kamerainnstillinger"
+
+msgid "Device"
+msgstr "Enhet"
+
+msgid "Pixel format"
+msgstr "Pikselformat"
+
+msgid "Preview"
+msgstr "Forhåndsvisning"
+
+msgid "Preview off"
+msgstr "Forhåndsvisning av"
+
+msgid "Resolution"
+msgstr "Oppløsning"
+
+msgid "Starting camera..."
+msgstr "Starter kamera…"
+
+msgid "Stop preview"
+msgstr "Stopp forhåndsvisning"

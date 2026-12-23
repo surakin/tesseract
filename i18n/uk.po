@@ -8305,3 +8305,30 @@ msgstr "Відійшов, останній раз {0}"
 
 msgid "Owner"
 msgstr "Власник"
+
+msgid "Audio devices"
+msgstr "Аудіопристрої"
+
+msgid "Camera settings"
+msgstr "Налаштування камери"
+
+msgid "Device"
+msgstr "Пристрій"
+
+msgid "Pixel format"
+msgstr "Формат пікселів"
+
+msgid "Preview"
+msgstr "Попередній перегляд"
+
+msgid "Preview off"
+msgstr "Перегляд вимкнено"
+
+msgid "Resolution"
+msgstr "Роздільна здатність"
+
+msgid "Starting camera..."
+msgstr "Запуск камери…"
+
+msgid "Stop preview"
+msgstr "Зупинити перегляд"
