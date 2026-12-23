@@ -11,7 +11,7 @@
 --   out 'reset'         [x, z, yaw, pitch]        the local player's spawn place (to the player script)
 --   out 'nudge'         [dx, dz]                  the local player's share of an overlap (to the player script)
 --
--- Wire format (docs/3D-DATA-STREAMS.md). Little endian.
+-- Wire format (docs/3d/3D-DATA-STREAMS.md). Little endian.
 --   pose frame, 32 bytes, kind 1:  version u8 (1), kind u8, flags u16 (bit 0: walking), seq u32, time_ms u32,
 --     x f32, y f32, z f32 (the feet), yaw u16 (turns / 65536), pitch i16 (quarter turns / 32767), speed u16
 --     (mm/s), reserved u16.

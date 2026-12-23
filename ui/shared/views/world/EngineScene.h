@@ -1,6 +1,6 @@
 #pragma once
 
-// The 3D engine (docs/3D-CALL-ROOMS.md) drawing a meadow with one robot per call
+// The 3D engine (docs/3d/3D-CALL-ROOMS.md) drawing a meadow with one robot per call
 // participant into an off-screen picture, on a thread of its own. Built only with
 // TESSERACT_WITH_ENGINE. Every engine call happens on that thread;
 // the rest of the app talks to it through the methods below, from any thread.

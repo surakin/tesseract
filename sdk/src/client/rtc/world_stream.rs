@@ -1,6 +1,6 @@
 //! The 3D call world's pose stream: which incoming packets and tracks are accepted, the
 //! latest-wins sender, and the data-track-or-packets transport choice. See
-//! `docs/3D-DATA-STREAMS.md`.
+//! `docs/3d/3D-DATA-STREAMS.md`.
 
 use std::{
     future::Future,
