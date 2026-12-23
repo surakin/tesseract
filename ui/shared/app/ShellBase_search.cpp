@@ -915,8 +915,13 @@ void ShellBase::start_search_index_stats_poll_()
 void ShellBase::stop_search_index_stats_poll_()
 {
     search_stats_panel_open_ = false;
+    pending_lobby_return_.reset();
     cancel_debounce_(DebounceSlot::SearchStats);
     cancel_debounce_(DebounceSlot::CacheSizes);
+    if (stats_settings_view_)
+    {
+        stats_settings_view_->stop_camera_preview();
+    }
 }
 
 void ShellBase::refresh_cache_sizes_poll_()

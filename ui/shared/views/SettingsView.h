@@ -242,6 +242,7 @@ public:
     static constexpr int kAccountTabIdx = 0;
     static constexpr int kSecurityTabIdx = 1;
     static constexpr int kAppearanceTabIdx = 3;
+    static constexpr int kMediaTabIdx = 5;
     static constexpr int kImagePacksTabIdx = 6;
     static constexpr int kGeneralTabIdx = 8;
     static constexpr int kAboutTabIdx = 9;
@@ -254,6 +255,10 @@ public:
 
     // Select the Appearance tab. Used by screenshot mode's settings scene.
     void show_appearance_section();
+    // Select the Media & Calls tab. Used by CallLobbyView's Camera settings link.
+    void show_media_section();
+    // Stop any live camera preview inside MediaSection (called whenever Settings closes).
+    void stop_camera_preview();
     std::string selected_tab_label() const;
 
     // Settings reached from the login screen, before any account exists:
