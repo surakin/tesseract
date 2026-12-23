@@ -93,6 +93,12 @@ public:
         return videos_.count(participant_id) != 0;
     }
 
+    // The participants that get a robot in the world (see has_robot_).
+    std::vector<std::string> robot_ids_for_test() const
+    {
+        return robot_ids_();
+    }
+
     // The world's action buttons (hidden at first, a handle opens them): `on_activate` hears the
     // id of the one pressed. Replaces an earlier set.
     void set_actions(std::vector<WorldButtonBar::Entry> entries,
@@ -155,6 +161,10 @@ private:
     };
 
     MoveInput take_input_();
+    // A robot is made for a participant that has the 3D view: not us, and only a client that advertises
+    // the world capability.
+    bool has_robot_(const tesseract::RtcParticipantInfo& p) const;
+    std::vector<std::string> robot_ids_() const;
     void update_avatar_screens_(tk::PaintCtx& ctx);
     void release_capture_();
     // Whether keys and the mouse move the player now: captured, or no lock is possible here.

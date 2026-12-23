@@ -309,6 +309,28 @@ TEST_CASE("WorldView drops the picture of a participant whose camera is off", "[
     CHECK(v.has_video_for_test("remote"));
 }
 
+TEST_CASE("WorldView makes a robot only for a client with the world capability", "[world]")
+{
+    WorldView v;
+    tesseract::RtcParticipantInfo capable;
+    capable.participant_id = "capable";
+    capable.world_capable = true;
+    tesseract::RtcParticipantInfo element_x; // in the call, no 3D view
+    element_x.participant_id = "element-x";
+    tesseract::RtcParticipantInfo self;
+    self.participant_id = "me";
+    self.is_local = true;
+    self.world_capable = true;
+
+    v.set_participants({self, capable, element_x}, "me");
+    CHECK(v.robot_ids_for_test() == std::vector<std::string>{"capable"});
+
+    // The capability can show up after the participant joined: the robot appears then.
+    element_x.world_capable = true;
+    v.set_participants({self, capable, element_x}, "me");
+    CHECK(v.robot_ids_for_test() == std::vector<std::string>{"capable", "element-x"});
+}
+
 namespace
 {
 tk::KeyEvent bar_key_event()
