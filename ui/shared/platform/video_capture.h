@@ -6,9 +6,17 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <vector>
 
 namespace tk
 {
+
+struct CameraCapabilities
+{
+    std::vector<std::string> resolutions;   // e.g. "640x480", "1280x720"
+    std::vector<std::string> pixel_formats; // e.g. "MJPG", "YUYV"
+    std::uint32_t usb_speed_mbps = 0;       // 0 if unknown/non-USB
+};
 
 // Per-platform camera capture abstraction. Mirrors tk::AudioCapture in structure.
 // Delivers raw I420 frames at ~30fps from the default camera device.
@@ -88,6 +96,11 @@ public:
     // Platform factory — returns nullptr if no camera device is present.
     static std::unique_ptr<VideoCapture> create();
 
+    // Probe supported resolutions, pixel formats, and USB link speed for
+    // `device_id` (empty string = system default). Returns empty vectors when
+    // probing is unavailable on the current platform or the device is missing.
+    static CameraCapabilities probe_capabilities(const std::string& device_id);
+
     // Tests only: replace the platform factory used by create(). Pass an
     // empty function to restore the real one.
     static void set_factory_for_testing(std::function<std::unique_ptr<VideoCapture>()> factory);
@@ -117,5 +130,9 @@ private:
 std::unique_ptr<VideoCapture> make_video_capture_gst();
 std::unique_ptr<VideoCapture> make_video_capture_macos();
 std::unique_ptr<VideoCapture> make_video_capture_win32();
+
+CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id);
+CameraCapabilities probe_camera_capabilities_macos(const std::string& device_id);
+CameraCapabilities probe_camera_capabilities_win32(const std::string& device_id);
 
 } // namespace tk

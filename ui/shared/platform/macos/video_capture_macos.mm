@@ -387,4 +387,9 @@ std::unique_ptr<VideoCapture> make_video_capture_macos()
     return std::make_unique<VideoCaptureMacOS>();
 }
 
+CameraCapabilities probe_camera_capabilities_macos(const std::string& /*device_id*/)
+{
+    return {};
+}
+
 } // namespace tk

@@ -31,6 +31,24 @@ std::unique_ptr<VideoCapture> VideoCapture::create()
 #endif
 }
 
+CameraCapabilities VideoCapture::probe_capabilities(const std::string& device_id)
+{
+    if (test_factory())
+    {
+        return {};
+    }
+#if defined(__linux__)
+    return probe_camera_capabilities_gst(device_id);
+#elif defined(__APPLE__)
+    return probe_camera_capabilities_macos(device_id);
+#elif defined(_WIN32)
+    return probe_camera_capabilities_win32(device_id);
+#else
+    (void)device_id;
+    return {};
+#endif
+}
+
 void VideoCapture::set_factory_for_testing(std::function<std::unique_ptr<VideoCapture>()> factory)
 {
     test_factory() = std::move(factory);

@@ -506,4 +506,9 @@ std::unique_ptr<VideoCapture> make_video_capture_win32()
     return std::make_unique<VideoCaptureWin32>();
 }
 
+CameraCapabilities probe_camera_capabilities_win32(const std::string& /*device_id*/)
+{
+    return {};
+}
+
 } // namespace tk
