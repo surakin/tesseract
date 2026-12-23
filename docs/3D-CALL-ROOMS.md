@@ -19,8 +19,8 @@ MSC3815 left open is defined here on top of MatrixRTC.
 
 - **A regular call first.** A call always starts as a normal call with the usual grid of tiles. The world is announced and the user decides
   whether to enter it; nothing opens it automatically.
-- **Nobody is left out.** Participants without the world (Element Call, other clients, a Tesseract without the engine) are in the same
-  call and see and hear everyone as usual.
+- **Nobody is left out.** Participants without the world (Element Call, Element X, other clients, a Tesseract without the engine) are in the
+  same call and see and hear everyone as usual. They are not in the 3D view: only a participant advertising the capability gets a robot.
 - **No new Matrix machinery.** No new room type, no change to how calls are set up: everything is event content on existing MatrixRTC and
   room-state mechanisms, under an unstable `dev.tesseract` prefix.
 - **Encrypted where the call is.** In an encrypted call the world's data is end-to-end encrypted with the call's own keys, and unencrypted
@@ -161,9 +161,9 @@ The first version does not wait for the engine's 3D audio:
 
 ## Engine integration
 
-The engine is loaded as a library through its versioned C ABI. That ABI is being built in parallel with this design (engine Phase 23), so
-this section lists what the world needs from it, not what exists at a given moment; check the engine's plan and `engine_c.h` for the
-current state.
+The engine is loaded as a library through its versioned C ABI (1.1 at the pinned commit; see `include/engine/engine_c.h` in the engine).
+This section lists what the world needs from it. The build pins the engine to one commit (`TESSERACT_ENGINE_GIT_TAG` in
+`cmake/Engine.cmake`), so a newer engine is taken on purpose, by changing the pin.
 
 What the world needs from the engine:
 
@@ -220,7 +220,7 @@ bar:
 - **HUD:** the call bar stays at the bottom; the self-view tile in a corner; name tags over robots; an arrow at the screen edge with the
   name and a speaking indicator for someone outside the view.
 - **Finding people:** the participant list gains **Go to**, which turns you toward someone and walks you over.
-- **Others:** participants who cannot enter the world (no capability) stand at the spawn point as still robots showing their video.
+- **Others:** participants who cannot enter the world (no capability) have no robot; they stay in the call's grid and audio.
 
 ### Comfort and accessibility
 
@@ -264,8 +264,8 @@ bar:
 ## Demo status
 
 The call view (`CallOverlayWidget`) has a Grid / World toggle (a cube button) in the large modes, DockedExpanded and Popout, when the engine
-works on this machine (a start-up probe, `EngineScene::probe`). World shows the built-in meadow with a robot per other participant, their
-video on its screen; walk with WASD or the arrow keys and look by dragging. Poses travel over the call's LiveKit connection as described in
+works on this machine (a start-up probe, `EngineScene::probe`). World shows the built-in meadow with a robot per other participant that
+advertises the world capability, their video on its screen; walk with WASD or the arrow keys and look by dragging. Poses travel over the call's LiveKit connection as described in
 `3D-DATA-STREAMS.md`. The world view is tested on Linux (Qt6), Windows and macOS; GTK4 is untested. Everything engine-related compiles only
 with `TESSERACT_WITH_ENGINE`. Phase 5 is built on Linux (Qt6) only: a world button bar (shortcut B) with Import folder, Import zip and Export, the room's
 `dev.tesseract.world` event, the consent dialog and the reload banner; it has not been exercised against a real homeserver. Later stages:
@@ -276,6 +276,5 @@ name tags and the announcement strip, positional audio.
 - Nothing on the wire names the world a frame belongs to: participants in different worlds (a missed reload) would feed their scripts frames
   they do not understand. Putting the bundle hash in the frames or the track name is a later option.
 - Which SFUs support data tracks today: how often the data-packet fallback runs in practice.
-- Whether participants without the capability should appear in the world at all, or only in the grid.
 - If other clients ever take part, the capability, the world event, the bundle format and the data stream would need an MSC (a draft is in
   [3D-MSC-DRAFT.md](3D-MSC-DRAFT.md)); the scripts' interface would also have to be shared or replaced.

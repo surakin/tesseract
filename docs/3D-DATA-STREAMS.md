@@ -150,7 +150,8 @@ player, while the overlap lasts.
   (sender `time_ms` gives the spacing; arrival time gives the offset).
 - A participant with no frame for 3 s is shown standing at their last position; their robot goes away when they leave the call, not when
   frames stop.
-- A participant who never sends frames (Element Call, or Tesseract without the 3D room) stands at the spawn point, as the room design says.
+- A participant who never sends frames but advertises the capability (a Tesseract in the grid view) stands at the spawn point. One that does
+  not advertise it (Element Call, Element X) has no robot.
 
 ## Interfaces
 
