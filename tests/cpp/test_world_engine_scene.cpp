@@ -1016,9 +1016,11 @@ TEST_CASE("the sun and the moon are drawn on the sky", "[world]")
     {
         return b >= r + 8 && r + g + b > 660;
     };
-    CHECK(discs(0.28 * 1440, sun) > 8);  // morning: the sun low in the east
-    CHECK(discs(0.0, sun) == 0);         // midnight: it is on the other side of the world
-    CHECK(discs(0.78 * 1440, moon) > 8); // the moon rises in the east as the sun sets
+    CHECK(discs(0.28 * 1440, sun) > 8); // morning: the sun low in the east
+    CHECK(discs(0.0, sun) == 0);        // midnight: it is on the other side of the world
+    // The moon rises in the east as the sun sets. Anti-aliasing blends the edge of this small disc
+    // into the sky, so fewer of its pixels still count.
+    CHECK(discs(0.78 * 1440, moon) > 4);
     CHECK(discs(0.5 * 1440, moon) == 0); // noon: it is below the ground
 }
 
