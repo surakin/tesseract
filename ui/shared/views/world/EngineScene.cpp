@@ -688,6 +688,9 @@ void EngineScene::run_engine_(const engine_api* api, const Options& options)
     // whatever the engine's default becomes.
     const engine_setting_entry settings[] = {
         {eh::Str("script.budget"), eh::Str("budgeted")},
+        // Not the engine's default, temporal anti-aliasing: it blends each frame with the ones
+        // before, which leaves trails behind robots that move and video screens that change.
+        {eh::Str("renderer.antialiasing"), eh::Str("smaa")},
     };
     auto create = eh::Init<engine_create_info>();
     create.flags = ENGINE_CREATE_LOG_SUPPRESS_CONSOLE;
