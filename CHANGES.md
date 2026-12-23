@@ -5,6 +5,7 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- fix(notifications): starting the app no longer shows notifications for messages sent while it was closed. Linux release build, cargo test
 - fix(timeline): late-arriving events no longer add repeated date separators such as a second "Yesterday". Linux release build, ctest
 - fix(timeline): older history no longer shows out of order after switching to a room with many messages. Linux release build, ctest
 - perf(timeline): scrolling a room re-hashes and re-shapes less text per frame. Linux release build, ctest 4108/4108

@@ -321,10 +321,8 @@ impl ClientFfi {
             );
         }
 
-        // Wall-clock start of this sync session, used by the notification
-        // handlers to tell a live message from backfilled/replayed history:
-        // events older than this defer to the (sync-lagged) server unread
-        // count, newer ones do not. See `emit_notification`.
+        // Wall-clock start of this sync session. The notification handlers
+        // ignore anything sent before it. See `emit_notification`.
         let session_start_ms: u64 = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis() as u64)
