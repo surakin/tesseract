@@ -490,6 +490,14 @@ MapViewport next_map_viewport(const MessageRowData& old_row, const MessageRowDat
 // interleaved. Collapsed, a group shows one summary line per distinct
 // action (see membership_group_actions).
 bool is_membership_group_start(const std::vector<MessageRowData>& msgs, std::size_t index);
+// A timeline is not always in date order (events reach the homeserver late), so
+// the SDK's day separators can go back and forth. One is only worth showing if
+// its day is later than that of every row above it. Days after today are
+// ignored, so a wrong sender clock can't suppress all later separators.
+bool is_day_separator_newer(const std::vector<MessageRowData>& msgs, std::size_t index);
+// Timestamp of the latest day reached at or above `index`; what the floating
+// date label shows.
+std::uint64_t latest_day_timestamp(const std::vector<MessageRowData>& msgs, std::size_t index);
 // True for Membership rows, and for state rows adjacent to a Membership or state row.
 bool is_membership_group_member(const std::vector<MessageRowData>& msgs, std::size_t index);
 // Ban/kick-style actions, listed before presence actions in a group summary.

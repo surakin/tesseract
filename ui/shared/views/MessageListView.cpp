@@ -1578,6 +1578,27 @@ inline float receipt_reserve_width(const MessageRowData& m, tk::CanvasFactory& f
     return w;
 }
 
+namespace
+{
+// Local calendar day as yyyymmdd, so that days compare as numbers.
+long local_day(std::uint64_t timestamp_ms)
+{
+    const std::time_t t = static_cast<std::time_t>(timestamp_ms / 1000);
+    std::tm tm{};
+#if defined(_WIN32)
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    return (tm.tm_year + 1900) * 10000L + (tm.tm_mon + 1) * 100L + tm.tm_mday;
+}
+
+long today_day()
+{
+    return local_day(static_cast<std::uint64_t>(std::time(nullptr)) * 1000);
+}
+} // namespace
+
 std::string format_day_label(std::uint64_t timestamp_ms)
 {
     if (timestamp_ms == 0)
@@ -1988,6 +2009,49 @@ static bool is_virtual_event(MessageRowData::Kind k)
            k == Kind::StateEvent || k == Kind::RoomTopic;
 }
 
+bool is_day_separator_newer(const std::vector<MessageRowData>& msgs, std::size_t index)
+{
+    if (index >= msgs.size() || msgs[index].timestamp_ms == 0)
+    {
+        return true;
+    }
+    const long day = local_day(msgs[index].timestamp_ms);
+    const long today = today_day();
+    for (std::size_t i = 0; i < index; ++i)
+    {
+        const auto& r = msgs[i];
+        if (is_virtual_event(r.kind) || r.timestamp_ms == 0)
+        {
+            continue;
+        }
+        const long above = local_day(r.timestamp_ms);
+        if (above >= day && above <= today)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::uint64_t latest_day_timestamp(const std::vector<MessageRowData>& msgs, std::size_t index)
+{
+    if (index >= msgs.size())
+    {
+        return 0;
+    }
+    const long today = today_day();
+    std::uint64_t latest = msgs[index].timestamp_ms;
+    for (std::size_t i = 0; i < index; ++i)
+    {
+        const std::uint64_t ts = msgs[i].timestamp_ms;
+        if (!is_virtual_event(msgs[i].kind) && ts > latest && local_day(ts) <= today)
+        {
+            latest = ts;
+        }
+    }
+    return latest;
+}
+
 // Kinds whose body/caption can be edited in place. Image/File/Video carry an
 // MSC2530 caption in `body` (rendered via `has_filename_caption`), editable
 // exactly like a text message. Audio/Voice are excluded: their cards never
@@ -2336,6 +2400,12 @@ public:
         return false;
     }
 
+    bool day_separator_shown(std::size_t index) const
+    {
+        return has_content_before_next_separator(index) &&
+               tesseract::views::is_day_separator_newer(owner_.messages_, index);
+    }
+
     // Thin delegates over owner_.messages_ — the actual logic lives in the
     // free functions of the same name (declared in MessageListView.h) so it
     // is unit-testable without a live MessageListView/Adapter.
@@ -2608,6 +2678,19 @@ public:
         {
             ++b; // include that next content row
         }
+        // Out of date order, row i can also hide a separator far below it.
+        if (!is_virtual(msgs[i].kind) && msgs[i].timestamp_ms != 0)
+        {
+            const long day = local_day(msgs[i].timestamp_ms);
+            for (std::size_t j = b; j < n; ++j)
+            {
+                if (msgs[j].kind == MessageRowData::Kind::DaySeparator &&
+                    local_day(msgs[j].timestamp_ms) <= day)
+                {
+                    b = j + 1;
+                }
+            }
+        }
         lo = a;
         hi = b;
     }
@@ -2630,7 +2713,7 @@ public:
         using Kind = MessageRowData::Kind;
         if (m.kind == Kind::DaySeparator)
         {
-            return has_content_before_next_separator(index) ? kDaySepH : 0.0f;
+            return day_separator_shown(index) ? kDaySepH : 0.0f;
         }
         if (m.kind == Kind::ReadMarker)
         {
@@ -2805,7 +2888,7 @@ public:
         using Kind = MessageRowData::Kind;
         if (m.kind == Kind::DaySeparator)
         {
-            if (has_content_before_next_separator(index))
+            if (day_separator_shown(index))
             {
                 paint_day_separator(m, ctx, bounds);
             }
@@ -4395,8 +4478,7 @@ public:
         switch (m.kind)
         {
         case Kind::DaySeparator:
-            return has_content_before_next_separator(index) ? format_day_label(m.timestamp_ms)
-                                                            : std::string{};
+            return day_separator_shown(index) ? format_day_label(m.timestamp_ms) : std::string{};
         case Kind::ReadMarker:
             return (!owner_.suppress_read_marker_ && has_content_after(index))
                        ? tk::tr("New messages")
@@ -11942,7 +12024,7 @@ MessageListView::DateBadge MessageListView::date_badge_() const
         return b;
     }
 
-    b.label = format_day_label(messages_[static_cast<std::size_t>(first)].timestamp_ms);
+    b.label = format_day_label(latest_day_timestamp(messages_, static_cast<std::size_t>(first)));
     if (b.label.empty())
     {
         return b;
@@ -11956,7 +12038,9 @@ MessageListView::DateBadge MessageListView::date_badge_() const
     // its place — mirrors RoomListView::sticky_header_()'s push math.
     for (int i = first + 1; std::cmp_less(i, messages_.size()); ++i)
     {
-        if (messages_[static_cast<std::size_t>(i)].kind == Kind::DaySeparator)
+        // A separator that isn't shown has no height and pushes nothing.
+        if (messages_[static_cast<std::size_t>(i)].kind == Kind::DaySeparator &&
+            row_world_rect(i).h > 0.0f)
         {
             const float next_y = row_world_rect(i).y;
             if (next_y < list_top + kDateBadgeH)

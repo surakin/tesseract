@@ -5,6 +5,7 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- fix(timeline): late-arriving events no longer add repeated date separators such as a second "Yesterday". Linux release build, ctest
 - fix(timeline): older history no longer shows out of order after switching to a room with many messages. Linux release build, ctest
 - perf(timeline): scrolling a room re-hashes and re-shapes less text per frame. Linux release build, ctest 4108/4108
 - perf(timeline): opening a room no longer builds gallery rows when the media gallery is closed. Linux release build, ctest 4108/4108

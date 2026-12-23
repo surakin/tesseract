@@ -1333,3 +1333,51 @@ TEST_CASE("other state types stay keyed by type alone", "[message_list][state_ev
                                         space_row("$b", "m.room.join_rules", "changed")};
     CHECK(membership_group_actions(msgs, 0, 2).size() == 1);
 }
+
+TEST_CASE("day separators only move forward", "[message_list][day_separator]")
+{
+    using tesseract::views::is_day_separator_newer;
+    using tesseract::views::latest_day_timestamp;
+    using tesseract::views::MessageRowData;
+
+    constexpr std::uint64_t kDay = 24ull * 60 * 60 * 1000;
+    constexpr std::uint64_t kNoon = 1'700'000'000'000ull; // well in the past
+    auto row = [](MessageRowData::Kind kind, std::uint64_t ts)
+    {
+        MessageRowData r;
+        r.kind = kind;
+        r.timestamp_ms = ts;
+        return r;
+    };
+    const auto sep = [&](std::uint64_t ts)
+    {
+        return row(MessageRowData::Kind::DaySeparator, ts);
+    };
+    const auto msg = [&](std::uint64_t ts)
+    {
+        return row(MessageRowData::Kind::Text, ts);
+    };
+
+    // Day 3, then late events from day 0, then day 3 again, then day 4.
+    const std::vector<MessageRowData> rows{
+        sep(kNoon + 3 * kDay),
+        msg(kNoon + 3 * kDay), // 0, 1
+        sep(kNoon),
+        msg(kNoon), // 2, 3
+        sep(kNoon + 3 * kDay),
+        msg(kNoon + 3 * kDay), // 4, 5
+        sep(kNoon + 4 * kDay),
+        msg(kNoon + 4 * kDay), // 6, 7
+    };
+    CHECK(is_day_separator_newer(rows, 0));
+    CHECK_FALSE(is_day_separator_newer(rows, 2));
+    CHECK_FALSE(is_day_separator_newer(rows, 4));
+    CHECK(is_day_separator_newer(rows, 6));
+    CHECK(latest_day_timestamp(rows, 3) == kNoon + 3 * kDay);
+
+    // A sender clock far in the future suppresses nothing after it.
+    const std::uint64_t future = kNoon + 100000 * kDay;
+    const std::vector<MessageRowData> skewed{msg(future), sep(kNoon), msg(kNoon)};
+    CHECK(is_day_separator_newer(skewed, 1));
+    CHECK(latest_day_timestamp(skewed, 2) == kNoon);
+}
