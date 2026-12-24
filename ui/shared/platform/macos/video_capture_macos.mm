@@ -384,7 +384,6 @@ private:
 
         if (matched_fmt && [device lockForConfiguration:nil])
         {
-            session_.sessionPreset = AVCaptureSessionPresetInputPriority;
             device.activeFormat = matched_fmt;
             [device unlockForConfiguration];
         }
