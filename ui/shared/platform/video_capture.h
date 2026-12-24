@@ -16,7 +16,6 @@ struct CameraCapabilities
 {
     std::vector<std::string> resolutions;   // e.g. "640x480", "1280x720"
     std::vector<std::string> pixel_formats; // e.g. "MJPG", "YUYV"
-    std::uint32_t usb_speed_mbps = 0;       // 0 if unknown/non-USB
 };
 
 // Per-platform camera capture abstraction. Mirrors tk::AudioCapture in structure.

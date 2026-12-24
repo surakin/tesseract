@@ -39,7 +39,6 @@
 #include <cctype>
 #include <cstdio>
 #include <cstring>
-#include <fstream>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -97,26 +96,23 @@ bool has_jpegdec()
     return true;
 }
 
-std::uint32_t read_usb_speed_mbps(const char* dev_path)
+std::string fourcc_to_gst_caps(const std::string& fourcc, std::uint32_t width, std::uint32_t height)
 {
-    if (!dev_path)
+    if (fourcc == "MJPG" || fourcc == "JPEG")
     {
-        return 0;
+        if (!has_jpegdec())
+        {
+            return {};
+        }
+        return "image/jpeg,width=" + std::to_string(width) + ",height=" + std::to_string(height) +
+               ";image/jpeg ! jpegdec ! ";
     }
-    const char* slash = std::strrchr(dev_path, '/');
-    const char* dev_name = slash ? slash + 1 : dev_path;
-    if (!*dev_name)
+    if (const char* gst_fmt = fourcc_to_gst_format(fourcc))
     {
-        return 0;
+        return std::string("video/x-raw,format=") + gst_fmt + ",width=" + std::to_string(width) +
+               ",height=" + std::to_string(height) + ";video/x-raw ! ";
     }
-    std::string speed_path = std::string("/sys/class/video4linux/") + dev_name + "/device/../speed";
-    std::ifstream in(speed_path);
-    std::uint32_t speed = 0;
-    if (in >> speed)
-    {
-        return speed;
-    }
-    return 0;
+    return {};
 }
 
 class VideoCaptureGst : public tk::VideoCapture
@@ -143,62 +139,17 @@ public:
         std::uint32_t height = 480;
         tk::parse_camera_resolution(settings.camera_resolution, width, height);
 
-        const tk::CameraCapabilities caps = tk::probe_camera_capabilities_gst(cam_pref);
-        const bool mjpg_supported =
-            has_jpegdec() && std::find(caps.pixel_formats.begin(), caps.pixel_formats.end(),
-                                       "MJPG") != caps.pixel_formats.end();
-
-        bool use_mjpg = false;
-        const char* raw_gst_fmt = nullptr;
-        if (!settings.camera_pixel_format.empty())
-        {
-            if (settings.camera_pixel_format == "MJPG" || settings.camera_pixel_format == "JPEG")
-            {
-                use_mjpg = has_jpegdec();
-            }
-            else
-            {
-                raw_gst_fmt = fourcc_to_gst_format(settings.camera_pixel_format);
-            }
-        }
-        else if (mjpg_supported)
-        {
-            // Auto-select MJPG over raw YUV when USB link speed is <= 480 Mbps
-            // (USB 2.0 or unknown) or when resolution exceeds 640x480, where
-            // uncompressed YUV often hits bandwidth limits or driver quirks.
-            const bool high_res = (static_cast<std::uint64_t>(width) * height) > (640ull * 480ull);
-            const bool usb2_or_unknown = caps.usb_speed_mbps <= 480u;
-            use_mjpg = high_res || usb2_or_unknown;
-        }
-
         // Build pipeline with a named v4l2src; set the device property
         // programmatically after parsing to avoid pipeline injection.
-        gchar* desc = nullptr;
-        if (use_mjpg)
-        {
-            desc = g_strdup_printf("v4l2src name=cam_src ! "
-                                   "image/jpeg,width=%u,height=%u;image/jpeg ! jpegdec ! "
-                                   "videoconvert ! videoscale ! "
-                                   "video/x-raw,format=%s,width=%u,height=%u ! "
-                                   "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
-                                   width, height, format, width, height);
-        }
-        else if (raw_gst_fmt)
-        {
-            desc = g_strdup_printf("v4l2src name=cam_src ! "
-                                   "video/x-raw,format=%s,width=%u,height=%u;video/x-raw ! "
-                                   "videoconvert ! videoscale ! "
-                                   "video/x-raw,format=%s,width=%u,height=%u ! "
-                                   "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
-                                   raw_gst_fmt, width, height, format, width, height);
-        }
-        else
-        {
-            desc = g_strdup_printf("v4l2src name=cam_src ! videoconvert ! videoscale ! "
-                                   "video/x-raw,format=%s,width=%u,height=%u ! "
-                                   "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
-                                   format, width, height);
-        }
+        const std::string caps_prefix =
+            settings.camera_pixel_format.empty()
+                ? std::string{}
+                : fourcc_to_gst_caps(settings.camera_pixel_format, width, height);
+        gchar* desc =
+            g_strdup_printf("v4l2src name=cam_src ! %svideoconvert ! videoscale ! "
+                            "video/x-raw,format=%s,width=%u,height=%u ! "
+                            "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
+                            caps_prefix.c_str(), format, width, height);
 
         GError* err = nullptr;
         pipeline_ = gst_parse_launch(desc, &err);
@@ -500,7 +451,6 @@ CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id)
 {
     CameraCapabilities caps;
     const char* path = device_id.empty() ? "/dev/video0" : device_id.c_str();
-    caps.usb_speed_mbps = read_usb_speed_mbps(path);
 
     int fd = ::open(path, O_RDONLY | O_NONBLOCK);
     if (fd < 0)
