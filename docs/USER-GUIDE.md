@@ -12,7 +12,7 @@ Matrix is like email for chat. You have an account on a **homeserver** (yours, y
 
 Tesseract is only the window you look through. Your messages live on your homeserver.
 
-**Your server must support Sliding Sync.** Recent Synapse versions do. If you can't sign in, ask your server admin.
+**Your server must support Simplified Sliding Sync** ([MSC4186](https://github.com/matrix-org/matrix-spec-proposals/pull/4186)). Recent Synapse versions do. If you can't sign in, ask your server admin.
 
 ## 2. Signing in
 
@@ -162,7 +162,7 @@ The full list is in [CLI.md](CLI.md).
 
 | Symptom | What to try |
 | --- | --- |
-| Can't sign in, or no rooms appear | Your server probably lacks Sliding Sync. Ask the admin |
+| Can't sign in, or no rooms appear | Your server probably lacks Simplified Sliding Sync. Ask the admin |
 | "Unable to decrypt" on a message | Wait a moment. Tesseract retries on its own as keys arrive, either from your server's encrypted key backup or from your other devices. If it persists, make sure you have entered your recovery key (section 7) |
 | Old messages are locked on a new device | Enter your recovery key (section 7) |
 | Things look stale or stuck | Settings → General → Storage → Clear all caches |

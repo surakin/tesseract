@@ -148,6 +148,7 @@
   }
   .req-banner .req-ico { flex: none; font-size: 17px; line-height: 1.4; }
   .req-banner b { color: var(--destructive); }
+  .req-banner a { color: inherit; }
   html[data-theme="dark"] .req-banner { background: rgba(228,86,86,.10); border-color: rgba(228,86,86,.40); }
   html[data-theme="dark"] .req-banner b { color: var(--destructive-hover); }
 
@@ -1020,7 +1021,7 @@
     </p>
     <div class="req-banner">
       <span class="req-ico">⚠️</span>
-      <span>Tesseract requires a matrix server with <b>Sliding Sync</b>. The old /sync v2 is not supported. Login through <b>Matrix Authentication Service (MAS)</b> is preferred; homeservers without MAS can fall back to username/password or single sign-on login (only for already existing accounts).</span>
+      <span>Tesseract requires a matrix server with <b>Simplified Sliding Sync</b> (<a href="https://github.com/matrix-org/matrix-spec-proposals/pull/4186" target="_blank" rel="noopener">MSC4186</a>). The old /sync v2 is not supported. Login through <b>Matrix Authentication Service (MAS)</b> is preferred; homeservers without MAS can fall back to username/password or single sign-on login (only for already existing accounts).</span>
     </div>
 
     <div class="features">
