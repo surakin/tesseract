@@ -146,7 +146,7 @@ TEST_CASE("MediaSection: camera capabilities enable resolution and pixel format 
     REQUIRE(f.last == SettingKey::CameraPixelFormat);
 }
 
-TEST_CASE("MediaSection: preview button starts and stops VideoCapture", "[media_section]")
+TEST_CASE("MediaSection: start_camera_preview starts and stops VideoCapture", "[media_section]")
 {
     int starts = 0;
     int stops = 0;
@@ -182,7 +182,7 @@ TEST_CASE("MediaSection: preview button starts and stops VideoCapture", "[media_
     {
         TkMediaSectionStage st;
         MediaFixture f;
-        f.sec.camera_preview_button()->click();
+        f.sec.start_camera_preview();
         REQUIRE(starts == 1);
         st.run(f.sec);
 

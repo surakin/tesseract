@@ -6,7 +6,7 @@
 //                     scrolling" and "Open in the system viewer" checkboxes
 //   "Audio devices" - microphone and speaker selectors
 //   "Camera"        - camera device, resolution, and pixel format selectors,
-//                     plus an on-demand live camera preview
+//                     plus a live camera preview while the tab is active
 // The MSC4278 row mirrors the global m.media_preview_config account-data event;
 // its change callback writes it back through the shell. Reads initial state
 // from Settings::instance().
@@ -53,6 +53,7 @@ public:
     void set_selected_camera_resolution(const std::string& res);
     void set_selected_camera_pixel_format(const std::string& fmt);
 
+    void start_camera_preview();
     void restart_camera_preview_if_active();
     void stop_camera_preview();
 
@@ -77,10 +78,6 @@ public:
     {
         return pixel_format_combo_;
     }
-    tk::Button* camera_preview_button() const
-    {
-        return preview_btn_;
-    }
 
 private:
     tk::ComboBox* previews_combo_ = nullptr;
@@ -93,7 +90,6 @@ private:
     tk::ComboBox* resolution_combo_ = nullptr;
     tk::ComboBox* pixel_format_combo_ = nullptr;
     CameraPreviewWidget* preview_widget_ = nullptr;
-    tk::Button* preview_btn_ = nullptr;
 };
 
 } // namespace tesseract::views

@@ -244,9 +244,16 @@ SettingsView::SettingsView()
             }
             hide_status_emoji_picker_();
         }
-        if (idx != kMediaTabIdx && media_)
+        if (media_)
         {
-            media_->stop_camera_preview();
+            if (idx == kMediaTabIdx)
+            {
+                media_->start_camera_preview();
+            }
+            else
+            {
+                media_->stop_camera_preview();
+            }
         }
         if (on_tab_changed)
         {
@@ -1608,6 +1615,18 @@ void SettingsView::show_media_section()
     if (tabs_)
     {
         tabs_->select(kMediaTabIdx);
+    }
+    if (media_)
+    {
+        media_->start_camera_preview();
+    }
+}
+
+void SettingsView::start_camera_preview_if_media_tab()
+{
+    if (tabs_ && tabs_->selected_idx() == kMediaTabIdx && media_)
+    {
+        media_->start_camera_preview();
     }
 }
 

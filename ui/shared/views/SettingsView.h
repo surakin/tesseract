@@ -257,6 +257,8 @@ public:
     void show_appearance_section();
     // Select the Media & Calls tab. Used by CallLobbyView's Camera settings link.
     void show_media_section();
+    // Start live camera preview if Media & Calls is the active tab.
+    void start_camera_preview_if_media_tab();
     // Stop any live camera preview inside MediaSection (called whenever Settings closes).
     void stop_camera_preview();
     std::string selected_tab_label() const;

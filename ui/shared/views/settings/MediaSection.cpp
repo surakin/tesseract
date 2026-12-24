@@ -277,29 +277,8 @@ MediaSection::MediaSection(SettingBinder& binder)
     binder.bind(pixel_format_combo_, &S::camera_pixel_format, SettingKey::CameraPixelFormat);
 
     auto preview_row = tk::create_widget<tk::HBox>(this);
-    preview_row->set_spacing(12.0f).set_cross(tk::Cross::Center);
     auto preview = tk::create_widget<CameraPreviewWidget>(this);
     preview_widget_ = preview_row->add_child(std::move(preview));
-
-    auto btn = tk::create_widget<tk::Button>(this, tk::tr("Preview"));
-    btn->set_on_click(
-        [this]
-        {
-            if (!preview_widget_ || !preview_btn_)
-            {
-                return;
-            }
-            if (preview_widget_->active())
-            {
-                stop_camera_preview();
-            }
-            else
-            {
-                preview_widget_->start();
-                preview_btn_->set_label(tk::tr("Stop preview"));
-            }
-        });
-    preview_btn_ = preview_row->add_child(std::move(btn));
     cam_group->add_widget(std::move(preview_row));
 }
 
@@ -356,6 +335,14 @@ void MediaSection::set_selected_camera_pixel_format(const std::string& fmt)
     pixel_format_combo_->set_selected_value(fmt);
 }
 
+void MediaSection::start_camera_preview()
+{
+    if (preview_widget_ && !preview_widget_->active())
+    {
+        preview_widget_->start();
+    }
+}
+
 void MediaSection::restart_camera_preview_if_active()
 {
     if (preview_widget_ && preview_widget_->active())
@@ -369,10 +356,6 @@ void MediaSection::stop_camera_preview()
     if (preview_widget_ && preview_widget_->active())
     {
         preview_widget_->stop();
-    }
-    if (preview_btn_)
-    {
-        preview_btn_->set_label(tk::tr("Preview"));
     }
 }
 
