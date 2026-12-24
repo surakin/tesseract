@@ -26,6 +26,52 @@
 #include <utility>
 #include <vector>
 
+namespace
+{
+
+std::string av_subtype_name(FourCharCode sub)
+{
+    switch (sub)
+    {
+    case kCMPixelFormat_422YpCbCr8_yuvs:
+        return "YUYV";
+    case kCMPixelFormat_422YpCbCr8:
+        return "UYVY";
+    case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
+        return "NV12";
+    case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
+        return "NV12F";
+    case kCMVideoCodecType_JPEG:
+    case kCMVideoCodecType_JPEG_OpenDML:
+        return "MJPG";
+    default:
+    {
+        char buf[5] = {
+            static_cast<char>((sub >> 24) & 0xFFu),
+            static_cast<char>((sub >> 16) & 0xFFu),
+            static_cast<char>((sub >> 8) & 0xFFu),
+            static_cast<char>(sub & 0xFFu),
+            '\0',
+        };
+        for (int i = 0; i < 4; ++i)
+        {
+            if (!std::isprint(static_cast<unsigned char>(buf[i])))
+            {
+                return {};
+            }
+        }
+        std::string name(buf);
+        while (!name.empty() && name.back() == ' ')
+        {
+            name.pop_back();
+        }
+        return name;
+    }
+    }
+}
+
+} // namespace
+
 // ---------------------------------------------------------------------------
 // Delegate object — receives frames from AVCaptureVideoDataOutput.
 // ---------------------------------------------------------------------------
@@ -325,34 +371,7 @@ private:
                 const bool res_ok = !has_res || (static_cast<std::uint32_t>(d.width) == width &&
                                                  static_cast<std::uint32_t>(d.height) == height);
                 const FourCharCode sub = CMFormatDescriptionGetMediaSubType(desc);
-                std::string fname;
-                switch (sub)
-                {
-                case kCMPixelFormat_422YpCbCr8_yuvs:
-                    fname = "YUYV";
-                    break;
-                case kCMPixelFormat_422YpCbCr8:
-                    fname = "UYVY";
-                    break;
-                case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
-                    fname = "NV12";
-                    break;
-                case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
-                    fname = "NV12F";
-                    break;
-                case kCMVideoCodecType_JPEG:
-                case kCMVideoCodecType_JPEG_OpenDML:
-                    fname = "MJPG";
-                    break;
-                default:
-                    fname = {
-                        static_cast<char>((sub >> 24) & 0xFFu),
-                        static_cast<char>((sub >> 16) & 0xFFu),
-                        static_cast<char>((sub >> 8) & 0xFFu),
-                        static_cast<char>(sub & 0xFFu),
-                    };
-                    break;
-                }
+                const std::string fname = av_subtype_name(sub);
                 const bool fmt_ok =
                     settings.camera_pixel_format.empty() || fname == settings.camera_pixel_format;
                 if (res_ok && fmt_ok)
@@ -365,6 +384,7 @@ private:
 
         if (matched_fmt && [device lockForConfiguration:nil])
         {
+            session_.sessionPreset = AVCaptureSessionPresetInputPriority;
             device.activeFormat = matched_fmt;
             [device unlockForConfiguration];
         }
@@ -491,55 +511,7 @@ CameraCapabilities probe_camera_capabilities_macos(const std::string& device_id)
                     dims.push_back(dim);
                 }
             }
-            const FourCharCode sub = CMFormatDescriptionGetMediaSubType(desc);
-            std::string name;
-            switch (sub)
-            {
-            case kCMPixelFormat_422YpCbCr8_yuvs:
-                name = "YUYV";
-                break;
-            case kCMPixelFormat_422YpCbCr8:
-                name = "UYVY";
-                break;
-            case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
-                name = "NV12";
-                break;
-            case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
-                name = "NV12F";
-                break;
-            case kCMVideoCodecType_JPEG:
-            case kCMVideoCodecType_JPEG_OpenDML:
-                name = "MJPG";
-                break;
-            default:
-            {
-                char buf[5] = {
-                    static_cast<char>((sub >> 24) & 0xFFu),
-                    static_cast<char>((sub >> 16) & 0xFFu),
-                    static_cast<char>((sub >> 8) & 0xFFu),
-                    static_cast<char>(sub & 0xFFu),
-                    '\0',
-                };
-                bool printable = true;
-                for (int i = 0; i < 4; ++i)
-                {
-                    if (!std::isprint(static_cast<unsigned char>(buf[i])))
-                    {
-                        printable = false;
-                        break;
-                    }
-                }
-                if (printable)
-                {
-                    name = buf;
-                    while (!name.empty() && name.back() == ' ')
-                    {
-                        name.pop_back();
-                    }
-                }
-                break;
-            }
-            }
+            std::string name = av_subtype_name(CMFormatDescriptionGetMediaSubType(desc));
             if (!name.empty() && std::find(caps.pixel_formats.begin(), caps.pixel_formats.end(),
                                            name) == caps.pixel_formats.end())
             {

@@ -127,21 +127,25 @@ HRESULT activate_mf_source(const std::string& pref, IMFMediaSource** out_source)
     if (!pref.empty())
     {
         int n = MultiByteToWideChar(CP_UTF8, 0, pref.c_str(), -1, nullptr, 0);
-        std::wstring wpref(static_cast<std::size_t>(n), L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, pref.c_str(), -1, wpref.data(), n);
-        for (UINT32 i = 0; i < count; ++i)
+        if (n > 1)
         {
-            WCHAR* sym = nullptr;
-            UINT32 sym_len = 0;
-            if (SUCCEEDED(devices[i]->GetAllocatedString(
-                    MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK, &sym, &sym_len)))
+            std::wstring wpref(static_cast<std::size_t>(n), L'\0');
+            MultiByteToWideChar(CP_UTF8, 0, pref.c_str(), -1, wpref.data(), n);
+            wpref.resize(static_cast<std::size_t>(n - 1));
+            for (UINT32 i = 0; i < count; ++i)
             {
-                bool match = (wpref == sym);
-                CoTaskMemFree(sym);
-                if (match)
+                WCHAR* sym = nullptr;
+                UINT32 sym_len = 0;
+                if (SUCCEEDED(devices[i]->GetAllocatedString(
+                        MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK, &sym, &sym_len)))
                 {
-                    selected = i;
-                    break;
+                    bool match = (wpref == sym);
+                    CoTaskMemFree(sym);
+                    if (match)
+                    {
+                        selected = i;
+                        break;
+                    }
                 }
             }
         }
@@ -655,6 +659,10 @@ CameraCapabilities probe_camera_capabilities_win32(const std::string& device_id)
                 }
                 reader->Release();
                 caps.resolutions = format_camera_resolutions(std::move(dims));
+            }
+            else
+            {
+                source->Shutdown();
             }
             source->Release();
         }
