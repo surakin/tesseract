@@ -351,6 +351,10 @@ public:
         }
 
         hr = MFCreateSourceReaderFromMediaSource(source, attrs, &reader_);
+        if (FAILED(hr))
+        {
+            source->Shutdown();
+        }
         source->Release();
         attrs->Release();
         if (FAILED(hr))

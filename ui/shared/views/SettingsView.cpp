@@ -427,6 +427,8 @@ void SettingsView::react_locally_(SettingKey key)
     case SettingKey::Camera:
         if (media_)
         {
+            const bool was_active = media_->camera_preview_active();
+            media_->stop_camera_preview();
             auto& mut_s = tesseract::Settings::instance();
             const auto caps = tk::VideoCapture::probe_capabilities(mut_s.camera_device_id);
             if (!mut_s.camera_resolution.empty() &&
@@ -444,7 +446,10 @@ void SettingsView::react_locally_(SettingKey key)
             media_->set_camera_capabilities(caps);
             media_->set_selected_camera_resolution(mut_s.camera_resolution);
             media_->set_selected_camera_pixel_format(mut_s.camera_pixel_format);
-            media_->restart_camera_preview_if_active();
+            if (was_active)
+            {
+                media_->start_camera_preview();
+            }
         }
         break;
     case SettingKey::CameraResolution:
@@ -1593,6 +1598,7 @@ void SettingsView::set_signed_out_mode(bool on)
     }
     if (on)
     {
+        stop_camera_preview();
         tabs_->select(kGeneralTabIdx);
     }
 }
@@ -1604,6 +1610,7 @@ bool SettingsView::tab_visible(int idx) const
 
 void SettingsView::show_appearance_section()
 {
+    stop_camera_preview();
     if (tabs_)
     {
         tabs_->select(kAppearanceTabIdx);

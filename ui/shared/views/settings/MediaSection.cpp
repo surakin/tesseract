@@ -335,6 +335,11 @@ void MediaSection::set_selected_camera_pixel_format(const std::string& fmt)
     pixel_format_combo_->set_selected_value(fmt);
 }
 
+bool MediaSection::camera_preview_active() const
+{
+    return preview_widget_ && preview_widget_->active();
+}
+
 void MediaSection::start_camera_preview()
 {
     if (preview_widget_ && !preview_widget_->active())

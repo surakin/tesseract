@@ -571,7 +571,7 @@ public:
     std::string audio_input_device_id;
     std::string audio_output_device_id;
     std::string camera_device_id;
-    // Empty string means "Auto" (640x480 resolution, link-speed-aware format).
+    // Empty string means "Auto".
     std::string camera_resolution;
     std::string camera_pixel_format;
 

@@ -53,6 +53,7 @@ public:
     void set_selected_camera_resolution(const std::string& res);
     void set_selected_camera_pixel_format(const std::string& fmt);
 
+    bool camera_preview_active() const;
     void start_camera_preview();
     void restart_camera_preview_if_active();
     void stop_camera_preview();

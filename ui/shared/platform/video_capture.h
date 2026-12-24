@@ -96,9 +96,9 @@ public:
     // Platform factory — returns nullptr if no camera device is present.
     static std::unique_ptr<VideoCapture> create();
 
-    // Probe supported resolutions, pixel formats, and USB link speed for
-    // `device_id` (empty string = system default). Returns empty vectors when
-    // probing is unavailable on the current platform or the device is missing.
+    // Probe supported resolutions and pixel formats for `device_id` (empty
+    // string = system default). Returns empty vectors when probing is
+    // unavailable on the current platform or the device is missing.
     static CameraCapabilities probe_capabilities(const std::string& device_id);
 
     // Tests only: replace the platform factory used by create(). Pass an
