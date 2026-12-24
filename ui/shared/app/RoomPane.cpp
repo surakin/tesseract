@@ -662,6 +662,18 @@ void RoomPane::wire_room_view_()
         });
     // Label of received user mention pills: the member's own display name,
     // never the sender's anchor text.
+    rv->set_own_identity_provider(
+        [this]
+        {
+            tesseract::views::ComposeBar::PreviewContext who;
+            if (auto sess = session_())
+            {
+                who.sender_id = sess->user_id;
+                who.sender_name = sess->display_name.empty() ? sess->user_id : sess->display_name;
+                who.avatar_url = sess->avatar_url;
+            }
+            return who;
+        });
     rv->set_mention_name_provider(
         [this](const std::string& user_id) -> std::string
         {
@@ -3579,16 +3591,11 @@ void RoomPane::send_edit_(const std::string& event_id, const std::string& new_bo
     auto sess = session_();
     auto rid = room_id_;
     auto eid = event_id;
-    auto body_copy = new_body;
-    // A caption edit is built from the composer's mention draft, like a new
-    // caption; read it now, before the caller clears the composer.
-    std::string formatted_copy;
-    if (is_caption)
-    {
-        auto cap = composed_caption_(new_body);
-        body_copy = std::move(cap.body);
-        formatted_copy = std::move(cap.formatted);
-    }
+    // An edit is built from the composer's draft so that mentions and custom
+    // emoji survive it; read it now, before the caller clears the composer.
+    auto composed = composed_caption_(new_body);
+    auto body_copy = std::move(composed.body);
+    auto formatted_copy = std::move(composed.formatted);
     // Caption edits carry no text previews, so they skip the prepare step
     // (empty preview body) but still keep their place in the room's order.
     shell_->submit_room_send_(
@@ -3606,7 +3613,7 @@ void RoomPane::send_edit_(const std::string& event_id, const std::string& new_bo
             }
             auto res = is_caption
                            ? sess->client->send_caption_edit(rid, eid, body_copy, formatted_copy)
-                           : sess->client->send_edit(rid, eid, body_copy, "", previews);
+                           : sess->client->send_edit(rid, eid, body_copy, formatted_copy, previews);
             if (res)
             {
                 return;

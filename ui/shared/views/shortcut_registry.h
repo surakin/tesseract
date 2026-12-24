@@ -56,6 +56,13 @@ enum class ShortcutId
     ComposerSend,
     ComposerNewLine,
     ComposerEditLast,
+    ComposerBold,
+    ComposerItalic,
+    ComposerStrikethrough,
+    ComposerInlineCode,
+    ComposerCodeBlock,
+    ComposerLink,
+    ComposerQuote,
     // Pickers and lists
     PickerMove,
     PickerChoose,

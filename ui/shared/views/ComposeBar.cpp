@@ -3,9 +3,14 @@
 #include "icons.h"
 #include "format.h"
 #include "media_utils.h"
+#include "views/ComposerPreviewPanel.h"
+#include "views/composer_format.h"
+#include "views/composer_preview.h"
+#include "views/shortcut_registry.h"
 #include "tk/i18n.h"
 #include "tk/theme.h"
 
+#include <tesseract/settings.h>
 #include <tesseract/visual.h>
 
 #include <algorithm>
@@ -34,6 +39,28 @@ constexpr float kComposeBtnPadY = tesseract::visual::kComposeButtonPadY; // 4
 constexpr float kRemoveBtnSide = 24.0f;
 constexpr float kRemoveBtnInset = 4.0f;
 constexpr float kComposeCardRadius = tesseract::visual::kRadiusSM;
+constexpr float kPreviewPad = 4.0f;      // around the formatting preview
+constexpr float kPreviewMaxShare = 0.3f; // of the room's height
+constexpr int kPreviewHideDelayMs = 400; // no jump while a marker is edited
+constexpr float kToolbarH = 30.0f;       // formatting button row
+constexpr float kFormatBtnSide = 26.0f;
+
+struct FormatAction
+{
+    ShortcutId id;
+    ComposerFormat format;
+    std::span<const std::uint8_t> icon;
+};
+// The order of the buttons, left to right.
+constexpr FormatAction kFormats[] = {
+    {ShortcutId::ComposerBold, ComposerFormat::Bold, kBoldSvg},
+    {ShortcutId::ComposerItalic, ComposerFormat::Italic, kItalicSvg},
+    {ShortcutId::ComposerStrikethrough, ComposerFormat::Strikethrough, kStrikethroughSvg},
+    {ShortcutId::ComposerInlineCode, ComposerFormat::InlineCode, kCodeSvg},
+    {ShortcutId::ComposerCodeBlock, ComposerFormat::CodeBlock, kCodeBlockSvg},
+    {ShortcutId::ComposerLink, ComposerFormat::Link, kLinkSvg},
+    {ShortcutId::ComposerQuote, ComposerFormat::Quote, kQuoteSvg},
+};
 // Icon size for the emoji/sticker/mic SVG glyphs — fits inside the 40×40
 // button with an 8px margin. Shared between construction (set_icon) and
 // paint() (mic's dynamic recording-state SVG swap).
@@ -154,6 +181,9 @@ tk::TextArea* ComposeBar::text_area() const
 
 ComposeBar::ComposeBar()
 {
+    preview_ = add_child(tk::create_widget<ComposerPreviewPanel>(this));
+    preview_->set_visible(false);
+
     if (host())
     {
         // min_height=1: this widget's own [kMinHeight, kMaxHeight] auto-grow
@@ -192,7 +222,35 @@ ComposeBar::ComposeBar()
                     on_file_paste(std::move(files));
                 }
             });
+        ta->set_on_shortcut(
+            [this](const tk::KeyEvent& event, bool run)
+            {
+                return handle_format_shortcut(event, run);
+            });
         text_area_ = add_child(std::move(ta));
+    }
+
+    static_assert(std::size(kFormats) == kFormatCount);
+    for (std::size_t i = 0; i < kFormatCount; ++i)
+    {
+        auto b = tk::create_widget<tk::Button>(this, std::string{}, std::function<void()>{},
+                                               tk::Button::Variant::Icon);
+        b->set_on_click(
+            [this, format = kFormats[i].format]
+            {
+                format_selection_(format);
+                if (text_area_)
+                {
+                    text_area_->set_focused(true);
+                }
+            });
+        b->set_icon(kFormats[i].icon, 16.0f);
+        b->set_min_size({kFormatBtnSide, kFormatBtnSide});
+        b->set_accessible_name(tk::tr(shortcut(kFormats[i].id).description));
+        // A click must not take the text field's focus or selection.
+        b->set_focus_on_click(false);
+        b->set_visible(false);
+        format_btns_[i] = add_child(std::move(b));
     }
 
     auto emoji = tk::create_widget<tk::Button>(
@@ -314,6 +372,86 @@ ComposeBar::ComposeBar()
                                     });
 
     refresh_send_enabled();
+}
+
+bool ComposeBar::text_area_focused() const
+{
+    return text_area_ && host() && host()->focused_widget() == text_area_;
+}
+
+bool ComposeBar::handle_format_shortcut(const tk::KeyEvent& event, bool run)
+{
+    // The platform's own command key only: Ctrl+B and Ctrl+E move the caret
+    // on macOS.
+    const bool mac = tk::current_platform() == tk::Platform::MacOS;
+    if (!text_area_ || recording_ || !(mac ? event.meta : event.ctrl))
+    {
+        return false;
+    }
+    for (const auto& [id, format, icon] : kFormats)
+    {
+        if (!matches(id, event))
+        {
+            continue;
+        }
+        if (run)
+        {
+            format_selection_(format);
+        }
+        return true;
+    }
+    return false;
+}
+
+void ComposeBar::format_selection_(ComposerFormat format)
+{
+    if (!text_area_)
+    {
+        return;
+    }
+    const auto [start, end] = text_area_->selection_byte_range();
+    const auto result = composer_format(text_area_->text(), start, end, format);
+    if (result.edits.empty())
+    {
+        return;
+    }
+
+    // Without pills the whole change is one replacement, and so one undo step
+    // everywhere. With pills the edits stay separate, around them.
+    const auto draft = text_area_->composer_draft();
+    const bool has_pills = std::any_of(draft.begin(), draft.end(),
+                                       [](const tesseract::MentionSeg& seg)
+                                       {
+                                           return seg.kind != tesseract::MentionSeg::Kind::Text;
+                                       });
+    text_area_->begin_edit_group();
+    if (has_pills)
+    {
+        for (const auto& edit : result.edits)
+        {
+            text_area_->replace_range(edit.start, edit.end, edit.text);
+        }
+    }
+    else
+    {
+        // Edits come in descending order.
+        const int from = result.edits.back().start;
+        const int to = result.edits.front().end;
+        std::string span = text_area_->text().substr(from, to - from);
+        for (const auto& edit : result.edits)
+        {
+            span.replace(edit.start - from, edit.end - edit.start, edit.text);
+        }
+        text_area_->replace_range(from, to, span);
+    }
+    text_area_->end_edit_group();
+    text_area_->set_selection_byte_range(result.sel_start, result.sel_end);
+}
+
+float ComposeBar::wanted_toolbar_h_() const
+{
+    return tesseract::Settings::instance().show_formatting_buttons && !recording_ ? kToolbarH
+                                                                                  : 0.0f;
 }
 
 void ComposeBar::trigger_send()
@@ -494,7 +632,8 @@ void ComposeBar::recompute_height()
     // that offset once when any band is present so natural_height_ matches
     // the full space that arrange() actually consumes.
     float total_bands = top_h + band_h;
-    natural_height_ = text_h + total_bands + (total_bands > 0.0f ? kComposeBarPadY : 0.0f);
+    natural_height_ = text_h + total_bands + (total_bands > 0.0f ? kComposeBarPadY : 0.0f) +
+                      preview_h_ + toolbar_h_;
 }
 
 void ComposeBar::set_reply_to(std::string event_id, std::string sender_name,
@@ -512,6 +651,7 @@ void ComposeBar::set_reply_to(std::string event_id, std::string sender_name,
         }
     }
     reply_body_preview_ = std::move(body_preview);
+    refresh_preview_();
     notify_size_changed_();
 }
 
@@ -526,6 +666,7 @@ void ComposeBar::clear_reply()
     reply_body_preview_.clear();
     reply_band_rect_ = {};
     reply_cancel_rect_ = {};
+    refresh_preview_();
     notify_size_changed_();
 }
 
@@ -540,6 +681,7 @@ void ComposeBar::set_editing(std::string event_id, bool is_caption)
 
     edit_event_id_ = std::move(event_id);
     edit_is_caption_ = is_caption;
+    refresh_preview_();
     notify_size_changed_();
 }
 
@@ -553,6 +695,7 @@ void ComposeBar::clear_editing()
     edit_is_caption_ = false;
     edit_band_rect_ = {};
     edit_cancel_rect_ = {};
+    refresh_preview_();
     notify_size_changed_();
 }
 
@@ -560,6 +703,7 @@ void ComposeBar::set_current_text(std::string text)
 {
     current_text_ = std::move(text);
     refresh_send_enabled();
+    refresh_preview_();
 }
 
 void ComposeBar::set_text(std::string text)
@@ -716,6 +860,7 @@ void ComposeBar::add_pending_image(std::vector<std::uint8_t> bytes, std::string 
         remove_btn_->set_visible(pending_.size() == 1);
     }
     refresh_send_enabled();
+    refresh_preview_();
     if (on_size_changed)
     {
         on_size_changed();
@@ -749,6 +894,7 @@ void ComposeBar::add_pending_file(std::vector<std::uint8_t> bytes, std::string m
     {
         on_size_changed();
     }
+    refresh_preview_();
 }
 
 void ComposeBar::add_pending_video(std::vector<std::uint8_t> bytes, std::string mime,
@@ -780,6 +926,7 @@ void ComposeBar::add_pending_video(std::vector<std::uint8_t> bytes, std::string 
     {
         on_size_changed();
     }
+    refresh_preview_();
 }
 
 void ComposeBar::add_pending_audio(std::vector<std::uint8_t> bytes, std::string mime,
@@ -810,6 +957,7 @@ void ComposeBar::add_pending_audio(std::vector<std::uint8_t> bytes, std::string 
     {
         on_size_changed();
     }
+    refresh_preview_();
 }
 
 void ComposeBar::update_pending_attachment(const MediaInfo& info)
@@ -876,6 +1024,7 @@ void ComposeBar::clear_pending()
     {
         on_size_changed();
     }
+    refresh_preview_();
 }
 
 std::vector<ComposeBar::PendingAttachment> ComposeBar::take_pending()
@@ -906,6 +1055,7 @@ std::vector<ComposeBar::PendingAttachment> ComposeBar::take_pending()
     {
         on_size_changed();
     }
+    refresh_preview_();
     return taken;
 }
 
@@ -931,6 +1081,7 @@ void ComposeBar::restore_pending(std::vector<PendingAttachment> attachments)
     {
         on_size_changed();
     }
+    refresh_preview_();
 }
 
 void ComposeBar::remove_pending(std::size_t index)
@@ -955,6 +1106,7 @@ void ComposeBar::remove_pending(std::size_t index)
     {
         on_size_changed();
     }
+    refresh_preview_();
 }
 
 void ComposeBar::notify_size_changed_()
@@ -1071,8 +1223,141 @@ void ComposeBar::refresh_send_enabled()
     send_btn_->set_enabled(enabled_ && !any_loading(pending_) && (any_text || !pending_.empty()));
 }
 
-tk::Size ComposeBar::measure(tk::LayoutCtx&, tk::Size constraints)
+void ComposeBar::show_preview_(bool show)
 {
+    ++preview_hide_gen_;
+    preview_hide_pending_ = false;
+    if (preview_wanted_ == show)
+    {
+        return;
+    }
+    preview_wanted_ = show;
+    if (!show)
+    {
+        preview_->set_visible(false);
+        preview_h_ = 0.0f;
+        recompute_height();
+    }
+}
+
+void ComposeBar::preview_context_changed()
+{
+    refresh_preview_();
+}
+
+void ComposeBar::apply_settings()
+{
+    toolbar_h_ = wanted_toolbar_h_();
+    preview_->list()->on_display_prefs_changed();
+    refresh_preview_();
+    notify_size_changed_();
+}
+
+void ComposeBar::refresh_preview_()
+{
+    const bool was_wanted = preview_wanted_;
+    std::optional<ComposerPreview> model;
+    PreviewContext who;
+    if (tesseract::Settings::instance().show_composer_preview &&
+        current_text_.find_first_not_of(" \t\r\n") != std::string::npos)
+    {
+        who = preview_context ? preview_context() : PreviewContext{};
+        std::vector<tesseract::MentionSeg> draft;
+        if (text_area_)
+        {
+            draft = text_area_->composer_draft();
+        }
+        if (tesseract::plain_composer_text(draft).empty())
+        {
+            tesseract::MentionSeg seg;
+            seg.text = current_text_;
+            draft = {std::move(seg)};
+        }
+        ComposerPreviewMode mode = ComposerPreviewMode::NewMessage;
+        if (has_editing() || has_reply() || !pending_.empty() || !who.commands_apply)
+        {
+            mode = ComposerPreviewMode::Verbatim;
+        }
+        model = composer_preview(draft, mode);
+    }
+
+    if (!model || (!model->has_markdown && !preview_wanted_))
+    {
+        show_preview_(false);
+    }
+    else
+    {
+        MessageRowData row;
+        row.kind = model->emote ? MessageRowData::Kind::Emote : MessageRowData::Kind::Text;
+        row.event_id = "$composer-preview";
+        row.sender = who.sender_id;
+        row.sender_name = who.sender_name;
+        row.sender_avatar_url = who.avatar_url;
+        row.is_own = true;
+        row.body = model->body;
+        row.formatted_body = model->formatted_body;
+        if (has_reply())
+        {
+            row.in_reply_to_id = reply_event_id_;
+            row.in_reply_to_sender_name = reply_sender_name_;
+            row.in_reply_to_body = reply_body_preview_;
+        }
+        preview_->set_message(std::move(row));
+
+        if (model->has_markdown)
+        {
+            show_preview_(true);
+        }
+        else if (!preview_post_delayed)
+        {
+            show_preview_(false);
+        }
+        else if (!preview_hide_pending_)
+        {
+            preview_hide_pending_ = true;
+            const std::uint64_t gen = ++preview_hide_gen_;
+            preview_post_delayed(kPreviewHideDelayMs,
+                                 [weak = tk::track(this), gen]
+                                 {
+                                     const auto self = weak.lock();
+                                     if (!self)
+                                     {
+                                         return;
+                                     }
+                                     auto* bar = static_cast<ComposeBar*>(self.get());
+                                     if (bar->preview_hide_gen_ == gen)
+                                     {
+                                         bar->show_preview_(false);
+                                         bar->notify_size_changed_();
+                                     }
+                                 });
+        }
+    }
+
+    // Content or visibility changed: the height is settled by the next layout.
+    if (preview_wanted_ || was_wanted)
+    {
+        notify_size_changed_();
+    }
+}
+
+tk::Size ComposeBar::measure(tk::LayoutCtx& ctx, tk::Size constraints)
+{
+    float h = 0.0f;
+    if (preview_wanted_ && !recording_ && tesseract::Settings::instance().show_composer_preview)
+    {
+        const float cap = std::min(kPreviewMaxH, constraints.h * kPreviewMaxShare);
+        const float w = std::max(0.0f, constraints.w - 2.0f * kComposeBarPadX);
+        h = preview_->preferred_height(ctx, w, cap - kPreviewPad) + kPreviewPad;
+    }
+    preview_->set_visible(h > 0.0f);
+    const float toolbar_h = wanted_toolbar_h_();
+    if (h != preview_h_ || toolbar_h != toolbar_h_)
+    {
+        preview_h_ = h;
+        toolbar_h_ = toolbar_h;
+        recompute_height();
+    }
     return {constraints.w, natural_height_};
 }
 
@@ -1385,12 +1670,33 @@ void ComposeBar::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
 
     sync_chip_remove_buttons_(ctx);
 
+    const float card_left = bounds.x + kComposeBarPadX;
+    const float card_right = bounds.x + bounds.w - kComposeBarPadX;
+
+    // The preview and the formatting buttons sit on the bar, above the card.
+    if (preview_h_ > 0.0f)
+    {
+        preview_->arrange(ctx, {card_left, text_top + kComposeBarPadY,
+                                std::max(0.0f, card_right - card_left), preview_h_ - kPreviewPad});
+    }
+    float format_x = card_left;
+    for (tk::Button* b : format_btns_)
+    {
+        const bool fits = toolbar_h_ > 0.0f && format_x + kFormatBtnSide <= card_right;
+        b->set_visible(fits);
+        b->arrange(ctx, fits ? tk::Rect{format_x,
+                                        text_top + kComposeBarPadY + preview_h_ +
+                                            (kToolbarH - kFormatBtnSide) * 0.5f,
+                                        kFormatBtnSide, kFormatBtnSide}
+                             : tk::Rect{});
+        format_x += kFormatBtnSide + kComposeBarGap;
+    }
+    text_top += preview_h_ + toolbar_h_;
+
     float text_strip_h = bounds.y + bounds.h - text_top;
 
     // Compose card spans the full bar width — emoji/sticker/mic/send all
     // live inside it now, packed right-to-left.
-    const float card_left = bounds.x + kComposeBarPadX;
-    const float card_right = bounds.x + bounds.w - kComposeBarPadX;
     compose_card_rect_ = {card_left, text_top + kComposeBarPadY,
                           std::max(0.0f, card_right - card_left),
                           std::max(0.0f, text_strip_h - kComposeBarPadY * 2)};
@@ -1693,6 +1999,17 @@ void ComposeBar::paint(tk::PaintCtx& ctx)
     // image (see NativeTextArea::rendered_image()), omitting this call
     // left the composer's text permanently invisible despite focus/typing/
     // the capture pipeline all working normally underneath.
+    if (preview_->visible())
+    {
+        preview_->paint(ctx);
+    }
+    for (tk::Button* b : format_btns_)
+    {
+        if (b->visible())
+        {
+            b->paint(ctx);
+        }
+    }
     if (text_area_ && !recording_)
     {
         // Defense-in-depth: text_area_rect_ is inset within compose_card_rect_
@@ -2060,15 +2377,33 @@ bool ComposeBar::on_pointer_move(tk::Point local)
     {
         next = TooltipBtn::Mic;
     }
+    std::size_t format = 0;
+    for (std::size_t i = 0; i < kFormatCount; ++i)
+    {
+        if (format_btns_[i]->visible() && hit(format_btns_[i]->bounds()))
+        {
+            next = TooltipBtn::Format;
+            format = i;
+        }
+    }
 
-    if (next != tooltip_hover_)
+    if (next != tooltip_hover_ || (next == TooltipBtn::Format && format != tooltip_format_))
     {
         if (tooltip_hover_ != TooltipBtn::None && host())
         {
             host()->hide_tooltip(this);
         }
         tooltip_hover_ = next;
-        if (next != TooltipBtn::None && host())
+        tooltip_format_ = format;
+        if (next == TooltipBtn::Format && host())
+        {
+            const ShortcutId id = kFormats[format].id;
+            host()->show_tooltip(this,
+                                 tk::trf(tk::tr("{0} ({1})"),
+                                         {tk::tr(shortcut(id).description), shortcut_label(id)}),
+                                 format_btns_[format]->bounds());
+        }
+        else if (next != TooltipBtn::None && host())
         {
             const std::string text = next == TooltipBtn::Emoji     ? tk::tr("Emoji")
                                      : next == TooltipBtn::Sticker ? tk::tr("Stickers")

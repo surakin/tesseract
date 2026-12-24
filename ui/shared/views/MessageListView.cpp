@@ -1262,6 +1262,7 @@ constexpr float kMsgListChipPadX = 10.0f;
 
 // Block-level rendering constants.
 constexpr float kSectionGap = 4.0f;        // vertical gap between body sections
+constexpr float kRulePad = 4.0f;           // above and below an <hr>
 constexpr float kBlockquoteIndent = 12.0f; // x-indent per blockquote nesting level
 constexpr float kBlockquoteBarW = 3.0f;    // width of the blockquote accent bar
 constexpr float kBlockquoteBarGap = 6.0f;  // gap between bar right edge and text
@@ -2313,7 +2314,11 @@ std::string message_access_body(const MessageRowData& m)
         for (const auto& block : html_to_blocks(m.formatted_body))
         {
             std::string piece;
-            if (block.kind == BodyBlock::Kind::Table)
+            if (block.kind == BodyBlock::Kind::Rule)
+            {
+                piece = "---";
+            }
+            else if (block.kind == BodyBlock::Kind::Table)
             {
                 const auto& rows = block.table.rows;
                 const std::size_t cols = block.table.col_align.size();
@@ -7440,6 +7445,17 @@ private:
                         int code_idx = 0;
                         for (auto& b : blocks)
                         {
+                            if (b.kind == BodyBlock::Kind::Rule)
+                            {
+                                SectionLayout sec;
+                                sec.kind = b.kind;
+                                sec.y_offset = y_off;
+                                sec.height = 2.0f * kRulePad + 1.0f;
+                                y_off += sec.height + kSectionGap;
+                                plain_all += "---\n";
+                                slot.sections.push_back(std::move(sec));
+                                continue;
+                            }
                             if (b.kind == BodyBlock::Kind::Table)
                             {
                                 TableGrid tg = compute_table_layout(b.table, w, f, body_style(w));
@@ -8185,6 +8201,14 @@ private:
                     const float oy = y + sec.y_offset;
                     sec.origin = {ox, oy};
                     paint_table_section(sec, ctx, ox, oy, color, m.event_id, si);
+                    total_h = sec.y_offset + sec.height;
+                    continue;
+                }
+                if (sec.kind == BodyBlock::Kind::Rule)
+                {
+                    sec.origin = {x, y + sec.y_offset};
+                    ctx.canvas.fill_rect({x, y + sec.y_offset + kRulePad, w, 1.0f},
+                                         ctx.theme.palette.separator);
                     total_h = sec.y_offset + sec.height;
                     continue;
                 }

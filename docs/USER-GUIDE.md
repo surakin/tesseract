@@ -41,7 +41,9 @@ A **room** is a conversation, a **space** is a folder of rooms, and a **thread**
 | Reply, reply in a thread, edit, react, forward, pin, delete, report | Right-click a message, or use the toolbar that appears when you hover over it |
 | Mention someone | Type `@` and pick the name |
 | Insert an emoji | Type `:smile:` (it suggests as you type), or use the emoji button |
-| Format text | Use Markdown: `**bold**`, `_italic_`, `` `code` ``, lists, quotes |
+| Format text | Use Markdown: `**bold**`, `_italic_`, `` `code` ``, lists, quotes. A preview appears above the text as you type |
+| Format with the keyboard (⌘ on macOS) | Ctrl+B bold, Ctrl+I italic, Ctrl+Shift+X strikethrough, Ctrl+E code (⌘⇧C on macOS), Ctrl+Shift+E code block, Ctrl+Shift+K link, Ctrl+Shift+. quote |
+| Format with buttons | Turn on **Show formatting buttons** under Settings → Messages |
 | Start a new line | Shift+Enter (Enter sends) |
 | Edit your last message | Press Up in an empty message box |
 | Send a picture or file | Paste it (Ctrl+V), or drag it into the window |
@@ -119,7 +121,7 @@ Settings is a list of pages, in this order:
 | Security & Devices | Your signed-in devices (sign out ones you don't recognise), encryption options, message-key export and import, and a **Danger zone** for resetting your digital identity |
 | Notifications | Turn desktop notifications on or off, hide message content, and choose what notifies you (mentions, @room, keywords) |
 | Appearance | Light/dark theme, accent colour, message layout, timeline width and position, fonts, room list options |
-| Messages | Composer options, what the timeline shows (joins and leaves, deleted messages), link previews, and encrypted-message search |
+| Messages | Composer options (including the formatting preview), what the timeline shows (joins and leaves, deleted messages), link previews, and encrypted-message search |
 | Media & Calls | Media previews, pre-loading images, opening files in other apps, microphone, speaker and camera choice |
 | Emojis & Stickers | Your own sticker pack and the packs you've subscribed to |
 | Privacy | Online status, avatars in invites, update checks (some builds only), local crash reports |

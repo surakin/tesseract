@@ -108,6 +108,16 @@ MessagesSection::MessagesSection(SettingBinder& binder)
     recompress_cb_ = composer_group->add_widget(std::move(recompress_cb));
     binder.bind(recompress_cb_, &S::recompress_images_on_send, SettingKey::RecompressImages);
 
+    auto preview_cb = tk::create_widget<tk::CheckButton>(
+        this, tk::tr("Show a formatting preview while typing"), s.show_composer_preview);
+    binder.bind(composer_group->add_widget(std::move(preview_cb)), &S::show_composer_preview,
+                SettingKey::ComposerPreview);
+
+    auto format_cb = tk::create_widget<tk::CheckButton>(this, tk::tr("Show formatting buttons"),
+                                                        s.show_formatting_buttons);
+    binder.bind(composer_group->add_widget(std::move(format_cb)), &S::show_formatting_buttons,
+                SettingKey::FormattingButtons);
+
     // ── Timeline ──────────────────────────────────────────────────────────────
     auto* timeline_group = add_group(tk::tr("Timeline"));
 
