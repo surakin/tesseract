@@ -2,6 +2,9 @@
 
 #include "tk/i18n.h"
 
+#include <algorithm>
+#include <cstdio>
+
 namespace tk
 {
 
@@ -47,6 +50,45 @@ CameraCapabilities VideoCapture::probe_capabilities(const std::string& device_id
     (void)device_id;
     return {};
 #endif
+}
+
+bool parse_camera_resolution(const std::string& s, std::uint32_t& w, std::uint32_t& h)
+{
+    unsigned pw = 0;
+    unsigned ph = 0;
+    int consumed = 0;
+    if (!s.empty() && std::sscanf(s.c_str(), "%ux%u%n", &pw, &ph, &consumed) == 2 &&
+        static_cast<std::size_t>(consumed) == s.size() && pw > 0 && ph > 0 && pw <= 7680 &&
+        ph <= 4320)
+    {
+        w = pw;
+        h = ph;
+        return true;
+    }
+    return false;
+}
+
+std::vector<std::string>
+format_camera_resolutions(std::vector<std::pair<std::uint32_t, std::uint32_t>> dims)
+{
+    std::sort(dims.begin(), dims.end(),
+              [](const auto& a, const auto& b)
+              {
+                  const std::uint64_t area_a = static_cast<std::uint64_t>(a.first) * a.second;
+                  const std::uint64_t area_b = static_cast<std::uint64_t>(b.first) * b.second;
+                  if (area_a != area_b)
+                  {
+                      return area_a < area_b;
+                  }
+                  return a.first < b.first;
+              });
+    std::vector<std::string> out;
+    out.reserve(dims.size());
+    for (const auto& d : dims)
+    {
+        out.push_back(std::to_string(d.first) + "x" + std::to_string(d.second));
+    }
+    return out;
 }
 
 void VideoCapture::set_factory_for_testing(std::function<std::unique_ptr<VideoCapture>()> factory)

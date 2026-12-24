@@ -119,22 +119,6 @@ std::uint32_t read_usb_speed_mbps(const char* dev_path)
     return 0;
 }
 
-bool parse_resolution(const std::string& s, std::uint32_t& w, std::uint32_t& h)
-{
-    unsigned pw = 0;
-    unsigned ph = 0;
-    int consumed = 0;
-    if (!s.empty() && std::sscanf(s.c_str(), "%ux%u%n", &pw, &ph, &consumed) == 2 &&
-        static_cast<std::size_t>(consumed) == s.size() && pw > 0 && ph > 0 && pw <= 7680 &&
-        ph <= 4320)
-    {
-        w = pw;
-        h = ph;
-        return true;
-    }
-    return false;
-}
-
 class VideoCaptureGst : public tk::VideoCapture
 {
 public:
@@ -157,7 +141,7 @@ public:
 
         std::uint32_t width = 640;
         std::uint32_t height = 480;
-        parse_resolution(settings.camera_resolution, width, height);
+        tk::parse_camera_resolution(settings.camera_resolution, width, height);
 
         const tk::CameraCapabilities caps = tk::probe_camera_capabilities_gst(cam_pref);
         const bool mjpg_supported =
@@ -573,23 +557,7 @@ CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id)
         ++fmt.index;
     }
     ::close(fd);
-
-    std::sort(dims.begin(), dims.end(),
-              [](const auto& a, const auto& b)
-              {
-                  const std::uint64_t area_a = static_cast<std::uint64_t>(a.first) * a.second;
-                  const std::uint64_t area_b = static_cast<std::uint64_t>(b.first) * b.second;
-                  if (area_a != area_b)
-                  {
-                      return area_a < area_b;
-                  }
-                  return a.first < b.first;
-              });
-
-    for (const auto& d : dims)
-    {
-        caps.resolutions.push_back(std::to_string(d.first) + "x" + std::to_string(d.second));
-    }
+    caps.resolutions = format_camera_resolutions(std::move(dims));
     return caps;
 }
 

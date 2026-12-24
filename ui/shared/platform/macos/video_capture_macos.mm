@@ -17,10 +17,13 @@
 
 #import <AVFoundation/AVFoundation.h>
 #import <CoreVideo/CoreVideo.h>
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 // ---------------------------------------------------------------------------
@@ -267,18 +270,16 @@ public:
 private:
     void start_session_()
     {
+        const auto& settings = tesseract::Settings::instance();
         AVCaptureDevice* device = nil;
+        if (!settings.camera_device_id.empty())
         {
-            const std::string& pref = tesseract::Settings::instance().camera_device_id;
-            if (!pref.empty())
-            {
-                NSString* uid = [NSString stringWithUTF8String:pref.c_str()];
-                device = [AVCaptureDevice deviceWithUniqueID:uid];
-            }
-            if (!device)
-            {
-                device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-            }
+            NSString* uid = [NSString stringWithUTF8String:settings.camera_device_id.c_str()];
+            device = [AVCaptureDevice deviceWithUniqueID:uid];
+        }
+        if (!device)
+        {
+            device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
         }
         if (!device)
         {
@@ -296,7 +297,6 @@ private:
         }
 
         session_ = [[AVCaptureSession alloc] init];
-        session_.sessionPreset = AVCaptureSessionPreset640x480;
 
         if (![session_ canAddInput:input])
         {
@@ -306,6 +306,72 @@ private:
             return;
         }
         [session_ addInput:input];
+
+        std::uint32_t width = 640;
+        std::uint32_t height = 480;
+        const bool has_res = tk::parse_camera_resolution(settings.camera_resolution, width, height);
+
+        AVCaptureDeviceFormat* matched_fmt = nil;
+        if (has_res || !settings.camera_pixel_format.empty())
+        {
+            for (AVCaptureDeviceFormat* fmt in device.formats)
+            {
+                CMFormatDescriptionRef desc = fmt.formatDescription;
+                if (CMFormatDescriptionGetMediaType(desc) != kCMMediaType_Video)
+                {
+                    continue;
+                }
+                const CMVideoDimensions d = CMVideoFormatDescriptionGetDimensions(desc);
+                const bool res_ok = !has_res || (static_cast<std::uint32_t>(d.width) == width &&
+                                                 static_cast<std::uint32_t>(d.height) == height);
+                const FourCharCode sub = CMFormatDescriptionGetMediaSubType(desc);
+                std::string fname;
+                switch (sub)
+                {
+                case kCMPixelFormat_422YpCbCr8_yuvs:
+                    fname = "YUYV";
+                    break;
+                case kCMPixelFormat_422YpCbCr8:
+                    fname = "UYVY";
+                    break;
+                case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
+                    fname = "NV12";
+                    break;
+                case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
+                    fname = "NV12F";
+                    break;
+                case kCMVideoCodecType_JPEG:
+                case kCMVideoCodecType_JPEG_OpenDML:
+                    fname = "MJPG";
+                    break;
+                default:
+                    fname = {
+                        static_cast<char>((sub >> 24) & 0xFFu),
+                        static_cast<char>((sub >> 16) & 0xFFu),
+                        static_cast<char>((sub >> 8) & 0xFFu),
+                        static_cast<char>(sub & 0xFFu),
+                    };
+                    break;
+                }
+                const bool fmt_ok =
+                    settings.camera_pixel_format.empty() || fname == settings.camera_pixel_format;
+                if (res_ok && fmt_ok)
+                {
+                    matched_fmt = fmt;
+                    break;
+                }
+            }
+        }
+
+        if (matched_fmt && [device lockForConfiguration:nil])
+        {
+            device.activeFormat = matched_fmt;
+            [device unlockForConfiguration];
+        }
+        else
+        {
+            session_.sessionPreset = AVCaptureSessionPreset640x480;
+        }
 
         OSType pixel_fmt =
             delegate_->bgra_mode_ ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_420YpCbCr8Planar;
@@ -387,9 +453,102 @@ std::unique_ptr<VideoCapture> make_video_capture_macos()
     return std::make_unique<VideoCaptureMacOS>();
 }
 
-CameraCapabilities probe_camera_capabilities_macos(const std::string& /*device_id*/)
+CameraCapabilities probe_camera_capabilities_macos(const std::string& device_id)
 {
-    return {};
+    CameraCapabilities caps;
+    @autoreleasepool
+    {
+        AVCaptureDevice* device = nil;
+        if (!device_id.empty())
+        {
+            NSString* uid = [NSString stringWithUTF8String:device_id.c_str()];
+            device = [AVCaptureDevice deviceWithUniqueID:uid];
+        }
+        if (!device)
+        {
+            device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+        }
+        if (!device)
+        {
+            return caps;
+        }
+
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> dims;
+        for (AVCaptureDeviceFormat* fmt in device.formats)
+        {
+            CMFormatDescriptionRef desc = fmt.formatDescription;
+            if (CMFormatDescriptionGetMediaType(desc) != kCMMediaType_Video)
+            {
+                continue;
+            }
+            const CMVideoDimensions d = CMVideoFormatDescriptionGetDimensions(desc);
+            if (d.width > 0 && d.height > 0)
+            {
+                std::pair<std::uint32_t, std::uint32_t> dim{static_cast<std::uint32_t>(d.width),
+                                                            static_cast<std::uint32_t>(d.height)};
+                if (std::find(dims.begin(), dims.end(), dim) == dims.end())
+                {
+                    dims.push_back(dim);
+                }
+            }
+            const FourCharCode sub = CMFormatDescriptionGetMediaSubType(desc);
+            std::string name;
+            switch (sub)
+            {
+            case kCMPixelFormat_422YpCbCr8_yuvs:
+                name = "YUYV";
+                break;
+            case kCMPixelFormat_422YpCbCr8:
+                name = "UYVY";
+                break;
+            case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
+                name = "NV12";
+                break;
+            case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
+                name = "NV12F";
+                break;
+            case kCMVideoCodecType_JPEG:
+            case kCMVideoCodecType_JPEG_OpenDML:
+                name = "MJPG";
+                break;
+            default:
+            {
+                char buf[5] = {
+                    static_cast<char>((sub >> 24) & 0xFFu),
+                    static_cast<char>((sub >> 16) & 0xFFu),
+                    static_cast<char>((sub >> 8) & 0xFFu),
+                    static_cast<char>(sub & 0xFFu),
+                    '\0',
+                };
+                bool printable = true;
+                for (int i = 0; i < 4; ++i)
+                {
+                    if (!std::isprint(static_cast<unsigned char>(buf[i])))
+                    {
+                        printable = false;
+                        break;
+                    }
+                }
+                if (printable)
+                {
+                    name = buf;
+                    while (!name.empty() && name.back() == ' ')
+                    {
+                        name.pop_back();
+                    }
+                }
+                break;
+            }
+            }
+            if (!name.empty() && std::find(caps.pixel_formats.begin(), caps.pixel_formats.end(),
+                                           name) == caps.pixel_formats.end())
+            {
+                caps.pixel_formats.push_back(std::move(name));
+            }
+        }
+        caps.resolutions = format_camera_resolutions(std::move(dims));
+    }
+    return caps;
 }
 
 } // namespace tk

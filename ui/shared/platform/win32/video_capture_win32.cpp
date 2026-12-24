@@ -28,12 +28,15 @@
 #include <mfreadwrite.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <condition_variable>
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #pragma comment(lib, "mf.lib")
@@ -45,6 +48,113 @@ namespace
 {
 // The SDK declares this as a negative enumerator; the reader APIs take a DWORD.
 constexpr DWORD kFirstVideoStream = static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM);
+
+std::string mf_subtype_name(const GUID& sub)
+{
+    struct Map
+    {
+        const GUID* guid;
+        const char* name;
+    };
+    static const Map kMap[] = {
+        {&MFVideoFormat_MJPG, "MJPG"},     {&MFVideoFormat_YUY2, "YUY2"},
+        {&MFVideoFormat_NV12, "NV12"},     {&MFVideoFormat_I420, "I420"},
+        {&MFVideoFormat_IYUV, "IYUV"},     {&MFVideoFormat_UYVY, "UYVY"},
+        {&MFVideoFormat_RGB24, "RGB24"},   {&MFVideoFormat_RGB32, "RGB32"},
+        {&MFVideoFormat_ARGB32, "ARGB32"},
+    };
+    for (const auto& entry : kMap)
+    {
+        if (IsEqualGUID(sub, *entry.guid))
+        {
+            return entry.name;
+        }
+    }
+    // Standard MF FourCC GUIDs encode the 4CC in Data1 with Data2==0, Data3==0x0010.
+    if (sub.Data2 == 0x0000 && sub.Data3 == 0x0010)
+    {
+        char buf[5] = {
+            static_cast<char>(sub.Data1 & 0xFFu),
+            static_cast<char>((sub.Data1 >> 8) & 0xFFu),
+            static_cast<char>((sub.Data1 >> 16) & 0xFFu),
+            static_cast<char>((sub.Data1 >> 24) & 0xFFu),
+            '\0',
+        };
+        bool printable = true;
+        for (int i = 0; i < 4; ++i)
+        {
+            if (!std::isprint(static_cast<unsigned char>(buf[i])))
+            {
+                printable = false;
+                break;
+            }
+        }
+        if (printable)
+        {
+            std::string s(buf);
+            while (!s.empty() && s.back() == ' ')
+            {
+                s.pop_back();
+            }
+            return s;
+        }
+    }
+    return {};
+}
+
+HRESULT activate_mf_source(const std::string& pref, IMFMediaSource** out_source)
+{
+    *out_source = nullptr;
+    IMFAttributes* dev_attrs = nullptr;
+    HRESULT hr = MFCreateAttributes(&dev_attrs, 1);
+    if (FAILED(hr))
+    {
+        return hr;
+    }
+    dev_attrs->SetGUID(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE,
+                       MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID);
+
+    IMFActivate** devices = nullptr;
+    UINT32 count = 0;
+    hr = MFEnumDeviceSources(dev_attrs, &devices, &count);
+    dev_attrs->Release();
+    if (FAILED(hr) || count == 0)
+    {
+        return count == 0 ? MF_E_NOT_FOUND : hr;
+    }
+
+    UINT32 selected = 0;
+    if (!pref.empty())
+    {
+        int n = MultiByteToWideChar(CP_UTF8, 0, pref.c_str(), -1, nullptr, 0);
+        std::wstring wpref(static_cast<std::size_t>(n), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, pref.c_str(), -1, wpref.data(), n);
+        for (UINT32 i = 0; i < count; ++i)
+        {
+            WCHAR* sym = nullptr;
+            UINT32 sym_len = 0;
+            if (SUCCEEDED(devices[i]->GetAllocatedString(
+                    MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK, &sym, &sym_len)))
+            {
+                bool match = (wpref == sym);
+                CoTaskMemFree(sym);
+                if (match)
+                {
+                    selected = i;
+                    break;
+                }
+            }
+        }
+    }
+
+    hr = devices[selected]->ActivateObject(IID_PPV_ARGS(out_source));
+    for (UINT32 i = 0; i < count; ++i)
+    {
+        devices[i]->Release();
+    }
+    CoTaskMemFree(devices);
+    return hr;
+}
 
 // Converts NV12 (Y + interleaved UV) → I420 (Y + planar U + planar V).
 void nv12_to_i420(const std::uint8_t* src_y, std::uint32_t src_stride_y, const std::uint8_t* src_uv,
@@ -225,64 +335,14 @@ public:
         // packed-YUV format with that flag.
         attrs->SetUINT32(MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING, TRUE);
 
-        IMFAttributes* dev_attrs = nullptr;
-        MFCreateAttributes(&dev_attrs, 1);
-        dev_attrs->SetGUID(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE,
-                           MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_GUID);
-
-        IMFActivate** devices = nullptr;
-        UINT32 count = 0;
-        MFEnumDeviceSources(dev_attrs, &devices, &count);
-        dev_attrs->Release();
-
-        if (count == 0)
-        {
-            attrs->Release();
-            report_error_(Error::NoDevice);
-            return;
-        }
-
-        // Find the preferred device by symbolic link; fall back to index 0.
-        UINT32 selected = 0;
-        {
-            const std::string& pref = tesseract::Settings::instance().camera_device_id;
-            if (!pref.empty())
-            {
-                int n = MultiByteToWideChar(CP_UTF8, 0, pref.c_str(), -1, nullptr, 0);
-                std::wstring wpref(static_cast<std::size_t>(n), L'\0');
-                MultiByteToWideChar(CP_UTF8, 0, pref.c_str(), -1, wpref.data(), n);
-                for (UINT32 i = 0; i < count; ++i)
-                {
-                    WCHAR* sym = nullptr;
-                    UINT32 sym_len = 0;
-                    if (SUCCEEDED(devices[i]->GetAllocatedString(
-                            MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK, &sym,
-                            &sym_len)))
-                    {
-                        bool match = (wpref == sym);
-                        CoTaskMemFree(sym);
-                        if (match)
-                        {
-                            selected = i;
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-
+        const auto& settings = tesseract::Settings::instance();
         IMFMediaSource* source = nullptr;
-        HRESULT hr = devices[selected]->ActivateObject(IID_PPV_ARGS(&source));
-        for (UINT32 i = 0; i < count; ++i)
-        {
-            devices[i]->Release();
-        }
-        CoTaskMemFree(devices);
-
+        HRESULT hr = activate_mf_source(settings.camera_device_id, &source);
         if (!source)
         {
             attrs->Release();
-            report_error_(FAILED(hr) ? classify_hr(hr) : Error::Failed);
+            report_error_(hr == MF_E_NOT_FOUND ? Error::NoDevice
+                                               : (FAILED(hr) ? classify_hr(hr) : Error::Failed));
             return;
         }
 
@@ -296,22 +356,62 @@ public:
             return;
         }
 
+        std::uint32_t width = 640;
+        std::uint32_t height = 480;
+        const bool has_res = tk::parse_camera_resolution(settings.camera_resolution, width, height);
+
+        if (has_res || !settings.camera_pixel_format.empty())
+        {
+            IMFMediaType* best_native = nullptr;
+            for (DWORD idx = 0;; ++idx)
+            {
+                IMFMediaType* nt = nullptr;
+                if (FAILED(reader_->GetNativeMediaType(kFirstVideoStream, idx, &nt)))
+                {
+                    break;
+                }
+                UINT32 nw = 0;
+                UINT32 nh = 0;
+                GUID sub = GUID_NULL;
+                MFGetAttributeSize(nt, MF_MT_FRAME_SIZE, &nw, &nh);
+                nt->GetGUID(MF_MT_SUBTYPE, &sub);
+                const bool res_ok = !has_res || (nw == width && nh == height);
+                const bool fmt_ok = settings.camera_pixel_format.empty() ||
+                                    mf_subtype_name(sub) == settings.camera_pixel_format;
+                if (res_ok && fmt_ok)
+                {
+                    best_native = nt;
+                    break;
+                }
+                nt->Release();
+            }
+            if (best_native)
+            {
+                reader_->SetCurrentMediaType(kFirstVideoStream, nullptr, best_native);
+                best_native->Release();
+            }
+        }
+
         IMFMediaType* type = nullptr;
         MFCreateMediaType(&type);
         type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
 
         if (bgra_mode_)
         {
-            // Request ARGB32 at the camera's native resolution.
+            // Request ARGB32 (at selected resolution, or native if Auto).
             // MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING (set on attrs)
             // inserts the Video Processor MFT which supports ARGB32 output.
+            if (has_res)
+            {
+                MFSetAttributeSize(type, MF_MT_FRAME_SIZE, width, height);
+            }
             type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_ARGB32);
             reader_->SetCurrentMediaType(kFirstVideoStream, nullptr, type);
         }
         else
         {
-            // I420 for the RTC path — request 640×480 at 30 fps.
-            MFSetAttributeSize(type, MF_MT_FRAME_SIZE, 640, 480);
+            // I420 for the RTC path — request selected resolution (or 640×480) at 30 fps.
+            MFSetAttributeSize(type, MF_MT_FRAME_SIZE, width, height);
             MFSetAttributeRatio(type, MF_MT_FRAME_RATE, 30, 1);
             type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_I420);
             if (FAILED(reader_->SetCurrentMediaType(kFirstVideoStream, nullptr, type)))
@@ -506,9 +606,66 @@ std::unique_ptr<VideoCapture> make_video_capture_win32()
     return std::make_unique<VideoCaptureWin32>();
 }
 
-CameraCapabilities probe_camera_capabilities_win32(const std::string& /*device_id*/)
+CameraCapabilities probe_camera_capabilities_win32(const std::string& device_id)
 {
-    return {};
+    CameraCapabilities caps;
+    const HRESULT hr_com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    const bool com_init = (hr_com == S_OK || hr_com == S_FALSE);
+    const bool mf_init = SUCCEEDED(MFStartup(MF_VERSION));
+
+    if (mf_init)
+    {
+        IMFMediaSource* source = nullptr;
+        if (SUCCEEDED(activate_mf_source(device_id, &source)) && source)
+        {
+            IMFSourceReader* reader = nullptr;
+            if (SUCCEEDED(MFCreateSourceReaderFromMediaSource(source, nullptr, &reader)) && reader)
+            {
+                std::vector<std::pair<std::uint32_t, std::uint32_t>> dims;
+                for (DWORD idx = 0;; ++idx)
+                {
+                    IMFMediaType* nt = nullptr;
+                    if (FAILED(reader->GetNativeMediaType(kFirstVideoStream, idx, &nt)))
+                    {
+                        break;
+                    }
+                    UINT32 w = 0;
+                    UINT32 h = 0;
+                    if (SUCCEEDED(MFGetAttributeSize(nt, MF_MT_FRAME_SIZE, &w, &h)) && w > 0 &&
+                        h > 0)
+                    {
+                        std::pair<std::uint32_t, std::uint32_t> d{w, h};
+                        if (std::find(dims.begin(), dims.end(), d) == dims.end())
+                        {
+                            dims.push_back(d);
+                        }
+                    }
+                    GUID sub = GUID_NULL;
+                    if (SUCCEEDED(nt->GetGUID(MF_MT_SUBTYPE, &sub)))
+                    {
+                        std::string name = mf_subtype_name(sub);
+                        if (!name.empty() &&
+                            std::find(caps.pixel_formats.begin(), caps.pixel_formats.end(), name) ==
+                                caps.pixel_formats.end())
+                        {
+                            caps.pixel_formats.push_back(std::move(name));
+                        }
+                    }
+                    nt->Release();
+                }
+                reader->Release();
+                caps.resolutions = format_camera_resolutions(std::move(dims));
+            }
+            source->Release();
+        }
+        MFShutdown();
+    }
+
+    if (com_init)
+    {
+        CoUninitialize();
+    }
+    return caps;
 }
 
 } // namespace tk

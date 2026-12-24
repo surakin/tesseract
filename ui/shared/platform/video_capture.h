@@ -6,6 +6,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tk
@@ -134,5 +135,9 @@ std::unique_ptr<VideoCapture> make_video_capture_win32();
 CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id);
 CameraCapabilities probe_camera_capabilities_macos(const std::string& device_id);
 CameraCapabilities probe_camera_capabilities_win32(const std::string& device_id);
+
+bool parse_camera_resolution(const std::string& s, std::uint32_t& w, std::uint32_t& h);
+std::vector<std::string>
+format_camera_resolutions(std::vector<std::pair<std::uint32_t, std::uint32_t>> dims);
 
 } // namespace tk
