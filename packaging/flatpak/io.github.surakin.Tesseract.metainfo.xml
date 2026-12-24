@@ -19,7 +19,7 @@
       (MatrixRTC).
     </p>
     <p>
-      Tesseract only works with homeservers running Sliding Sync. The
+      Tesseract only works with homeservers running Simplified Sliding Sync (MSC4186). The
       preferred login method is the Matrix Authentication Service (MAS) /
       OAuth2; homeservers without MAS can fall back to plain
       username/password login for existing accounts.

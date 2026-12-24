@@ -133,6 +133,7 @@ struct BodyBlock
         UnorderedItem,
         OrderedItem,
         Table,
+        Rule, // <hr>; no spans
     };
     Kind kind = Kind::Paragraph;
     int level = 0; // heading: 1–6; blockquote/list: nesting depth (1-based)

@@ -1485,6 +1485,15 @@ public:
             placeholder_.font = f;
         }
     }
+    void begin_edit_group() override;
+    void end_edit_group() override;
+    std::pair<int, int> selection_byte_range() const override;
+    void set_selection_byte_range(int start, int end) override;
+    void set_on_shortcut(ShortcutHandler fn) override
+    {
+        on_shortcut_ = std::move(fn);
+    }
+
     void set_on_popup_nav(std::function<bool(NavKey)> fn) override
     {
         popup_nav_ = std::move(fn);
@@ -1550,6 +1559,7 @@ public:
 
     std::function<bool(NavKey)> popup_nav_;
     std::function<bool()> on_edit_last_;
+    ShortcutHandler on_shortcut_;
     ImagePasteHandler on_image_paste_;
     FilePasteHandler on_file_paste_;
 
@@ -1692,6 +1702,18 @@ private:
         return;
     }
     [super pasteAsPlainText:sender];
+}
+// Runs before the menu's key equivalents, so ⌘I is italic here and room info
+// elsewhere.
+- (BOOL)performKeyEquivalent:(NSEvent*)event
+{
+    if (self.window.firstResponder == self && self.owner && self.owner->on_shortcut_ &&
+        (event.modifierFlags & NSEventModifierFlagCommand) &&
+        self.owner->on_shortcut_(translate_key_event(event), true))
+    {
+        return YES;
+    }
+    return [super performKeyEquivalent:event];
 }
 - (void)keyDown:(NSEvent*)event
 {
@@ -2577,6 +2599,59 @@ void NSTextViewNative::replace_range(int start, int end, std::string text)
                               encoding:NSUTF8StringEncoding];
     NSRange range = NSMakeRange(prefix_s.length, prefix_e.length - prefix_s.length);
     [view_ insertText:[NSString stringWithUTF8String:text.c_str()] replacementRange:range];
+}
+
+void NSTextViewNative::begin_edit_group()
+{
+    if (view_)
+    {
+        [view_ breakUndoCoalescing];
+        [view_.undoManager beginUndoGrouping];
+    }
+}
+
+void NSTextViewNative::end_edit_group()
+{
+    if (view_)
+    {
+        [view_.undoManager endUndoGrouping];
+        [view_ breakUndoCoalescing];
+    }
+}
+
+std::pair<int, int> NSTextViewNative::selection_byte_range() const
+{
+    if (!view_)
+    {
+        return {0, 0};
+    }
+    NSString* s = view_.string ?: @"";
+    const NSRange sel = view_.selectedRange;
+    const auto bytes_to = [s](NSUInteger units)
+    {
+        NSString* prefix = [s substringToIndex:std::min(units, (NSUInteger)s.length)];
+        return (int)[prefix dataUsingEncoding:NSUTF8StringEncoding].length;
+    };
+    return {bytes_to(sel.location), bytes_to(NSMaxRange(sel))};
+}
+
+void NSTextViewNative::set_selection_byte_range(int start, int end)
+{
+    if (!view_)
+    {
+        return;
+    }
+    NSData* utf8 = [(view_.string ?: @"") dataUsingEncoding:NSUTF8StringEncoding];
+    const auto units_to = [utf8](int bytes)
+    {
+        const int bounded = std::clamp(bytes, 0, (int)utf8.length);
+        NSString* prefix =
+            [[NSString alloc] initWithData:[utf8 subdataWithRange:NSMakeRange(0, bounded)]
+                                  encoding:NSUTF8StringEncoding];
+        return prefix.length;
+    };
+    const NSUInteger from = units_to(start);
+    [view_ setSelectedRange:NSMakeRange(from, units_to(end) - from)];
 }
 
 int NSTextViewNative::cursor_byte_pos() const

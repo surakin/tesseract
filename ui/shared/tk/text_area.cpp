@@ -161,6 +161,10 @@ void TextArea::ensure_native_()
     {
         area_->set_on_edit_last(std::move(pending_.on_edit_last));
     }
+    if (pending_.on_shortcut)
+    {
+        area_->set_on_shortcut(std::move(pending_.on_shortcut));
+    }
     if (pending_.on_image_paste)
     {
         area_->set_on_image_paste(std::move(pending_.on_image_paste));
@@ -347,6 +351,47 @@ void TextArea::set_cursor_byte_pos(int byte_pos)
     if (area_)
     {
         area_->set_cursor_byte_pos(byte_pos);
+    }
+}
+
+std::pair<int, int> TextArea::selection_byte_range() const
+{
+    return area_ ? area_->selection_byte_range() : std::pair<int, int>{0, 0};
+}
+
+void TextArea::set_selection_byte_range(int start, int end)
+{
+    if (area_)
+    {
+        area_->set_selection_byte_range(start, end);
+    }
+}
+
+void TextArea::begin_edit_group()
+{
+    if (area_)
+    {
+        area_->begin_edit_group();
+    }
+}
+
+void TextArea::end_edit_group()
+{
+    if (area_)
+    {
+        area_->end_edit_group();
+    }
+}
+
+void TextArea::set_on_shortcut(NativeTextArea::ShortcutHandler cb)
+{
+    if (area_)
+    {
+        area_->set_on_shortcut(std::move(cb));
+    }
+    else
+    {
+        pending_.on_shortcut = std::move(cb);
     }
 }
 

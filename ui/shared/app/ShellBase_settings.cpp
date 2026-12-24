@@ -632,8 +632,18 @@ void ShellBase::refresh_all_message_lists_display_prefs_()
             ml->on_display_prefs_changed();
         }
     };
+    // The composer's preview is a message list too; applying its settings
+    // refreshes the list and re-measures its box.
+    auto refresh_preview = [](views::RoomView* rv)
+    {
+        if (rv->compose_bar())
+        {
+            rv->compose_bar()->apply_settings();
+        }
+    };
     if (main_app_ && main_app_->room_view())
     {
+        refresh_preview(main_app_->room_view());
         refresh(main_app_->room_view()->message_list());
         if (auto* tv = main_app_->room_view()->thread_view())
         {
@@ -644,6 +654,7 @@ void ShellBase::refresh_all_message_lists_display_prefs_()
     {
         if (auto* rv = w->room_view())
         {
+            refresh_preview(rv);
             refresh(rv->message_list());
             if (auto* tv = rv->thread_view())
             {
@@ -804,6 +815,27 @@ void ShellBase::apply_setting_to_window_(views::SettingKey key)
     case K::ShowDeletedMessages:
         apply_show_deleted_messages_();
         break;
+    case K::ComposerPreview:
+    case K::FormattingButtons:
+    {
+        auto apply = [](views::RoomView* rv)
+        {
+            if (rv && rv->compose_bar())
+            {
+                rv->compose_bar()->apply_settings();
+            }
+        };
+        if (main_app_)
+        {
+            apply(main_app_->room_view());
+        }
+        for (auto& [rid, w] : secondary_windows_)
+        {
+            apply(w->room_view());
+        }
+        request_relayout_();
+        break;
+    }
     case K::ShowSenderStatus:
     case K::ShowSenderTimezone:
     case K::MessageLayout:

@@ -1069,7 +1069,7 @@ std::vector<tk::TextSpan> html_to_spans(std::string_view html, bool dark)
             // it just pushes a redundant formatting frame that no </br> ever
             // pops. Handling both forms here, before that dispatch, is what
             // makes <br>-separated lines actually render as multiple lines.
-            if (!tag.closing && tag.name == "br")
+            if (!tag.closing && (tag.name == "br" || tag.name == "hr"))
             {
                 flush();
                 cur_text += '\n';
@@ -2251,6 +2251,27 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
         // re-serializes self-closed `<br />` as bare `<br>` — without this
         // check a bare <br> falls into the generic "opening tag" branch
         // below and never emits the line break at all.
+        if (!tag.closing && tag.name == "hr")
+        {
+            // Splitting a quote, list or table in two would lose its context,
+            // so there a rule is only a line break.
+            if (table_depth == 0 && !in_block_container())
+            {
+                commit_block();
+                BodyBlock rule;
+                rule.kind = BodyBlock::Kind::Rule;
+                blocks.push_back(std::move(rule));
+                first_in_block = true;
+            }
+            else
+            {
+                flush();
+                cur_text += '\n';
+            }
+            just_broke_line = true;
+            continue;
+        }
+
         if (!tag.closing && tag.name == "br")
         {
             flush();

@@ -12,7 +12,7 @@ Matrix is like email for chat. You have an account on a **homeserver** (yours, y
 
 Tesseract is only the window you look through. Your messages live on your homeserver.
 
-**Your server must support Sliding Sync.** Recent Synapse versions do. If you can't sign in, ask your server admin.
+**Your server must support Simplified Sliding Sync** ([MSC4186](https://github.com/matrix-org/matrix-spec-proposals/pull/4186)). Recent Synapse versions do. If you can't sign in, ask your server admin.
 
 ## 2. Signing in
 
@@ -41,7 +41,9 @@ A **room** is a conversation, a **space** is a folder of rooms, and a **thread**
 | Reply, reply in a thread, edit, react, forward, pin, delete, report | Right-click a message, or use the toolbar that appears when you hover over it |
 | Mention someone | Type `@` and pick the name |
 | Insert an emoji | Type `:smile:` (it suggests as you type), or use the emoji button |
-| Format text | Use Markdown: `**bold**`, `_italic_`, `` `code` ``, lists, quotes |
+| Format text | Use Markdown: `**bold**`, `_italic_`, `` `code` ``, lists, quotes. A preview appears above the text as you type |
+| Format with the keyboard (⌘ on macOS) | Ctrl+B bold, Ctrl+I italic, Ctrl+Shift+X strikethrough, Ctrl+E code (⌘⇧C on macOS), Ctrl+Shift+E code block, Ctrl+Shift+K link, Ctrl+Shift+. quote |
+| Format with buttons | Turn on **Show formatting buttons** under Settings → Messages |
 | Start a new line | Shift+Enter (Enter sends) |
 | Edit your last message | Press Up in an empty message box |
 | Send a picture or file | Paste it (Ctrl+V), or drag it into the window |
@@ -119,7 +121,7 @@ Settings is a list of pages, in this order:
 | Security & Devices | Your signed-in devices (sign out ones you don't recognise), encryption options, message-key export and import, and a **Danger zone** for resetting your digital identity |
 | Notifications | Turn desktop notifications on or off, hide message content, and choose what notifies you (mentions, @room, keywords) |
 | Appearance | Light/dark theme, accent colour, message layout, timeline width and position, fonts, room list options |
-| Messages | Composer options, what the timeline shows (joins and leaves, deleted messages), link previews, and encrypted-message search |
+| Messages | Composer options (including the formatting preview), what the timeline shows (joins and leaves, deleted messages), link previews, and encrypted-message search |
 | Media & Calls | Media previews, pre-loading images, opening files in other apps, microphone, speaker and camera choice |
 | Emojis & Stickers | Your own sticker pack and the packs you've subscribed to |
 | Privacy | Online status, avatars in invites, update checks (some builds only), local crash reports |
@@ -160,7 +162,7 @@ The full list is in [CLI.md](CLI.md).
 
 | Symptom | What to try |
 | --- | --- |
-| Can't sign in, or no rooms appear | Your server probably lacks Sliding Sync. Ask the admin |
+| Can't sign in, or no rooms appear | Your server probably lacks Simplified Sliding Sync. Ask the admin |
 | "Unable to decrypt" on a message | Wait a moment. Tesseract retries on its own as keys arrive, either from your server's encrypted key backup or from your other devices. If it persists, make sure you have entered your recovery key (section 7) |
 | Old messages are locked on a new device | Enter your recovery key (section 7) |
 | Things look stale or stuck | Settings → General → Storage → Clear all caches |

@@ -86,7 +86,7 @@ primary/user-visible MSC, then fold the supporting ones into the same
 bullet's description with their own links, rather than emitting one bullet
 per MSC number — a flat one-per-MSC list reads as ~35 disconnected items
 where ~20 grouped ones read as an actual feature list. **Foundational
-protocol-level MSCs (e.g. Sliding Sync, MSC3575) belong in the step-4
+protocol-level MSCs (e.g. Simplified Sliding Sync, MSC4186) belong in the step-4
 compatibility paragraph, not this list** — they gate the whole app, not one
 feature, so a separate list bullet would be redundant with that paragraph.
 
@@ -96,8 +96,8 @@ One short paragraph restating the practical server requirement, matching the
 wording already used in README's `## Server requirements` section —
 **not** a version-number claim (nothing in the codebase pins a single Matrix
 spec version; matrix-sdk/ruma versions in `sdk/Cargo.toml` don't map to one
-either). Cover: Sliding Sync is required (native, e.g. Synapse's built-in
-support) — name it with its MSC3575 link here, since this is where
+either). Cover: Simplified Sliding Sync is required (native, e.g. Synapse's built-in
+support) — name it with its MSC4186 link here (not MSC3575, the older design), since this is where
 foundational/protocol-level MSCs belong, not the per-feature list in step 3;
 login is OAuth 2.0/OIDC via Matrix Authentication Service (MAS), with legacy
 username/password as a fallback for existing accounts on servers without MAS.

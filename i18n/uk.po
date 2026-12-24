@@ -8306,6 +8306,50 @@ msgstr "Відійшов, останній раз {0}"
 msgid "Owner"
 msgstr "Власник"
 
+#: ui/shared/views/ComposerPreviewPanel.cpp
+msgid "Preview · not sent"
+msgstr "Попередній перегляд · не надіслано"
+
+#: ui/shared/views/ComposerPreviewPanel.cpp
+msgid "Preview, not sent"
+msgstr "Попередній перегляд, не надіслано"
+
+#: ui/shared/views/settings/MessagesSection.cpp
+msgid "Show a formatting preview while typing"
+msgstr "Показувати попередній перегляд форматування під час набору"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Bold"
+msgstr "Жирний"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Italic"
+msgstr "Курсив"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Strikethrough"
+msgstr "Закреслений"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Inline code"
+msgstr "Вбудований код"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Code block"
+msgstr "Блок коду"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Link"
+msgstr "Посилання"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Quote"
+msgstr "Цитата"
+
+#: ui/shared/views/settings/MessagesSection.cpp
+msgid "Show formatting buttons"
+msgstr "Показувати кнопки форматування"
+
 msgid "Audio devices"
 msgstr "Аудіопристрої"
 

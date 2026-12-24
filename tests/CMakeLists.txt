@@ -69,6 +69,8 @@ add_executable(tesseract_tests
     cpp/test_tk_emoji_picker.cpp
     cpp/test_tk_encryption_reminder_banner.cpp
     cpp/test_tk_compose_bar.cpp
+    cpp/test_composer_preview.cpp
+    cpp/test_composer_format.cpp
     cpp/test_tk_surface_base.cpp
     cpp/test_tk_user_info.cpp
     cpp/test_tk_user_profile_panel.cpp
@@ -402,6 +404,7 @@ if(_TESSERACT_TEST_UI STREQUAL "qt6")
     find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
     set_target_properties(tesseract_tests PROPERTIES AUTOMOC ON)
     target_sources(tesseract_tests PRIVATE
+        cpp/test_qt_text_insert.cpp
         cpp/tk_test_surface_qt.cpp
         "${CMAKE_SOURCE_DIR}/ui/linux-qt/tk/canvas_qpainter.cpp")
     # Self-includes its own AUTOMOC .moc file; excluded from unity batching

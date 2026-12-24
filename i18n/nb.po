@@ -6071,6 +6071,50 @@ msgstr "Borte, sist sett {0}"
 msgid "Owner"
 msgstr "Eier"
 
+#: ui/shared/views/ComposerPreviewPanel.cpp
+msgid "Preview · not sent"
+msgstr "Forhåndsvisning · ikke sendt"
+
+#: ui/shared/views/ComposerPreviewPanel.cpp
+msgid "Preview, not sent"
+msgstr "Forhåndsvisning, ikke sendt"
+
+#: ui/shared/views/settings/MessagesSection.cpp
+msgid "Show a formatting preview while typing"
+msgstr "Vis en forhåndsvisning av formateringen mens du skriver"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Bold"
+msgstr "Fet"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Italic"
+msgstr "Kursiv"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Strikethrough"
+msgstr "Gjennomstreking"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Inline code"
+msgstr "Innebygd kode"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Code block"
+msgstr "Kodeblokk"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Link"
+msgstr "Lenke"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Quote"
+msgstr "Sitat"
+
+#: ui/shared/views/settings/MessagesSection.cpp
+msgid "Show formatting buttons"
+msgstr "Vis formateringsknapper"
+
 msgid "Audio devices"
 msgstr "Lydenheter"
 

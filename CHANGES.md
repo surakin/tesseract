@@ -6,6 +6,11 @@ Tagged releases summarize all changes since the previous tag.
 ## Unreleased
 
 - feat(calls): Media & Calls settings now include a camera preview with resolution and pixel-format selectors, plus a shortcut from the call lobby. Linux & Windows builds, ctest 4112/4112
+- feat(composer): typing Markdown shows a preview of the message as it will appear. Linux release build, ctest
+- feat(composer): keyboard shortcuts for bold, italic, strikethrough, code, links and quotes. Linux release build, ctest
+- feat(composer): optional formatting buttons above the text field, off by default. Linux release build, ctest
+- fix(timeline): horizontal rules (`---`) are now drawn. Linux release build, ctest
+- fix(composer): mentions and custom emoji added while editing a message are now sent. Linux release build
 - fix(rooms): call rooms are never moved to the Inactive section. Qt6 build, ctest
 - fix(notifications): starting the app no longer shows notifications for messages sent while it was closed. Linux release build, cargo test
 - fix(timeline): late-arriving events no longer add repeated date separators such as a second "Yesterday". Linux release build, ctest
