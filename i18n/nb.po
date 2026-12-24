@@ -6083,9 +6083,6 @@ msgstr "Enhet"
 msgid "Pixel format"
 msgstr "Pikselformat"
 
-msgid "Preview"
-msgstr "Forhåndsvisning"
-
 msgid "Preview off"
 msgstr "Forhåndsvisning av"
 
@@ -6094,6 +6091,3 @@ msgstr "Oppløsning"
 
 msgid "Starting camera..."
 msgstr "Starter kamera…"
-
-msgid "Stop preview"
-msgstr "Stopp forhåndsvisning"

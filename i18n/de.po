@@ -7719,9 +7719,6 @@ msgstr "Gerät"
 msgid "Pixel format"
 msgstr "Pixelformat"
 
-msgid "Preview"
-msgstr "Vorschau"
-
 msgid "Preview off"
 msgstr "Vorschau aus"
 
@@ -7730,6 +7727,3 @@ msgstr "Auflösung"
 
 msgid "Starting camera..."
 msgstr "Kamera wird gestartet…"
-
-msgid "Stop preview"
-msgstr "Vorschau stoppen"

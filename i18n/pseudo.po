@@ -261,8 +261,8 @@ msgstr "[ÖKx]"
 #: ui/shared/views/RoomView.cpp:1313 ui/shared/views/RoomView.cpp:1466
 #: ui/shared/views/RoomView.cpp:1531 ui/shared/views/RoomView.cpp:1578
 #: ui/shared/views/ScreenPickerWidget.cpp:54
-#: ui/shared/views/SettingsView.cpp:271 ui/shared/views/SettingsView.cpp:293
-#: ui/shared/views/SettingsView.cpp:317
+#: ui/shared/views/SettingsView.cpp:278 ui/shared/views/SettingsView.cpp:300
+#: ui/shared/views/SettingsView.cpp:324
 #: ui/shared/views/settings/DevicesSection.cpp:255
 #: ui/windows/src/MainWindow.cpp:198
 msgid "Cancel"
@@ -853,110 +853,110 @@ msgstr "[çöùldñ't pérsïst séssïöñxxxx]"
 msgid "Could not restore the session: {0}"
 msgstr "[Çöùld ñöt réstöré thé séssïöñ: {0}xxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:588
+#: ui/shared/app/ShellBase_accounts.cpp:589
 msgid "Add Account"
 msgstr "[Àdd Àççöùñtxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:623
+#: ui/shared/app/ShellBase_accounts.cpp:624
 #, c++-format
 msgid "Already signed in as {0}"
 msgstr "[Àlréàdy sïgñéd ïñ às {0}xxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:640 ui/shared/views/LoginView.cpp:1256
+#: ui/shared/app/ShellBase_accounts.cpp:641 ui/shared/views/LoginView.cpp:1256
 #: ui/shared/views/LoginView.cpp:1335 ui/shared/views/LoginView.cpp:1372
 #: ui/shared/views/LoginView.cpp:1851
 #, c++-format
 msgid "Sign-in failed: {0}"
 msgstr "[Sïgñ-ïñ fàïléd: {0}xxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:693
+#: ui/shared/app/ShellBase_accounts.cpp:694
 msgid "Open this URL in your browser:"
 msgstr "[Öpéñ thïs ÙRL ïñ yöùr bröwsér:xxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:959
+#: ui/shared/app/ShellBase_accounts.cpp:960
 msgid "no user id"
 msgstr "[ñö ùsér ïdxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2167
+#: ui/shared/app/ShellBase_accounts.cpp:2168
 #, c++-format
 msgid "Sign out failed: {0}"
 msgstr "[Sïgñ öùt fàïléd: {0}xxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2358
+#: ui/shared/app/ShellBase_accounts.cpp:2359
 msgid "Signed out"
 msgstr "[Sïgñéd öùtxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2361
+#: ui/shared/app/ShellBase_accounts.cpp:2362
 #, c++-format
 msgid "Signed out of {0}"
 msgstr "[Sïgñéd öùt öf {0}xxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2374
-#: ui/shared/app/ShellBase_accounts.cpp:3107
+#: ui/shared/app/ShellBase_accounts.cpp:2375
+#: ui/shared/app/ShellBase_accounts.cpp:3108
 msgid "Session expired; please log in again."
 msgstr "[Séssïöñ éxpïréd; pléàsé lög ïñ àgàïñ.xxxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2467
+#: ui/shared/app/ShellBase_accounts.cpp:2468
 msgid "Couldn't clear the cache: this account's session is missing."
 msgstr "[Çöùldñ't çléàr thé çàçhé: thïs àççöùñt's séssïöñ ïs mïssïñg.xxxxxxxxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2558
+#: ui/shared/app/ShellBase_accounts.cpp:2559
 msgid "Clearing cache…"
 msgstr "[Çléàrïñg çàçhé…xxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2610
+#: ui/shared/app/ShellBase_accounts.cpp:2611
 msgid "Cache cleared."
 msgstr "[Çàçhé çléàréd.xx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2614
+#: ui/shared/app/ShellBase_accounts.cpp:2615
 #, c++-format
 msgid "Cache cleared, but reloading failed: {0}"
 msgstr "[Çàçhé çléàréd, bùt rélöàdïñg fàïléd: {0}xxxxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2692
+#: ui/shared/app/ShellBase_accounts.cpp:2693
 msgid "Encryption settings will apply once the call ends."
 msgstr "[Éñçryptïöñ séttïñgs wïll àpply öñçé thé çàll éñds.xxxxxxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2698
+#: ui/shared/app/ShellBase_accounts.cpp:2699
 msgid "Encryption settings will apply once you finish confirming your device."
 msgstr "[Éñçryptïöñ séttïñgs wïll àpply öñçé yöù fïñïsh çöñfïrmïñg yöùr dévïçé.xxxxxxxxxxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2743
-#: ui/shared/app/ShellBase_accounts.cpp:2747
+#: ui/shared/app/ShellBase_accounts.cpp:2744
+#: ui/shared/app/ShellBase_accounts.cpp:2748
 msgid "Applying encryption settings…"
 msgstr "[Àpplyïñg éñçryptïöñ séttïñgs…xxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2744
+#: ui/shared/app/ShellBase_accounts.cpp:2745
 msgid "Your accounts are reconnecting. This takes a few seconds."
 msgstr "[Yöùr àççöùñts àré réçöññéçtïñg. Thïs tàkés à féw séçöñds.xxxxxxxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2846
+#: ui/shared/app/ShellBase_accounts.cpp:2847
 msgid "Encryption settings applied."
 msgstr "[Éñçryptïöñ séttïñgs àpplïéd.xxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2850
+#: ui/shared/app/ShellBase_accounts.cpp:2851
 #, c++-format
 msgid "Encryption settings applied, but reloading failed: {0}"
 msgstr "[Éñçryptïöñ séttïñgs àpplïéd, bùt rélöàdïñg fàïléd: {0}xxxxxxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:2991
+#: ui/shared/app/ShellBase_accounts.cpp:2992
 msgid "Sync error: reconnecting…"
 msgstr "[Syñç érrör: réçöññéçtïñg…xxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:3021
+#: ui/shared/app/ShellBase_accounts.cpp:3022
 #, c++-format
 msgid "Couldn't start syncing: {0}. Retrying…"
 msgstr "[Çöùldñ't stàrt syñçïñg: {0}. Rétryïñg…xxxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:3044
+#: ui/shared/app/ShellBase_accounts.cpp:3045
 msgid "Reconnecting session…"
 msgstr "[Réçöññéçtïñg séssïöñ…xxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:3067
+#: ui/shared/app/ShellBase_accounts.cpp:3068
 msgid "Couldn't reconnect your session. Check your connection, or sign out and back in from Settings."
 msgstr "[Çöùldñ't réçöññéçt yöùr séssïöñ. Çhéçk yöùr çöññéçtïöñ, ör sïgñ öùt àñd bàçk ïñ fröm Séttïñgs.xxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/app/ShellBase_accounts.cpp:3088
+#: ui/shared/app/ShellBase_accounts.cpp:3089
 msgid "Reconnected"
 msgstr "[Réçöññéçtédxx]"
 
@@ -1392,19 +1392,19 @@ msgstr "[Shàré Sçrééñxx]"
 msgid "Display {0}"
 msgstr "[Dïsplày {0}xx]"
 
-#: ui/shared/platform/video_capture.cpp:92
+#: ui/shared/platform/video_capture.cpp:134
 msgid "No camera found."
 msgstr "[Ñö çàmérà föùñd.xxx]"
 
-#: ui/shared/platform/video_capture.cpp:94
+#: ui/shared/platform/video_capture.cpp:136
 msgid "The camera is being used by another app."
 msgstr "[Thé çàmérà ïs béïñg ùséd by àñöthér àpp.xxxxxxxx]"
 
-#: ui/shared/platform/video_capture.cpp:96
+#: ui/shared/platform/video_capture.cpp:138
 msgid "Camera access is blocked. Check your system privacy settings."
 msgstr "[Çàmérà àççéss ïs blöçkéd. Çhéçk yöùr systém prïvàçy séttïñgs.xxxxxxxxxxxx]"
 
-#: ui/shared/platform/video_capture.cpp:100
+#: ui/shared/platform/video_capture.cpp:142
 msgid "The camera could not be started."
 msgstr "[Thé çàmérà çöùld ñöt bé stàrtéd.xxxxxx]"
 
@@ -1848,25 +1848,25 @@ msgstr "[Jöïñ çàllx]"
 msgid "Camera settings"
 msgstr "[Çàmérà séttïñgsxxx]"
 
-#: ui/shared/views/CallLobbyView.cpp:442
+#: ui/shared/views/CallLobbyView.cpp:439
 #: ui/shared/views/CallOverlayWidget.cpp:972
 #: ui/windows/src/Win32Taskbar.cpp:421
 msgid "Mute microphone"
 msgstr "[Mùté mïçröphöñéxxx]"
 
-#: ui/shared/views/CallLobbyView.cpp:443
+#: ui/shared/views/CallLobbyView.cpp:440
 #: ui/shared/views/CallOverlayWidget.cpp:971
 #: ui/windows/src/Win32Taskbar.cpp:421
 msgid "Unmute microphone"
 msgstr "[Ùñmùté mïçröphöñéxxx]"
 
-#: ui/shared/views/CallLobbyView.cpp:458
+#: ui/shared/views/CallLobbyView.cpp:455
 #: ui/shared/views/CallOverlayWidget.cpp:989
 #: ui/windows/src/Win32Taskbar.cpp:429
 msgid "Turn camera off"
 msgstr "[Tùrñ çàmérà öffxxx]"
 
-#: ui/shared/views/CallLobbyView.cpp:459
+#: ui/shared/views/CallLobbyView.cpp:456
 #: ui/shared/views/CallOverlayWidget.cpp:988
 #: ui/windows/src/Win32Taskbar.cpp:429
 msgid "Turn camera on"
@@ -2391,7 +2391,7 @@ msgid "Or the recovery passphrase you chose instead"
 msgstr "[Ör thé réçövéry pàssphràsé yöù çhösé ïñstéàdxxxxxxxx]"
 
 #: ui/shared/views/EncryptionSetupOverlay.cpp:1377
-#: ui/shared/views/SettingsView.cpp:310
+#: ui/shared/views/SettingsView.cpp:317
 msgid "Reset digital identity?"
 msgstr "[Rését dïgïtàl ïdéñtïty?xxxx]"
 
@@ -4159,7 +4159,7 @@ msgstr "[Vïéw rööm àvàtàrxxx]"
 
 #: ui/shared/views/RoomInfoPanel.cpp:80
 #: ui/shared/views/RoomSettingsView.cpp:367
-#: ui/shared/views/settings/MediaSection.cpp:223
+#: ui/shared/views/settings/MediaSection.cpp:217
 msgid "Media"
 msgstr "[Médïàx]"
 
@@ -4394,7 +4394,7 @@ msgstr "[Ïñvïté-öñlyxx]"
 msgid "Restricted"
 msgstr "[Réstrïçtédxx]"
 
-#: ui/shared/views/RoomListView.cpp:1607 ui/shared/views/SettingsView.cpp:292
+#: ui/shared/views/RoomListView.cpp:1607 ui/shared/views/SettingsView.cpp:299
 msgid "Clear"
 msgstr "[Çléàrx]"
 
@@ -4760,42 +4760,42 @@ msgstr "[Àböùtx]"
 msgid "Advanced"
 msgstr "[Àdvàñçédx]"
 
-#: ui/shared/views/SettingsView.cpp:268
+#: ui/shared/views/SettingsView.cpp:275
 msgid "Log out?"
 msgstr "[Lög öùt?x]"
 
-#: ui/shared/views/SettingsView.cpp:269
+#: ui/shared/views/SettingsView.cpp:276
 msgid "You will need to sign in again to access your messages."
 msgstr "[Yöù wïll ñééd tö sïgñ ïñ àgàïñ tö àççéss yöùr méssàgés.xxxxxxxxxxx]"
 
-#: ui/shared/views/SettingsView.cpp:270
+#: ui/shared/views/SettingsView.cpp:277
 #: ui/shared/views/settings/AccountSection.cpp:1060
 msgid "Log Out"
 msgstr "[Lög Öùtx]"
 
-#: ui/shared/views/SettingsView.cpp:286
+#: ui/shared/views/SettingsView.cpp:293
 msgid "Clear all caches?"
 msgstr "[Çléàr àll çàçhés?xxx]"
 
-#: ui/shared/views/SettingsView.cpp:287
+#: ui/shared/views/SettingsView.cpp:294
 msgid "Deletes all downloaded media and cached message history for this account, and closes open tabs and pop-out windows. Your rooms and messages reload from the server afterwards. Your sign-in and message keys are kept, so you stay logged in and confirmed."
 msgstr "[Délétés àll döwñlöàdéd médïà àñd çàçhéd méssàgé hïstöry för thïs àççöùñt, àñd çlösés öpéñ tàbs àñd pöp-öùt wïñdöws. Yöùr rööms àñd méssàgés rélöàd fröm thé sérvér àftérwàrds. Yöùr sïgñ-ïñ àñd méssàgé kéys àré képt, sö yöù stày löggéd ïñ àñd çöñfïrméd.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/views/SettingsView.cpp:311
+#: ui/shared/views/SettingsView.cpp:318
 msgid "Only do this if you've lost your recovery key and have no other signed-in device. Messages you can't read now will stay unreadable, and your other devices and the people you chat with will need to confirm you again. You'll get a new recovery key right after."
 msgstr "[Öñly dö thïs ïf yöù'vé löst yöùr réçövéry kéy àñd hàvé ñö öthér sïgñéd-ïñ dévïçé. Méssàgés yöù çàñ't réàd ñöw wïll stày ùñréàdàblé, àñd yöùr öthér dévïçés àñd thé péöplé yöù çhàt wïth wïll ñééd tö çöñfïrm yöù àgàïñ. Yöù'll gét à ñéw réçövéry kéy rïght àftér.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]"
 
-#: ui/shared/views/SettingsView.cpp:316
+#: ui/shared/views/SettingsView.cpp:323
 #: ui/shared/views/settings/FontsEditor.cpp:284
 msgid "Reset"
 msgstr "[Résétx]"
 
-#: ui/shared/views/SettingsView.cpp:1319
+#: ui/shared/views/SettingsView.cpp:1343
 #, c++-format
 msgid "Could not add keyword \"{0}\""
 msgstr "[Çöùld ñöt àdd kéywörd \"{0}\"xxxxx]"
 
-#: ui/shared/views/SettingsView.cpp:1337
+#: ui/shared/views/SettingsView.cpp:1361
 #, c++-format
 msgid "Could not remove keyword \"{0}\""
 msgstr "[Çöùld ñöt rémövé kéywörd \"{0}\"xxxxxx]"
@@ -6176,9 +6176,9 @@ msgstr "[Föñtx]"
 #: ui/shared/views/settings/FontFamilyPicker.cpp:42
 #: ui/shared/views/settings/FontFamilyPicker.cpp:63
 #: ui/shared/views/settings/MediaSection.cpp:29
-#: ui/shared/views/settings/MediaSection.cpp:254
-#: ui/shared/views/settings/MediaSection.cpp:259
-#: ui/shared/views/settings/MediaSection.cpp:269
+#: ui/shared/views/settings/MediaSection.cpp:248
+#: ui/shared/views/settings/MediaSection.cpp:253
+#: ui/shared/views/settings/MediaSection.cpp:263
 msgid "System default"
 msgstr "[Systém défàùltxx]"
 
@@ -6304,10 +6304,10 @@ msgstr "[Löw pöwér mödéxx]"
 
 #: ui/shared/views/settings/GeneralSection.cpp:142
 #: ui/shared/views/settings/LanguageGroup.cpp:13
+#: ui/shared/views/settings/MediaSection.cpp:268
 #: ui/shared/views/settings/MediaSection.cpp:274
-#: ui/shared/views/settings/MediaSection.cpp:279
-#: ui/shared/views/settings/MediaSection.cpp:332
-#: ui/shared/views/settings/MediaSection.cpp:333
+#: ui/shared/views/settings/MediaSection.cpp:307
+#: ui/shared/views/settings/MediaSection.cpp:309
 msgid "Auto"
 msgstr "[Àùtöx]"
 
@@ -6388,77 +6388,68 @@ msgstr "[Pörtùgùéséxx]"
 msgid "Portuguese (Brazil)"
 msgstr "[Pörtùgùésé (Bràzïl)xxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:127
+#: ui/shared/views/settings/MediaSection.cpp:126
 msgid "Preview off"
 msgstr "[Prévïéw öffxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:160
+#: ui/shared/views/settings/MediaSection.cpp:159
 msgid "Starting camera..."
 msgstr "[Stàrtïñg çàmérà...xxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:226
+#: ui/shared/views/settings/MediaSection.cpp:220
 #: ui/shared/views/settings/RoomMediaSection.cpp:55
 msgid "Media previews"
 msgstr "[Médïà prévïéwsxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:229
+#: ui/shared/views/settings/MediaSection.cpp:223
 #: ui/shared/views/settings/RoomMediaSection.cpp:60
 msgid "Always"
 msgstr "[Àlwàysx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:230
+#: ui/shared/views/settings/MediaSection.cpp:224
 msgid "In private rooms only"
 msgstr "[Ïñ prïvàté rööms öñlyxxxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:231
+#: ui/shared/views/settings/MediaSection.cpp:225
 #: ui/shared/views/settings/RoomMediaSection.cpp:61
 msgid "Never"
 msgstr "[Ñévérx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:238
+#: ui/shared/views/settings/MediaSection.cpp:232
 msgid "Pre-load full images while scrolling"
 msgstr "[Pré-löàd fùll ïmàgés whïlé sçröllïñgxxxxxxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:243
+#: ui/shared/views/settings/MediaSection.cpp:237
 msgid "Open images, videos and files in the system's default viewer"
 msgstr "[Öpéñ ïmàgés, vïdéös àñd fïlés ïñ thé systém's défàùlt vïéwérxxxxxxxxxxxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:249
+#: ui/shared/views/settings/MediaSection.cpp:243
 msgid "Audio devices"
 msgstr "[Àùdïö dévïçésxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:255
+#: ui/shared/views/settings/MediaSection.cpp:249
 msgid "Microphone"
 msgstr "[Mïçröphöñéxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:260
+#: ui/shared/views/settings/MediaSection.cpp:254
 msgid "Speaker"
 msgstr "[Spéàkérx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:264
+#: ui/shared/views/settings/MediaSection.cpp:258
 msgid "Camera"
 msgstr "[Çàméràx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:270
+#: ui/shared/views/settings/MediaSection.cpp:264
 msgid "Device"
 msgstr "[Dévïçéx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:275
+#: ui/shared/views/settings/MediaSection.cpp:270
 msgid "Resolution"
 msgstr "[Résölùtïöñxx]"
 
-#: ui/shared/views/settings/MediaSection.cpp:280
+#: ui/shared/views/settings/MediaSection.cpp:276
 msgid "Pixel format"
 msgstr "[Pïxél förmàtxx]"
-
-#: ui/shared/views/settings/MediaSection.cpp:288
-#: ui/shared/views/settings/MediaSection.cpp:377
-msgid "Preview"
-msgstr "[Prévïéwx]"
-
-#: ui/shared/views/settings/MediaSection.cpp:303
-msgid "Stop preview"
-msgstr "[Stöp prévïéwxx]"
 
 #: ui/shared/views/settings/MessageLayoutPreview.cpp:37
 #: ui/shared/views/settings/RoomListPreview.cpp:32

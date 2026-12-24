@@ -8318,9 +8318,6 @@ msgstr "Пристрій"
 msgid "Pixel format"
 msgstr "Формат пікселів"
 
-msgid "Preview"
-msgstr "Попередній перегляд"
-
 msgid "Preview off"
 msgstr "Перегляд вимкнено"
 
@@ -8329,6 +8326,3 @@ msgstr "Роздільна здатність"
 
 msgid "Starting camera..."
 msgstr "Запуск камери…"
-
-msgid "Stop preview"
-msgstr "Зупинити перегляд"

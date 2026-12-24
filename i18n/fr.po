@@ -7721,9 +7721,6 @@ msgstr "Périphérique"
 msgid "Pixel format"
 msgstr "Format de pixel"
 
-msgid "Preview"
-msgstr "Aperçu"
-
 msgid "Preview off"
 msgstr "Aperçu désactivé"
 
@@ -7732,6 +7729,3 @@ msgstr "Résolution"
 
 msgid "Starting camera..."
 msgstr "Démarrage de la caméra…"
-
-msgid "Stop preview"
-msgstr "Arrêter l'aperçu"
