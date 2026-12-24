@@ -508,14 +508,22 @@ CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id)
         return caps;
     }
 
+    const bool jpeg_ok = has_jpegdec();
     std::vector<std::pair<std::uint32_t, std::uint32_t>> dims;
     v4l2_fmtdesc fmt{};
     fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
     while (::ioctl(fd, VIDIOC_ENUM_FMT, &fmt) == 0)
     {
         std::string fourcc = fourcc_to_string(fmt.pixelformat);
-        if (!fourcc.empty() && std::find(caps.pixel_formats.begin(), caps.pixel_formats.end(),
-                                         fourcc) == caps.pixel_formats.end())
+        const bool supported = fourcc_to_gst_format(fourcc) != nullptr ||
+                               (jpeg_ok && (fourcc == "MJPG" || fourcc == "JPEG"));
+        if (!supported)
+        {
+            ++fmt.index;
+            continue;
+        }
+        if (std::find(caps.pixel_formats.begin(), caps.pixel_formats.end(), fourcc) ==
+            caps.pixel_formats.end())
         {
             caps.pixel_formats.push_back(fourcc);
         }
