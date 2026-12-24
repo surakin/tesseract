@@ -152,7 +152,9 @@ fn parse_block(text: &str) -> Option<String> {
     let mut has_markdown = !is_inline;
 
     if !has_markdown {
-        let mut pos = 0;
+        // The parser drops whitespace at the start and end of the message and
+        // at the end of each line. That alone isn't formatting.
+        let mut pos = text.len() - text.trim_start().len();
         for event in parser_events.iter().skip(1) {
             match event {
                 Event::Text(s) if text[pos..].starts_with(s.as_ref()) => {
@@ -160,6 +162,7 @@ fn parse_block(text: &str) -> Option<String> {
                     continue;
                 }
                 Event::HardBreak => {
+                    pos += text[pos..].len() - text[pos..].trim_start_matches([' ', '\t']).len();
                     if text[pos..].starts_with("\r\n") {
                         pos += 2;
                         continue;
@@ -179,13 +182,10 @@ fn parse_block(text: &str) -> Option<String> {
                 break;
             }
         }
-        // A trailing newline (or two, or a stray \r\n) at the very end of the
-        // message never gets its own HardBreak event — pulldown-cmark only
-        // emits breaks *between* lines, not after the last one — so `pos`
-        // legitimately stops short of `text.len()` for otherwise-plain text
-        // like "A\nA\nA\n". That's not markdown; only flag real leftover
-        // content the loop above didn't account for.
-        has_markdown |= !text[pos..].trim_end_matches(['\r', '\n']).is_empty();
+        // Nor is what trails the last line: pulldown-cmark only emits breaks
+        // *between* lines, so `pos` stops short of `text.len()` for plain
+        // text like "A\nA\nA\n". Only flag real content left over.
+        has_markdown |= !text[pos..].trim_end().is_empty();
     }
 
     if !has_markdown {
@@ -309,6 +309,30 @@ mod tests {
     #[test]
     fn plain_text_produces_no_html() {
         assert_eq!(to_html("hello world"), "");
+    }
+
+    #[test]
+    fn stray_whitespace_is_not_markdown() {
+        for text in [
+            "hello ",
+            "hello   ",
+            "hello\t",
+            " hello",
+            "  hello  ",
+            "hello \nworld",
+            "hello  \r\nworld ",
+            "hello\n ",
+            "\nhello",
+        ] {
+            assert_eq!(markdown_to_html(text).formatted_body, "", "{text:?}");
+        }
+    }
+
+    #[test]
+    fn markdown_with_stray_whitespace_is_still_markdown() {
+        for text in [" **hi** ", "**hi** \nthere", "    code", "a\\\nb"] {
+            assert_ne!(markdown_to_html(text).formatted_body, "", "{text:?}");
+        }
     }
 
     #[test]
