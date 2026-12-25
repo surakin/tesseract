@@ -5,6 +5,7 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- feat(ui): the IRC layout halves the room header to a single line with the avatar, name, last seen in a DM, and topic. Linux build + ctest 4103/4103
 - feat(composer): typing Markdown shows a preview of the message as it will appear. Linux release build, ctest
 - feat(composer): keyboard shortcuts for bold, italic, strikethrough, code, links and quotes. Linux release build, ctest
 - feat(composer): optional formatting buttons above the text field, off by default. Linux release build, ctest
