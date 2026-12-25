@@ -575,8 +575,11 @@ TEST_CASE("gallery feeds only apply to the room the gallery shows", "[roompane][
     f.pane().feed_gallery_live_("!r:x", img, false);
     f.pane().feed_gallery_prepend_batch_("!r:x", {img});
     f.pane().feed_gallery_reset_("!r:x", {img});
+    CHECK_FALSE(f.pane().gallery_open_for_("!r:x"));
 
     f.view->on_media_view_requested("!r:x");
+    CHECK(f.pane().gallery_open_for_("!r:x"));
+    CHECK_FALSE(f.pane().gallery_open_for_("!other:x"));
     f.pane().feed_gallery_live_("!other:x", img, false); // another room
     f.pane().feed_gallery_live_("!r:x", img, false);
     f.pane().feed_gallery_live_("!r:x", img, true);

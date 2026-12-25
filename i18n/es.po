@@ -7806,3 +7806,47 @@ msgstr "Ausente, visto por última vez {0}"
 
 msgid "Owner"
 msgstr "Propietario"
+
+#: ui/shared/views/ComposerPreviewPanel.cpp
+msgid "Preview · not sent"
+msgstr "Vista previa · no enviado"
+
+#: ui/shared/views/ComposerPreviewPanel.cpp
+msgid "Preview, not sent"
+msgstr "Vista previa, no enviado"
+
+#: ui/shared/views/settings/MessagesSection.cpp
+msgid "Show a formatting preview while typing"
+msgstr "Mostrar una vista previa del formato mientras escribes"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Bold"
+msgstr "Negrita"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Italic"
+msgstr "Cursiva"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Strikethrough"
+msgstr "Tachado"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Inline code"
+msgstr "Código en línea"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Code block"
+msgstr "Bloque de código"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Link"
+msgstr "Enlace"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Quote"
+msgstr "Cita"
+
+#: ui/shared/views/settings/MessagesSection.cpp
+msgid "Show formatting buttons"
+msgstr "Mostrar botones de formato"

@@ -259,6 +259,13 @@ public:
     bool withheld_insert(std::size_t idx, views::MessageRowData& row);
     bool withheld_update(std::size_t idx, views::MessageRowData& row);
     bool withheld_remove(std::size_t idx);
+    // A backward-pagination batch (oldest first) is older than every withheld
+    // row, so while any are held back it has to go below them, not into
+    // room_view_. Takes the rows and returns true in that case.
+    bool withheld_prepend(std::vector<views::MessageRowData>& rows);
+    // Show the withheld rows from `event_id` onward, for a jump to it.
+    // Returns false if it isn't one of them.
+    bool reveal_withheld_event(const std::string& event_id);
 
     // A weak handle to this pane itself. .lock() returns the live RoomPane*,
     // or nullptr once this pane is gone.
@@ -625,6 +632,10 @@ public:
     // event_room_id.
     void feed_gallery_reset_(const std::string& event_room_id,
                              std::vector<views::MessageRowData> rows);
+    // True when this pane's gallery is open for room_id, i.e. when
+    // feed_gallery_*_ would deliver. Lets a caller skip building rows the
+    // feed would discard.
+    bool gallery_open_for_(const std::string& room_id) const;
     // Read-only: the room the currently-open gallery is showing (empty if
     // closed). Lets ShellBase's tab-switch handler decide whether to
     // auto-close a gallery left open on a room the user is navigating away
@@ -812,6 +823,8 @@ private:
     views::RoomView* room_view_ = nullptr;
     views::MediaViewerOverlay* media_viewer_ = nullptr;
 
+    // Move the withheld rows from `start` to the end into room_view_.
+    void reveal_withheld_from_(std::size_t start);
     std::string room_id_;
     std::weak_ptr<AccountSession> owner_; // see Deps::owner
     bool has_owner_ = false;              // false: follows the active account

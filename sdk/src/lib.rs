@@ -364,6 +364,7 @@ pub mod ffi {
         pub membership_action: String,
         pub membership_target_user_id: String,
         pub membership_target_name: String,
+        pub membership_target_old_name: String,
         pub membership_target_avatar_url: String,
         pub membership_reason: String,
         pub room_name_new: String,

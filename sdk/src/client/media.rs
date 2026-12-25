@@ -251,18 +251,12 @@ pub(super) async fn emit_notification(
     if !should_notify {
         return;
     }
-    // Suppress events the user has already read. The server-side unread count
-    // is authoritative for historical/backfill events — old events delivered
-    // when the sync backfills inactive rooms, or replayed on restart — so for
-    // anything older than this sync session's start we still defer to it. But
-    // that count lags one sync cycle behind a just-sent read receipt, so a
-    // *live* message (newer than session start) must NOT consult it: otherwise
-    // the first message arriving right after a room is marked read is dropped
-    // while the count still reads zero. Push rules already cleared this event.
-    if ts < session_start_ms
-        && room.num_unread_notifications() == 0
-        && room.num_unread_mentions() == 0
-    {
+    // Only messages sent since this sync session started notify. Older ones are
+    // what arrived while the app wasn't running (or history the sync backfills
+    // for an inactive room): they could be from any time and come in no useful
+    // order, and the unread badges already show them. `ts` is the sender
+    // server's clock, so one running behind can lose a message just after start.
+    if ts < session_start_ms {
         return;
     }
     let room_name = room

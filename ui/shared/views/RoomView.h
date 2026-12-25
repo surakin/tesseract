@@ -19,6 +19,7 @@
 
 #include "BrandView.h"
 #include "ComposeBar.h"
+#include "ComposerPreviewPanel.h"
 #include "ConfirmDialog.h"
 #include "EmojiPicker.h"
 #include "MessageListView.h"
@@ -221,6 +222,13 @@ public:
     {
         return header_;
     }
+    // Who the composer's preview says is writing, for rooms where none of the
+    // user's own messages is loaded.
+    void set_own_identity_provider(std::function<ComposeBar::PreviewContext()> p)
+    {
+        own_identity_provider_ = std::move(p);
+    }
+
     ComposeBar* compose_bar() const
     {
         return compose_bar_;
@@ -1070,6 +1078,19 @@ private:
             f(*thread_view_->message_list());
         }
     }
+    // for_each_message_list_ plus the composer's preview. For what a message
+    // needs to be drawn; the preview gets no callbacks or players.
+    template <class F>
+    void for_each_drawing_list_(F&& f)
+    {
+        for_each_message_list_(f);
+        if (compose_bar_)
+        {
+            f(*compose_bar_->preview()->list());
+        }
+    }
+    ComposeBar::PreviewContext composer_preview_context_() const;
+    std::function<ComposeBar::PreviewContext()> own_identity_provider_;
     void apply_stored_message_list_providers_(MessageListView& ml);
     std::vector<std::function<void(MessageListView&)>> message_list_setups_;
     // Lazily created when the thread panel first opens. Owned by the tk

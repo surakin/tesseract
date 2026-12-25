@@ -8301,3 +8301,47 @@ msgstr ""
 #: client/src/emoji.cpp:187
 msgid "Flags"
 msgstr ""
+
+#: ui/shared/views/ComposerPreviewPanel.cpp
+msgid "Preview · not sent"
+msgstr ""
+
+#: ui/shared/views/ComposerPreviewPanel.cpp
+msgid "Preview, not sent"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp
+msgid "Show a formatting preview while typing"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Bold"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Italic"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Strikethrough"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Inline code"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Code block"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Link"
+msgstr ""
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Quote"
+msgstr ""
+
+#: ui/shared/views/settings/MessagesSection.cpp
+msgid "Show formatting buttons"
+msgstr ""

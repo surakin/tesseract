@@ -149,6 +149,7 @@ public:
     void on_my_knocks_updated(const std::vector<KnockedRoomInfo>& knocks) override;
     void on_sync_error(const std::string& context, const std::string& description,
                        bool soft_logout) override;
+    void on_server_reachability(bool reachable) override;
     void on_session_saved(const std::string& session_json) override;
     void on_backup_progress(const BackupProgress& progress) override;
     void on_enable_recovery_progress(uint8_t step, const std::string& recovery_key,

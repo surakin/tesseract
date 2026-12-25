@@ -105,6 +105,13 @@ public:
     // NativeTextArea::set_on_edit_last.
     void set_on_edit_last(std::function<bool()> cb);
 
+    // See NativeTextArea for these three.
+    std::pair<int, int> selection_byte_range() const;
+    void set_selection_byte_range(int start, int end);
+    void set_on_shortcut(NativeTextArea::ShortcutHandler cb);
+    void begin_edit_group();
+    void end_edit_group();
+
     void set_on_image_paste(NativeTextArea::ImagePasteHandler cb);
     void set_on_file_paste(NativeTextArea::FilePasteHandler cb);
     void set_image_resolver(std::function<const Image*(const std::string& uri)> cb);
@@ -281,6 +288,7 @@ private:
         std::function<void()> on_submit;
         std::optional<MentionColors> mention_colors;
         std::function<bool()> on_edit_last;
+        NativeTextArea::ShortcutHandler on_shortcut;
         NativeTextArea::ImagePasteHandler on_image_paste;
         NativeTextArea::FilePasteHandler on_file_paste;
         std::function<const Image*(const std::string&)> image_resolver;

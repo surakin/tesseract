@@ -2072,3 +2072,22 @@ TEST_CASE("blocks: a long run of blank leading spans is trimmed away", "[html_sp
     }
     CHECK(text == "hello");
 }
+
+TEST_CASE("html_to_blocks makes a top-level <hr> a rule block", "[html][blocks]")
+{
+    using tesseract::views::BodyBlock;
+    for (const char* html : {"<p>a</p><hr><p>b</p>", "<p>a</p>\n<hr />\n<p>b</p>"})
+    {
+        const auto blocks = tesseract::views::html_to_blocks(html);
+        REQUIRE(blocks.size() == 3);
+        CHECK(blocks[1].kind == BodyBlock::Kind::Rule);
+        CHECK(blocks[1].spans.empty());
+        CHECK(blocks[2].kind == BodyBlock::Kind::Paragraph);
+        REQUIRE_FALSE(blocks[2].spans.empty());
+        CHECK(blocks[2].spans.front().text.find('b') != std::string::npos);
+    }
+    // Inside a quote the quote carries on.
+    const auto quoted = tesseract::views::html_to_blocks("<blockquote>a<hr>b</blockquote>");
+    REQUIRE(quoted.size() == 1);
+    CHECK(quoted[0].kind == BodyBlock::Kind::Blockquote);
+}

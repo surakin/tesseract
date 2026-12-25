@@ -16,7 +16,7 @@ LicenseUrl: https://github.com/surakin/tesseract/blob/main/LICENSE
 ShortDescription: The native desktop Matrix client you always wanted.
 Description: >-
   Tesseract is a full-featured, truly native desktop Matrix client built on
-  the Matrix Rust SDK, with multi-account support and Sliding Sync.
+  the Matrix Rust SDK, with multi-account support and Simplified Sliding Sync (MSC4186).
 Moniker: tesseract-matrix
 Tags:
   - matrix

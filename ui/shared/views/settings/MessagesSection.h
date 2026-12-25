@@ -5,7 +5,8 @@
 // Groups:
 //   "Composer"      - checkboxes to replace text emoticons with emoji, send
 //                     Google Maps / OpenStreetMap links as m.location events,
-//                     and recompress images before sending
+//                     recompress images before sending and show the
+//                     formatting preview and buttons
 //   "Timeline"      - checkboxes for join/leave events, sender status emoji
 //                     and sender timezone difference
 //   "Link previews" - encrypted-room, bundled-preview and direct-fetch

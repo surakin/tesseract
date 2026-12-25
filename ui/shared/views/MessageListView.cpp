@@ -930,6 +930,7 @@ MessageRowData make_row_data(const tesseract::Event& ev, const std::string& my_u
         row.membership_action = mem.action;
         row.membership_target_user_id = mem.target_user_id;
         row.membership_target_name = mem.target_display_name;
+        row.membership_target_old_name = mem.target_old_display_name;
         row.membership_target_avatar_url = mem.target_avatar_url;
         row.membership_reason = mem.reason;
         break;
@@ -1261,6 +1262,7 @@ constexpr float kMsgListChipPadX = 10.0f;
 
 // Block-level rendering constants.
 constexpr float kSectionGap = 4.0f;        // vertical gap between body sections
+constexpr float kRulePad = 4.0f;           // above and below an <hr>
 constexpr float kBlockquoteIndent = 12.0f; // x-indent per blockquote nesting level
 constexpr float kBlockquoteBarW = 3.0f;    // width of the blockquote accent bar
 constexpr float kBlockquoteBarGap = 6.0f;  // gap between bar right edge and text
@@ -1577,6 +1579,27 @@ inline float receipt_reserve_width(const MessageRowData& m, tk::CanvasFactory& f
     return w;
 }
 
+namespace
+{
+// Local calendar day as yyyymmdd, so that days compare as numbers.
+long local_day(std::uint64_t timestamp_ms)
+{
+    const std::time_t t = static_cast<std::time_t>(timestamp_ms / 1000);
+    std::tm tm{};
+#if defined(_WIN32)
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    return (tm.tm_year + 1900) * 10000L + (tm.tm_mon + 1) * 100L + tm.tm_mday;
+}
+
+long today_day()
+{
+    return local_day(static_cast<std::uint64_t>(std::time(nullptr)) * 1000);
+}
+} // namespace
+
 std::string format_day_label(std::uint64_t timestamp_ms)
 {
     if (timestamp_ms == 0)
@@ -1701,11 +1724,14 @@ std::string membership_expanded_phrase_base(const MessageRowData& m)
     case A::AvatarRemoved:
         return tk::trf(tk::tr("{0} removed their avatar"), {t});
     case A::DisplayNameChanged:
-        // The old name isn't known here; the Matrix ID names who it was.
+        // Named by the old name; the Matrix ID when there was none.
         return tk::trf(tk::tr("{0} changed their display name to {1}"),
-                       {m.membership_target_user_id, t});
+                       {m.membership_target_old_name.empty() ? m.membership_target_user_id
+                                                             : m.membership_target_old_name,
+                        t});
     case A::DisplayNameRemoved:
-        return tk::trf(tk::tr("{0} removed their display name"), {t});
+        return tk::trf(tk::tr("{0} removed their display name"),
+                       {m.membership_target_old_name.empty() ? t : m.membership_target_old_name});
     case A::ProfileChanged:
         return tk::trf(tk::tr("{0} changed their display name and avatar"), {t});
     }
@@ -1984,6 +2010,49 @@ static bool is_virtual_event(MessageRowData::Kind k)
            k == Kind::StateEvent || k == Kind::RoomTopic;
 }
 
+bool is_day_separator_newer(const std::vector<MessageRowData>& msgs, std::size_t index)
+{
+    if (index >= msgs.size() || msgs[index].timestamp_ms == 0)
+    {
+        return true;
+    }
+    const long day = local_day(msgs[index].timestamp_ms);
+    const long today = today_day();
+    for (std::size_t i = 0; i < index; ++i)
+    {
+        const auto& r = msgs[i];
+        if (is_virtual_event(r.kind) || r.timestamp_ms == 0)
+        {
+            continue;
+        }
+        const long above = local_day(r.timestamp_ms);
+        if (above >= day && above <= today)
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+std::uint64_t latest_day_timestamp(const std::vector<MessageRowData>& msgs, std::size_t index)
+{
+    if (index >= msgs.size())
+    {
+        return 0;
+    }
+    const long today = today_day();
+    std::uint64_t latest = msgs[index].timestamp_ms;
+    for (std::size_t i = 0; i < index; ++i)
+    {
+        const std::uint64_t ts = msgs[i].timestamp_ms;
+        if (!is_virtual_event(msgs[i].kind) && ts > latest && local_day(ts) <= today)
+        {
+            latest = ts;
+        }
+    }
+    return latest;
+}
+
 // Kinds whose body/caption can be edited in place. Image/File/Video carry an
 // MSC2530 caption in `body` (rendered via `has_filename_caption`), editable
 // exactly like a text message. Audio/Voice are excluded: their cards never
@@ -2245,7 +2314,11 @@ std::string message_access_body(const MessageRowData& m)
         for (const auto& block : html_to_blocks(m.formatted_body))
         {
             std::string piece;
-            if (block.kind == BodyBlock::Kind::Table)
+            if (block.kind == BodyBlock::Kind::Rule)
+            {
+                piece = "---";
+            }
+            else if (block.kind == BodyBlock::Kind::Table)
             {
                 const auto& rows = block.table.rows;
                 const std::size_t cols = block.table.col_align.size();
@@ -2330,6 +2403,12 @@ public:
             }
         }
         return false;
+    }
+
+    bool day_separator_shown(std::size_t index) const
+    {
+        return has_content_before_next_separator(index) &&
+               tesseract::views::is_day_separator_newer(owner_.messages_, index);
     }
 
     // Thin delegates over owner_.messages_ — the actual logic lives in the
@@ -2604,6 +2683,19 @@ public:
         {
             ++b; // include that next content row
         }
+        // Out of date order, row i can also hide a separator far below it.
+        if (!is_virtual(msgs[i].kind) && msgs[i].timestamp_ms != 0)
+        {
+            const long day = local_day(msgs[i].timestamp_ms);
+            for (std::size_t j = b; j < n; ++j)
+            {
+                if (msgs[j].kind == MessageRowData::Kind::DaySeparator &&
+                    local_day(msgs[j].timestamp_ms) <= day)
+                {
+                    b = j + 1;
+                }
+            }
+        }
         lo = a;
         hi = b;
     }
@@ -2626,7 +2718,7 @@ public:
         using Kind = MessageRowData::Kind;
         if (m.kind == Kind::DaySeparator)
         {
-            return has_content_before_next_separator(index) ? kDaySepH : 0.0f;
+            return day_separator_shown(index) ? kDaySepH : 0.0f;
         }
         if (m.kind == Kind::ReadMarker)
         {
@@ -2801,7 +2893,7 @@ public:
         using Kind = MessageRowData::Kind;
         if (m.kind == Kind::DaySeparator)
         {
-            if (has_content_before_next_separator(index))
+            if (day_separator_shown(index))
             {
                 paint_day_separator(m, ctx, bounds);
             }
@@ -3622,14 +3714,15 @@ public:
 
             // Measure the "+N" overflow badge (if any) up front so the
             // cluster's full on-screen span is known before it is placed.
-            std::unique_ptr<tk::TextLayout> overflow_layout;
+            const tk::TextLayout* overflow_layout = nullptr;
             float overflow_pill_w = 0.0f;
             if (overflow > 0)
             {
                 tk::TextStyle st{};
                 st.role = tk::FontRole::UiSemibold;
-                overflow_layout =
-                    ctx.factory.build_text(std::string("+") + std::to_string(overflow), st);
+                char label[24];
+                std::snprintf(label, sizeof(label), "+%zu", overflow);
+                overflow_layout = cache_for(rp.index).overflow.get(ctx.factory, label, st);
                 if (overflow_layout)
                 {
                     overflow_pill_w = overflow_layout->measure().w + kMsgListChipPadX;
@@ -3743,8 +3836,10 @@ public:
                     {
                         tk::TextStyle ov_st{};
                         ov_st.role = tk::FontRole::UiSemibold;
-                        auto ov_layout = ctx.factory.build_text(
-                            std::string("+") + std::to_string(overflow), ov_st);
+                        char ov_label[24];
+                        std::snprintf(ov_label, sizeof(ov_label), "+%zu", overflow);
+                        const tk::TextLayout* ov_layout =
+                            cache_for(rp.index).overflow.get(ctx.factory, ov_label, ov_st);
                         if (ov_layout)
                         {
                             const float overflow_pill_w = ov_layout->measure().w + kMsgListChipPadX;
@@ -3870,7 +3965,8 @@ public:
             {
                 tk::TextStyle st{};
                 st.role = tk::FontRole::Timestamp;
-                auto layout = ctx.factory.build_text(ts, st);
+                const tk::TextLayout* layout =
+                    cache_for(rp.index).timestamp.get(ctx.factory, ts, st);
                 if (layout)
                 {
                     tk::Size sz = layout->measure();
@@ -4387,8 +4483,7 @@ public:
         switch (m.kind)
         {
         case Kind::DaySeparator:
-            return has_content_before_next_separator(index) ? format_day_label(m.timestamp_ms)
-                                                            : std::string{};
+            return day_separator_shown(index) ? format_day_label(m.timestamp_ms) : std::string{};
         case Kind::ReadMarker:
             return (!owner_.suppress_read_marker_ && has_content_after(index))
                        ? tk::tr("New messages")
@@ -7246,9 +7341,7 @@ private:
     // formatting change invalidates the cached layout).
     std::size_t hash_body(const MessageRowData& m) const
     {
-        std::size_t h = std::hash<std::string>{}(m.formatted_body);
-        std::size_t b = std::hash<std::string>{}(m.body);
-        std::size_t key = tk::hash_combine(h, b);
+        std::size_t key = m.body_hash();
         // When the renderer bakes a line prefix ("[HH:MM] <nick> ") into the
         // shaped body, that prefix text is part of what was shaped.
         const std::string pfx = row_renderer_ ? row_renderer_->body_prefix_key(m) : std::string{};
@@ -7352,6 +7445,17 @@ private:
                         int code_idx = 0;
                         for (auto& b : blocks)
                         {
+                            if (b.kind == BodyBlock::Kind::Rule)
+                            {
+                                SectionLayout sec;
+                                sec.kind = b.kind;
+                                sec.y_offset = y_off;
+                                sec.height = 2.0f * kRulePad + 1.0f;
+                                y_off += sec.height + kSectionGap;
+                                plain_all += "---\n";
+                                slot.sections.push_back(std::move(sec));
+                                continue;
+                            }
                             if (b.kind == BodyBlock::Kind::Table)
                             {
                                 TableGrid tg = compute_table_layout(b.table, w, f, body_style(w));
@@ -8100,6 +8204,14 @@ private:
                     total_h = sec.y_offset + sec.height;
                     continue;
                 }
+                if (sec.kind == BodyBlock::Kind::Rule)
+                {
+                    sec.origin = {x, y + sec.y_offset};
+                    ctx.canvas.fill_rect({x, y + sec.y_offset + kRulePad, w, 1.0f},
+                                         ctx.theme.palette.separator);
+                    total_h = sec.y_offset + sec.height;
+                    continue;
+                }
                 if (!sec.layout)
                 {
                     continue;
@@ -8715,8 +8827,35 @@ private:
         };
         std::vector<ReactionEntry> reactions;
 
+        // A short static label shaped once and reused across paints. The slot's
+        // style is fixed by its owner, so the text alone is the key.
+        struct TextSlot
+        {
+            std::string key;
+            std::unique_ptr<tk::TextLayout> layout;
+            const tk::TextLayout* get(tk::CanvasFactory& f, const std::string& text,
+                                      const tk::TextStyle& st)
+            {
+                if (!layout || key != text)
+                {
+                    layout = f.build_text(text, st);
+                    key = text;
+                }
+                return layout.get();
+            }
+            void reset()
+            {
+                key.clear();
+                layout.reset();
+            }
+        };
+        TextSlot timestamp; // hover / gutter timestamp (FontRole::Timestamp)
+        TextSlot overflow;  // "+N" read-receipt overflow (FontRole::UiSemibold)
+
         void clear()
         {
+            timestamp.reset();
+            overflow.reset();
             centered_avatar_offsets.clear();
             sender_key.clear();
             sender_col_w = -1;
@@ -9665,6 +9804,7 @@ void MessageListView::set_messages(std::vector<MessageRowData> msgs, bool room_s
         // room-list refresh happens to run.
         for (const auto& r : msgs)
         {
+            r.reset_body_hash();
             arm_live_location_expiry_(r);
         }
         messages_ = std::move(msgs);
@@ -9683,6 +9823,7 @@ void MessageListView::set_messages(std::vector<MessageRowData> msgs, bool room_s
             {
                 for (const auto& r : msgs)
                 {
+                    r.reset_body_hash();
                     arm_live_location_expiry_(r);
                 }
                 messages_ = std::move(msgs);
@@ -9765,6 +9906,7 @@ void MessageListView::insert_message(std::size_t index, MessageRowData msg)
         return;
     }
     index = std::min(index, messages_.size());
+    msg.reset_body_hash();
 
     const bool animated =
         msg.kind == MessageRowData::Kind::Video && (msg.video_autoplay || msg.video_gif);
@@ -9930,6 +10072,7 @@ void MessageListView::update_message(std::size_t index, MessageRowData msg)
                                msg.kind == MessageRowData::Kind::Location &&
                                messages_[index].event_id == msg.event_id;
     arm_live_location_expiry_(msg);
+    msg.reset_body_hash();
     messages_[index] = std::move(msg);
     if (touches_read_marker)
     {
@@ -11905,7 +12048,7 @@ MessageListView::DateBadge MessageListView::date_badge_() const
         return b;
     }
 
-    b.label = format_day_label(messages_[static_cast<std::size_t>(first)].timestamp_ms);
+    b.label = format_day_label(latest_day_timestamp(messages_, static_cast<std::size_t>(first)));
     if (b.label.empty())
     {
         return b;
@@ -11919,7 +12062,9 @@ MessageListView::DateBadge MessageListView::date_badge_() const
     // its place — mirrors RoomListView::sticky_header_()'s push math.
     for (int i = first + 1; std::cmp_less(i, messages_.size()); ++i)
     {
-        if (messages_[static_cast<std::size_t>(i)].kind == Kind::DaySeparator)
+        // A separator that isn't shown has no height and pushes nothing.
+        if (messages_[static_cast<std::size_t>(i)].kind == Kind::DaySeparator &&
+            row_world_rect(i).h > 0.0f)
         {
             const float next_y = row_world_rect(i).y;
             if (next_y < list_top + kDateBadgeH)
@@ -12034,6 +12179,7 @@ void MessageListView::prepend_messages(std::vector<MessageRowData> rows)
     const std::size_t n = rows.size();
     for (const auto& r : rows)
     {
+        r.reset_body_hash();
         arm_live_location_expiry_(r);
     }
     for (std::size_t i = 0; i < n; ++i)
@@ -12077,6 +12223,7 @@ void MessageListView::append_messages(std::vector<MessageRowData> rows)
     bool marker_changed = false;
     for (auto& row : rows)
     {
+        row.reset_body_hash();
         if (!is_virtual_event(row.kind))
         {
             marker_changed |=

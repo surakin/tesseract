@@ -213,6 +213,8 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
         show_room_join_leave_events = j.value("show_room_join_leave_events", false);
         show_deleted_messages = j.value("show_deleted_messages", true);
         show_sender_status_in_timeline = j.value("show_sender_status_in_timeline", false);
+        show_composer_preview = j.value("show_composer_preview", true);
+        show_formatting_buttons = j.value("show_formatting_buttons", false);
         show_sender_timezone_in_timeline = j.value("show_sender_timezone_in_timeline", false);
         auto_detect_timezone = j.value("auto_detect_timezone", false);
         animate_avatars = j.value("animate_avatars", true);
@@ -571,6 +573,8 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
         {"show_room_join_leave_events", show_room_join_leave_events},
         {"show_deleted_messages", show_deleted_messages},
         {"show_sender_status_in_timeline", show_sender_status_in_timeline},
+        {"show_composer_preview", show_composer_preview},
+        {"show_formatting_buttons", show_formatting_buttons},
         {"show_sender_timezone_in_timeline", show_sender_timezone_in_timeline},
         {"auto_detect_timezone", auto_detect_timezone},
         {"animate_avatars", animate_avatars},

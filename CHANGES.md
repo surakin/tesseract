@@ -6,6 +6,30 @@ Tagged releases summarize all changes since the previous tag.
 ## Unreleased
 
 - feat(ui): the IRC layout halves the room header to a single line with the avatar, name, last seen in a DM, and topic. Linux build + ctest 4103/4103
+- feat(composer): typing Markdown shows a preview of the message as it will appear. Linux release build, ctest
+- feat(composer): keyboard shortcuts for bold, italic, strikethrough, code, links and quotes. Linux release build, ctest
+- feat(composer): optional formatting buttons above the text field, off by default. Linux release build, ctest
+- fix(timeline): horizontal rules (`---`) are now drawn. Linux release build, ctest
+- fix(composer): mentions and custom emoji added while editing a message are now sent. Linux release build
+- fix(rooms): call rooms are never moved to the Inactive section. Qt6 build, ctest
+- fix(notifications): starting the app no longer shows notifications for messages sent while it was closed. Linux release build, cargo test
+- fix(timeline): late-arriving events no longer add repeated date separators such as a second "Yesterday". Linux release build, ctest
+- fix(timeline): older history no longer shows out of order after switching to a room with many messages. Linux release build, ctest
+- perf(timeline): scrolling a room re-hashes and re-shapes less text per frame. Linux release build, ctest 4108/4108
+- perf(timeline): opening a room no longer builds gallery rows when the media gallery is closed. Linux release build, ctest 4108/4108
+- perf(sdk): plain-text messages skip a redundant JSON parse. cargo test 1772/1772
+
+## v0.9.11 — 2026-12-20
+
+### Summary
+
+- fix(ui): the preview of a room you can join now widens with the window and wraps long room names. Linux Qt6 build
+- fix(tabs): prevent a crash when redrawing a room tab after its avatar leaves the cache. Linux Qt6 build, 9/9 tab bar tests
+- fix(security): update the Matrix SDK to 0.21.0, which fixes critical flaws in device verification, cross-signing and new encrypted rooms. cargo 1770/1770
+- fix(sync): the "cannot contact server" banner only shows when the homeserver really doesn't answer, not when a catch-up sync is slow. Linux release build, ctest 4102/4103 (one flaky, passes on rerun), cargo 1770/1770
+- fix(timeline): display-name changes now name the member by their old name and show their avatar, also in the profile panel opened from them. Linux release build, ctest 4102/4102, cargo 1770/1770
+- fix(windows): Windows users with accented user names no longer get a garbled folder in C:\Users holding their account data. Linux release build, ctest 4101/4101
+- fix(packs): the pickers no longer show an old-format copy of an image pack whose images are all in a newer pack shown alongside it. Linux release build, ctest 4290/4290, cargo 1836/1836
 - feat(room-info): change a member's power level from their context menu in the room info panel. Linux build + ctest 4093/4093
 - feat(room-info): the member list shows Owner, Admin, Moderator or custom power levels in colour when they differ from the room default. Linux build + ctest 4096/4096
 - build(macos): publishing a release now updates the Homebrew cask automatically. Workflow unrun

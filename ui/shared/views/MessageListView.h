@@ -13,6 +13,7 @@
 #include "tk/audio.h"
 #include "tk/canvas.h"
 #include "tk/controls.h"
+#include "tk/hash_combine.h"
 #include "tk/host.h"
 #include "tk/list_view.h"
 #include "tk/media_kind.h"
@@ -374,6 +375,7 @@ struct MessageRowData
     tesseract::MembershipAction membership_action = tesseract::MembershipAction::Joined;
     std::string membership_target_user_id;
     std::string membership_target_name;
+    std::string membership_target_old_name;   // before a display-name change; may be empty
     std::string membership_target_avatar_url; // mxc
     std::string membership_reason;            // free-text kick/ban/… reason; may be empty
 
@@ -420,6 +422,31 @@ struct MessageRowData
     {
         return std::min(gallery_items.size(), kMaxGalleryItems);
     }
+
+    // Hash of body + formatted_body, memoized so the body-layout cache lookup
+    // (every measure and paint of a row) does not rehash the whole text.
+    // MessageListView resets it whenever a row enters its model; code that
+    // edits body/formatted_body of a row it already owns must call
+    // reset_body_hash() itself.
+    std::size_t body_hash() const
+    {
+        if (!body_hash_valid_)
+        {
+            body_hash_ = tk::hash_combine(std::hash<std::string>{}(formatted_body),
+                                          std::hash<std::string>{}(body));
+            body_hash_valid_ = true;
+        }
+        return body_hash_;
+    }
+    void reset_body_hash() const
+    {
+        body_hash_valid_ = false;
+    }
+
+    // Memo storage for body_hash(); keep public so the struct stays an
+    // aggregate. Do not touch directly.
+    mutable std::size_t body_hash_ = 0;
+    mutable bool body_hash_valid_ = false;
 };
 
 // Who the IRC layout's emote line ("* <actor> waves") names. A forwarded
@@ -463,6 +490,14 @@ MapViewport next_map_viewport(const MessageRowData& old_row, const MessageRowDat
 // interleaved. Collapsed, a group shows one summary line per distinct
 // action (see membership_group_actions).
 bool is_membership_group_start(const std::vector<MessageRowData>& msgs, std::size_t index);
+// A timeline is not always in date order (events reach the homeserver late), so
+// the SDK's day separators can go back and forth. One is only worth showing if
+// its day is later than that of every row above it. Days after today are
+// ignored, so a wrong sender clock can't suppress all later separators.
+bool is_day_separator_newer(const std::vector<MessageRowData>& msgs, std::size_t index);
+// Timestamp of the latest day reached at or above `index`; what the floating
+// date label shows.
+std::uint64_t latest_day_timestamp(const std::vector<MessageRowData>& msgs, std::size_t index);
 // True for Membership rows, and for state rows adjacent to a Membership or state row.
 bool is_membership_group_member(const std::vector<MessageRowData>& msgs, std::size_t index);
 // Ban/kick-style actions, listed before presence actions in a group summary.

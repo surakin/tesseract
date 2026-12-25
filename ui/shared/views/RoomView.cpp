@@ -817,6 +817,22 @@ void RoomView::wire_internal_callbacks()
     // preview chips) stay below — see comments at each site.
     wire_message_list_callbacks_(message_list_);
 
+    compose_bar_->preview_context = [this]
+    {
+        return composer_preview_context_();
+    };
+    compose_bar_->preview_post_delayed = [this](int ms, std::function<void()> fn)
+    {
+        if (post_delayed_)
+        {
+            post_delayed_(ms, std::move(fn));
+        }
+        else
+        {
+            fn();
+        }
+    };
+
     // Forward compose callbacks that reach the shell.
     compose_bar_->on_size_changed = [this]
     {
@@ -2069,7 +2085,7 @@ void RoomView::set_avatar_provider(MessageListView::ImageProvider p)
     {
         receipt_popup_->set_image_provider(p);
     }
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_avatar_provider(p);
@@ -2079,7 +2095,7 @@ void RoomView::set_avatar_provider(MessageListView::ImageProvider p)
 void RoomView::set_image_provider(MessageListView::MediaImageProvider p)
 {
     stored_image_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_image_provider(stored_image_provider_);
@@ -2089,7 +2105,7 @@ void RoomView::set_image_provider(MessageListView::MediaImageProvider p)
 void RoomView::set_media_failed_provider(std::function<bool(const std::string&)> p)
 {
     stored_media_failed_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_media_failed_provider(stored_media_failed_provider_);
@@ -2099,7 +2115,7 @@ void RoomView::set_media_failed_provider(std::function<bool(const std::string&)>
 void RoomView::set_shortcode_provider(MessageListView::ShortcodeProvider p)
 {
     stored_shortcode_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_shortcode_provider(stored_shortcode_provider_);
@@ -2142,7 +2158,7 @@ void RoomView::set_voice_bytes_provider(MessageListView::VoiceBytesProvider p)
 void RoomView::set_repaint_requester(std::function<void()> f)
 {
     repaint_requester_ = std::move(f);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_repaint_requester(repaint_requester_);
@@ -2152,7 +2168,7 @@ void RoomView::set_repaint_requester(std::function<void()> f)
 void RoomView::set_post_delayed(std::function<void(int, std::function<void()>)> f)
 {
     post_delayed_ = std::move(f);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_post_delayed(post_delayed_);
@@ -2388,7 +2404,7 @@ void RoomView::set_video_fetch_provider(MessageListView::VideoFetchProvider f)
 void RoomView::set_mention_avatar_provider(MessageListView::MentionAvatarProvider p)
 {
     stored_mention_avatar_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_mention_avatar_provider(stored_mention_avatar_provider_);
@@ -2398,7 +2414,7 @@ void RoomView::set_mention_avatar_provider(MessageListView::MentionAvatarProvide
 void RoomView::set_mention_name_provider(MessageListView::MentionNameProvider p)
 {
     stored_mention_name_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_mention_name_provider(stored_mention_name_provider_);
@@ -2408,7 +2424,7 @@ void RoomView::set_mention_name_provider(MessageListView::MentionNameProvider p)
 void RoomView::set_mention_room_name_provider(MessageListView::MentionRoomNameProvider p)
 {
     stored_mention_room_name_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_mention_room_name_provider(stored_mention_room_name_provider_);
@@ -2418,7 +2434,7 @@ void RoomView::set_mention_room_name_provider(MessageListView::MentionRoomNamePr
 void RoomView::set_mention_room_avatar_provider(MessageListView::MentionRoomAvatarProvider p)
 {
     stored_mention_room_avatar_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_mention_room_avatar_provider(stored_mention_room_avatar_provider_);
@@ -2428,7 +2444,7 @@ void RoomView::set_mention_room_avatar_provider(MessageListView::MentionRoomAvat
 void RoomView::set_room_avatar_provider(MessageListView::RoomAvatarProvider p)
 {
     stored_room_avatar_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_room_avatar_provider(stored_room_avatar_provider_);
@@ -2929,6 +2945,29 @@ void RoomView::set_text_area_natural_height(float h)
     }
 }
 
+ComposeBar::PreviewContext RoomView::composer_preview_context_() const
+{
+    ComposeBar::PreviewContext who =
+        own_identity_provider_ ? own_identity_provider_() : ComposeBar::PreviewContext{};
+    // The user's latest loaded message carries this room's name and avatar.
+    if (message_list_)
+    {
+        const auto& rows = message_list_->messages();
+        for (auto it = rows.rbegin(); it != rows.rend(); ++it)
+        {
+            if (it->is_own && !it->sender_name.empty() && !it->has_profile())
+            {
+                who.sender_id = it->sender;
+                who.sender_name = it->sender_name;
+                who.avatar_url = it->sender_avatar_url;
+                break;
+            }
+        }
+    }
+    who.commands_apply = thread_panel_state_ != ThreadPanelState::Open;
+    return who;
+}
+
 void RoomView::set_current_text(std::string text)
 {
     if (compose_bar_)
@@ -3232,6 +3271,10 @@ void RoomView::set_thread_panel(ThreadPanelState state, const std::string& root_
     {
         repaint_requester_();
     }
+    if (compose_bar_)
+    {
+        compose_bar_->preview_context_changed();
+    }
 }
 
 // ── Pinned events ─────────────────────────────────────────────────────────
@@ -3351,7 +3394,8 @@ void RoomView::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
         return;
     }
 
-    const float compose_h = compose_bar_ ? compose_bar_->natural_height() : ComposeBar::kMinHeight;
+    const float compose_h =
+        compose_bar_ ? compose_bar_->measure(ctx, {bounds.w, bounds.h}).h : ComposeBar::kMinHeight;
 
     const float header_h =
         header_ ? header_->measure(ctx, {bounds.w, bounds.h}).h : RoomHeader::kHeight;

@@ -85,6 +85,29 @@ TEST_CASE("TabBar hides itself until there are two tabs", "[tk][tab_bar]")
     CHECK_FALSE(s.bar->visible());
 }
 
+TEST_CASE("TabBar looks up the avatar again after eviction", "[tk][tab_bar]")
+{
+    TabBarStage s;
+    const std::uint8_t pixel[] = {255, 255, 255, 255};
+    auto image = s.surface->factory().create_image_rgba(pixel, 1, 1);
+    REQUIRE(image);
+    int lookups = 0;
+    s.bar->add_tab("!a", "Alpha",
+                   [&]
+                   {
+                       ++lookups;
+                       return image.get();
+                   });
+    s.bar->add_tab("!b", "Beta", nullptr);
+    s.layout();
+    CHECK(lookups == 0);
+    s.paint();
+    CHECK(lookups == 1);
+    image.reset();
+    s.paint();
+    CHECK(lookups == 2);
+}
+
 TEST_CASE("TabBar first tab is active; remove keeps the active index sane", "[tk][tab_bar]")
 {
     TabBarStage s;

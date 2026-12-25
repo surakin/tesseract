@@ -172,6 +172,7 @@ pub(super) fn ffi_event_defaults() -> TimelineEvent {
         membership_action: String::new(),
         membership_target_user_id: String::new(),
         membership_target_name: String::new(),
+        membership_target_old_name: String::new(),
         membership_target_avatar_url: String::new(),
         membership_reason: String::new(),
         room_name_new: String::new(),
@@ -468,10 +469,20 @@ pub(super) fn resanitized_formatted_body(
     let Some(raw) = event_item.latest_json() else {
         return fallback;
     };
+    if !might_have_formatted_body(raw.json().get()) {
+        return fallback;
+    }
     let Ok(json) = serde_json::from_str::<serde_json::Value>(raw.json().get()) else {
         return fallback;
     };
     resanitized_formatted_body_from_json(&json, fallback, strip_profile_fallback)
+}
+
+/// Cheap pre-check for [`resanitized_formatted_body`]: an event whose raw JSON
+/// never mentions `formatted_body` cannot carry one, so the full parse is
+/// skipped and the Timeline's own body is used (plain-text messages).
+pub(super) fn might_have_formatted_body(raw_json: &str) -> bool {
+    raw_json.contains("formatted_body")
 }
 
 /// The JSON pointer to the content an event shows. For a replacement
@@ -1053,7 +1064,8 @@ pub(crate) fn forwarded_snippet_from_event_json(json: &str) -> Option<(String, S
         return None;
     }
     let shown = msc4553::display_event(&event)?;
-    let content: RoomMessageEventContent = serde_json::from_value(shown["content"].clone()).ok()?;
+    let content: RoomMessageEventContent =
+        serde::Deserialize::deserialize(&shown["content"]).ok()?;
     Some((
         message_snippet(&content.msgtype),
         message_snippet_html(&content.msgtype),
@@ -1393,7 +1405,7 @@ fn sanitized_html(content: &serde_json::Value) -> String {
 /// exactly as an ordinary message is. `None` when that content isn't a
 /// message the timeline shows; the caller then uses the typed content.
 fn forwarded_message_fields(view: &ForwardView) -> Option<TimelineEvent> {
-    let content: RoomMessageEventContent = serde_json::from_value(view.content.clone()).ok()?;
+    let content: RoomMessageEventContent = serde::Deserialize::deserialize(&view.content).ok()?;
     message_type_fields(
         &content.msgtype,
         &|_| sanitized_html(&view.content),
@@ -1403,7 +1415,7 @@ fn forwarded_message_fields(view: &ForwardView) -> Option<TimelineEvent> {
 
 /// Same for a forwarded sticker.
 fn forwarded_sticker_fields(view: &ForwardView) -> Option<TimelineEvent> {
-    let content: StickerEventContent = serde_json::from_value(view.content.clone()).ok()?;
+    let content: StickerEventContent = serde::Deserialize::deserialize(&view.content).ok()?;
     Some(sticker_fields(&content))
 }
 
@@ -2197,6 +2209,13 @@ pub(super) async fn timeline_item_to_ffi_opts(
             Some(c) => c.new.clone().unwrap_or_default(),
             None => sender_name.clone(),
         };
+        let target_old_name = name.and_then(|c| c.old.clone()).unwrap_or_default();
+        // A change that leaves the avatar alone shows the member's current one
+        // (the sender is the target of their own profile change).
+        let target_avatar_url = match avatar {
+            Some(c) => c.new.as_ref().map(|u| u.to_string()).unwrap_or_default(),
+            None => sender_avatar_url.clone(),
+        };
         return Some(TimelineEvent {
             room_id: room_id.to_owned(),
             msg_type: "m.room.member".to_owned(),
@@ -2213,10 +2232,8 @@ pub(super) async fn timeline_item_to_ffi_opts(
             membership_action: action.to_owned(),
             membership_target_user_id: p.user_id().to_string(),
             membership_target_name: target_name,
-            membership_target_avatar_url: avatar
-                .and_then(|c| c.new.as_ref())
-                .map(|u| u.to_string())
-                .unwrap_or_default(),
+            membership_target_old_name: target_old_name,
+            membership_target_avatar_url: target_avatar_url,
             timestamp: event_item.timestamp().get().into(),
             ..ffi_event_defaults()
         });
@@ -3170,7 +3187,21 @@ mod membership_action_tests {
 
 #[cfg(test)]
 mod resanitized_formatted_body_tests {
-    use super::resanitized_formatted_body_from_json;
+    use super::{might_have_formatted_body, resanitized_formatted_body_from_json};
+
+    #[test]
+    fn plain_text_event_skips_the_json_parse() {
+        let plain = r#"{"type":"m.room.message","content":{"msgtype":"m.text","body":"hi"}}"#;
+        assert!(!might_have_formatted_body(plain));
+    }
+
+    #[test]
+    fn formatted_and_edited_events_still_parse() {
+        let html = r#"{"content":{"body":"a","format":"org.matrix.custom.html","formatted_body":"<b>a</b>"}}"#;
+        let edit = r#"{"content":{"m.new_content":{"formatted_body":"<i>x</i>"}}}"#;
+        assert!(might_have_formatted_body(html));
+        assert!(might_have_formatted_body(edit));
+    }
 
     #[test]
     fn gallery_caption_html_is_sanitised() {
