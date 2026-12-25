@@ -528,6 +528,15 @@ void ShellBase::update_video_playback_suspension_()
     if (room_view_)
     {
         room_view_->set_message_list_video_suspended(should_suspend);
+        room_view_->call_lobby()->set_camera_suspended(should_suspend);
+    }
+    if (stats_settings_view_)
+    {
+        stats_settings_view_->set_camera_suspended(should_suspend);
+    }
+    if (should_suspend && main_app_)
+    {
+        main_app_->close_camera_overlay();
     }
 }
 

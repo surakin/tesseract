@@ -17,11 +17,60 @@
 
 #import <AVFoundation/AVFoundation.h>
 #import <CoreVideo/CoreVideo.h>
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
+
+namespace
+{
+
+std::string av_subtype_name(FourCharCode sub)
+{
+    switch (sub)
+    {
+    case kCMPixelFormat_422YpCbCr8_yuvs:
+        return "YUYV";
+    case kCMPixelFormat_422YpCbCr8:
+        return "UYVY";
+    case kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange:
+        return "NV12";
+    case kCVPixelFormatType_420YpCbCr8BiPlanarFullRange:
+        return "NV12F";
+    case kCMVideoCodecType_JPEG:
+    case kCMVideoCodecType_JPEG_OpenDML:
+        return "MJPG";
+    default:
+    {
+        char buf[5] = {
+            static_cast<char>((sub >> 24) & 0xFFu),
+            static_cast<char>((sub >> 16) & 0xFFu),
+            static_cast<char>((sub >> 8) & 0xFFu),
+            static_cast<char>(sub & 0xFFu),
+            '\0',
+        };
+        for (int i = 0; i < 4; ++i)
+        {
+            if (!std::isprint(static_cast<unsigned char>(buf[i])))
+            {
+                return {};
+            }
+        }
+        std::string name(buf);
+        while (!name.empty() && name.back() == ' ')
+        {
+            name.pop_back();
+        }
+        return name;
+    }
+    }
+}
+
+} // namespace
 
 // ---------------------------------------------------------------------------
 // Delegate object — receives frames from AVCaptureVideoDataOutput.
@@ -267,18 +316,16 @@ public:
 private:
     void start_session_()
     {
+        const auto& settings = tesseract::Settings::instance();
         AVCaptureDevice* device = nil;
+        if (!settings.camera_device_id.empty())
         {
-            const std::string& pref = tesseract::Settings::instance().camera_device_id;
-            if (!pref.empty())
-            {
-                NSString* uid = [NSString stringWithUTF8String:pref.c_str()];
-                device = [AVCaptureDevice deviceWithUniqueID:uid];
-            }
-            if (!device)
-            {
-                device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
-            }
+            NSString* uid = [NSString stringWithUTF8String:settings.camera_device_id.c_str()];
+            device = [AVCaptureDevice deviceWithUniqueID:uid];
+        }
+        if (!device)
+        {
+            device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
         }
         if (!device)
         {
@@ -296,7 +343,6 @@ private:
         }
 
         session_ = [[AVCaptureSession alloc] init];
-        session_.sessionPreset = AVCaptureSessionPreset640x480;
 
         if (![session_ canAddInput:input])
         {
@@ -306,6 +352,47 @@ private:
             return;
         }
         [session_ addInput:input];
+
+        std::uint32_t width = 640;
+        std::uint32_t height = 480;
+        const bool has_res = tk::parse_camera_resolution(settings.camera_resolution, width, height);
+
+        AVCaptureDeviceFormat* matched_fmt = nil;
+        if (has_res || !settings.camera_pixel_format.empty())
+        {
+            for (AVCaptureDeviceFormat* fmt in device.formats)
+            {
+                CMFormatDescriptionRef desc = fmt.formatDescription;
+                if (CMFormatDescriptionGetMediaType(desc) != kCMMediaType_Video)
+                {
+                    continue;
+                }
+                const CMVideoDimensions d = CMVideoFormatDescriptionGetDimensions(desc);
+                const bool res_ok = !has_res || (static_cast<std::uint32_t>(d.width) == width &&
+                                                 static_cast<std::uint32_t>(d.height) == height);
+                const FourCharCode sub = CMFormatDescriptionGetMediaSubType(desc);
+                const std::string fname = av_subtype_name(sub);
+                const bool fmt_ok =
+                    settings.camera_pixel_format.empty() || fname == settings.camera_pixel_format;
+                if (res_ok && fmt_ok)
+                {
+                    matched_fmt = fmt;
+                    break;
+                }
+            }
+        }
+
+        // Hold the lock until the session is running: unlocked any earlier,
+        // starting the session can put its preset's format back.
+        const bool locked = matched_fmt && [device lockForConfiguration:nil];
+        if (locked)
+        {
+            device.activeFormat = matched_fmt;
+        }
+        else
+        {
+            session_.sessionPreset = AVCaptureSessionPreset640x480;
+        }
 
         OSType pixel_fmt =
             delegate_->bgra_mode_ ? kCVPixelFormatType_32BGRA : kCVPixelFormatType_420YpCbCr8Planar;
@@ -319,6 +406,10 @@ private:
 
         if (![session_ canAddOutput:output])
         {
+            if (locked)
+            {
+                [device unlockForConfiguration];
+            }
             session_ = nil;
             report_error_(Error::Failed);
             return;
@@ -326,6 +417,10 @@ private:
         [session_ addOutput:output];
         add_observers_(device);
         [session_ startRunning];
+        if (locked)
+        {
+            [device unlockForConfiguration];
+        }
         running_ = true;
     }
 
@@ -385,6 +480,64 @@ std::unique_ptr<VideoCapture> make_video_capture_macos()
     // Permission denial is no longer a nullptr here: start() reports it as
     // Error::PermissionDenied so the UI can say why the camera is missing.
     return std::make_unique<VideoCaptureMacOS>();
+}
+
+CameraCapabilities probe_camera_capabilities_macos(const std::string& device_id)
+{
+    CameraCapabilities caps;
+    @autoreleasepool
+    {
+        AVCaptureDevice* device = nil;
+        if (!device_id.empty())
+        {
+            NSString* uid = [NSString stringWithUTF8String:device_id.c_str()];
+            device = [AVCaptureDevice deviceWithUniqueID:uid];
+        }
+        if (!device)
+        {
+            device = [AVCaptureDevice defaultDeviceWithMediaType:AVMediaTypeVideo];
+        }
+        if (!device)
+        {
+            return caps;
+        }
+
+        std::vector<std::pair<std::string, std::vector<std::pair<std::uint32_t, std::uint32_t>>>>
+            modes;
+        for (AVCaptureDeviceFormat* fmt in device.formats)
+        {
+            CMFormatDescriptionRef desc = fmt.formatDescription;
+            if (CMFormatDescriptionGetMediaType(desc) != kCMMediaType_Video)
+            {
+                continue;
+            }
+            const CMVideoDimensions d = CMVideoFormatDescriptionGetDimensions(desc);
+            const std::string name = av_subtype_name(CMFormatDescriptionGetMediaSubType(desc));
+            auto mode = std::find_if(modes.begin(), modes.end(),
+                                     [&](const auto& m)
+                                     {
+                                         return m.first == name;
+                                     });
+            if (mode == modes.end())
+            {
+                mode = modes.insert(modes.end(), {name, {}});
+            }
+            if (d.width > 0 && d.height > 0)
+            {
+                std::pair<std::uint32_t, std::uint32_t> dim{static_cast<std::uint32_t>(d.width),
+                                                            static_cast<std::uint32_t>(d.height)};
+                if (std::find(mode->second.begin(), mode->second.end(), dim) == mode->second.end())
+                {
+                    mode->second.push_back(dim);
+                }
+            }
+        }
+        for (auto& m : modes)
+        {
+            caps.formats.push_back({m.first, format_camera_resolutions(std::move(m.second))});
+        }
+    }
+    return caps;
 }
 
 } // namespace tk

@@ -28,14 +28,92 @@
 
 #include <gst/app/gstappsink.h>
 #include <gst/gst.h>
+#include <gst/video/video.h>
+
+#include <fcntl.h>
+#include <linux/videodev2.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
+#include <cstring>
 #include <mutex>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace
 {
+
+std::string fourcc_to_string(std::uint32_t f)
+{
+    char buf[5] = {
+        static_cast<char>(f & 0xFFu),
+        static_cast<char>((f >> 8) & 0xFFu),
+        static_cast<char>((f >> 16) & 0xFFu),
+        static_cast<char>((f >> 24) & 0xFFu),
+        '\0',
+    };
+    std::string s(buf);
+    while (!s.empty() && s.back() == ' ')
+    {
+        s.pop_back();
+    }
+    return s;
+}
+
+const char* fourcc_to_gst_format(const std::string& fourcc)
+{
+    struct Map
+    {
+        const char* v4l2;
+        const char* gst;
+    };
+    static constexpr Map kMap[] = {
+        {"YUYV", "YUY2"}, {"YU12", "I420"}, {"YV12", "YV12"}, {"NV12", "NV12"},
+        {"NV21", "NV21"}, {"UYVY", "UYVY"}, {"RGB3", "RGB"},  {"BGR3", "BGR"},
+    };
+    for (const auto& entry : kMap)
+    {
+        if (fourcc == entry.v4l2)
+        {
+            return entry.gst;
+        }
+    }
+    return nullptr;
+}
+
+bool has_jpegdec()
+{
+    GstElementFactory* f = gst_element_factory_find("jpegdec");
+    if (!f)
+    {
+        return false;
+    }
+    gst_object_unref(f);
+    return true;
+}
+
+std::string fourcc_to_gst_caps(const std::string& fourcc, std::uint32_t width, std::uint32_t height)
+{
+    if (fourcc == "MJPG" || fourcc == "JPEG")
+    {
+        if (!has_jpegdec())
+        {
+            return {};
+        }
+        return "image/jpeg,width=" + std::to_string(width) + ",height=" + std::to_string(height) +
+               ";image/jpeg ! jpegdec ! ";
+    }
+    if (const char* gst_fmt = fourcc_to_gst_format(fourcc))
+    {
+        return std::string("video/x-raw,format=") + gst_fmt + ",width=" + std::to_string(width) +
+               ",height=" + std::to_string(height) + ";video/x-raw ! ";
+    }
+    return {};
+}
 
 class VideoCaptureGst : public tk::VideoCapture
 {
@@ -54,29 +132,41 @@ public:
         clear_error_();
 
         const char* format = bgra_mode_ ? "BGRA" : "I420";
+        const auto& settings = tesseract::Settings::instance();
+        const std::string& cam_pref = settings.camera_device_id;
+
+        std::uint32_t width = 640;
+        std::uint32_t height = 480;
+        tk::parse_camera_resolution(settings.camera_resolution, width, height);
+
         // Build pipeline with a named v4l2src; set the device property
         // programmatically after parsing to avoid pipeline injection.
+        // Auto captures raw video, except on an MJPG-only camera, which has
+        // none to give.
+        std::string pixel_format = settings.camera_pixel_format;
+        if (pixel_format.empty())
+        {
+            pixel_format = tk::probe_camera_capabilities_gst(cam_pref).capture_format({});
+        }
+        const std::string caps_prefix =
+            pixel_format.empty() ? std::string{} : fourcc_to_gst_caps(pixel_format, width, height);
         gchar* desc =
-            g_strdup_printf("v4l2src name=cam_src ! videoconvert ! videoscale ! "
-                            "video/x-raw,format=%s,width=640,height=480 ! "
+            g_strdup_printf("v4l2src name=cam_src ! %svideoconvert ! videoscale ! "
+                            "video/x-raw,format=%s,width=%u,height=%u ! "
                             "appsink name=vsink emit-signals=true max-buffers=2 drop=true",
-                            format);
+                            caps_prefix.c_str(), format, width, height);
 
         GError* err = nullptr;
         pipeline_ = gst_parse_launch(desc, &err);
         g_free(desc);
 
-        if (pipeline_)
+        if (pipeline_ && !cam_pref.empty())
         {
-            const std::string& cam_pref = tesseract::Settings::instance().camera_device_id;
-            if (!cam_pref.empty())
+            GstElement* src_elem = gst_bin_get_by_name(GST_BIN(pipeline_), "cam_src");
+            if (src_elem)
             {
-                GstElement* src_elem = gst_bin_get_by_name(GST_BIN(pipeline_), "cam_src");
-                if (src_elem)
-                {
-                    g_object_set(src_elem, "device", cam_pref.c_str(), nullptr);
-                    gst_object_unref(src_elem);
-                }
+                g_object_set(src_elem, "device", cam_pref.c_str(), nullptr);
+                gst_object_unref(src_elem);
             }
         }
 
@@ -262,15 +352,20 @@ private:
         }
 
         GstCaps* caps = gst_sample_get_caps(sample);
-        GstStructure* s = gst_caps_get_structure(caps, 0);
-        int width = 0, height = 0;
-        gst_structure_get_int(s, "width", &width);
-        gst_structure_get_int(s, "height", &height);
-
         GstBuffer* buf = gst_sample_get_buffer(sample);
-        GstMapInfo map;
-        if (gst_buffer_map(buf, &map, GST_MAP_READ))
+        GstVideoInfo info;
+        if (!caps || !buf || !gst_video_info_from_caps(&info, caps))
         {
+            gst_sample_unref(sample);
+            return GST_FLOW_OK;
+        }
+
+        GstVideoFrame vframe;
+        if (gst_video_frame_map(&vframe, &info, buf, GST_MAP_READ))
+        {
+            const auto w = static_cast<std::uint32_t>(GST_VIDEO_INFO_WIDTH(&info));
+            const auto h = static_cast<std::uint32_t>(GST_VIDEO_INFO_HEIGHT(&info));
+
             if (self->bgra_mode_)
             {
                 tk::VideoCapture::BgraCallback bgra_cb;
@@ -278,12 +373,26 @@ private:
                     std::lock_guard<std::mutex> lk(self->mu_);
                     bgra_cb = self->bgra_callback_;
                 }
-                // GStreamer BGRA appsink: packed, stride = width*4 for
-                // the constrained 640x480 format we requested.
-                if (bgra_cb)
+                if (bgra_cb && w > 0 && h > 0)
                 {
-                    bgra_cb(map.data, static_cast<std::uint32_t>(width),
-                            static_cast<std::uint32_t>(height));
+                    const auto* src =
+                        static_cast<const std::uint8_t*>(GST_VIDEO_FRAME_PLANE_DATA(&vframe, 0));
+                    const auto stride =
+                        static_cast<std::size_t>(GST_VIDEO_FRAME_PLANE_STRIDE(&vframe, 0));
+                    const std::size_t row_bytes = static_cast<std::size_t>(w) * 4;
+                    if (stride == row_bytes)
+                    {
+                        bgra_cb(src, w, h);
+                    }
+                    else
+                    {
+                        std::vector<std::uint8_t> tight(row_bytes * h);
+                        for (std::uint32_t y = 0; y < h; ++y)
+                        {
+                            std::memcpy(tight.data() + y * row_bytes, src + y * stride, row_bytes);
+                        }
+                        bgra_cb(tight.data(), w, h);
+                    }
                 }
             }
             else
@@ -293,27 +402,24 @@ private:
                     std::lock_guard<std::mutex> lk(self->mu_);
                     cb = self->callback_;
                 }
-                if (cb)
+                if (cb && w > 0 && h > 0)
                 {
-                    const auto w = static_cast<std::uint32_t>(width);
-                    const auto h = static_cast<std::uint32_t>(height);
-                    const std::uint32_t stride_y = w;
-                    const std::uint32_t stride_uv = (w + 1) / 2;
-                    const std::uint32_t h_uv = (h + 1) / 2;
-
                     tk::VideoCapture::Frame f{};
-                    f.y = map.data;
-                    f.u = map.data + stride_y * h;
-                    f.v = map.data + stride_y * h + stride_uv * h_uv;
+                    f.y = static_cast<const std::uint8_t*>(GST_VIDEO_FRAME_PLANE_DATA(&vframe, 0));
+                    f.u = static_cast<const std::uint8_t*>(GST_VIDEO_FRAME_PLANE_DATA(&vframe, 1));
+                    f.v = static_cast<const std::uint8_t*>(GST_VIDEO_FRAME_PLANE_DATA(&vframe, 2));
                     f.width = w;
                     f.height = h;
-                    f.stride_y = stride_y;
-                    f.stride_u = stride_uv;
-                    f.stride_v = stride_uv;
+                    f.stride_y =
+                        static_cast<std::uint32_t>(GST_VIDEO_FRAME_PLANE_STRIDE(&vframe, 0));
+                    f.stride_u =
+                        static_cast<std::uint32_t>(GST_VIDEO_FRAME_PLANE_STRIDE(&vframe, 1));
+                    f.stride_v =
+                        static_cast<std::uint32_t>(GST_VIDEO_FRAME_PLANE_STRIDE(&vframe, 2));
                     cb(f);
                 }
             }
-            gst_buffer_unmap(buf, &map);
+            gst_video_frame_unmap(&vframe);
         }
 
         gst_sample_unref(sample);
@@ -344,6 +450,74 @@ std::unique_ptr<VideoCapture> make_video_capture_gst()
     }
     gst_object_unref(f);
     return std::make_unique<VideoCaptureGst>();
+}
+
+CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id)
+{
+    CameraCapabilities caps;
+    const char* path = device_id.empty() ? "/dev/video0" : device_id.c_str();
+
+    int fd = ::open(path, O_RDONLY | O_NONBLOCK);
+    if (fd < 0)
+    {
+        return caps;
+    }
+
+    const bool jpeg_ok = has_jpegdec();
+    caps.auto_uses_compressed = false;
+    v4l2_fmtdesc fmt{};
+    fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    while (::ioctl(fd, VIDIOC_ENUM_FMT, &fmt) == 0)
+    {
+        std::string fourcc = fourcc_to_string(fmt.pixelformat);
+        const bool supported = fourcc_to_gst_format(fourcc) != nullptr ||
+                               (jpeg_ok && (fourcc == "MJPG" || fourcc == "JPEG"));
+        if (!supported)
+        {
+            ++fmt.index;
+            continue;
+        }
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> dims;
+
+        v4l2_frmsizeenum fsize{};
+        fsize.pixel_format = fmt.pixelformat;
+        while (::ioctl(fd, VIDIOC_ENUM_FRAMESIZES, &fsize) == 0)
+        {
+            if (fsize.type == V4L2_FRMSIZE_TYPE_DISCRETE)
+            {
+                std::pair<std::uint32_t, std::uint32_t> d{fsize.discrete.width,
+                                                          fsize.discrete.height};
+                if (std::find(dims.begin(), dims.end(), d) == dims.end())
+                {
+                    dims.push_back(d);
+                }
+            }
+            else if (fsize.type == V4L2_FRMSIZE_TYPE_STEPWISE ||
+                     fsize.type == V4L2_FRMSIZE_TYPE_CONTINUOUS)
+            {
+                static constexpr std::pair<std::uint32_t, std::uint32_t> kCommon[] = {
+                    {320, 240}, {640, 480}, {800, 600}, {1280, 720}, {1920, 1080},
+                };
+                for (const auto& c : kCommon)
+                {
+                    if (c.first >= fsize.stepwise.min_width &&
+                        c.first <= fsize.stepwise.max_width &&
+                        c.second >= fsize.stepwise.min_height &&
+                        c.second <= fsize.stepwise.max_height &&
+                        std::find(dims.begin(), dims.end(), c) == dims.end())
+                    {
+                        dims.push_back(c);
+                    }
+                }
+                break;
+            }
+            ++fsize.index;
+        }
+        caps.formats.push_back({fourcc, format_camera_resolutions(std::move(dims))});
+        ++fmt.index;
+    }
+    ::close(fd);
+    return caps;
 }
 
 } // namespace tk

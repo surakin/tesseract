@@ -96,6 +96,10 @@ SettingsView::SettingsView()
                 se->flush();
             }
             hide_status_emoji_picker_();
+            if (media_)
+            {
+                media_->stop_camera_preview();
+            }
             if (on_close)
             {
                 on_close();
@@ -240,6 +244,17 @@ SettingsView::SettingsView()
             }
             hide_status_emoji_picker_();
         }
+        if (media_)
+        {
+            if (idx == kMediaTabIdx)
+            {
+                media_->start_camera_preview();
+            }
+            else
+            {
+                media_->stop_camera_preview();
+            }
+        }
         if (on_tab_changed)
         {
             on_tab_changed();
@@ -323,6 +338,10 @@ SettingsView::SettingsView()
     {
         tabs_->set_tab_visible(kAdvancedTabIdx, true);
         tabs_->select(kAdvancedTabIdx);
+        if (media_)
+        {
+            media_->stop_camera_preview();
+        }
         if (on_tab_changed)
         {
             on_tab_changed();
@@ -404,6 +423,14 @@ void SettingsView::react_locally_(SettingKey key)
         break;
     case SettingKey::Language:
         set_language_restart_pending(s.language != tesseract::launch_language());
+        break;
+    case SettingKey::Camera:
+    case SettingKey::CameraResolution:
+    case SettingKey::CameraPixelFormat:
+        if (media_)
+        {
+            media_->camera_panel()->apply_change(key);
+        }
         break;
     default:
         break;
@@ -613,7 +640,10 @@ void SettingsView::load_device_lists()
     const auto& s = tesseract::Settings::instance();
     set_selected_audio_input(s.audio_input_device_id);
     set_selected_audio_output(s.audio_output_device_id);
-    set_selected_camera(s.camera_device_id);
+    if (media_)
+    {
+        media_->camera_panel()->refresh();
+    }
 }
 
 void SettingsView::load_persisted_settings()
@@ -1538,6 +1568,7 @@ void SettingsView::set_signed_out_mode(bool on)
     }
     if (on)
     {
+        stop_camera_preview();
         tabs_->select(kGeneralTabIdx);
     }
 }
@@ -1549,9 +1580,34 @@ bool SettingsView::tab_visible(int idx) const
 
 void SettingsView::show_appearance_section()
 {
+    stop_camera_preview();
     if (tabs_)
     {
         tabs_->select(kAppearanceTabIdx);
+    }
+}
+
+void SettingsView::start_camera_preview_if_media_tab()
+{
+    if (tabs_ && tabs_->selected_idx() == kMediaTabIdx && media_)
+    {
+        media_->start_camera_preview();
+    }
+}
+
+void SettingsView::set_camera_suspended(bool suspended)
+{
+    if (media_)
+    {
+        media_->camera_panel()->set_suspended(suspended);
+    }
+}
+
+void SettingsView::stop_camera_preview()
+{
+    if (media_)
+    {
+        media_->stop_camera_preview();
     }
 }
 

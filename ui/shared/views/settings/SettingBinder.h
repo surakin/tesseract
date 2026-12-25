@@ -67,6 +67,8 @@ enum class SettingKey
     AudioInput,
     AudioOutput,
     Camera,
+    CameraResolution,
+    CameraPixelFormat,
     SendPresence,
     SendMapsAsLocation,
     AutoReplaceEmoticons,

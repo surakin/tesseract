@@ -6114,3 +6114,24 @@ msgstr "Sitat"
 #: ui/shared/views/settings/MessagesSection.cpp
 msgid "Show formatting buttons"
 msgstr "Vis formateringsknapper"
+
+msgid "Audio devices"
+msgstr "Lydenheter"
+
+msgid "Camera settings"
+msgstr "Kamerainnstillinger"
+
+msgid "Device"
+msgstr "Enhet"
+
+msgid "Pixel format"
+msgstr "Pikselformat"
+
+msgid "Preview off"
+msgstr "Forhåndsvisning av"
+
+msgid "Resolution"
+msgstr "Oppløsning"
+
+msgid "Starting camera..."
+msgstr "Starter kamera…"

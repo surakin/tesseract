@@ -6,9 +6,33 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace tk
 {
+
+struct CameraFormat
+{
+    std::string pixel_format;             // e.g. "MJPG", "YUYV"; may be empty
+    std::vector<std::string> resolutions; // e.g. "640x480", "1280x720"
+};
+
+struct CameraCapabilities
+{
+    std::vector<CameraFormat> formats;
+    // False where the Auto pixel format only captures raw video, so sizes
+    // that exist only compressed (MJPG) must not be offered under Auto.
+    bool auto_uses_compressed = true;
+
+    // Named formats, in probe order.
+    std::vector<std::string> pixel_formats() const;
+    // Sizes available for `pixel_format`; empty means Auto.
+    std::vector<std::string> resolutions_for(const std::string& pixel_format) const;
+    // The format to capture in when `pixel_format` is stored: that format, or
+    // under a raw-only Auto, MJPG for a camera that offers nothing else.
+    std::string capture_format(const std::string& pixel_format) const;
+};
 
 // Per-platform camera capture abstraction. Mirrors tk::AudioCapture in structure.
 // Delivers raw I420 frames at ~30fps from the default camera device.
@@ -88,6 +112,11 @@ public:
     // Platform factory — returns nullptr if no camera device is present.
     static std::unique_ptr<VideoCapture> create();
 
+    // Probe supported resolutions and pixel formats for `device_id` (empty
+    // string = system default). Returns empty vectors when probing is
+    // unavailable on the current platform or the device is missing.
+    static CameraCapabilities probe_capabilities(const std::string& device_id);
+
     // Tests only: replace the platform factory used by create(). Pass an
     // empty function to restore the real one.
     static void set_factory_for_testing(std::function<std::unique_ptr<VideoCapture>()> factory);
@@ -117,5 +146,13 @@ private:
 std::unique_ptr<VideoCapture> make_video_capture_gst();
 std::unique_ptr<VideoCapture> make_video_capture_macos();
 std::unique_ptr<VideoCapture> make_video_capture_win32();
+
+CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id);
+CameraCapabilities probe_camera_capabilities_macos(const std::string& device_id);
+CameraCapabilities probe_camera_capabilities_win32(const std::string& device_id);
+
+bool parse_camera_resolution(const std::string& s, std::uint32_t& w, std::uint32_t& h);
+std::vector<std::string>
+format_camera_resolutions(std::vector<std::pair<std::uint32_t, std::uint32_t>> dims);
 
 } // namespace tk

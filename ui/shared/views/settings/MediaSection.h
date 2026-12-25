@@ -1,18 +1,21 @@
 #pragma once
 
-// Settings panel section: "Media & Calls" tab. Two groups:
-//   "Media"                 - "Media previews" selector (MSC4278 media_previews:
-//                             off / private / on), "Pre-load full images while
-//                             scrolling" and "Open in the system viewer"
-//                             checkboxes
-//   "Audio & video devices" - microphone, speaker and camera selectors
+// Settings panel section: "Media & Calls" tab. Three groups:
+//   "Media"         - "Media previews" selector (MSC4278 media_previews:
+//                     off / private / on), "Pre-load full images while
+//                     scrolling" and "Open in the system viewer" checkboxes
+//   "Audio devices" - microphone and speaker selectors
+//   "Camera"        - camera device, resolution, and pixel format selectors,
+//                     plus a live camera preview while the tab is active
 // The MSC4278 row mirrors the global m.media_preview_config account-data event;
 // its change callback writes it back through the shell. Reads initial state
 // from Settings::instance().
 
+#include "CameraSettingsPanel.h"
 #include "SettingBinder.h"
 #include "SettingsPage.h"
 
+#include "platform/video_capture.h"
 #include "tk/combobox.h"
 #include "tk/controls.h"
 #include "tk/device_listing.h"
@@ -30,7 +33,7 @@ class MediaSection : public SettingsPage
 {
 public:
     explicit MediaSection(SettingBinder& binder);
-    ~MediaSection() override = default;
+    ~MediaSection() override;
 
     // ── Capture device selection ──────────────────────────────────────────
     // Populate combos. Prepends "System default" (value="") automatically.
@@ -38,6 +41,7 @@ public:
     void set_audio_input_devices(std::vector<tk::DeviceListing> devices);
     void set_audio_output_devices(std::vector<tk::DeviceListing> devices);
     void set_camera_devices(std::vector<tk::DeviceListing> devices);
+    void set_camera_capabilities(const tk::CameraCapabilities& caps);
 
     // Silently pre-select a value. Does not fire the binder. (The stored ids
     // are bound to Settings; these remain for shells that re-select after
@@ -45,6 +49,13 @@ public:
     void set_selected_audio_input(const std::string& id);
     void set_selected_audio_output(const std::string& id);
     void set_selected_camera(const std::string& id);
+    void set_selected_camera_resolution(const std::string& res);
+    void set_selected_camera_pixel_format(const std::string& fmt);
+
+    bool camera_preview_active() const;
+    void start_camera_preview();
+    void restart_camera_preview_if_active();
+    void stop_camera_preview();
 
     // ComboBox accessors used by tests to simulate user selections.
     tk::ComboBox* audio_input_combo() const
@@ -55,9 +66,21 @@ public:
     {
         return audio_output_combo_;
     }
+    CameraSettingsPanel* camera_panel() const
+    {
+        return camera_panel_;
+    }
     tk::ComboBox* camera_combo() const
     {
-        return camera_combo_;
+        return camera_panel_->camera_combo();
+    }
+    tk::ComboBox* camera_resolution_combo() const
+    {
+        return camera_panel_->resolution_combo();
+    }
+    tk::ComboBox* camera_pixel_format_combo() const
+    {
+        return camera_panel_->pixel_format_combo();
     }
 
 private:
@@ -67,7 +90,7 @@ private:
 
     tk::ComboBox* audio_input_combo_ = nullptr;
     tk::ComboBox* audio_output_combo_ = nullptr;
-    tk::ComboBox* camera_combo_ = nullptr;
+    CameraSettingsPanel* camera_panel_ = nullptr;
 };
 
 } // namespace tesseract::views

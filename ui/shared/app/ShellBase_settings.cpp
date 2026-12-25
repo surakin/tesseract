@@ -2010,7 +2010,6 @@ void ShellBase::configure_new_settings_view_(views::SettingsView& view)
             stats_settings_view_->request_relayout();
         }
     };
-    view.load_device_lists();
     view.set_server_info(server_info_);
 }
 
@@ -2018,6 +2017,7 @@ void ShellBase::populate_settings_view_(views::SettingsView& view)
 {
     view.set_account_info(my_display_name_, my_user_id_, my_avatar_url_);
     view.set_image_provider(make_avatar_image_provider_());
+    view.load_device_lists();
     view.load_persisted_settings();
     view.set_signed_out_mode(settings_from_login_());
     refresh_launch_at_login_pref_();

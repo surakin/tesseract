@@ -900,6 +900,10 @@ void ShellBase::start_search_index_stats_poll_()
 {
     search_stats_panel_open_ = true;
     refresh_search_index_stats_();
+    if (stats_settings_view_)
+    {
+        stats_settings_view_->start_camera_preview_if_media_tab();
+    }
     // The shell already computed the sizes once on open, so only arm the
     // next tick here rather than computing again.
     if (stats_settings_view_ && stats_settings_view_->storage_tab_selected())
@@ -917,6 +921,10 @@ void ShellBase::stop_search_index_stats_poll_()
     search_stats_panel_open_ = false;
     cancel_debounce_(DebounceSlot::SearchStats);
     cancel_debounce_(DebounceSlot::CacheSizes);
+    if (stats_settings_view_)
+    {
+        stats_settings_view_->stop_camera_preview();
+    }
 }
 
 void ShellBase::refresh_cache_sizes_poll_()

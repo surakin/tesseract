@@ -8199,3 +8199,24 @@ msgstr "Citação"
 #: ui/shared/views/settings/MessagesSection.cpp
 msgid "Show formatting buttons"
 msgstr "Mostrar botões de formatação"
+
+msgid "Audio devices"
+msgstr "Dispositivos de áudio"
+
+msgid "Camera settings"
+msgstr "Definições da câmara"
+
+msgid "Device"
+msgstr "Dispositivo"
+
+msgid "Pixel format"
+msgstr "Formato de píxel"
+
+msgid "Preview off"
+msgstr "Pré-visualização desativada"
+
+msgid "Resolution"
+msgstr "Resolução"
+
+msgid "Starting camera..."
+msgstr "A iniciar câmara…"

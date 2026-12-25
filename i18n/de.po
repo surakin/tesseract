@@ -7750,3 +7750,24 @@ msgstr "Zitat"
 #: ui/shared/views/settings/MessagesSection.cpp
 msgid "Show formatting buttons"
 msgstr "Formatierungsschaltflächen anzeigen"
+
+msgid "Audio devices"
+msgstr "Audiogeräte"
+
+msgid "Camera settings"
+msgstr "Kameraeinstellungen"
+
+msgid "Device"
+msgstr "Gerät"
+
+msgid "Pixel format"
+msgstr "Pixelformat"
+
+msgid "Preview off"
+msgstr "Vorschau aus"
+
+msgid "Resolution"
+msgstr "Auflösung"
+
+msgid "Starting camera..."
+msgstr "Kamera wird gestartet…"

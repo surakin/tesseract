@@ -577,6 +577,9 @@ public:
     std::string audio_input_device_id;
     std::string audio_output_device_id;
     std::string camera_device_id;
+    // Empty string means "Auto".
+    std::string camera_resolution;
+    std::string camera_pixel_format;
 
     // Persist / restore settings in <config_dir>/app_settings.json.
     // load_from_disk is a no-op when the file is missing.

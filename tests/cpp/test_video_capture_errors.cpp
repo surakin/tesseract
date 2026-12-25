@@ -299,6 +299,91 @@ TEST_CASE("call lobby releases the camera before the call starts", "[call_lobby]
     REQUIRE_FALSE(camera_running_during_join);
 }
 
+TEST_CASE("call lobby keeps the mic and camera choice for the next call", "[call_lobby]")
+{
+    FakeFactory factory;
+    tesseract::views::CallDeviceState devices;
+    CallLobbyView lobby;
+    lobby.set_device_state(&devices);
+
+    lobby.open("!a:x", "slot", CallType::Video);
+    devices.mic_on = false;
+    lobby.set_camera_enabled(false);
+    devices.camera_on = false;
+    lobby.close();
+
+    lobby.open("!b:x", "slot", CallType::Video);
+    REQUIRE_FALSE(lobby.mic_enabled());
+    REQUIRE_FALSE(lobby.camera_enabled());
+}
+
+TEST_CASE("an audio call lobby leaves the saved camera choice alone", "[call_lobby]")
+{
+    FakeFactory factory;
+    tesseract::views::CallDeviceState devices;
+    CallLobbyView lobby;
+    lobby.set_device_state(&devices);
+
+    lobby.open("!a:x", "slot", CallType::Audio);
+    REQUIRE_FALSE(lobby.camera_enabled());
+    REQUIRE(devices.camera_on);
+}
+
+TEST_CASE("call lobby releases the camera while the window is hidden", "[call_lobby]")
+{
+    FakeFactory factory;
+    CallLobbyView lobby;
+    lobby.open("!a:x", "slot", CallType::Video);
+    REQUIRE(factory.running == 1);
+
+    lobby.set_camera_suspended(true);
+    REQUIRE(factory.running == 0);
+    lobby.set_camera_suspended(false);
+    REQUIRE(factory.running == 1);
+}
+
+TEST_CASE("call lobby swaps to the camera settings with one capture at a time", "[call_lobby]")
+{
+    FakeFactory factory;
+    Stage stage;
+    CallLobbyView lobby;
+    lobby.open("!a:x", "slot", CallType::Video);
+    stage.layout_and_paint(lobby);
+
+    lobby.camera_settings_button()->click();
+    REQUIRE(lobby.camera_settings()->is_open());
+    REQUIRE(factory.running == 1);
+    stage.layout_and_paint(lobby);
+
+    lobby.set_camera_suspended(true);
+    REQUIRE(factory.running == 0);
+    lobby.set_camera_suspended(false);
+    REQUIRE(factory.running == 1);
+
+    lobby.camera_settings()->close();
+    REQUIRE_FALSE(lobby.camera_settings()->is_open());
+    REQUIRE(factory.running == 1);
+
+    lobby.close();
+    REQUIRE(factory.running == 0);
+}
+
+TEST_CASE("call lobby can drop its Cancel button", "[call_lobby]")
+{
+    FakeFactory factory;
+    Stage stage;
+    CallLobbyView lobby;
+    lobby.set_cancellable(false);
+    lobby.open("!a:x", "slot", CallType::Video);
+    stage.layout_and_paint(lobby);
+    REQUIRE_FALSE(lobby.cancel_button()->visible());
+
+    // Leaving the camera settings must not bring it back.
+    lobby.camera_settings_button()->click();
+    lobby.camera_settings()->close();
+    REQUIRE_FALSE(lobby.cancel_button()->visible());
+}
+
 TEST_CASE("selfie overlay shows camera errors instead of vanishing", "[camera_widget]")
 {
     FakeFactory factory;
