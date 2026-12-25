@@ -397,6 +397,8 @@ set(_views_sources
     views/settings/NotificationsSection.cpp
     views/settings/MediaSection.h
     views/settings/MediaSection.cpp
+    views/settings/CameraSettingsPanel.h
+    views/settings/CameraSettingsPanel.cpp
     views/settings/DevicesSection.h
     views/settings/DevicesSection.cpp
     views/settings/AboutSection.h
@@ -531,6 +533,9 @@ list(APPEND _views_sources
     views/CallOverlayWidget.cpp
     views/CallLobbyView.h
     views/CallLobbyView.cpp
+    views/CallDeviceState.h
+    views/CameraSettingsWidget.h
+    views/CameraSettingsWidget.cpp
     views/ScreenPickerWidget.h
     views/ScreenPickerWidget.cpp
 )

@@ -11,6 +11,7 @@
 // its change callback writes it back through the shell. Reads initial state
 // from Settings::instance().
 
+#include "CameraSettingsPanel.h"
 #include "SettingBinder.h"
 #include "SettingsPage.h"
 
@@ -27,8 +28,6 @@
 
 namespace tesseract::views
 {
-
-class CameraPreviewWidget;
 
 class MediaSection : public SettingsPage
 {
@@ -67,17 +66,21 @@ public:
     {
         return audio_output_combo_;
     }
+    CameraSettingsPanel* camera_panel() const
+    {
+        return camera_panel_;
+    }
     tk::ComboBox* camera_combo() const
     {
-        return camera_combo_;
+        return camera_panel_->camera_combo();
     }
     tk::ComboBox* camera_resolution_combo() const
     {
-        return resolution_combo_;
+        return camera_panel_->resolution_combo();
     }
     tk::ComboBox* camera_pixel_format_combo() const
     {
-        return pixel_format_combo_;
+        return camera_panel_->pixel_format_combo();
     }
 
 private:
@@ -87,10 +90,7 @@ private:
 
     tk::ComboBox* audio_input_combo_ = nullptr;
     tk::ComboBox* audio_output_combo_ = nullptr;
-    tk::ComboBox* camera_combo_ = nullptr;
-    tk::ComboBox* resolution_combo_ = nullptr;
-    tk::ComboBox* pixel_format_combo_ = nullptr;
-    CameraPreviewWidget* preview_widget_ = nullptr;
+    CameraSettingsPanel* camera_panel_ = nullptr;
 };
 
 } // namespace tesseract::views

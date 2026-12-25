@@ -629,7 +629,9 @@ CameraCapabilities probe_camera_capabilities_win32(const std::string& device_id)
             IMFSourceReader* reader = nullptr;
             if (SUCCEEDED(MFCreateSourceReaderFromMediaSource(source, nullptr, &reader)) && reader)
             {
-                std::vector<std::pair<std::uint32_t, std::uint32_t>> dims;
+                std::vector<
+                    std::pair<std::string, std::vector<std::pair<std::uint32_t, std::uint32_t>>>>
+                    modes;
                 for (DWORD idx = 0;; ++idx)
                 {
                     IMFMediaType* nt = nullptr;
@@ -637,32 +639,41 @@ CameraCapabilities probe_camera_capabilities_win32(const std::string& device_id)
                     {
                         break;
                     }
+                    GUID sub = GUID_NULL;
+                    std::string name;
+                    if (SUCCEEDED(nt->GetGUID(MF_MT_SUBTYPE, &sub)))
+                    {
+                        name = mf_subtype_name(sub);
+                    }
+                    auto mode = std::find_if(modes.begin(), modes.end(),
+                                             [&](const auto& m)
+                                             {
+                                                 return m.first == name;
+                                             });
+                    if (mode == modes.end())
+                    {
+                        mode = modes.insert(modes.end(), {name, {}});
+                    }
                     UINT32 w = 0;
                     UINT32 h = 0;
                     if (SUCCEEDED(MFGetAttributeSize(nt, MF_MT_FRAME_SIZE, &w, &h)) && w > 0 &&
                         h > 0)
                     {
                         std::pair<std::uint32_t, std::uint32_t> d{w, h};
-                        if (std::find(dims.begin(), dims.end(), d) == dims.end())
+                        if (std::find(mode->second.begin(), mode->second.end(), d) ==
+                            mode->second.end())
                         {
-                            dims.push_back(d);
-                        }
-                    }
-                    GUID sub = GUID_NULL;
-                    if (SUCCEEDED(nt->GetGUID(MF_MT_SUBTYPE, &sub)))
-                    {
-                        std::string name = mf_subtype_name(sub);
-                        if (!name.empty() &&
-                            std::find(caps.pixel_formats.begin(), caps.pixel_formats.end(), name) ==
-                                caps.pixel_formats.end())
-                        {
-                            caps.pixel_formats.push_back(std::move(name));
+                            mode->second.push_back(d);
                         }
                     }
                     nt->Release();
                 }
+                for (auto& m : modes)
+                {
+                    caps.formats.push_back(
+                        {m.first, format_camera_resolutions(std::move(m.second))});
+                }
                 reader->Release();
-                caps.resolutions = format_camera_resolutions(std::move(dims));
             }
             else
             {

@@ -130,8 +130,7 @@ TEST_CASE("MediaSection: camera capabilities enable resolution and pixel format 
     REQUIRE_FALSE(f.sec.camera_pixel_format_combo()->enabled());
 
     tk::CameraCapabilities caps;
-    caps.resolutions = {"640x480", "1280x720"};
-    caps.pixel_formats = {"YUYV", "MJPG"};
+    caps.formats = {{"YUYV", {"640x480", "1280x720"}}, {"MJPG", {"1280x720"}}};
     f.sec.set_camera_capabilities(caps);
     REQUIRE(f.fires == 0);
     REQUIRE(f.sec.camera_resolution_combo()->enabled());
@@ -195,4 +194,54 @@ TEST_CASE("MediaSection: start_camera_preview starts and stops VideoCapture", "[
     }
 
     tk::VideoCapture::set_factory_for_testing({});
+}
+
+TEST_CASE("CameraCapabilities: sizes follow the pixel format", "[media_section]")
+{
+    tk::CameraCapabilities caps;
+    caps.formats = {{"YUYV", {"640x480"}}, {"MJPG", {"640x480", "1920x1080"}}};
+    using Sizes = std::vector<std::string>;
+
+    REQUIRE(caps.resolutions_for("YUYV") == Sizes{"640x480"});
+    REQUIRE(caps.resolutions_for("MJPG") == Sizes{"640x480", "1920x1080"});
+    REQUIRE(caps.resolutions_for("") == Sizes{"640x480", "1920x1080"});
+
+    // Where Auto only captures raw, compressed-only sizes are not offered...
+    caps.auto_uses_compressed = false;
+    REQUIRE(caps.resolutions_for("") == Sizes{"640x480"});
+
+    // ...unless the camera has nothing but MJPG.
+    caps.formats = {{"MJPG", {"1920x1080"}}};
+    REQUIRE(caps.resolutions_for("") == Sizes{"1920x1080"});
+}
+
+TEST_CASE("MediaSection: changing the pixel format drops an unavailable resolution",
+          "[media_section]")
+{
+    MediaFixture f;
+    f.s.camera_pixel_format.clear();
+    f.s.camera_resolution.clear();
+    tk::CameraCapabilities caps;
+    caps.formats = {{"YUYV", {"640x480"}}, {"MJPG", {"1920x1080"}}};
+    f.sec.set_camera_capabilities(caps);
+
+    f.s.camera_resolution = "1920x1080";
+    f.s.camera_pixel_format = "YUYV";
+    f.sec.camera_panel()->apply_change(SettingKey::CameraPixelFormat);
+    REQUIRE(f.s.camera_resolution.empty());
+}
+
+TEST_CASE("CameraCapabilities: Auto uses MJPG only when there is no raw format", "[media_section]")
+{
+    tk::CameraCapabilities caps;
+    caps.auto_uses_compressed = false;
+    caps.formats = {{"MJPG", {"640x480"}}};
+    REQUIRE(caps.capture_format("") == "MJPG");
+
+    caps.formats = {{"MJPG", {"640x480"}}, {"YUYV", {"640x480"}}};
+    REQUIRE(caps.capture_format("") == "");
+    REQUIRE(caps.capture_format("MJPG") == "MJPG");
+
+    caps.formats = {};
+    REQUIRE(caps.capture_format("") == "");
 }

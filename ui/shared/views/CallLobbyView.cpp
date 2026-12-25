@@ -19,6 +19,12 @@ constexpr float kLobbyActionBtnGap = 12.0f;
 constexpr float kLobbyActionRowH = 80.0f;
 constexpr float kLobbyToggleIconPx = 22.0f;
 constexpr float kLobbyErrorRowH = 28.0f;
+constexpr float kLobbySettingsBtnSz = 40.0f;
+constexpr float kLobbySettingsInset = 10.0f;
+// The wrench sits on live video, which can be any brightness: a dark disc
+// with a light ring stands out on both.
+constexpr tk::Color kLobbySettingsDisc{0, 0, 0, 165};
+constexpr tk::Color kLobbySettingsRing{255, 255, 255, 220};
 // The preview tile is dark in every theme, so the strip labels over it use
 // the tile's own light text colour rather than the themed default.
 constexpr tk::Color kLobbyStripText{255, 255, 255, 230};
@@ -28,6 +34,8 @@ CallLobbyView::CallLobbyView()
 {
     auto tile = std::make_unique<ParticipantTile>();
     preview_tile_ = add_child(std::move(tile));
+    preview_tile_->set_show_video_off_badge(false);
+    preview_tile_->set_pinnable(false);
 
     auto err_label = tk::create_widget<tk::Label>(this, "");
     err_label->set_halign(tk::TextHAlign::Center);
@@ -48,12 +56,8 @@ CallLobbyView::CallLobbyView()
     mic_btn_->set_on_click(
         [this]
         {
-            mic_enabled_ = !mic_enabled_;
-            apply_preview_state_();
-            if (repaint_requester_)
-            {
-                repaint_requester_();
-            }
+            devices_->mic_on = !devices_->mic_on;
+            refresh_mic_state();
         });
 
     auto cam =
@@ -62,20 +66,8 @@ CallLobbyView::CallLobbyView()
     cam_btn_->set_on_click(
         [this]
         {
-            cam_enabled_ = !cam_enabled_;
-            if (cam_enabled_)
-            {
-                start_camera_();
-            }
-            else
-            {
-                stop_camera_();
-            }
-            apply_preview_state_();
-            if (repaint_requester_)
-            {
-                repaint_requester_();
-            }
+            devices_->camera_on = !cam_enabled_;
+            set_camera_enabled(devices_->camera_on);
         });
 
     auto join = tk::create_widget<tk::Button>(this, tk::tr("Join call"), std::function<void()>{},
@@ -94,7 +86,7 @@ CallLobbyView::CallLobbyView()
                                           ? CallType::Audio
                                           : CallType::Video;
                 on_join(room_id_, slot_id_, type,
-                        /*start_audio_muted=*/!mic_enabled_,
+                        /*start_audio_muted=*/!devices_->mic_on,
                         /*start_video_muted=*/type == CallType::Video &&
                             (!cam_enabled_ || cam_failed));
             }
@@ -109,11 +101,7 @@ CallLobbyView::CallLobbyView()
     settings_btn_->set_on_click(
         [this]
         {
-            close();
-            if (on_open_media_settings)
-            {
-                on_open_media_settings();
-            }
+            show_camera_settings_();
         });
 
     auto cancel = tk::create_widget<tk::Button>(this, tk::tr("Cancel"), std::function<void()>{},
@@ -128,6 +116,21 @@ CallLobbyView::CallLobbyView()
             }
             close();
         });
+
+    auto settings_card = tk::create_widget<CameraSettingsWidget>(this);
+    settings_card->set_visible(false);
+    camera_widget_ = add_child(std::move(settings_card));
+    camera_widget_->on_setting_changed = [this](SettingKey key)
+    {
+        if (on_camera_setting_changed)
+        {
+            on_camera_setting_changed(key);
+        }
+    };
+    camera_widget_->on_close = [this]
+    {
+        on_camera_settings_closed_();
+    };
 }
 
 CallLobbyView::~CallLobbyView()
@@ -139,9 +142,9 @@ void CallLobbyView::open(std::string room_id, std::string slot_id, CallType type
 {
     room_id_ = std::move(room_id);
     slot_id_ = std::move(slot_id);
-    mic_enabled_ = true;
+    camera_widget_->close();
     call_type_ = type;
-    cam_enabled_ = type == CallType::Video;
+    cam_enabled_ = type == CallType::Video && devices_->camera_on;
     set_camera_error_(tk::VideoCapture::Error::None);
     open_ = true;
     set_visible(true);
@@ -160,6 +163,7 @@ void CallLobbyView::close()
         return;
     }
     open_ = false;
+    camera_widget_->close();
     stop_camera_();
     set_visible(false);
     room_id_.clear();
@@ -205,7 +209,7 @@ void CallLobbyView::set_join_blocked(const std::string& reason)
 
 void CallLobbyView::start_camera_()
 {
-    if (capture_)
+    if (capture_ || suspended_)
     {
         return;
     }
@@ -280,7 +284,7 @@ void CallLobbyView::apply_preview_state_()
     s.participant_id = "self";
     s.user_id = local_user_id_;
     s.is_self = true;
-    s.audio_muted = !mic_enabled_;
+    s.audio_muted = !devices_->mic_on;
     s.video_muted = !cam_enabled_;
     {
         std::lock_guard<std::mutex> lk(frame_mu_);
@@ -289,6 +293,107 @@ void CallLobbyView::apply_preview_state_()
         s.pending_h = frame_h_;
     }
     preview_tile_->set_state(std::move(s));
+}
+
+void CallLobbyView::repaint_()
+{
+    if (repaint_requester_)
+    {
+        repaint_requester_();
+    }
+}
+
+void CallLobbyView::set_cancellable(bool cancellable)
+{
+    cancellable_ = cancellable;
+    cancel_btn_->set_visible(cancellable && !camera_widget_->is_open());
+}
+
+void CallLobbyView::refresh_mic_state()
+{
+    apply_preview_state_();
+    repaint_();
+}
+
+void CallLobbyView::set_camera_enabled(bool enabled)
+{
+    if (!open_)
+    {
+        return;
+    }
+    cam_enabled_ = enabled;
+    if (cam_enabled_ && !camera_widget_->is_open())
+    {
+        start_camera_();
+    }
+    else
+    {
+        stop_camera_();
+    }
+    apply_preview_state_();
+    repaint_();
+}
+
+void CallLobbyView::set_camera_suspended(bool suspended)
+{
+    if (suspended == suspended_)
+    {
+        return;
+    }
+    suspended_ = suspended;
+    camera_widget_->set_suspended(suspended);
+    if (suspended_)
+    {
+        stop_camera_();
+    }
+    else if (open_ && cam_enabled_ && !camera_widget_->is_open())
+    {
+        start_camera_();
+    }
+    apply_preview_state_();
+    repaint_();
+}
+
+void CallLobbyView::set_lobby_content_visible_(bool visible)
+{
+    preview_tile_->set_visible(visible);
+    mic_btn_->set_visible(visible);
+    cam_btn_->set_visible(visible);
+    settings_btn_->set_visible(visible);
+    cancel_btn_->set_visible(visible && cancellable_);
+    join_btn_->set_visible(visible);
+    cam_error_label_->set_visible(visible && cam_error_ != tk::VideoCapture::Error::None);
+    blocked_label_->set_visible(visible && join_blocked_);
+}
+
+void CallLobbyView::show_camera_settings_()
+{
+    // One capture at a time: the settings preview needs the camera.
+    stop_camera_();
+    set_lobby_content_visible_(false);
+    camera_widget_->open();
+    repaint_();
+}
+
+void CallLobbyView::on_camera_settings_closed_()
+{
+    set_lobby_content_visible_(true);
+    if (!open_)
+    {
+        return;
+    }
+    // A different device may work where the old one failed.
+    if (cam_error_ != tk::VideoCapture::Error::None)
+    {
+        set_camera_error_(tk::VideoCapture::Error::None);
+        cam_enabled_ = true;
+    }
+    if (cam_enabled_)
+    {
+        start_camera_();
+    }
+    apply_preview_state_();
+    repaint_();
 }
 
 tk::Size CallLobbyView::measure(tk::LayoutCtx&, tk::Size constraints)
@@ -301,6 +406,12 @@ void CallLobbyView::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
     bounds_ = bounds;
     if (!open_)
     {
+        return;
+    }
+
+    if (camera_widget_->is_open())
+    {
+        camera_widget_->arrange(ctx, bounds);
         return;
     }
 
@@ -337,8 +448,8 @@ void CallLobbyView::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
                                         bounds.w - kLobbyPadX * 2.0f, kLobbyErrorRowH});
     }
 
-    // Mic/camera/settings toggle row, centred.
-    const float toggle_total_w = kLobbyToggleBtnSz * 3.0f + kLobbyToggleBtnGap * 2.0f;
+    // Mic/camera toggle row, centred.
+    const float toggle_total_w = kLobbyToggleBtnSz * 2.0f + kLobbyToggleBtnGap;
     float tx = bounds.x + (bounds.w - toggle_total_w) * 0.5f;
     const float toggle_btn_y = toggle_y + (kLobbyToggleRowH - kLobbyToggleBtnSz) * 0.5f;
     if (mic_btn_)
@@ -349,18 +460,21 @@ void CallLobbyView::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
     if (cam_btn_)
     {
         cam_btn_->arrange(ctx, {tx, toggle_btn_y, kLobbyToggleBtnSz, kLobbyToggleBtnSz});
-        tx += kLobbyToggleBtnSz + kLobbyToggleBtnGap;
     }
+    // Camera settings: top-right corner of the preview.
     if (settings_btn_)
     {
-        settings_btn_->arrange(ctx, {tx, toggle_btn_y, kLobbyToggleBtnSz, kLobbyToggleBtnSz});
+        settings_btn_->arrange(
+            ctx, {bounds.x + bounds.w - kLobbyPadX - kLobbySettingsInset - kLobbySettingsBtnSz,
+                  preview_y + kLobbySettingsInset, kLobbySettingsBtnSz, kLobbySettingsBtnSz});
     }
 
     // Join/Cancel row, centred, at the bottom.
-    const float action_total_w = kLobbyActionBtnW * 2.0f + kLobbyActionBtnGap;
+    const float action_total_w =
+        cancellable_ ? kLobbyActionBtnW * 2.0f + kLobbyActionBtnGap : kLobbyActionBtnW;
     float ax = bounds.x + (bounds.w - action_total_w) * 0.5f;
     const float action_btn_y = action_y + blocked_h + (kLobbyActionRowH - kLobbyActionBtnH) * 0.5f;
-    if (cancel_btn_)
+    if (cancel_btn_ && cancellable_)
     {
         cancel_btn_->arrange(ctx, {ax, action_btn_y, kLobbyActionBtnW, kLobbyActionBtnH});
         ax += kLobbyActionBtnW + kLobbyActionBtnGap;
@@ -383,6 +497,12 @@ void CallLobbyView::paint(tk::PaintCtx& ctx)
     // palette, not a permanently-black backdrop — stays legible in both
     // themes.
     ctx.canvas.fill_rect(bounds_, ctx.theme.palette.bg);
+
+    if (camera_widget_->is_open())
+    {
+        camera_widget_->paint(ctx);
+        return;
+    }
 
     // A capture failure is posted from a backend thread (or during start());
     // the lobby repaints continuously while the camera is on, so polling here
@@ -426,7 +546,7 @@ void CallLobbyView::paint(tk::PaintCtx& ctx)
 
     if (mic_btn_)
     {
-        if (mic_enabled_)
+        if (devices_->mic_on)
         {
             mic_btn_->set_icon(kMicSvg, kLobbyToggleIconPx);
             mic_btn_->set_icon_color_override(std::nullopt);
@@ -436,8 +556,8 @@ void CallLobbyView::paint(tk::PaintCtx& ctx)
             mic_btn_->set_icon(kMicOffSvg, kLobbyToggleIconPx);
             mic_btn_->set_icon_color_override(ctx.theme.palette.destructive);
         }
-        mic_btn_->set_accessible_name(mic_enabled_ ? tk::tr("Mute microphone")
-                                                   : tk::tr("Unmute microphone"));
+        mic_btn_->set_accessible_name(devices_->mic_on ? tk::tr("Mute microphone")
+                                                       : tk::tr("Unmute microphone"));
         mic_btn_->paint(ctx);
     }
     if (cam_btn_)
@@ -458,9 +578,13 @@ void CallLobbyView::paint(tk::PaintCtx& ctx)
     }
     if (settings_btn_)
     {
+        const tk::Rect r = settings_btn_->bounds();
+        ctx.canvas.fill_rounded_rect(r, r.w * 0.5f, kLobbySettingsDisc);
+        ctx.canvas.stroke_rounded_rect(r, r.w * 0.5f, kLobbySettingsRing, 1.5f);
+        settings_btn_->set_icon_color_override(kLobbyStripText);
         settings_btn_->paint(ctx);
     }
-    if (cancel_btn_)
+    if (cancel_btn_ && cancellable_)
     {
         cancel_btn_->paint(ctx);
     }

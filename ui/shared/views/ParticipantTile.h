@@ -64,6 +64,16 @@ public:
     // Update only the pinned flag without touching video or other metadata.
     void set_pinned(bool pinned);
 
+    // Hides the camera-off badge for hosts that put their own control in
+    // that corner (the call lobby's camera settings button).
+    void set_show_video_off_badge(bool show)
+    {
+        show_video_off_badge_ = show;
+    }
+
+    // Drops the pin button, for a lone tile with nothing to pin it over.
+    void set_pinnable(bool pinnable);
+
     void set_avatar_provider(std::function<const tk::Image*(const std::string& participant_id)> fn);
     void set_repaint_requester(std::function<void()> fn);
 
@@ -86,6 +96,8 @@ public:
 
 private:
     tk::KeyboardTarget* pin_target_ = nullptr;
+    bool show_video_off_badge_ = true;
+    bool pinnable_ = true;
     State state_;
     bool hover_ = false;
     bool video_hover_ = false; // true only when pointer is inside the video image rect

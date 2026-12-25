@@ -255,8 +255,8 @@ public:
 
     // Select the Appearance tab. Used by screenshot mode's settings scene.
     void show_appearance_section();
-    // Select the Media & Calls tab. Used by CallLobbyView's Camera settings link.
-    void show_media_section();
+    // Release the preview camera while the window is hidden.
+    void set_camera_suspended(bool suspended);
     // Start live camera preview if Media & Calls is the active tab.
     void start_camera_preview_if_media_tab();
     // Stop any live camera preview inside MediaSection (called whenever Settings closes).

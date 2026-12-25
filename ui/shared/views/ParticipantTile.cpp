@@ -78,6 +78,17 @@ void ParticipantTile::set_pinned(bool pinned)
     state_.pinned = pinned;
 }
 
+void ParticipantTile::set_pinnable(bool pinnable)
+{
+    pinnable_ = pinnable;
+    pin_target_->set_visible(pinnable);
+    if (!pinnable)
+    {
+        pin_rect_ = {};
+        pin_target_->set_target_rect({});
+    }
+}
+
 void ParticipantTile::set_avatar_provider(std::function<const tk::Image*(const std::string&)> fn)
 {
     avatar_provider_ = std::move(fn);
@@ -225,7 +236,7 @@ void ParticipantTile::paint(tk::PaintCtx& ctx)
     }
 
     // ── Video-off badge (top-right of tile) ──────────────────────────────────
-    if (state_.video_muted)
+    if (state_.video_muted && show_video_off_badge_)
     {
         const float bx = bounds_.x + bounds_.w - kCellPad - kBadgeSz;
         const float by = bounds_.y + kCellPad;
@@ -240,6 +251,11 @@ void ParticipantTile::paint(tk::PaintCtx& ctx)
     // is live, or the avatar bounding square otherwise. Both serve as the
     // hover/hit-test target for pin and mic-off badges.
     video_rect_ = video_rect;
+    if (!pinnable_)
+    {
+        pin_rect_ = {}; // empty: hit-tests fail
+        return;
+    }
     pin_rect_ = {video_rect.x + kPinInset, video_rect.y + kPinInset, kPinBtnSz, kPinBtnSz};
 
     // Keyboard stand-in follows the (possibly hidden) button; while it has

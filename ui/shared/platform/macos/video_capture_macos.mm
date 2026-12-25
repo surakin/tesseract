@@ -382,10 +382,12 @@ private:
             }
         }
 
-        if (matched_fmt && [device lockForConfiguration:nil])
+        // Hold the lock until the session is running: unlocked any earlier,
+        // starting the session can put its preset's format back.
+        const bool locked = matched_fmt && [device lockForConfiguration:nil];
+        if (locked)
         {
             device.activeFormat = matched_fmt;
-            [device unlockForConfiguration];
         }
         else
         {
@@ -404,6 +406,10 @@ private:
 
         if (![session_ canAddOutput:output])
         {
+            if (locked)
+            {
+                [device unlockForConfiguration];
+            }
             session_ = nil;
             report_error_(Error::Failed);
             return;
@@ -411,6 +417,10 @@ private:
         [session_ addOutput:output];
         add_observers_(device);
         [session_ startRunning];
+        if (locked)
+        {
+            [device unlockForConfiguration];
+        }
         running_ = true;
     }
 
@@ -492,7 +502,8 @@ CameraCapabilities probe_camera_capabilities_macos(const std::string& device_id)
             return caps;
         }
 
-        std::vector<std::pair<std::uint32_t, std::uint32_t>> dims;
+        std::vector<std::pair<std::string, std::vector<std::pair<std::uint32_t, std::uint32_t>>>>
+            modes;
         for (AVCaptureDeviceFormat* fmt in device.formats)
         {
             CMFormatDescriptionRef desc = fmt.formatDescription;
@@ -501,23 +512,30 @@ CameraCapabilities probe_camera_capabilities_macos(const std::string& device_id)
                 continue;
             }
             const CMVideoDimensions d = CMVideoFormatDescriptionGetDimensions(desc);
+            const std::string name = av_subtype_name(CMFormatDescriptionGetMediaSubType(desc));
+            auto mode = std::find_if(modes.begin(), modes.end(),
+                                     [&](const auto& m)
+                                     {
+                                         return m.first == name;
+                                     });
+            if (mode == modes.end())
+            {
+                mode = modes.insert(modes.end(), {name, {}});
+            }
             if (d.width > 0 && d.height > 0)
             {
                 std::pair<std::uint32_t, std::uint32_t> dim{static_cast<std::uint32_t>(d.width),
                                                             static_cast<std::uint32_t>(d.height)};
-                if (std::find(dims.begin(), dims.end(), dim) == dims.end())
+                if (std::find(mode->second.begin(), mode->second.end(), dim) == mode->second.end())
                 {
-                    dims.push_back(dim);
+                    mode->second.push_back(dim);
                 }
             }
-            std::string name = av_subtype_name(CMFormatDescriptionGetMediaSubType(desc));
-            if (!name.empty() && std::find(caps.pixel_formats.begin(), caps.pixel_formats.end(),
-                                           name) == caps.pixel_formats.end())
-            {
-                caps.pixel_formats.push_back(std::move(name));
-            }
         }
-        caps.resolutions = format_camera_resolutions(std::move(dims));
+        for (auto& m : modes)
+        {
+            caps.formats.push_back({m.first, format_camera_resolutions(std::move(m.second))});
+        }
     }
     return caps;
 }

@@ -1991,22 +1991,15 @@ void ShellBase::configure_new_settings_view_(views::SettingsView& view)
     wire_settings_view_(&view);
     view.on_close = [this]
     {
-        auto ret = std::exchange(pending_lobby_return_, std::nullopt);
         close_app_settings_ui_();
-        if (ret && ret->room_id == current_room_id_)
-        {
-            request_call_(ret->room_id, ret->slot_id, ret->type);
-        }
     };
     view.on_logout = [this]
     {
-        pending_lobby_return_.reset();
         close_app_settings_ui_();
         logout_active_account_ui_();
     };
     view.on_reset_identity = [this]
     {
-        pending_lobby_return_.reset();
         close_app_settings_ui_();
         begin_crypto_identity_reset_();
     };
@@ -2017,7 +2010,6 @@ void ShellBase::configure_new_settings_view_(views::SettingsView& view)
             stats_settings_view_->request_relayout();
         }
     };
-    view.load_device_lists();
     view.set_server_info(server_info_);
 }
 

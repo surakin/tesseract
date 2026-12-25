@@ -12,10 +12,26 @@
 namespace tk
 {
 
+struct CameraFormat
+{
+    std::string pixel_format;             // e.g. "MJPG", "YUYV"; may be empty
+    std::vector<std::string> resolutions; // e.g. "640x480", "1280x720"
+};
+
 struct CameraCapabilities
 {
-    std::vector<std::string> resolutions;   // e.g. "640x480", "1280x720"
-    std::vector<std::string> pixel_formats; // e.g. "MJPG", "YUYV"
+    std::vector<CameraFormat> formats;
+    // False where the Auto pixel format only captures raw video, so sizes
+    // that exist only compressed (MJPG) must not be offered under Auto.
+    bool auto_uses_compressed = true;
+
+    // Named formats, in probe order.
+    std::vector<std::string> pixel_formats() const;
+    // Sizes available for `pixel_format`; empty means Auto.
+    std::vector<std::string> resolutions_for(const std::string& pixel_format) const;
+    // The format to capture in when `pixel_format` is stored: that format, or
+    // under a raw-only Auto, MJPG for a camera that offers nothing else.
+    std::string capture_format(const std::string& pixel_format) const;
 };
 
 // Per-platform camera capture abstraction. Mirrors tk::AudioCapture in structure.

@@ -52,6 +52,75 @@ CameraCapabilities VideoCapture::probe_capabilities(const std::string& device_id
 #endif
 }
 
+namespace
+{
+bool is_compressed_format(const std::string& f)
+{
+    return f == "MJPG" || f == "JPEG";
+}
+} // namespace
+
+std::vector<std::string> CameraCapabilities::pixel_formats() const
+{
+    std::vector<std::string> out;
+    for (const auto& f : formats)
+    {
+        if (!f.pixel_format.empty())
+        {
+            out.push_back(f.pixel_format);
+        }
+    }
+    return out;
+}
+
+std::vector<std::string> CameraCapabilities::resolutions_for(const std::string& pixel_format) const
+{
+    // A camera with no raw format at all keeps its sizes listed under Auto.
+    bool has_raw = false;
+    for (const auto& f : formats)
+    {
+        has_raw = has_raw || !is_compressed_format(f.pixel_format);
+    }
+
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> dims;
+    for (const auto& f : formats)
+    {
+        if (pixel_format.empty()
+                ? (!auto_uses_compressed && has_raw && is_compressed_format(f.pixel_format))
+                : f.pixel_format != pixel_format)
+        {
+            continue;
+        }
+        for (const auto& r : f.resolutions)
+        {
+            std::uint32_t w = 0;
+            std::uint32_t h = 0;
+            if (parse_camera_resolution(r, w, h) &&
+                std::find(dims.begin(), dims.end(), std::pair{w, h}) == dims.end())
+            {
+                dims.emplace_back(w, h);
+            }
+        }
+    }
+    return format_camera_resolutions(std::move(dims));
+}
+
+std::string CameraCapabilities::capture_format(const std::string& pixel_format) const
+{
+    if (!pixel_format.empty() || auto_uses_compressed || formats.empty())
+    {
+        return pixel_format;
+    }
+    for (const auto& f : formats)
+    {
+        if (!is_compressed_format(f.pixel_format))
+        {
+            return {};
+        }
+    }
+    return formats.front().pixel_format;
+}
+
 bool parse_camera_resolution(const std::string& s, std::uint32_t& w, std::uint32_t& h)
 {
     unsigned pw = 0;

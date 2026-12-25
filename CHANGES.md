@@ -5,7 +5,12 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
-- feat(calls): Media & Calls settings now include a camera preview with resolution and pixel-format selectors, plus a shortcut from the call lobby. Linux & Windows builds, ctest 4112/4112
+- feat(settings): camera settings now have a live preview and resolution and pixel-format selectors. Linux release build, ctest 4159/4159
+- feat(calls): the call lobby can change camera settings without leaving it. Linux release build, ctest 4159/4159
+- fix(calls): your mic and camera choice now carries over between calls until the app closes. Linux release build, ctest 4159/4159
+- fix(calls): camera previews turn off while the window is minimized or in the tray. Linux release build, ctest 4159/4159
+- fix(calls): the lobby of a call room no longer has a Cancel button, except in developer mode. Linux release build, ctest 4161/4161
+- fix(linux): MJPG-only cameras now start with the pixel format left on Auto. Linux release build, ctest 4161/4161
 - feat(composer): typing Markdown shows a preview of the message as it will appear. Linux release build, ctest
 - feat(composer): keyboard shortcuts for bold, italic, strikethrough, code, links and quotes. Linux release build, ctest
 - feat(composer): optional formatting buttons above the text field, off by default. Linux release build, ctest

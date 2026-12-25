@@ -4982,13 +4982,8 @@ protected:
     // it never shadows a shell's own `settings_view_` member). Set by
     // configure_new_settings_view_, cleared by teardown_settings_view_.
     tesseract::views::SettingsView* stats_settings_view_ = nullptr;
-    struct PendingLobbyReturn
-    {
-        std::string room_id;
-        std::string slot_id;
-        views::CallType type = views::CallType::Video;
-    };
-    std::optional<PendingLobbyReturn> pending_lobby_return_;
+    // Mic/camera choice carried between call lobbies and the call overlay.
+    views::CallDeviceState call_devices_;
     // Hand cache sizes to the open settings view, if any. For callbacks that
     // run after the user may have closed Settings.
     void show_cache_sizes_(uint64_t local, uint64_t sdk, uint64_t memory, uint64_t mem_hits,

@@ -425,38 +425,11 @@ void SettingsView::react_locally_(SettingKey key)
         set_language_restart_pending(s.language != tesseract::launch_language());
         break;
     case SettingKey::Camera:
-        if (media_)
-        {
-            const bool was_active = media_->camera_preview_active();
-            media_->stop_camera_preview();
-            auto& mut_s = tesseract::Settings::instance();
-            const auto caps = tk::VideoCapture::probe_capabilities(mut_s.camera_device_id);
-            if (!mut_s.camera_resolution.empty() &&
-                std::find(caps.resolutions.begin(), caps.resolutions.end(),
-                          mut_s.camera_resolution) == caps.resolutions.end())
-            {
-                mut_s.camera_resolution.clear();
-            }
-            if (!mut_s.camera_pixel_format.empty() &&
-                std::find(caps.pixel_formats.begin(), caps.pixel_formats.end(),
-                          mut_s.camera_pixel_format) == caps.pixel_formats.end())
-            {
-                mut_s.camera_pixel_format.clear();
-            }
-            media_->set_camera_capabilities(caps);
-            media_->set_selected_camera_resolution(mut_s.camera_resolution);
-            media_->set_selected_camera_pixel_format(mut_s.camera_pixel_format);
-            if (was_active)
-            {
-                media_->start_camera_preview();
-            }
-        }
-        break;
     case SettingKey::CameraResolution:
     case SettingKey::CameraPixelFormat:
         if (media_)
         {
-            media_->restart_camera_preview_if_active();
+            media_->camera_panel()->apply_change(key);
         }
         break;
     default:
@@ -667,12 +640,9 @@ void SettingsView::load_device_lists()
     const auto& s = tesseract::Settings::instance();
     set_selected_audio_input(s.audio_input_device_id);
     set_selected_audio_output(s.audio_output_device_id);
-    set_selected_camera(s.camera_device_id);
     if (media_)
     {
-        media_->set_camera_capabilities(tk::VideoCapture::probe_capabilities(s.camera_device_id));
-        media_->set_selected_camera_resolution(s.camera_resolution);
-        media_->set_selected_camera_pixel_format(s.camera_pixel_format);
+        media_->camera_panel()->refresh();
     }
 }
 
@@ -1617,23 +1587,19 @@ void SettingsView::show_appearance_section()
     }
 }
 
-void SettingsView::show_media_section()
-{
-    if (tabs_)
-    {
-        tabs_->select(kMediaTabIdx);
-    }
-    if (media_)
-    {
-        media_->start_camera_preview();
-    }
-}
-
 void SettingsView::start_camera_preview_if_media_tab()
 {
     if (tabs_ && tabs_->selected_idx() == kMediaTabIdx && media_)
     {
         media_->start_camera_preview();
+    }
+}
+
+void SettingsView::set_camera_suspended(bool suspended)
+{
+    if (media_)
+    {
+        media_->camera_panel()->set_suspended(suspended);
     }
 }
 

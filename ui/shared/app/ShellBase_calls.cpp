@@ -951,7 +951,8 @@ void ShellBase::request_call_(const std::string& room_id, const std::string& slo
     {
         // Defensive fallback — shouldn't happen since callers only ever
         // target the room currently being viewed.
-        start_call(room_id, slot_id, type);
+        start_call(room_id, slot_id, type, !call_devices_.mic_on,
+                   type == views::CallType::Video && !call_devices_.camera_on);
         return;
     }
 
@@ -1009,16 +1010,15 @@ void ShellBase::request_call_(const std::string& room_id, const std::string& slo
         start_call(rid, sid, call_type, muted, video_muted);
     };
     lobby->on_cancel = [] {};
-    lobby->on_open_media_settings = [this, room_id, slot_id, type]
+    lobby->on_camera_setting_changed = [this](views::SettingKey key)
     {
-        open_app_settings_ui_();
-        pending_lobby_return_ = PendingLobbyReturn{room_id, slot_id, type};
-        if (stats_settings_view_)
-        {
-            stats_settings_view_->show_media_section();
-        }
+        handle_setting_changed_(key);
     };
 
+    const auto* room = room_by_id_(room_id);
+    lobby->set_cancellable(!room || !room->is_call_room || Settings::instance().developer_mode);
+    lobby->set_device_state(&call_devices_);
+    lobby->set_camera_suspended(room_id == current_room_id_ && !is_main_window_visible_());
     lobby->open(room_id, slot_id, type);
     update_call_lobby_gate_(room_id);
 }
@@ -1480,6 +1480,12 @@ void ShellBase::on_call_overlay_mode_requested_(views::CallOverlayWidget::Mode m
         };
         ov->on_toggle_audio = [this](bool muted)
         {
+            call_devices_.mic_on = !muted;
+            for_each_room_view_(
+                [](views::RoomView& rv)
+                {
+                    rv.call_lobby()->refresh_mic_state();
+                });
             if (call_session_)
             {
                 call_session_->mute_audio(muted);
@@ -1487,6 +1493,12 @@ void ShellBase::on_call_overlay_mode_requested_(views::CallOverlayWidget::Mode m
         };
         ov->on_toggle_video = [this](bool muted)
         {
+            call_devices_.camera_on = !muted;
+            for_each_room_view_(
+                [muted](views::RoomView& rv)
+                {
+                    rv.call_lobby()->set_camera_enabled(!muted);
+                });
             if (!call_session_)
             {
                 return;

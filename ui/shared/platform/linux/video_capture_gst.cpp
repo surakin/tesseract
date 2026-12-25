@@ -141,10 +141,15 @@ public:
 
         // Build pipeline with a named v4l2src; set the device property
         // programmatically after parsing to avoid pipeline injection.
+        // Auto captures raw video, except on an MJPG-only camera, which has
+        // none to give.
+        std::string pixel_format = settings.camera_pixel_format;
+        if (pixel_format.empty())
+        {
+            pixel_format = tk::probe_camera_capabilities_gst(cam_pref).capture_format({});
+        }
         const std::string caps_prefix =
-            settings.camera_pixel_format.empty()
-                ? std::string{}
-                : fourcc_to_gst_caps(settings.camera_pixel_format, width, height);
+            pixel_format.empty() ? std::string{} : fourcc_to_gst_caps(pixel_format, width, height);
         gchar* desc =
             g_strdup_printf("v4l2src name=cam_src ! %svideoconvert ! videoscale ! "
                             "video/x-raw,format=%s,width=%u,height=%u ! "
@@ -459,7 +464,7 @@ CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id)
     }
 
     const bool jpeg_ok = has_jpegdec();
-    std::vector<std::pair<std::uint32_t, std::uint32_t>> dims;
+    caps.auto_uses_compressed = false;
     v4l2_fmtdesc fmt{};
     fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
     while (::ioctl(fd, VIDIOC_ENUM_FMT, &fmt) == 0)
@@ -472,11 +477,7 @@ CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id)
             ++fmt.index;
             continue;
         }
-        if (std::find(caps.pixel_formats.begin(), caps.pixel_formats.end(), fourcc) ==
-            caps.pixel_formats.end())
-        {
-            caps.pixel_formats.push_back(fourcc);
-        }
+        std::vector<std::pair<std::uint32_t, std::uint32_t>> dims;
 
         v4l2_frmsizeenum fsize{};
         fsize.pixel_format = fmt.pixelformat;
@@ -512,10 +513,10 @@ CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id)
             }
             ++fsize.index;
         }
+        caps.formats.push_back({fourcc, format_camera_resolutions(std::move(dims))});
         ++fmt.index;
     }
     ::close(fd);
-    caps.resolutions = format_camera_resolutions(std::move(dims));
     return caps;
 }
 
