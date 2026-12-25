@@ -5,6 +5,10 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- feat(settings): choose whether Bubbles side panels float or resize the timeline. Linux Qt6 build, user-verified
+- feat(settings): choose whether your messages align right in the Bubbles layout. Linux Qt6 build, user-verified
+- fix(messages): side panels no longer force own bubbles to the left when open. Linux Qt6 build, user-verified
+- fix(build): avoid a GCC warning that blocked the Linux Qt6 build. Linux Qt6 build
 - feat(composer): typing Markdown shows a preview of the message as it will appear. Linux release build, ctest
 - feat(composer): keyboard shortcuts for bold, italic, strikethrough, code, links and quotes. Linux release build, ctest
 - feat(composer): optional formatting buttons above the text field, off by default. Linux release build, ctest
