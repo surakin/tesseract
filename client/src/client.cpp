@@ -2364,6 +2364,17 @@ void Client::unban_user_async(std::uint64_t request_id, const std::string& room_
     impl_->ffi->unban_user_async(request_id, room_id, user_id, reason);
 }
 
+void Client::set_user_power_level_async(std::uint64_t request_id, const std::string& room_id,
+                                        const std::string& user_id, std::int64_t level)
+{
+    if (!impl_)
+    {
+        return;
+    }
+    SH_FFI;
+    impl_->ffi->set_user_power_level_async(request_id, room_id, user_id, level);
+}
+
 std::vector<RoomMember> Client::get_room_members(const std::string& room_id)
 {
     SH_FFI;
@@ -2592,6 +2603,13 @@ bool Client::can_ban_user(const std::string& room_id, const std::string& target_
     return impl_->ffi->can_ban_user(room_id, target_user_id);
 }
 
+bool Client::can_change_user_power_level(const std::string& room_id,
+                                         const std::string& target_user_id)
+{
+    SH_FFI;
+    return impl_->ffi->can_change_user_power_level(room_id, target_user_id);
+}
+
 bool Client::can_set_room_power_levels(const std::string& room_id)
 {
     SH_FFI;
@@ -2628,13 +2646,13 @@ RoomOwnPowerLevel Client::room_best_other_power_level(const std::string& room_id
     return from_ffi(impl_->ffi->room_best_other_power_level(room_id));
 }
 
-std::string Client::get_room_notification_mode(std::string room_id) const
+std::string Client::get_room_notification_mode(const std::string& room_id) const
 {
     SH_FFI;
     return std::string(impl_->ffi->get_room_notification_mode(room_id));
 }
 
-void Client::set_room_notification_mode(std::string room_id, std::string mode)
+void Client::set_room_notification_mode(const std::string& room_id, const std::string& mode)
 {
     SH_FFI;
     impl_->ffi->set_room_notification_mode(room_id, mode);
@@ -2715,13 +2733,13 @@ bool Client::remove_notification_keyword(const std::string& keyword)
     return impl_->ffi->remove_notification_keyword(keyword);
 }
 
-void Client::set_room_favourite(std::string room_id, bool value)
+void Client::set_room_favourite(const std::string& room_id, bool value)
 {
     SH_FFI;
     impl_->ffi->set_room_favourite(room_id, value);
 }
 
-void Client::set_room_low_priority(std::string room_id, bool value)
+void Client::set_room_low_priority(const std::string& room_id, bool value)
 {
     SH_FFI;
     impl_->ffi->set_room_low_priority(room_id, value);

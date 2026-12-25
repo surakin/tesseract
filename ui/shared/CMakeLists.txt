@@ -203,6 +203,9 @@ set(_views_sources
     views/RoomView.cpp
     views/ComposeBar.h
     views/ComposeBar.cpp
+    views/composer_preview.cpp
+    views/composer_format.cpp
+    views/ComposerPreviewPanel.cpp
     views/media_drop.h
     views/media_drop.cpp
     views/UserInfo.h
@@ -243,6 +246,9 @@ set(_views_sources
     views/ForwardRoomPicker.cpp
     views/InviteDialog.h
     views/InviteDialog.cpp
+    views/PowerLevelDialog.h
+    views/PowerLevelDialog.cpp
+    views/power_level_presets.h
     views/InviteFieldModel.h
     views/InviteFieldModel.cpp
     views/SpaceAddRoomList.h
@@ -575,6 +581,13 @@ set(_brands_dir "${CMAKE_SOURCE_DIR}/ui/icons/brands")
 
 set(_icon_svgs
     "${_lucide_dir}/lucide-laugh.svg"
+    "${_lucide_dir}/lucide-bold.svg"
+    "${_lucide_dir}/lucide-italic.svg"
+    "${_lucide_dir}/lucide-strikethrough.svg"
+    "${_lucide_dir}/lucide-code.svg"
+    "${_lucide_dir}/lucide-square-code.svg"
+    "${_lucide_dir}/lucide-link.svg"
+    "${_lucide_dir}/lucide-text-quote.svg"
     "${_lucide_dir}/lucide-sticker.svg"
     "${_lucide_dir}/lucide-mic.svg"
     "${_lucide_dir}/lucide-stop.svg"

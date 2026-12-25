@@ -439,6 +439,33 @@ RoomView::RoomView()
         }
     };
 
+    // Power-level dialog — same layering and lifecycle as invite_dialog_
+    // (opened from RoomInfoPanel, which closes first). Hidden until open().
+    power_level_dialog_ = add_child(tk::create_widget<PowerLevelDialog>(this));
+    power_level_dialog_->on_layout_changed = [this]()
+    {
+        if (on_layout_changed)
+        {
+            on_layout_changed();
+        }
+    };
+    power_level_dialog_->on_close = [this]()
+    {
+        if (repaint_requester_)
+        {
+            repaint_requester_();
+        }
+    };
+    power_level_dialog_->on_save = [this](std::string room_id, std::string user_id,
+                                          std::string display_name, std::int64_t level)
+    {
+        if (on_set_member_power_level)
+        {
+            on_set_member_power_level(std::move(room_id), std::move(user_id),
+                                      std::move(display_name), level);
+        }
+    };
+
     // Added last of all so it dispatches/paints above the whole room,
     // including room_media_view_ — see call_lobby()'s doc comment. Hidden
     // until open().
@@ -789,6 +816,22 @@ void RoomView::wire_internal_callbacks()
     // timeline and the thread panel. Timeline-only ones (pagination, thread
     // preview chips) stay below — see comments at each site.
     wire_message_list_callbacks_(message_list_);
+
+    compose_bar_->preview_context = [this]
+    {
+        return composer_preview_context_();
+    };
+    compose_bar_->preview_post_delayed = [this](int ms, std::function<void()> fn)
+    {
+        if (post_delayed_)
+        {
+            post_delayed_(ms, std::move(fn));
+        }
+        else
+        {
+            fn();
+        }
+    };
 
     // Forward compose callbacks that reach the shell.
     compose_bar_->on_size_changed = [this]
@@ -1214,6 +1257,32 @@ void RoomView::wire_internal_callbacks()
         [this](std::string room_id, std::string user_id, std::string name)
     {
         confirm_and_moderate_member_(true, std::move(room_id), std::move(user_id), std::move(name));
+    };
+    room_info_panel_->on_change_power_level =
+        [this](std::string room_id, std::string user_id, std::string name, std::string avatar_url,
+               std::int64_t current_level, std::int64_t own_level)
+    {
+        if (!power_level_dialog_)
+        {
+            return;
+        }
+        if (room_info_panel_->is_open())
+        {
+            room_info_panel_->close();
+        }
+        PowerLevelDialog::Target t;
+        t.room_id = std::move(room_id);
+        t.room_name = current_room_info_.name;
+        t.user_id = std::move(user_id);
+        t.display_name = std::move(name);
+        t.avatar_url = std::move(avatar_url);
+        t.current_level = current_level;
+        t.own_level = own_level;
+        power_level_dialog_->open(std::move(t));
+        if (repaint_requester_)
+        {
+            repaint_requester_();
+        }
     };
 
     // Wire knock-requests panel callbacks.
@@ -1993,6 +2062,10 @@ void RoomView::set_avatar_provider(MessageListView::ImageProvider p)
     {
         room_info_panel_->set_avatar_provider(p);
     }
+    if (power_level_dialog_)
+    {
+        power_level_dialog_->set_avatar_provider(p);
+    }
     if (room_settings_view_)
     {
         room_settings_view_->set_avatar_provider(p);
@@ -2001,7 +2074,7 @@ void RoomView::set_avatar_provider(MessageListView::ImageProvider p)
     {
         receipt_popup_->set_image_provider(p);
     }
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_avatar_provider(p);
@@ -2011,7 +2084,7 @@ void RoomView::set_avatar_provider(MessageListView::ImageProvider p)
 void RoomView::set_image_provider(MessageListView::MediaImageProvider p)
 {
     stored_image_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_image_provider(stored_image_provider_);
@@ -2021,7 +2094,7 @@ void RoomView::set_image_provider(MessageListView::MediaImageProvider p)
 void RoomView::set_media_failed_provider(std::function<bool(const std::string&)> p)
 {
     stored_media_failed_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_media_failed_provider(stored_media_failed_provider_);
@@ -2031,7 +2104,7 @@ void RoomView::set_media_failed_provider(std::function<bool(const std::string&)>
 void RoomView::set_shortcode_provider(MessageListView::ShortcodeProvider p)
 {
     stored_shortcode_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_shortcode_provider(stored_shortcode_provider_);
@@ -2074,7 +2147,7 @@ void RoomView::set_voice_bytes_provider(MessageListView::VoiceBytesProvider p)
 void RoomView::set_repaint_requester(std::function<void()> f)
 {
     repaint_requester_ = std::move(f);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_repaint_requester(repaint_requester_);
@@ -2084,7 +2157,7 @@ void RoomView::set_repaint_requester(std::function<void()> f)
 void RoomView::set_post_delayed(std::function<void(int, std::function<void()>)> f)
 {
     post_delayed_ = std::move(f);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_post_delayed(post_delayed_);
@@ -2117,7 +2190,9 @@ bool RoomView::is_overlay_open() const
            (room_info_panel_ && room_info_panel_->is_open()) ||
            (user_profile_panel_ && user_profile_panel_->is_open()) ||
            (room_media_view_ && room_media_view_->is_open()) ||
-           (invite_dialog_ && invite_dialog_->is_open()) || (call_lobby_ && call_lobby_->is_open());
+           (invite_dialog_ && invite_dialog_->is_open()) ||
+           (power_level_dialog_ && power_level_dialog_->is_open()) ||
+           (call_lobby_ && call_lobby_->is_open());
 }
 
 RoomSearchBar* RoomView::room_search_bar() const
@@ -2318,7 +2393,7 @@ void RoomView::set_video_fetch_provider(MessageListView::VideoFetchProvider f)
 void RoomView::set_mention_avatar_provider(MessageListView::MentionAvatarProvider p)
 {
     stored_mention_avatar_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_mention_avatar_provider(stored_mention_avatar_provider_);
@@ -2328,7 +2403,7 @@ void RoomView::set_mention_avatar_provider(MessageListView::MentionAvatarProvide
 void RoomView::set_mention_name_provider(MessageListView::MentionNameProvider p)
 {
     stored_mention_name_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_mention_name_provider(stored_mention_name_provider_);
@@ -2338,7 +2413,7 @@ void RoomView::set_mention_name_provider(MessageListView::MentionNameProvider p)
 void RoomView::set_mention_room_name_provider(MessageListView::MentionRoomNameProvider p)
 {
     stored_mention_room_name_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_mention_room_name_provider(stored_mention_room_name_provider_);
@@ -2348,7 +2423,7 @@ void RoomView::set_mention_room_name_provider(MessageListView::MentionRoomNamePr
 void RoomView::set_mention_room_avatar_provider(MessageListView::MentionRoomAvatarProvider p)
 {
     stored_mention_room_avatar_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_mention_room_avatar_provider(stored_mention_room_avatar_provider_);
@@ -2358,7 +2433,7 @@ void RoomView::set_mention_room_avatar_provider(MessageListView::MentionRoomAvat
 void RoomView::set_room_avatar_provider(MessageListView::RoomAvatarProvider p)
 {
     stored_room_avatar_provider_ = std::move(p);
-    for_each_message_list_(
+    for_each_drawing_list_(
         [&](MessageListView& ml)
         {
             ml.set_room_avatar_provider(stored_room_avatar_provider_);
@@ -2566,6 +2641,10 @@ void RoomView::set_room(const tesseract::RoomInfo& info)
         if (invite_dialog_ && invite_dialog_->is_open())
         {
             invite_dialog_->close();
+        }
+        if (power_level_dialog_ && power_level_dialog_->is_open())
+        {
+            power_level_dialog_->close();
         }
         close_room_search();
         // The action-pill "more" submenu and the call-type popup are backdrop
@@ -2853,6 +2932,29 @@ void RoomView::set_text_area_natural_height(float h)
     {
         compose_bar_->set_text_area_natural_height(h);
     }
+}
+
+ComposeBar::PreviewContext RoomView::composer_preview_context_() const
+{
+    ComposeBar::PreviewContext who =
+        own_identity_provider_ ? own_identity_provider_() : ComposeBar::PreviewContext{};
+    // The user's latest loaded message carries this room's name and avatar.
+    if (message_list_)
+    {
+        const auto& rows = message_list_->messages();
+        for (auto it = rows.rbegin(); it != rows.rend(); ++it)
+        {
+            if (it->is_own && !it->sender_name.empty() && !it->has_profile())
+            {
+                who.sender_id = it->sender;
+                who.sender_name = it->sender_name;
+                who.avatar_url = it->sender_avatar_url;
+                break;
+            }
+        }
+    }
+    who.commands_apply = thread_panel_state_ != ThreadPanelState::Open;
+    return who;
 }
 
 void RoomView::set_current_text(std::string text)
@@ -3156,6 +3258,10 @@ void RoomView::set_thread_panel(ThreadPanelState state, const std::string& root_
     {
         repaint_requester_();
     }
+    if (compose_bar_)
+    {
+        compose_bar_->preview_context_changed();
+    }
 }
 
 // ── Pinned events ─────────────────────────────────────────────────────────
@@ -3275,7 +3381,8 @@ void RoomView::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
         return;
     }
 
-    const float compose_h = compose_bar_ ? compose_bar_->natural_height() : ComposeBar::kMinHeight;
+    const float compose_h =
+        compose_bar_ ? compose_bar_->measure(ctx, {bounds.w, bounds.h}).h : ComposeBar::kMinHeight;
 
     const float header_h =
         header_ ? header_->measure(ctx, {bounds.w, bounds.h}).h : RoomHeader::kHeight;
@@ -3749,15 +3856,16 @@ void RoomView::on_theme_changed(const tk::Theme& t)
     }
 }
 
-std::array<tk::Widget*, 8> RoomView::overlay_panels_() const
+std::array<tk::Widget*, 9> RoomView::overlay_panels_() const
 {
-    return {room_info_panel_, user_profile_panel_,   overflow_menu_,        call_popup_,
-            room_media_view_, header_overflow_menu_, knock_requests_panel_, invite_dialog_};
+    return {room_info_panel_,      user_profile_panel_, overflow_menu_,
+            call_popup_,           room_media_view_,    header_overflow_menu_,
+            knock_requests_panel_, invite_dialog_,      power_level_dialog_};
 }
 
 // ── Pointer/hit-test routing ────────────────────────────────────────────────
 //
-// Of the 6 overlay_panels_(), only room_info_panel_/user_profile_panel_/
+// Of the overlay_panels_(), only room_info_panel_/user_profile_panel_/
 // room_media_view_ are arranged at the full RoomView bounds and consume
 // backdrop clicks — active_overlay_panel_() delegates to whichever is open so
 // it both blocks pass-through to the widgets it covers (pinned banner, thread
@@ -3783,6 +3891,10 @@ tk::Widget* RoomView::active_overlay_panel_() const
     // hover/right-click in RoomView while one is open instead of just
     // dismissing it. Host::register_popup()'s click-anywhere-dismiss (see
     // on_popup_dismiss()) is what closes them now, independent of this path.
+    if (power_level_dialog_ && power_level_dialog_->is_open())
+    {
+        return power_level_dialog_;
+    }
     if (invite_dialog_ && invite_dialog_->is_open())
     {
         return invite_dialog_;

@@ -29,7 +29,9 @@ foreach(_entry
         "languages|kLanguagesSvg" "music|kMusicSvg" "file|kFileSvg"
         "bell|kBellSvg" "bell-off|kBellOffSvg"
         "house|kHomeSvg" "pin-off|kUnpinSvg"
-        "shield-check|kShieldCheckSvg" "shield-alert|kShieldAlertSvg" "terminal|kTerminalSvg")
+        "shield-check|kShieldCheckSvg" "shield-alert|kShieldAlertSvg" "terminal|kTerminalSvg"
+        "bold|kBoldSvg" "italic|kItalicSvg" "strikethrough|kStrikethroughSvg" "code|kCodeSvg"
+        "square-code|kCodeBlockSvg" "link|kLinkSvg" "text-quote|kQuoteSvg")
     string(REPLACE "|" ";" _pair "${_entry}")
     list(GET _pair 0 _name)
     list(GET _pair 1 _var)

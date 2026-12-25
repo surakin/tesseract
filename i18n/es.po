@@ -2985,6 +2985,30 @@ msgstr "Expulsar usuario…"
 msgid "Ban user…"
 msgstr "Banear usuario…"
 
+msgid "Change power level…"
+msgstr "Cambiar nivel de poder…"
+
+msgid "Change power level"
+msgstr "Cambiar nivel de poder"
+
+msgid "Power level"
+msgstr "Nivel de poder"
+
+msgid "Custom"
+msgstr "Personalizado"
+
+msgid "Custom power level"
+msgstr "Nivel de poder personalizado"
+
+msgid "in {0}"
+msgstr "en {0}"
+
+msgid "Can't be higher than your own power level ({0})."
+msgstr "No puede ser superior a tu propio nivel de poder ({0})."
+
+msgid "You won't be able to undo this: they'll have the same power level as you."
+msgstr "No podrás deshacerlo: tendrá el mismo nivel de poder que tú."
+
 #: ui/shared/views/RoomView.cpp:1168
 #, c++-format
 msgid "Ban {0}?"
@@ -3056,6 +3080,9 @@ msgstr "Baneado por {0}"
 #, c++-format
 msgid "Couldn't unban {0}"
 msgstr "No se pudo desbanear a {0}"
+
+msgid "Couldn't change {0}'s power level"
+msgstr "No se pudo cambiar el nivel de poder de {0}"
 
 #: ui/shared/views/EncryptionSetupOverlay.cpp:148
 msgid "Save to file…"
@@ -7781,3 +7808,50 @@ msgstr "Visto por última vez {0}"
 #: ui/shared/views/presence_text.h
 msgid "Away, last seen {0}"
 msgstr "Ausente, visto por última vez {0}"
+
+msgid "Owner"
+msgstr "Propietario"
+
+#: ui/shared/views/ComposerPreviewPanel.cpp
+msgid "Preview · not sent"
+msgstr "Vista previa · no enviado"
+
+#: ui/shared/views/ComposerPreviewPanel.cpp
+msgid "Preview, not sent"
+msgstr "Vista previa, no enviado"
+
+#: ui/shared/views/settings/MessagesSection.cpp
+msgid "Show a formatting preview while typing"
+msgstr "Mostrar una vista previa del formato mientras escribes"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Bold"
+msgstr "Negrita"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Italic"
+msgstr "Cursiva"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Strikethrough"
+msgstr "Tachado"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Inline code"
+msgstr "Código en línea"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Code block"
+msgstr "Bloque de código"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Link"
+msgstr "Enlace"
+
+#: ui/shared/views/shortcut_registry.cpp
+msgid "Quote"
+msgstr "Cita"
+
+#: ui/shared/views/settings/MessagesSection.cpp
+msgid "Show formatting buttons"
+msgstr "Mostrar botones de formato"

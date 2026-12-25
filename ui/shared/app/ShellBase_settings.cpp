@@ -457,12 +457,20 @@ ShellBase::emoticons_for_room_(const std::string& room_id) const
         return out;
     }
     const std::vector<std::string> parent_space_ids = parent_spaces_for_room_(room_id);
-    for (const auto& [pack, imgs] : emoticon_packs_)
+    std::vector<tesseract::ImagePack> packs;
+    packs.reserve(emoticon_packs_.size());
+    for (const auto& entry : emoticon_packs_)
     {
-        if (!views::is_pack_picker_visible(pack, room_id, parent_space_ids))
+        packs.push_back(entry.first);
+    }
+    const std::vector<bool> visible = views::picker_visible_mask(packs, room_id, parent_space_ids);
+    for (std::size_t i = 0; i < emoticon_packs_.size(); ++i)
+    {
+        if (!visible[i])
         {
             continue;
         }
+        const auto& imgs = emoticon_packs_[i].second;
         out.insert(out.end(), imgs.begin(), imgs.end());
     }
     return out;
@@ -624,8 +632,18 @@ void ShellBase::refresh_all_message_lists_display_prefs_()
             ml->on_display_prefs_changed();
         }
     };
+    // The composer's preview is a message list too; applying its settings
+    // refreshes the list and re-measures its box.
+    auto refresh_preview = [](views::RoomView* rv)
+    {
+        if (rv->compose_bar())
+        {
+            rv->compose_bar()->apply_settings();
+        }
+    };
     if (main_app_ && main_app_->room_view())
     {
+        refresh_preview(main_app_->room_view());
         refresh(main_app_->room_view()->message_list());
         if (auto* tv = main_app_->room_view()->thread_view())
         {
@@ -636,6 +654,7 @@ void ShellBase::refresh_all_message_lists_display_prefs_()
     {
         if (auto* rv = w->room_view())
         {
+            refresh_preview(rv);
             refresh(rv->message_list());
             if (auto* tv = rv->thread_view())
             {
@@ -796,6 +815,27 @@ void ShellBase::apply_setting_to_window_(views::SettingKey key)
     case K::ShowDeletedMessages:
         apply_show_deleted_messages_();
         break;
+    case K::ComposerPreview:
+    case K::FormattingButtons:
+    {
+        auto apply = [](views::RoomView* rv)
+        {
+            if (rv && rv->compose_bar())
+            {
+                rv->compose_bar()->apply_settings();
+            }
+        };
+        if (main_app_)
+        {
+            apply(main_app_->room_view());
+        }
+        for (auto& [rid, w] : secondary_windows_)
+        {
+            apply(w->room_view());
+        }
+        request_relayout_();
+        break;
+    }
     case K::ShowSenderStatus:
     case K::ShowSenderTimezone:
     case K::MessageLayout:

@@ -60,6 +60,12 @@ public:
     // timeline (hover shows the status text). Default off.
     bool show_sender_status_in_timeline = false;
 
+    // Show how a message will look while its Markdown is being typed.
+    bool show_composer_preview = true;
+
+    // Show buttons for bold, italic, ... above the composer's text field.
+    bool show_formatting_buttons = false;
+
     // Show the difference between each sender's profile timezone and this
     // computer's, as a short dimmed "+2h" after their name. Default off.
     bool show_sender_timezone_in_timeline = false;

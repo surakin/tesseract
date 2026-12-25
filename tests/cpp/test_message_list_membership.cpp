@@ -839,6 +839,29 @@ TEST_CASE("expanded phrase of an ACL row is its ACL phrase", "[message_list][acl
     CHECK(p.find("IP literals no longer allowed") != std::string::npos);
 }
 
+TEST_CASE("display-name change is named by the old name", "[message_list][membership]")
+{
+    MessageRowData m = membership_row("$n1", MembershipAction::DisplayNameChanged);
+    m.sender = "@alice:x";
+    m.membership_target_user_id = "@alice:x";
+    m.membership_target_name = "Ally";
+    m.membership_target_old_name = "Alice";
+    CHECK(tesseract::views::membership_expanded_phrase(m) ==
+          "Alice changed their display name to Ally");
+
+    // No previous name: the Matrix ID names who it was.
+    m.membership_target_old_name.clear();
+    CHECK(tesseract::views::membership_expanded_phrase(m) ==
+          "@alice:x changed their display name to Ally");
+
+    // Removing the name keeps the old one in the sentence.
+    MessageRowData r = membership_row("$n2", MembershipAction::DisplayNameRemoved);
+    r.sender = "@alice:x";
+    r.membership_target_user_id = "@alice:x";
+    r.membership_target_old_name = "Alice";
+    CHECK(tesseract::views::membership_expanded_phrase(r) == "Alice removed their display name");
+}
+
 namespace
 {
 // Content height of `rows` laid out in a Classic-layout list, minus the
@@ -1309,4 +1332,52 @@ TEST_CASE("other state types stay keyed by type alone", "[message_list][state_ev
     std::vector<MessageRowData> msgs = {space_row("$a", "m.room.join_rules", "set"),
                                         space_row("$b", "m.room.join_rules", "changed")};
     CHECK(membership_group_actions(msgs, 0, 2).size() == 1);
+}
+
+TEST_CASE("day separators only move forward", "[message_list][day_separator]")
+{
+    using tesseract::views::is_day_separator_newer;
+    using tesseract::views::latest_day_timestamp;
+    using tesseract::views::MessageRowData;
+
+    constexpr std::uint64_t kDay = 24ull * 60 * 60 * 1000;
+    constexpr std::uint64_t kNoon = 1'700'000'000'000ull; // well in the past
+    auto row = [](MessageRowData::Kind kind, std::uint64_t ts)
+    {
+        MessageRowData r;
+        r.kind = kind;
+        r.timestamp_ms = ts;
+        return r;
+    };
+    const auto sep = [&](std::uint64_t ts)
+    {
+        return row(MessageRowData::Kind::DaySeparator, ts);
+    };
+    const auto msg = [&](std::uint64_t ts)
+    {
+        return row(MessageRowData::Kind::Text, ts);
+    };
+
+    // Day 3, then late events from day 0, then day 3 again, then day 4.
+    const std::vector<MessageRowData> rows{
+        sep(kNoon + 3 * kDay),
+        msg(kNoon + 3 * kDay), // 0, 1
+        sep(kNoon),
+        msg(kNoon), // 2, 3
+        sep(kNoon + 3 * kDay),
+        msg(kNoon + 3 * kDay), // 4, 5
+        sep(kNoon + 4 * kDay),
+        msg(kNoon + 4 * kDay), // 6, 7
+    };
+    CHECK(is_day_separator_newer(rows, 0));
+    CHECK_FALSE(is_day_separator_newer(rows, 2));
+    CHECK_FALSE(is_day_separator_newer(rows, 4));
+    CHECK(is_day_separator_newer(rows, 6));
+    CHECK(latest_day_timestamp(rows, 3) == kNoon + 3 * kDay);
+
+    // A sender clock far in the future suppresses nothing after it.
+    const std::uint64_t future = kNoon + 100000 * kDay;
+    const std::vector<MessageRowData> skewed{msg(future), sep(kNoon), msg(kNoon)};
+    CHECK(is_day_separator_newer(skewed, 1));
+    CHECK(latest_day_timestamp(skewed, 2) == kNoon);
 }

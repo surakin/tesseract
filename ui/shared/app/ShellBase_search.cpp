@@ -1040,6 +1040,12 @@ void ShellBase::try_scroll_to_room_event_(const std::string& event_id)
     ml->set_pending_scroll_event_id(event_id);
     request_repaint_();
 
+    // It may only be held back by the room-switch display cap.
+    if (main_room_pane_)
+    {
+        main_room_pane_->reveal_withheld_event(event_id);
+    }
+
     // If the event is already in the loaded timeline the deferred scroll in
     // arrange() will apply it on the next paint — nothing else needed.
     for (const auto& m : ml->messages())

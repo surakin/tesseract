@@ -517,12 +517,25 @@ void EventHandlerBase::on_sync_error(const std::string& context, const std::stri
          sl = soft_logout]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
-            if (ctx == "sync_offline" || ctx == "sync_error")
+            shell->handle_sync_error_ui_(std::move(ctx), std::move(uid), std::move(desc), sl);
+        });
+}
+
+void EventHandlerBase::on_server_reachability(bool reachable)
+{
+    shell()->post_to_ui_(
+        [shell = shell(), uid = user_id_, reachable]()
+        {
+            ShellBase::EventAccountScope scope(*shell, uid);
+            if (!reachable)
             {
                 shell->handle_offline_ui_();
                 shell->mark_server_info_stale_();
             }
-            shell->handle_sync_error_ui_(std::move(ctx), std::move(uid), std::move(desc), sl);
+            else if (shell->offline_)
+            {
+                shell->handle_online_ui_();
+            }
         });
 }
 

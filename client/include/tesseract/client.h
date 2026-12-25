@@ -1724,6 +1724,12 @@ public:
     void unban_user_async(std::uint64_t request_id, const std::string& room_id,
                           const std::string& user_id, const std::string& reason = "");
 
+    /// Non-blocking change of one member's power level. Result delivered via
+    /// IEventHandler::on_room_action_complete. A level equal to the room's
+    /// users_default removes the member's explicit entry.
+    void set_user_power_level_async(std::uint64_t request_id, const std::string& room_id,
+                                    const std::string& user_id, std::int64_t level);
+
     /// Banned members of a room. Syncs the member list first (bounded by a
     /// timeout) so bans of users who never spoke are included. When that sync
     /// does not finish, `complete` is false and the list may be partial.
@@ -1871,6 +1877,12 @@ public:
     bool can_kick_user(const std::string& room_id, const std::string& target_user_id);
     bool can_ban_user(const std::string& room_id, const std::string& target_user_id);
 
+    /// True iff the current user may change `target_user_id`'s power level:
+    /// may send m.room.power_levels AND outranks the target (room-v12
+    /// privileged creators can never be changed). False for the current user
+    /// themselves. Cached read — no network. False on any uncertainty.
+    bool can_change_user_power_level(const std::string& room_id, const std::string& target_user_id);
+
     /// True iff the current user's PL meets the requirement for sending
     /// m.room.power_levels in this room — the single all-or-nothing gate
     /// for the whole Permissions tab. Cached read — no network. Returns
@@ -1910,12 +1922,12 @@ public:
 
     /// Returns "default" | "all" | "mentions" | "off" from the local push-rule
     /// cache. Blocks the calling thread — call from a worker thread.
-    std::string get_room_notification_mode(std::string room_id) const;
+    std::string get_room_notification_mode(const std::string& room_id) const;
 
     /// Set the per-room notification mode by writing push rules to the server.
     /// mode must be "default" | "all" | "mentions" | "off". Fire-and-forget.
     /// Blocks the calling thread — call from a worker thread.
-    void set_room_notification_mode(std::string room_id, std::string mode);
+    void set_room_notification_mode(const std::string& room_id, const std::string& mode);
 
     /// Whether @-mentions of the current user notify. Fails open (true) on
     /// any error. Blocks the calling thread — call from a worker thread.
@@ -1968,11 +1980,11 @@ public:
 
     /// Add/remove the m.favourite tag. Setting it clears m.lowpriority.
     /// Fire-and-forget. Blocks — call from a worker thread.
-    void set_room_favourite(std::string room_id, bool value);
+    void set_room_favourite(const std::string& room_id, bool value);
 
     /// Add/remove the m.lowpriority tag. Setting it clears m.favourite.
     /// Fire-and-forget. Blocks — call from a worker thread.
-    void set_room_low_priority(std::string room_id, bool value);
+    void set_room_low_priority(const std::string& room_id, bool value);
 
     /// Non-blocking counterpart of `ignore_user`. Returns immediately;
     /// the SDK call runs on the Rust tokio runtime. No callback on completion.

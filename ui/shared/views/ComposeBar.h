@@ -20,6 +20,7 @@
 #include "tk/text_area.h"
 #include "tk/widget.h"
 
+#include <array>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -44,6 +45,9 @@ struct MediaInfo
     // results that arrive after the user replaced or removed the attachment.
     std::uint32_t pending_gen = 0;
 };
+
+class ComposerPreviewPanel;
+enum class ComposerFormat;
 
 class ComposeBar : public tk::Widget, public tk::WidgetRowAccessibility
 {
@@ -98,6 +102,11 @@ public:
     /// RoomView/MainAppWidget to decide whether a modal or the voice-
     /// recording state should force text_area() invisible even though this
     /// widget's own arrange() already ran — see MainAppWidget::arrange().
+    // The message box: the outlined card around the text field and its buttons.
+    tk::Rect card_rect() const
+    {
+        return compose_card_rect_;
+    }
     tk::Rect text_area_rect() const
     {
         return recording_ ? tk::Rect{} : text_area_rect_;
@@ -112,7 +121,43 @@ public:
     // Defined out-of-line in ComposeBar.cpp (after ComposerTextArea's full
     // definition) — the upcast from ComposerTextArea* needs the complete
     // type, which the forward declaration above doesn't provide here.
+    // ── Formatting preview ───────────────────────────────────────────────
+
+    // What the preview needs to know that the bar doesn't.
+    struct PreviewContext
+    {
+        std::string sender_id;
+        std::string sender_name;
+        std::string avatar_url;
+        bool commands_apply = true; // false where "/me" etc. are sent as typed
+    };
+    std::function<PreviewContext()> preview_context;
+    // Runs a callback later, to delay hiding the preview. Unset: hides at once.
+    std::function<void(int ms, std::function<void()>)> preview_post_delayed;
+
+    // Tallest the preview gets, including the space around it.
+    static constexpr float kPreviewMaxH = 184.0f;
+
+    // Re-reads the composer's display settings (preview, formatting buttons,
+    // message layout) and applies them now.
+    void apply_settings();
+
+    // Something outside the composer changed how the draft will be sent (the
+    // thread panel opened or closed).
+    void preview_context_changed();
+
+    ComposerPreviewPanel* preview() const
+    {
+        return preview_;
+    }
+
     tk::TextArea* text_area() const;
+
+    // Applies the formatting shortcut `event` is, if any, to the text area's
+    // selection. With `run` false, only says whether it is one.
+    bool handle_format_shortcut(const tk::KeyEvent& event, bool run);
+    // True while the text area has keyboard focus.
+    bool text_area_focused() const;
 
     /// The one place that asks the compose box to take keyboard focus —
     /// used by RoomView's default-focus policy (room activation, empty-
@@ -585,6 +630,23 @@ private:
     // stays crisp across DPI — same convention as ThreadListView/ThreadView).
     tk::IconCache remove_icon_;
     tk::Rect text_area_rect_{};
+    // Rebuilds the preview message from the draft and the current mode.
+    void refresh_preview_();
+    // Height of the formatting button row: 0 unless turned on.
+    float wanted_toolbar_h_() const;
+    void format_selection_(ComposerFormat format);
+    static constexpr std::size_t kFormatCount = 7;
+    std::array<tk::Button*, kFormatCount> format_btns_{};
+    float toolbar_h_ = 0.0f;
+    std::size_t tooltip_format_ = 0; // which button, for TooltipBtn::Format
+    void show_preview_(bool show);
+
+    ComposerPreviewPanel* preview_ = nullptr;
+    float preview_h_ = 0.0f;             // 0 while hidden
+    bool preview_wanted_ = false;        // shown once the next layout sizes it
+    std::uint64_t preview_hide_gen_ = 0; // cancels a pending delayed hide
+    bool preview_hide_pending_ = false;
+
     ComposerTextArea* text_area_ = nullptr; // self-owned; null if constructed without a Host
     tk::Rect compose_card_rect_{};          // card outline wrapping text + icon buttons
     tk::Rect emoji_rect_{};
@@ -643,7 +705,8 @@ private:
         None,
         Emoji,
         Sticker,
-        Mic
+        Mic,
+        Format
     };
     TooltipBtn tooltip_hover_ = TooltipBtn::None;
 

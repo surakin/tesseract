@@ -764,7 +764,10 @@ void ShellBase::handle_timeline_reset_ui_(std::string room_id, EventList snapsho
     // room_id against its own media_view_room_id() (may differ from
     // current_room_id_ if the gallery is pinned open on a room the user has
     // since navigated away from) and no-ops if the gallery isn't open for it.
-    if (main_room_pane_ && event_is_for_active_account_())
+    // Rows are only built when the gallery is open for this room: building
+    // them also runs prep_row_media_ / ensure_reply_details_.
+    if (main_room_pane_ && event_is_for_active_account_() &&
+        main_room_pane_->gallery_open_for_(room_id))
     {
         main_room_pane_->feed_gallery_reset_(room_id, build_rows_(snapshot, room_id));
     }
@@ -979,7 +982,12 @@ void ShellBase::handle_messages_prepended_ui_(std::string room_id, EventList eve
         }
         if (!rows.empty())
         {
-            room_view_->prepend_messages(std::move(rows));
+            // Not into the view while older rows are still held back: they are
+            // newer than this batch.
+            if (!main_room_pane_ || !main_room_pane_->withheld_prepend(rows))
+            {
+                room_view_->prepend_messages(std::move(rows));
+            }
             // Backward pagination is exactly how older, previously-unloaded
             // history reaches the client — retry any already-rendered reply
             // row still waiting on one of these newly-loaded events.

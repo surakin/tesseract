@@ -256,18 +256,7 @@ TEST_CASE("ComposeBar emoji-button click fires on_emoji", "[tk][view][compose]")
     };
     st.run(bar, {0, 0, 640, ComposeBar::kMinHeight});
 
-    Button* emoji = nullptr;
-    for (auto& ch : bar.children())
-    {
-        if (auto* b = dynamic_cast<Button*>(ch.get()))
-        {
-            if (b != find_button_compose_bar(bar, "Send"))
-            {
-                emoji = b;
-                break;
-            }
-        }
-    }
+    Button* emoji = find_button_compose_bar(bar, "\xF0\x9F\x98\x80"); // its glyph label
     REQUIRE(emoji);
     emoji->click();
     CHECK(hits == 1);

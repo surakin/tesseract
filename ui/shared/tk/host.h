@@ -34,6 +34,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace tk
@@ -407,6 +408,37 @@ public:
     /// (e.g. restoring a per-room compose draft). Backends that don't track
     /// the caret fall back to a no-op.
     virtual void set_cursor_byte_pos(int /*byte_pos*/)
+    {
+    }
+
+    /// The selected UTF-8 byte range [start, end) of text(), in the same
+    /// units as cursor_byte_pos(); start == end at the caret when nothing is
+    /// selected.
+    virtual std::pair<int, int> selection_byte_range() const
+    {
+        const int caret = cursor_byte_pos();
+        return {caret, caret};
+    }
+
+    /// Select [start, end), leaving the caret at `end`.
+    virtual void set_selection_byte_range(int /*start*/, int end)
+    {
+        set_cursor_byte_pos(end);
+    }
+
+    /// Sees key presses with Ctrl or ⌘ held, before the control's own
+    /// bindings and the window's accelerators. Returning true consumes the
+    /// key. With `run` false, only report whether it would be consumed.
+    using ShortcutHandler = std::function<bool(const KeyEvent&, bool run)>;
+    virtual void set_on_shortcut(ShortcutHandler)
+    {
+    }
+
+    /// Brackets several replace_range() calls that one undo should take back.
+    virtual void begin_edit_group()
+    {
+    }
+    virtual void end_edit_group()
     {
     }
 

@@ -815,6 +815,9 @@ pub mod ffi {
         /// "m.room.member" only: target's display name as recorded in this
         /// state event's content. Empty when the target had no display name.
         membership_target_name: String,
+        /// "m.room.member" display-name changes only: the name the target
+        /// had before this event. Empty when unknown or previously unset.
+        membership_target_old_name: String,
         /// "m.room.member" only: mxc:// avatar URL of the target as
         /// recorded in this state event's content. Empty when absent.
         membership_target_avatar_url: String,
@@ -1222,6 +1225,10 @@ pub mod ffi {
         /// `im.ponies.emote_rooms` subscription list, as opposed to being
         /// visible only because the user is joined to the source room.
         is_subscribed: bool,
+        /// For a pack that exists only under the unstable
+        /// `im.ponies.room_emotes` type: ids of stable packs that hold every
+        /// one of its images. Pickers hide it when one of those is shown.
+        covered_by: Vec<String>,
     }
 
     /// One image entry inside a pack. `usage_mask` is the per-image usage
@@ -1793,6 +1800,11 @@ pub mod ffi {
         /// carried by this callback directly.
         fn on_my_knocks_updated(self: &EventHandlerBridge, knocks: &Vec<KnockedRoomInfo>);
         fn on_error(self: &EventHandlerBridge, context: &str, message: &str, soft_logout: bool);
+        /// Fired when the homeserver stops or starts answering. Sync failing
+        /// arms a `/_matrix/client/versions` check; `false` comes only when
+        /// that check fails, `true` when a later check or a resumed sync shows
+        /// the server is back. Drives the offline banner.
+        fn on_server_reachability(self: &EventHandlerBridge, reachable: bool);
         fn on_session_refreshed(self: &EventHandlerBridge, session_json: &str);
         /// Synchronously persist a refreshed OAuth session blob to the
         /// platform-authoritative secret store (SessionStore::save_account ->
@@ -4136,6 +4148,17 @@ pub mod ffi {
             reason: &str,
         );
 
+        /// Non-blocking change of one member's power level. Same delivery
+        /// contract as `kick_user_async`: result via
+        /// on_room_action_complete(request_id, ok, "", message).
+        fn set_user_power_level_async(
+            self: &ClientFfi,
+            request_id: u64,
+            room_id: &str,
+            user_id: &str,
+            level: i64,
+        );
+
         /// Banned members of a room. Syncs the member list first (bounded by
         /// a timeout, since lazy-loaded rooms may not have ban events
         /// locally), then reads the store. Blocks — worker thread.
@@ -4273,6 +4296,15 @@ pub mod ffi {
 
         /// Ban counterpart of `can_kick_user`.
         fn can_ban_user(self: &ClientFfi, room_id: &str, target_user_id: &str) -> bool;
+
+        /// True iff the current user may change `target_user_id`'s power
+        /// level (may send m.room.power_levels and outranks the target; false
+        /// for self). Blocks — worker thread (cached power levels, no network).
+        fn can_change_user_power_level(
+            self: &ClientFfi,
+            room_id: &str,
+            target_user_id: &str,
+        ) -> bool;
 
         /// True iff the current user's power level meets the requirement for
         /// sending m.room.power_levels in this room — the single all-or-

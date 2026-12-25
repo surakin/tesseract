@@ -339,16 +339,25 @@ TEST_CASE("search results route by which pending map owns the request id", "[eve
     CHECK_NOTHROW(f.h.on_search_failed(3, "x"));
 }
 
-TEST_CASE("only sync_offline/sync_error contexts flip the shell offline", "[event_handler_base]")
+TEST_CASE("sync errors alone never flip the shell offline", "[event_handler_base]")
 {
     EhbFx f;
-    f.h.on_sync_error("sync_offline", "net down", false);
     f.h.on_sync_error("sync_error", "bad", true);
     f.h.on_sync_error("auth", "expired", true);
-    CHECK(f.shell.log == std::vector<std::string>{"offline",
-                                                  "syncerr:sync_offline:@me:x:net down:hard",
-                                                  "offline", "syncerr:sync_error:@me:x:bad:soft",
+    CHECK_FALSE(f.shell.offline_);
+    CHECK(f.shell.log == std::vector<std::string>{"syncerr:sync_error:@me:x:bad:soft",
                                                   "syncerr:auth:@me:x:expired:soft"});
+}
+
+TEST_CASE("server reachability drives the offline banner", "[event_handler_base]")
+{
+    EhbFx f;
+    f.h.on_server_reachability(true); // already online: nothing to hide
+    f.h.on_server_reachability(false);
+    CHECK(f.shell.offline_);
+    f.h.on_server_reachability(true);
+    CHECK_FALSE(f.shell.offline_);
+    CHECK(f.shell.log == std::vector<std::string>{"offline", "online"});
 }
 
 TEST_CASE("RoomListState::Running while offline brings the shell back online",
@@ -372,7 +381,7 @@ TEST_CASE("reconnect after an outage re-arms the server info fetch for the activ
     f.shell.active_account_ = std::make_shared<tesseract::AccountSession>();
     f.shell.active_account_->user_id = "@me:x";
     f.shell.server_info_fetch_started_ = true;
-    f.h.on_sync_error("sync_offline", "net down", false);
+    f.h.on_server_reachability(false);
     CHECK(f.shell.server_info_fetch_started_); // not touched until it is back
     f.h.on_room_list_state(tesseract::RoomListState::Running);
     CHECK_FALSE(f.shell.server_info_fetch_started_); // client_ is null: no refetch starts
@@ -396,7 +405,7 @@ TEST_CASE("an outage on a background account leaves the server info fetch guard 
     f.shell.active_account_ = std::make_shared<tesseract::AccountSession>();
     f.shell.active_account_->user_id = "@other:x";
     f.shell.server_info_fetch_started_ = true;
-    f.h.on_sync_error("sync_offline", "net down", false);
+    f.h.on_server_reachability(false);
     f.h.on_room_list_state(tesseract::RoomListState::Running);
     CHECK(f.shell.server_info_fetch_started_);
 }

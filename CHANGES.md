@@ -9,6 +9,35 @@ Tagged releases summarize all changes since the previous tag.
 - feat(settings): choose whether your messages align right in the Bubbles layout. Linux Qt6 build, user-verified
 - fix(messages): side panels no longer force own bubbles to the left when open. Linux Qt6 build, user-verified
 - fix(build): avoid a GCC warning that blocked the Linux Qt6 build. Linux Qt6 build
+- feat(composer): typing Markdown shows a preview of the message as it will appear. Linux release build, ctest
+- feat(composer): keyboard shortcuts for bold, italic, strikethrough, code, links and quotes. Linux release build, ctest
+- feat(composer): optional formatting buttons above the text field, off by default. Linux release build, ctest
+- fix(timeline): horizontal rules (`---`) are now drawn. Linux release build, ctest
+- fix(composer): mentions and custom emoji added while editing a message are now sent. Linux release build
+- fix(rooms): call rooms are never moved to the Inactive section. Qt6 build, ctest
+- fix(notifications): starting the app no longer shows notifications for messages sent while it was closed. Linux release build, cargo test
+- fix(timeline): late-arriving events no longer add repeated date separators such as a second "Yesterday". Linux release build, ctest
+- fix(timeline): older history no longer shows out of order after switching to a room with many messages. Linux release build, ctest
+- perf(timeline): scrolling a room re-hashes and re-shapes less text per frame. Linux release build, ctest 4108/4108
+- perf(timeline): opening a room no longer builds gallery rows when the media gallery is closed. Linux release build, ctest 4108/4108
+- perf(sdk): plain-text messages skip a redundant JSON parse. cargo test 1772/1772
+
+## v0.9.11 — 2026-12-20
+
+### Summary
+
+- fix(ui): the preview of a room you can join now widens with the window and wraps long room names. Linux Qt6 build
+- fix(tabs): prevent a crash when redrawing a room tab after its avatar leaves the cache. Linux Qt6 build, 9/9 tab bar tests
+- fix(security): update the Matrix SDK to 0.21.0, which fixes critical flaws in device verification, cross-signing and new encrypted rooms. cargo 1770/1770
+- fix(sync): the "cannot contact server" banner only shows when the homeserver really doesn't answer, not when a catch-up sync is slow. Linux release build, ctest 4102/4103 (one flaky, passes on rerun), cargo 1770/1770
+- fix(timeline): display-name changes now name the member by their old name and show their avatar, also in the profile panel opened from them. Linux release build, ctest 4102/4102, cargo 1770/1770
+- fix(windows): Windows users with accented user names no longer get a garbled folder in C:\Users holding their account data. Linux release build, ctest 4101/4101
+- fix(packs): the pickers no longer show an old-format copy of an image pack whose images are all in a newer pack shown alongside it. Linux release build, ctest 4290/4290, cargo 1836/1836
+- feat(room-info): change a member's power level from their context menu in the room info panel. Linux build + ctest 4093/4093
+- feat(room-info): the member list shows Owner, Admin, Moderator or custom power levels in colour when they differ from the room default. Linux build + ctest 4096/4096
+- build(macos): publishing a release now updates the Homebrew cask automatically. Workflow unrun
+- docs(site): the README and website now show how to install on macOS with Homebrew. Website not viewed in a browser
+- build(macos): local builds compile libopus for the deployment target themselves, so Homebrew's opus is no longer needed. macOS arm64 release build, ctest 4049/4051
 - fix(macos): a restored draft, and text typed after a mention or emoticon, no longer turns black in the composer.
 - fix(macos): the text-field context menu and other system menus follow the system language instead of always showing English.
 - fix(ui): removing a power-level override no longer leaves a blank in the room history. Linux Qt6 build, ctest 4054/4054

@@ -123,6 +123,7 @@ struct TlShell : tesseract::test::TestShellBase
     using ShellBase::handle_thread_updated_ui_;
     using ShellBase::handle_threads_updated_ui_;
     using ShellBase::handle_timeline_reset_ui_;
+    using ShellBase::kSwitchDisplayCap;
     using ShellBase::handle_typing_changed_ui_;
     using ShellBase::handle_voice_waveform_ready_ui_;
     using ShellBase::in_room_search_matches_;
@@ -653,4 +654,52 @@ TEST_CASE("export and gallery completions without a controller/owner are "
     s.handle_room_export_complete_ui_(1, true, false, false, "", 0, 0, "");
     s.handle_room_media_page_ui_(1, {}, true, 0);
     SUCCEED();
+}
+
+namespace
+{
+// $0 … $(n-1), oldest first.
+tesseract::EventList tl_range(std::size_t n)
+{
+    tesseract::EventList l;
+    for (std::size_t i = 0; i < n; ++i)
+    {
+        l.push_back(tl_ev("$" + std::to_string(i)));
+    }
+    return l;
+}
+} // namespace
+
+TEST_CASE("older history arriving while rows are held back stays below them",
+          "[shell][timeline][paginate]")
+{
+    TlMainFixture f;
+    const std::size_t held = 10;
+    f.s.handle_timeline_reset_ui_("!r:x", tl_range(TlShell::kSwitchDisplayCap + held));
+    REQUIRE(f.ids().size() == TlShell::kSwitchDisplayCap);
+    REQUIRE(f.s.main_room_pane_->withheld_count() == held);
+
+    f.s.handle_messages_prepended_ui_("!r:x", tl_list({"$old1", "$old2"}));
+    CHECK(f.ids().front() == "$10");
+    CHECK(f.s.main_room_pane_->withheld_count() == held + 2);
+
+    // Scrolling up reveals everything in timeline order.
+    f.s.main_room_pane_->request_pagination_back_();
+    const auto ids = f.ids();
+    REQUIRE(ids.size() == TlShell::kSwitchDisplayCap + held + 2);
+    CHECK(ids[0] == "$old1");
+    CHECK(ids[1] == "$old2");
+    CHECK(ids[2] == "$0");
+    CHECK(ids[12] == "$10");
+}
+
+TEST_CASE("jumping to a held-back event reveals it", "[shell][timeline][paginate]")
+{
+    TlMainFixture f;
+    f.s.handle_timeline_reset_ui_("!r:x", tl_range(TlShell::kSwitchDisplayCap + 10));
+
+    CHECK(f.s.main_room_pane_->reveal_withheld_event("$4"));
+    CHECK(f.ids().front() == "$4");
+    CHECK(f.s.main_room_pane_->withheld_count() == 4);
+    CHECK_FALSE(f.s.main_room_pane_->reveal_withheld_event("$nope"));
 }

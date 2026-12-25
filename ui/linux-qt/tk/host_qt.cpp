@@ -1,4 +1,5 @@
 #include "host_qt.h"
+#include "qt_text_insert.h"
 #include "anim_image_cache.h"
 #include "canvas_qpainter.h"
 #include "emoji_support.h"
@@ -975,6 +976,11 @@ QFuture<RemoteLoad> load_remote_files_async(std::vector<std::string> uris)
         });
 }
 
+namespace
+{
+KeyEvent translate_key_event(QKeyEvent* e); // defined with the Surface's key handling
+} // namespace
+
 class ComposeTextEdit : public QTextEdit
 {
 public:
@@ -986,6 +992,7 @@ public:
     NativeTextArea::FilePasteHandler on_file_paste_;
     std::function<bool(NativeTextArea::NavKey)> popup_nav_;
     std::function<bool()> on_edit_last_;
+    NativeTextArea::ShortcutHandler on_shortcut_;
     std::function<void(bool)> on_focus_changed_;
     std::function<void()> on_pointer_down_;
     // Canvas-drawn-text spike — see NavLineEdit::on_focus_changed_internal_.
@@ -1011,8 +1018,36 @@ public:
     }
 
 protected:
+    // Claims the composer's shortcuts before the window's own accelerators
+    // see them (Ctrl+I is italic here, room info elsewhere).
+    bool event(QEvent* e) override
+    {
+        if (e->type() == QEvent::ShortcutOverride &&
+            handle_shortcut(static_cast<QKeyEvent*>(e), false))
+        {
+            e->accept();
+            return true;
+        }
+        return QTextEdit::event(e);
+    }
+
+    bool handle_shortcut(QKeyEvent* e, bool run)
+    {
+        if (!on_shortcut_ || isReadOnly() ||
+            !(e->modifiers() & (Qt::ControlModifier | Qt::MetaModifier)))
+        {
+            return false;
+        }
+        return on_shortcut_(translate_key_event(e), run);
+    }
+
     void keyPressEvent(QKeyEvent* e) override
     {
+        if (handle_shortcut(e, true))
+        {
+            e->accept();
+            return;
+        }
         // Ctrl+V of files copied in a file manager: canInsertFromMimeData()
         // rejects hasUrls() unconditionally so a real OS drag still reaches
         // the Surface's drop machinery (see that override's comment), which
@@ -1730,6 +1765,23 @@ public:
         return cursor_rect();
     }
 
+    // An edit block belongs to the document, so it covers replace_range()'s
+    // own cursor too.
+    void begin_edit_group() override
+    {
+        if (edit_)
+        {
+            QTextCursor(edit_->document()).beginEditBlock();
+        }
+    }
+    void end_edit_group() override
+    {
+        if (edit_)
+        {
+            QTextCursor(edit_->document()).endEditBlock();
+        }
+    }
+
     void replace_range(int start, int end, std::string text) override
     {
         if (!edit_)
@@ -1743,7 +1795,7 @@ public:
         QTextCursor cursor(edit_->document());
         cursor.setPosition(qt_start);
         cursor.setPosition(qt_end, QTextCursor::KeepAnchor);
-        cursor.insertText(QString::fromStdString(text));
+        tk::qt6::insert_plain_text(cursor, QString::fromStdString(text));
         if (on_changed_)
         {
             on_changed_(edit_->toPlainText().toStdString());
@@ -1754,6 +1806,13 @@ public:
         // the shortcode being replaced) stays visible in cached_image_ until
         // some later, unrelated keystroke happens to trigger a capture.
         request_capture();
+        // Also wired to textChanged: inserting lines grows the area.
+        const float h = natural_height();
+        if (h != last_height_ && on_height_changed_)
+        {
+            last_height_ = h;
+            on_height_changed_(h);
+        }
     }
 
     void set_on_popup_nav(std::function<bool(NavKey)> fn) override
@@ -1809,6 +1868,39 @@ public:
         QTextCursor cursor = edit_->textCursor();
         cursor.setPosition(qt_pos);
         edit_->setTextCursor(cursor);
+    }
+
+    std::pair<int, int> selection_byte_range() const override
+    {
+        if (!edit_)
+        {
+            return {0, 0};
+        }
+        const QString full = edit_->toPlainText();
+        const QTextCursor cursor = edit_->textCursor();
+        return {static_cast<int>(full.left(cursor.selectionStart()).toUtf8().size()),
+                static_cast<int>(full.left(cursor.selectionEnd()).toUtf8().size())};
+    }
+
+    void set_selection_byte_range(int start, int end) override
+    {
+        if (!edit_)
+        {
+            return;
+        }
+        const QString full = edit_->toPlainText();
+        QTextCursor cursor = edit_->textCursor();
+        cursor.setPosition(utf8_byte_to_qt_cursor(full, start));
+        cursor.setPosition(utf8_byte_to_qt_cursor(full, end), QTextCursor::KeepAnchor);
+        edit_->setTextCursor(cursor);
+    }
+
+    void set_on_shortcut(ShortcutHandler fn) override
+    {
+        if (edit_)
+        {
+            edit_->on_shortcut_ = std::move(fn);
+        }
     }
 
     // Drops mention_pill_refs_ entries for pills no longer present in the
@@ -3452,6 +3544,12 @@ std::string character_text_from_qt(QKeyEvent* e)
     if (key >= Qt::Key_0 && key <= Qt::Key_9)
     {
         return std::string(1, static_cast<char>('0' + key - Qt::Key_0));
+    }
+    // Punctuation shortcuts (Ctrl+Shift+.) may arrive with no text; key()
+    // is then the character itself.
+    if (key > Qt::Key_Space && key <= Qt::Key_AsciiTilde)
+    {
+        return std::string(1, static_cast<char>(key));
     }
     return {};
 }

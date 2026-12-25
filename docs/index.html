@@ -148,6 +148,7 @@
   }
   .req-banner .req-ico { flex: none; font-size: 17px; line-height: 1.4; }
   .req-banner b { color: var(--destructive); }
+  .req-banner a { color: inherit; }
   html[data-theme="dark"] .req-banner { background: rgba(228,86,86,.10); border-color: rgba(228,86,86,.40); }
   html[data-theme="dark"] .req-banner b { color: var(--destructive-hover); }
 
@@ -402,6 +403,9 @@
   .msg-time { font-size: 11px; color: var(--text-muted); }
   .msg-text { font-size: 14px; color: var(--text-primary); margin-top: 1px;
     overflow-wrap: anywhere; }
+  .msg-text blockquote { margin: 0; padding-left: 8px; border-left: 3px solid var(--border); color: var(--text-secondary); }
+  .msg-text pre { margin: 2px 0; }
+  .msg-text a { color: var(--accent); }
   .msg-text code { background: var(--code-bg); border-radius: 4px; padding: 1px 5px;
     font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 13px; }
   .msg.cont .msg-text { margin-top: 0; }
@@ -429,9 +433,12 @@
 
   /* Compose bar */
   .compose {
-    flex: none; min-height: 56px; display: flex; align-items: center; gap: 6px;
-    padding: 8px; background: var(--chrome-bg);
+    flex: none; min-height: 56px; display: flex; flex-direction: column;
+    justify-content: center; padding: 8px; background: var(--chrome-bg);
   }
+  .format-row { height: 30px; display: flex; align-items: center; gap: 6px; }
+  .format-row .icon-btn { width: 26px; height: 26px; border-radius: 7px; }
+  .format-row .icon-btn svg { width: 16px; height: 16px; }
   .icon-btn {
     width: 32px; height: 32px; flex: none; border: none; background: transparent;
     border-radius: 2px; color: var(--text-secondary); cursor: pointer;
@@ -442,7 +449,7 @@
   /* Text field card holds the input plus the emoji/sticker/mic/send buttons on
      the right, each inset from the card edges with a small padding. */
   .compose-card {
-    flex: 1; min-width: 0; height: 40px; display: flex; align-items: center;
+    flex: none; min-width: 0; height: 40px; display: flex; align-items: center;
     gap: 6px; border: 1px solid var(--border); border-radius: 10px;
     background: var(--bg); padding: 0 8px 0 12px;
   }
@@ -895,6 +902,15 @@
           </div>
 
           <form class="compose" id="composeForm" autocomplete="off">
+            <div class="format-row" role="toolbar" aria-label="Formatting">
+              <button class="icon-btn" type="button" data-format="bold" title="Bold (Ctrl+B)" aria-label="Bold" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"/></svg></button>
+              <button class="icon-btn" type="button" data-format="italic" title="Italic (Ctrl+I)" aria-label="Italic" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" x2="10" y1="4" y2="4"/><line x1="14" x2="5" y1="20" y2="20"/><line x1="15" x2="9" y1="4" y2="20"/></svg></button>
+              <button class="icon-btn" type="button" data-format="strikethrough" title="Strikethrough (Ctrl+Shift+X)" aria-label="Strikethrough" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" x2="20" y1="12" y2="12"/></svg></button>
+              <button class="icon-btn" type="button" data-format="code" title="Inline code (Ctrl+E)" aria-label="Inline code" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 18 6-6-6-6"/><path d="m8 6-6 6 6 6"/></svg></button>
+              <button class="icon-btn" type="button" data-format="square-code" title="Code block (Ctrl+Shift+E)" aria-label="Code block" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m10 9-3 3 3 3"/><path d="m14 15 3-3-3-3"/><rect x="3" y="3" width="18" height="18" rx="2"/></svg></button>
+              <button class="icon-btn" type="button" data-format="link" title="Link (Ctrl+Shift+K)" aria-label="Link" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg></button>
+              <button class="icon-btn" type="button" data-format="text-quote" title="Quote (Ctrl+Shift+.)" aria-label="Quote" tabindex="-1"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 6H3"/><path d="M21 12H8"/><path d="M21 18H8"/><path d="M3 12v6"/></svg></button>
+            </div>
             <div class="compose-card">
               <input class="field" id="composeInput" type="text" placeholder="Send a message…" aria-label="Message">
               <button class="icon-btn" id="emojiBtn" type="button" title="Emoji" tabindex="-1">
@@ -958,6 +974,10 @@
             <div class="dl-os"><svg class="ico" aria-hidden="true"><use href="#i-apple"/></svg> macOS</div>
             <a class="dl-btn" data-dl="mac-arm" href="https://github.com/surakin/tesseract/releases/latest"><span class="dl-label"><svg class="dl-ico" aria-hidden="true"><use href="#i-apple"/></svg>Apple Silicon</span><span class="dl-sub">.dmg · arm64</span></a>
             <a class="dl-btn" data-dl="mac-x86" href="https://github.com/surakin/tesseract/releases/latest"><span class="dl-label"><svg class="dl-ico" aria-hidden="true"><use href="#i-apple"/></svg>Intel</span><span class="dl-sub">.dmg · x86_64</span></a>
+            <details class="dl-note">
+              <summary>Install with Homebrew</summary>
+              <p>Run <code>brew install --cask surakin/tesseract/tesseract</code>. Update with <code>brew upgrade --cask tesseract</code>. The cask lives in <a href="https://github.com/surakin/homebrew-tesseract">Tesseract's own tap</a>, not the official Homebrew repo.</p>
+            </details>
           </div>
           <div class="dl-card" data-os="linux">
             <div class="dl-os"><svg class="ico" aria-hidden="true"><use href="#i-linux"/></svg> Linux</div>
@@ -1001,7 +1021,7 @@
     </p>
     <div class="req-banner">
       <span class="req-ico">⚠️</span>
-      <span>Tesseract requires a matrix server with <b>Sliding Sync</b>. The old /sync v2 is not supported. Login through <b>Matrix Authentication Service (MAS)</b> is preferred; homeservers without MAS can fall back to username/password or single sign-on login (only for already existing accounts).</span>
+      <span>Tesseract requires a matrix server with <b>Simplified Sliding Sync</b> (<a href="https://github.com/matrix-org/matrix-spec-proposals/pull/4186" target="_blank" rel="noopener">MSC4186</a>). The old /sync v2 is not supported. Login through <b>Matrix Authentication Service (MAS)</b> is preferred; homeservers without MAS can fall back to username/password or single sign-on login (only for already existing accounts).</span>
     </div>
 
     <div class="features">
@@ -1264,10 +1284,15 @@
 
   function roomById(id) { for (var i = 0; i < rooms.length; i++) if (rooms[i].id === id) return rooms[i]; return rooms[0]; }
   function esc(s) { return s.replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
-  // minimal inline markdown: **bold**, *italic*, `code`
+  // minimal markdown: what the formatting buttons produce
   function fmt(s) {
     s = esc(s);
+    s = s.replace(/```([^`]+)```/g, "<pre><code>$1</code></pre>");
     s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
+    s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    s = s.replace(/^&gt; (.*)$/, "<blockquote>$1</blockquote>");
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
     s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
     return s;
@@ -1424,6 +1449,55 @@
   var input = document.getElementById("composeInput");
   var sendBtn = document.getElementById("sendBtn");
   input.addEventListener("input", function () { sendBtn.disabled = input.value.trim() === ""; });
+
+  var MARKERS = { "bold": "**", "italic": "*", "strikethrough": "~~", "code": "`", "square-code": "```" };
+  // Wraps the selection, or unwraps it if it already has that format.
+  function applyFormat(kind) {
+    var v = input.value, a = input.selectionStart, b = input.selectionEnd;
+    var sel = v.slice(a, b), m = MARKERS[kind], from, to;
+    if (kind === "text-quote") {
+      var quoted = v.indexOf("> ") === 0;
+      input.value = quoted ? v.slice(2) : "> " + v;
+      from = Math.max(0, a + (quoted ? -2 : 2));
+      to = Math.max(0, b + (quoted ? -2 : 2));
+    } else if (kind === "link") {
+      input.value = v.slice(0, a) + "[" + sel + "](url)" + v.slice(b);
+      from = sel ? b + 3 : a + 1;       // the url, or the empty link text
+      to = sel ? b + 6 : a + 1;
+    } else {
+      // A lone "*" is italic only if it isn't half of a "**".
+      var run = function (str) { return str.length - str.replace(/\*+$/, "").length; };
+      var has = v.slice(a - m.length, a) === m && v.slice(b, b + m.length) === m &&
+        (m !== "*" || run(v.slice(0, a)) % 2 === 1);
+      if (has) {
+        input.value = v.slice(0, a - m.length) + sel + v.slice(b + m.length);
+        from = a - m.length;
+      } else {
+        input.value = v.slice(0, a) + m + sel + m + v.slice(b);
+        from = a + m.length;
+      }
+      to = from + sel.length;
+    }
+    input.focus();
+    input.setSelectionRange(from, to);
+    input.dispatchEvent(new Event("input"));
+  }
+  var formatBtns = document.querySelectorAll(".format-row [data-format]");
+  Array.prototype.forEach.call(formatBtns, function (btn) {
+    // Keep the field's focus and selection.
+    btn.addEventListener("mousedown", function (e) { e.preventDefault(); });
+    btn.addEventListener("click", function () { applyFormat(btn.getAttribute("data-format")); });
+  });
+  input.addEventListener("keydown", function (e) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    var k = e.key.toLowerCase();
+    var kind = e.shiftKey
+      ? { "x": "strikethrough", "e": "square-code", "k": "link", ".": "text-quote", ">": "text-quote" }[k]
+      : { "b": "bold", "i": "italic", "e": "code" }[k];
+    if (!kind) return;
+    e.preventDefault();
+    applyFormat(kind);
+  });
 
   document.getElementById("composeForm").addEventListener("submit", function (e) {
     e.preventDefault();

@@ -10,7 +10,7 @@
 
 A full featured desktop multiplatform (Linux, Windows, Mac) Matrix client built on the [Matrix Rust SDK](https://github.com/matrix-org/matrix-rust-sdk)
 
-> ⚠️ Tesseract only works with homeservers running **Sliding Sync** — login will fail if the server does not support it. The preferred login method is via the **Matrix Authentication Service (MAS)** / OAuth2; homeservers without MAS can fall back to plain username/password login for existing accounts. Legacy account registration is not supported.
+> ⚠️ Tesseract only works with homeservers running **Simplified Sliding Sync** ([MSC4186](https://github.com/matrix-org/matrix-spec-proposals/pull/4186)) — login will fail if the server does not support it. The preferred login method is via the **Matrix Authentication Service (MAS)** / OAuth2; homeservers without MAS can fall back to plain username/password login for existing accounts. Legacy account registration is not supported.
 
 ---
 
@@ -43,7 +43,15 @@ Drop `--user` to install system-wide. If you'd rather not add a remote, each rel
 
 ### macOS
 
-Download the `.dmg` for your CPU (Apple Silicon or Intel) from the Releases page and drag Tesseract into Applications.
+**Homebrew**, from Tesseract's own tap (not the official Homebrew repo):
+
+```bash
+brew install --cask surakin/tesseract/tesseract
+```
+
+Update with `brew upgrade --cask tesseract`.
+
+Or download the `.dmg` for your CPU (Apple Silicon or Intel) from the Releases page and drag Tesseract into Applications.
 
 The DMGs are Developer ID signed and notarized, and need macOS 13 (Ventura) or newer.
 
@@ -216,7 +224,7 @@ New to Tesseract or Matrix? Read the [user guide](docs/USER-GUIDE.md). The essen
 
 ## Server requirements
 
-- **Sliding Sync** — the room list and timelines are driven entirely by Sliding Sync (native, e.g. Synapse's built-in support). Servers without it won't sync rooms at all.
+- **Simplified Sliding Sync** ([MSC4186](https://github.com/matrix-org/matrix-spec-proposals/pull/4186)) — the room list and timelines are driven entirely by it (native, e.g. Synapse's built-in support). Servers without it won't sync rooms at all.
 - **Login** — Tesseract logs in via OAuth 2.0 / OIDC against **Matrix Authentication Service (MAS)**. See [Matrix Authentication Service](https://element-hq.github.io/matrix-authentication-service/) for how to add MAS to a Synapse deployment. Homeservers without MAS can instead use a legacy username/password (`m.login.password`) login for already existing accounts.
 
 ## Supported MSCs & spec compatibility

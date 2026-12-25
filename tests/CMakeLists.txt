@@ -69,6 +69,8 @@ add_executable(tesseract_tests
     cpp/test_tk_emoji_picker.cpp
     cpp/test_tk_encryption_reminder_banner.cpp
     cpp/test_tk_compose_bar.cpp
+    cpp/test_composer_preview.cpp
+    cpp/test_composer_format.cpp
     cpp/test_tk_surface_base.cpp
     cpp/test_tk_user_info.cpp
     cpp/test_tk_user_profile_panel.cpp
@@ -151,6 +153,7 @@ add_executable(tesseract_tests
     cpp/test_history_export_controller.cpp
     cpp/test_export_history_dialog.cpp
     cpp/test_invite_dialog.cpp
+    cpp/test_power_level_dialog.cpp
     cpp/test_room_info_panel.cpp
     cpp/test_tk_devices_section.cpp
     cpp/test_tk_settings_page.cpp
@@ -401,6 +404,7 @@ if(_TESSERACT_TEST_UI STREQUAL "qt6")
     find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets)
     set_target_properties(tesseract_tests PROPERTIES AUTOMOC ON)
     target_sources(tesseract_tests PRIVATE
+        cpp/test_qt_text_insert.cpp
         cpp/tk_test_surface_qt.cpp
         "${CMAKE_SOURCE_DIR}/ui/linux-qt/tk/canvas_qpainter.cpp")
     # Self-includes its own AUTOMOC .moc file; excluded from unity batching
@@ -569,6 +573,12 @@ else()
         $<LINK_LIBRARY:WHOLE_ARCHIVE,tesseract_sdk_bridge_cxx,tesseract_client,tesseract_sdk_ffi-static>
         tesseract_app
     )
+endif()
+# Run the tests under the app's manifest, so process-wide settings such as the
+# UTF-8 active code page match the shipped binary. The app embeds it through its
+# .rc file; here CMake merges it in via the linker's /MANIFESTINPUT.
+if(WIN32)
+    target_sources(tesseract_tests PRIVATE ${PROJECT_SOURCE_DIR}/ui/windows/Tesseract.manifest)
 endif()
 # Register each Catch2 TEST_CASE as an individual ctest test.
 include(Catch)

@@ -1773,6 +1773,16 @@ bool MainAppWidget::handle_primary_shortcut_(const tk::KeyEvent& event)
         }
         return true;
     }
+    // Some formatting chords are also window shortcuts (Ctrl+I), and where the
+    // window's binding fires first the composer only sees them from here.
+    if (room_view_ && room_view_->visible() && !covered)
+    {
+        auto* bar = room_view_->compose_bar();
+        if (bar && bar->text_area_focused() && bar->handle_format_shortcut(event, true))
+        {
+            return true;
+        }
+    }
     // Ctrl+I / Cmd+I: room info for the open room — the keyboard route to
     // everything that panel hosts (settings, invite, members, media, ...).
     if (matches(ShortcutId::RoomInfo, event))
@@ -1909,6 +1919,11 @@ bool MainAppWidget::dismiss_top_transient_()
     {
         media_viewer_->close();
         media_viewer_->set_visible(false);
+        return true;
+    }
+    if (auto* pl = room_view_ ? room_view_->power_level_dialog() : nullptr; pl && pl->is_open())
+    {
+        pl->close();
         return true;
     }
     if (auto* inv = room_view_ ? room_view_->invite_dialog() : nullptr; inv && inv->is_open())

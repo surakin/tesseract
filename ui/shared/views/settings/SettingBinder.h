@@ -44,6 +44,8 @@ enum class SettingKey
     ShowMembershipEvents,
     ShowDeletedMessages,
     ShowSenderStatus,
+    ComposerPreview,
+    FormattingButtons,
     ShowSenderTimezone,
     AutoDetectTimezone,
     AnimateAvatars,

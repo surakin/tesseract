@@ -161,12 +161,12 @@ TEST_CASE("classify: unread call room goes to kSecUnread", "[roomlist][callrooms
     CHECK(classify_room_section(r, true, true, 30, kNow) == RoomListView::kSecUnread);
 }
 
-TEST_CASE("classify: inactive call room goes to kSecInactive", "[roomlist][callrooms]")
+TEST_CASE("classify: old call room stays in kSecCallRooms, never inactive", "[roomlist][callrooms]")
 {
     RoomInfo r;
     r.is_call_room = true;
     r.last_activity_ts = kNow - 60 * kDayMs;
-    CHECK(classify_room_section(r, true, true, 30, kNow) == RoomListView::kSecInactive);
+    CHECK(classify_room_section(r, true, true, 30, kNow) == RoomListView::kSecCallRooms);
 }
 
 TEST_CASE("classify: is_call_room ignored on spaces", "[roomlist][callrooms]")

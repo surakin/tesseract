@@ -1477,6 +1477,12 @@ private:
     std::function<void()> on_pointer_down_;
 };
 
+namespace
+{
+// Defined with the Surface's key handling.
+KeyEvent translate_key_event(WPARAM vk, LPARAM lParam);
+} // namespace
+
 class BetterTextArea : public NativeTextArea, public Win32TextAreaBase
 {
 public:
@@ -1844,6 +1850,43 @@ public:
         }
         refresh_height();
         refresh_image();
+    }
+
+    std::pair<int, int> selection_byte_range() const override
+    {
+        if (!hwnd_)
+        {
+            return {0, 0};
+        }
+        BetterTextSelection sel{};
+        BetterTextGetSelection(hwnd_, &sel);
+        const std::wstring w = utf8_to_wide(text());
+        const auto bytes_to = [&w](int64_t units)
+        {
+            const int n =
+                static_cast<int>(std::min<int64_t>(static_cast<int64_t>(w.size()), units));
+            return static_cast<int>(
+                WideCharToMultiByte(CP_UTF8, 0, w.c_str(), n, nullptr, 0, nullptr, nullptr));
+        };
+        return {bytes_to(std::min(sel.anchor, sel.caret)),
+                bytes_to(std::max(sel.anchor, sel.caret))};
+    }
+
+    void set_selection_byte_range(int start, int end) override
+    {
+        if (!hwnd_)
+        {
+            return;
+        }
+        const std::string t = text();
+        BetterTextSetSelection(hwnd_, utf8_byte_to_utf16_len(t, start),
+                               utf8_byte_to_utf16_len(t, end));
+        refresh_image();
+    }
+
+    void set_on_shortcut(ShortcutHandler fn) override
+    {
+        on_shortcut_ = std::move(fn);
     }
 
     void set_on_popup_nav(std::function<bool(NavKey)> fn) override
@@ -2388,6 +2431,23 @@ private:
                 return r;
             }
         }
+        if (msg == WM_KEYDOWN)
+        {
+            self->swallow_control_char_ = false;
+            if (self->on_shortcut_ && (GetKeyState(VK_CONTROL) & 0x8000) &&
+                self->on_shortcut_(translate_key_event(wParam, lParam), true))
+            {
+                self->swallow_control_char_ = true;
+                return 0;
+            }
+        }
+        // TranslateMessage has already queued the control character for a
+        // consumed shortcut (Ctrl+I would type a tab).
+        if (msg == WM_CHAR && self->swallow_control_char_ && wParam < 0x20)
+        {
+            self->swallow_control_char_ = false;
+            return 0;
+        }
         if (msg == WM_KEYDOWN && self->popup_nav_)
         {
             NativeTextArea::NavKey nk{};
@@ -2834,6 +2894,8 @@ private:
     std::function<void(bool)> on_focus_changed_;
     std::function<void()> on_pointer_down_;
     std::function<bool()> on_edit_last_;
+    ShortcutHandler on_shortcut_;
+    bool swallow_control_char_ = false;
     std::function<const tk::Image*(const std::string&)> image_resolver_;
     ImageProviderAdapter image_provider_{this};
     std::unordered_set<std::wstring> pending_image_uris_;
@@ -4917,6 +4979,11 @@ std::string character_text_from_win32(WPARAM vk, bool shift)
     if (vk >= '0' && vk <= '9')
     {
         return std::string(1, static_cast<char>('0' + vk - '0'));
+    }
+    // For Ctrl+Shift+. (quote).
+    if (vk == VK_OEM_PERIOD && (GetKeyState(VK_CONTROL) & 0x8000))
+    {
+        return ".";
     }
     return {};
 }

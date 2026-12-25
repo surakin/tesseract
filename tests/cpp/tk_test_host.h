@@ -330,7 +330,32 @@ struct StubTextArea : public tk::NativeTextArea
     }
     void replace_range(int start, int end, std::string text) override
     {
+        ++replace_calls;
         text_ = text_.substr(0, start) + text + text_.substr(end);
+    }
+    void begin_edit_group() override
+    {
+        ++groups_begun;
+    }
+    void end_edit_group() override
+    {
+        ++groups_ended;
+    }
+    std::vector<tesseract::MentionSeg> composer_draft() const override
+    {
+        return draft_.empty() ? tk::NativeTextArea::composer_draft() : draft_;
+    }
+    std::pair<int, int> selection_byte_range() const override
+    {
+        return selection_;
+    }
+    void set_selection_byte_range(int start, int end) override
+    {
+        selection_ = {start, end};
+    }
+    void set_on_shortcut(ShortcutHandler f) override
+    {
+        on_shortcut = std::move(f);
     }
     void set_on_popup_nav(std::function<bool(tk::NavKey)> f) override
     {
@@ -350,6 +375,12 @@ struct StubTextArea : public tk::NativeTextArea
     }
 
     std::string text_;
+    std::pair<int, int> selection_{0, 0};
+    std::vector<tesseract::MentionSeg> draft_;
+    int replace_calls = 0;
+    int groups_begun = 0;
+    int groups_ended = 0;
+    ShortcutHandler on_shortcut;
     bool visible_ = true;
     bool focused_ = false;
     float natural_height_ = 0.0f;

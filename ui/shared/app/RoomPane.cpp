@@ -662,6 +662,18 @@ void RoomPane::wire_room_view_()
         });
     // Label of received user mention pills: the member's own display name,
     // never the sender's anchor text.
+    rv->set_own_identity_provider(
+        [this]
+        {
+            tesseract::views::ComposeBar::PreviewContext who;
+            if (auto sess = session_())
+            {
+                who.sender_id = sess->user_id;
+                who.sender_name = sess->display_name.empty() ? sess->user_id : sess->display_name;
+                who.avatar_url = sess->avatar_url;
+            }
+            return who;
+        });
     rv->set_mention_name_provider(
         [this](const std::string& user_id) -> std::string
         {
@@ -788,11 +800,17 @@ void RoomPane::wire_room_view_()
                     return;
                 }
                 auto members = sess->client->get_room_members(room_id);
+                const std::int64_t users_default =
+                    sess->client->room_power_levels(room_id).default_role;
                 ui(
-                    [this, rv, room_id, members = std::move(members)]() mutable
+                    [this, rv, room_id, users_default, members = std::move(members)]() mutable
                     {
                         cached_room_members_ = members;
                         cached_members_room_ = room_id;
+                        if (auto* panel = rv->room_info_panel())
+                        {
+                            panel->set_default_power_level(users_default);
+                        }
                         rv->set_room_members(std::move(members));
                     });
             });
@@ -988,6 +1006,9 @@ void RoomPane::wire_room_view_()
                 {
                     a.can_kick = pane_client_()->can_kick_user(room_id, user_id);
                     a.can_ban = pane_client_()->can_ban_user(room_id, user_id);
+                    a.can_change_power_level =
+                        pane_client_()->can_change_user_power_level(room_id, user_id);
+                    a.own_power_level = pane_client_()->room_own_power_level(room_id).level;
                 }
                 return a;
             });
@@ -1171,6 +1192,14 @@ void RoomPane::wire_room_view_()
     {
         shell_->moderate_member_(ShellBase::ModerationAction::Ban, room_id, user_id, display_name,
                                  reason, {}, session_());
+    };
+    // Member context menu "Change power level…" — the dialog capped the level
+    // at the cached own level; the server is authoritative, and a rejection
+    // surfaces on the status line.
+    rv->on_set_member_power_level = [this](std::string room_id, std::string user_id,
+                                           std::string display_name, std::int64_t level)
+    {
+        shell_->set_member_power_level_(room_id, user_id, display_name, level, session_());
     };
     // Room Settings → Moderation: Unban applies immediately; the row is
     // disabled while in flight and removed on success (not refetched — the
@@ -3191,12 +3220,7 @@ void RoomPane::jump_to_unread_(const std::string& fully_read_event_id)
         // above it, as in the live timeline.
         const auto start = static_cast<std::size_t>(
             std::max<std::ptrdiff_t>(0, (marker - withheld_older_rows_.begin()) - 1));
-        const std::size_t count = withheld_older_rows_.size() - start;
-        for (std::size_t i = 0; i < count; ++i)
-        {
-            room_view_->insert_message(i, std::move(withheld_older_rows_[start + i]));
-        }
-        withheld_older_rows_.resize(start);
+        reveal_withheld_from_(start);
         ml->reset_near_top_latch();
         deps_.relayout();
         ml->jump_to_first_unread();
@@ -3248,6 +3272,47 @@ bool RoomPane::withheld_insert(std::size_t idx, views::MessageRowData& row)
     return true;
 }
 
+bool RoomPane::withheld_prepend(std::vector<views::MessageRowData>& rows)
+{
+    if (withheld_older_rows_.empty())
+    {
+        return false;
+    }
+    withheld_older_rows_.insert(withheld_older_rows_.begin(), std::make_move_iterator(rows.begin()),
+                                std::make_move_iterator(rows.end()));
+    rows.clear();
+    return true;
+}
+
+void RoomPane::reveal_withheld_from_(std::size_t start)
+{
+    const std::size_t count = withheld_older_rows_.size() - start;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        if (room_view_)
+        {
+            room_view_->insert_message(i, std::move(withheld_older_rows_[start + i]));
+        }
+    }
+    withheld_older_rows_.resize(start);
+}
+
+bool RoomPane::reveal_withheld_event(const std::string& event_id)
+{
+    const auto it = std::find_if(withheld_older_rows_.begin(), withheld_older_rows_.end(),
+                                 [&](const views::MessageRowData& r)
+                                 {
+                                     return r.event_id == event_id;
+                                 });
+    if (event_id.empty() || it == withheld_older_rows_.end())
+    {
+        return false;
+    }
+    reveal_withheld_from_(static_cast<std::size_t>(it - withheld_older_rows_.begin()));
+    deps_.relayout();
+    return true;
+}
+
 bool RoomPane::withheld_update(std::size_t idx, views::MessageRowData& row)
 {
     if (idx >= withheld_count())
@@ -3277,6 +3342,12 @@ void RoomPane::on_message_prepended(views::MessageRowData row)
         row.kind == views::MessageRowData::Kind::Video)
     {
         feed_gallery_live_(room_id_, row, /*prepend=*/true);
+    }
+    // Rows arrive newest first, so each one goes to the very front.
+    if (!withheld_older_rows_.empty())
+    {
+        withheld_older_rows_.insert(withheld_older_rows_.begin(), std::move(row));
+        return;
     }
     if (room_view_)
     {
@@ -3520,16 +3591,11 @@ void RoomPane::send_edit_(const std::string& event_id, const std::string& new_bo
     auto sess = session_();
     auto rid = room_id_;
     auto eid = event_id;
-    auto body_copy = new_body;
-    // A caption edit is built from the composer's mention draft, like a new
-    // caption; read it now, before the caller clears the composer.
-    std::string formatted_copy;
-    if (is_caption)
-    {
-        auto cap = composed_caption_(new_body);
-        body_copy = std::move(cap.body);
-        formatted_copy = std::move(cap.formatted);
-    }
+    // An edit is built from the composer's draft so that mentions and custom
+    // emoji survive it; read it now, before the caller clears the composer.
+    auto composed = composed_caption_(new_body);
+    auto body_copy = std::move(composed.body);
+    auto formatted_copy = std::move(composed.formatted);
     // Caption edits carry no text previews, so they skip the prepare step
     // (empty preview body) but still keep their place in the room's order.
     shell_->submit_room_send_(
@@ -3547,7 +3613,7 @@ void RoomPane::send_edit_(const std::string& event_id, const std::string& new_bo
             }
             auto res = is_caption
                            ? sess->client->send_caption_edit(rid, eid, body_copy, formatted_copy)
-                           : sess->client->send_edit(rid, eid, body_copy, "", previews);
+                           : sess->client->send_edit(rid, eid, body_copy, formatted_copy, previews);
             if (res)
             {
                 return;
@@ -4666,6 +4732,11 @@ void RoomPane::feed_gallery_prepend_batch_(const std::string& event_room_id,
     }
     rmv->prepend_media(std::move(media_rows));
     maybe_resume_media_view_pagination_(/*force=*/false);
+}
+
+bool RoomPane::gallery_open_for_(const std::string& room_id) const
+{
+    return room_media_view_() && room_id == media_view_room_id_;
 }
 
 void RoomPane::feed_gallery_reset_(const std::string& event_room_id,

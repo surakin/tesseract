@@ -977,6 +977,13 @@ void load_remote_gfile_async(GFile* file, std::weak_ptr<bool> alive,
 
 } // namespace
 
+namespace
+{
+// Defined with the Surface's key handling.
+KeyEvent translate_key_event(guint keyval, GdkModifierType state);
+guint latin_shortcut_keyval(guint keyval, guint keycode);
+} // namespace
+
 class GtkNativeTextArea : public NativeTextArea, public GtkOcclusionClient
 {
 public:
@@ -1402,6 +1409,22 @@ public:
                 static_cast<float>(rect.height)};
     }
 
+    // One user action is one undo step (the delete and insert included).
+    void begin_edit_group() override
+    {
+        if (buffer_)
+        {
+            gtk_text_buffer_begin_user_action(buffer_);
+        }
+    }
+    void end_edit_group() override
+    {
+        if (buffer_)
+        {
+            gtk_text_buffer_end_user_action(buffer_);
+        }
+    }
+
     void replace_range(int start, int end, std::string text) override
     {
         if (!buffer_)
@@ -1419,6 +1442,49 @@ public:
         gtk_text_buffer_get_iter_at_offset(buffer_, &ej, char_end);
         gtk_text_buffer_delete(buffer_, &si, &ej);
         gtk_text_buffer_insert(buffer_, &si, text.c_str(), static_cast<int>(text.size()));
+    }
+
+    std::pair<int, int> selection_byte_range() const override
+    {
+        if (!buffer_)
+        {
+            return {0, 0};
+        }
+        GtkTextIter a, b, start;
+        // Both ends sit on the caret when nothing is selected.
+        gtk_text_buffer_get_selection_bounds(buffer_, &a, &b);
+        gtk_text_buffer_get_start_iter(buffer_, &start);
+        const auto bytes_to = [this, &start](const GtkTextIter& it)
+        {
+            gchar* slice = gtk_text_buffer_get_slice(buffer_, &start, &it, FALSE);
+            const int n = slice ? static_cast<int>(std::strlen(slice)) : 0;
+            g_free(slice);
+            return n;
+        };
+        return {bytes_to(a), bytes_to(b)};
+    }
+
+    void set_selection_byte_range(int start, int end) override
+    {
+        if (!buffer_)
+        {
+            return;
+        }
+        GtkTextIter si, ei;
+        gtk_text_buffer_get_bounds(buffer_, &si, &ei);
+        gchar* buf_text = gtk_text_buffer_get_slice(buffer_, &si, &ei, FALSE);
+        const int char_start = utf8_byte_to_char_offset(buf_text, start);
+        const int char_end = utf8_byte_to_char_offset(buf_text, end);
+        g_free(buf_text);
+        GtkTextIter a, b;
+        gtk_text_buffer_get_iter_at_offset(buffer_, &a, char_start);
+        gtk_text_buffer_get_iter_at_offset(buffer_, &b, char_end);
+        gtk_text_buffer_select_range(buffer_, &b, &a); // caret at the end
+    }
+
+    void set_on_shortcut(ShortcutHandler fn) override
+    {
+        on_shortcut_ = std::move(fn);
     }
 
     void set_on_popup_nav(std::function<bool(NavKey)> fn) override
@@ -2130,10 +2196,16 @@ private:
         }
         return G_SOURCE_REMOVE;
     }
-    static gboolean on_key_pressed_cb(GtkEventControllerKey*, guint keyval, guint /*keycode*/,
+    static gboolean on_key_pressed_cb(GtkEventControllerKey*, guint keyval, guint keycode,
                                       GdkModifierType state, gpointer p)
     {
         auto* self = static_cast<GtkNativeTextArea*>(p);
+        if (self->on_shortcut_ && (state & (GDK_CONTROL_MASK | GDK_META_MASK)) &&
+            self->on_shortcut_(translate_key_event(latin_shortcut_keyval(keyval, keycode), state),
+                               true))
+        {
+            return TRUE;
+        }
         if (self->popup_nav_)
         {
             NativeTextArea::NavKey nk{};
@@ -2568,6 +2640,7 @@ private:
     std::function<void(bool)> on_focus_changed_;
     std::function<void()> on_pointer_down_;
     std::function<bool()> on_edit_last_;
+    ShortcutHandler on_shortcut_;
 };
 
 // ─────────────────────────────────────────────────────────────────────────

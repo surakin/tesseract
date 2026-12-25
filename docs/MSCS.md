@@ -1,7 +1,7 @@
 # Supported MSCs & spec compatibility
 
-Tesseract requires a homeserver that supports **Sliding Sync** natively
-([MSC3575](https://github.com/matrix-org/matrix-spec-proposals/pull/3575)) —
+Tesseract requires a homeserver that supports **Simplified Sliding Sync** natively
+([MSC4186](https://github.com/matrix-org/matrix-spec-proposals/pull/4186)) —
 the room list and timelines are driven entirely by it — and logs in via
 OAuth 2.0 / OIDC against a **Matrix Authentication Service (MAS)** deployment,
 with a legacy username/password fallback for existing accounts on servers

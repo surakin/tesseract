@@ -103,6 +103,10 @@ struct BridgeRecorder : tesseract::IEventHandler
     {
         log.push_back("session:" + j);
     }
+    void on_server_reachability(bool reachable) override
+    {
+        log.push_back(std::string("reach:") + (reachable ? "up" : "down"));
+    }
     void on_room_list_state(tesseract::RoomListState s) override
     {
         log.push_back("rls:" + std::to_string(static_cast<int>(s)));
@@ -300,6 +304,7 @@ TEST_CASE("detach() makes every later callback a silent no-op", "[bridge][dispat
     CHECK(f.slot->routes_to(nullptr)); // detached: routes to nothing
     f.bridge.on_message_removed("!r:s", 2);
     f.bridge.on_error("c", "m", false);
+    f.bridge.on_server_reachability(false);
     f.bridge.on_image_packs_updated();
     f.bridge.on_room_list_state(2);
     CHECK(f.rec.log.size() == 1);
@@ -319,8 +324,11 @@ TEST_CASE("bridge forwards error and session callbacks", "[bridge][dispatch]")
 {
     BridgeFixture f;
     f.bridge.on_error("sync", "bad", false);
+    f.bridge.on_server_reachability(false);
+    f.bridge.on_server_reachability(true);
     f.bridge.on_session_refreshed("{\"a\":1}");
-    CHECK(f.rec.log == std::vector<std::string>{"err:sync:bad:hard", "session:{\"a\":1}"});
+    CHECK(f.rec.log == std::vector<std::string>{"err:sync:bad:hard", "reach:down", "reach:up",
+                                                "session:{\"a\":1}"});
 }
 
 TEST_CASE("room list state codes beyond Terminated clamp to Init", "[bridge][dispatch]")
