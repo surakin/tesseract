@@ -326,7 +326,10 @@ tk::Key key_from_macos(NSEvent* event)
         return tk::Key::Escape;
     case '\r':
     case '\n':
+    case 0x03: // keypad Enter (NSEnterCharacter)
         return tk::Key::Enter;
+    case 0x19: // Shift+Tab (NSBackTabCharacter)
+        return tk::Key::Backtab;
     case ' ':
         return tk::Key::Space;
     case '\t':
@@ -3352,6 +3355,7 @@ public:
     ~MacosPopupSurfaceHandle() override
     {
         unwatch_clicks_();
+        [panel_.parentWindow removeChildWindow:panel_];
         [panel_ orderOut:nil];
         surface_.reset();
         panel_ = nil;
@@ -3427,11 +3431,18 @@ public:
         visible_ = visible;
         if (visible)
         {
+            // A child window moves and minimises with the one it belongs to.
+            NSWindow* parent = anchor_view_.window;
+            if (parent && panel_.parentWindow != parent)
+            {
+                [parent addChildWindow:panel_ ordered:NSWindowAbove];
+            }
             [panel_ orderFront:nil];
             watch_clicks_();
         }
         else
         {
+            [panel_.parentWindow removeChildWindow:panel_];
             [panel_ orderOut:nil];
             unwatch_clicks_();
         }
@@ -3501,10 +3512,26 @@ private:
                                                              }
                                                              return event;
                                                          }];
+        // Switching to another app dismisses it too: it floats above theirs.
+        resign_observer_ = [NSNotificationCenter.defaultCenter
+            addObserverForName:NSApplicationDidResignActiveNotification
+                        object:nil
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification*) {
+                        if (self->on_dismiss_requested)
+                        {
+                            self->on_dismiss_requested();
+                        }
+                    }];
     }
 
     void unwatch_clicks_()
     {
+        if (resign_observer_)
+        {
+            [NSNotificationCenter.defaultCenter removeObserver:resign_observer_];
+            resign_observer_ = nil;
+        }
         if (monitor_)
         {
             [NSEvent removeMonitor:monitor_];
@@ -3517,6 +3544,7 @@ private:
     std::unique_ptr<Surface> surface_;
     bool visible_ = false;
     id monitor_ = nil;
+    id resign_observer_ = nil;
 };
 
 std::unique_ptr<tk::PopupSurfaceHandle> Host::make_popup_surface()
@@ -3936,8 +3964,24 @@ std::vector<tk::DeviceListing> Host::enumerate_audio_outputs() const
             continue;
         }
 
+        // The UID, not the AudioDeviceID: the number changes across reboots
+        // and replugs, and this is what gets saved.
+        AudioObjectPropertyAddress uid_addr{kAudioDevicePropertyDeviceUID,
+                                            kAudioObjectPropertyScopeGlobal,
+                                            kAudioObjectPropertyElementMain};
+        CFStringRef uid_ref = nullptr;
+        UInt32 uid_size = sizeof(uid_ref);
+        char uid_buf[512] = {};
+        if (AudioObjectGetPropertyData(dev_id, &uid_addr, 0, nullptr, &uid_size, &uid_ref) ==
+                noErr &&
+            uid_ref)
+        {
+            CFStringGetCString(uid_ref, uid_buf, sizeof(uid_buf), kCFStringEncodingUTF8);
+            CFRelease(uid_ref);
+        }
+
         tk::DeviceListing entry;
-        entry.id = std::to_string(dev_id);
+        entry.id = uid_buf[0] ? uid_buf : std::to_string(dev_id);
         char name_buf[256] = {};
         if (name_ref)
         {

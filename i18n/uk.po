@@ -8449,5 +8449,13 @@ msgstr "Файл не прикріплено, бо ви перейшли в ін
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Не вдалося оновити сховище ключів, тому в ньому могли залишитися дані входу для {0}."
 
+#: ui/shared/views
+msgid "Add a room"
+msgstr "Додати кімнату"
+
+#: ui/shared/views
+msgid "Insert an emoji"
+msgstr "Вставити емодзі"
+
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} збережено: не вдається прочитати збережені дані входу. Розблокуйте сховище ключів і повторіть спробу."

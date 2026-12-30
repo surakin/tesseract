@@ -188,7 +188,44 @@ private:
     {
         // Called on the UI thread after mic permission is granted.
         start_tp_ = std::chrono::steady_clock::now();
+        open_engine_();
+    }
 
+    // AVAudioEngine stops itself when the input hardware changes (a headset
+    // connects, say); the recording carries on with a fresh engine and tap.
+    void watch_engine_()
+    {
+        config_observer_ = [NSNotificationCenter.defaultCenter
+            addObserverForName:AVAudioEngineConfigurationChangeNotification
+                        object:engine_
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification*) {
+                        if (recording_ && engine_ && !engine_.isRunning)
+                        {
+                            close_engine_();
+                            open_engine_();
+                        }
+                    }];
+    }
+
+    void close_engine_()
+    {
+        if (config_observer_)
+        {
+            [NSNotificationCenter.defaultCenter removeObserver:config_observer_];
+            config_observer_ = nil;
+        }
+        if (engine_)
+        {
+            [engine_.inputNode removeTapOnBus:0];
+            [engine_ stop];
+            engine_ = nil;
+        }
+        converter_ = nil;
+    }
+
+    void open_engine_()
+    {
         engine_ = [[AVAudioEngine alloc] init];
         AVAudioInputNode* input = engine_.inputNode;
 
@@ -252,7 +289,9 @@ private:
         // or 16 kHz microphone raises an uncaught NSException. The tap runs in
         // the hardware format and an AVAudioConverter brings each buffer to the
         // 48 kHz mono Int16 the rest of the recorder expects.
-        AVAudioFormat* hw_fmt = [input outputFormatForBus:0];
+        // Ask for the input side: after switching devices above, the output
+        // format can still be the previous default's.
+        AVAudioFormat* hw_fmt = [input inputFormatForBus:0];
         AVAudioFormat* fmt = [[AVAudioFormat alloc] initWithCommonFormat:AVAudioPCMFormatInt16
                                                               sampleRate:48000
                                                                 channels:1
@@ -315,18 +354,14 @@ private:
             engine_ = nil;
             recording_ = false;
             fire_error_();
+            return;
         }
+        watch_engine_();
     }
 
     void finish_(bool send)
     {
-        if (engine_)
-        {
-            [engine_.inputNode removeTapOnBus:0];
-            [engine_ stop];
-            engine_ = nil;
-        }
-        converter_ = nil;
+        close_engine_();
         recording_ = false;
 
         using namespace std::chrono;
@@ -368,6 +403,7 @@ private:
     bool recording_ = false;
     AVAudioEngine* __strong engine_ = nil;
     AVAudioConverter* __strong converter_ = nil;
+    id config_observer_ = nil;
     std::chrono::steady_clock::time_point start_tp_;
 
     std::mutex mu_;

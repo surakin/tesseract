@@ -475,3 +475,59 @@ private:
 }
 
 @end
+
+@implementation TesseractLaunchNotifications
+{
+    NSMutableArray<dispatch_block_t>* _pending;
+    id<UNUserNotificationCenterDelegate> __weak _target;
+}
+
++ (instancetype)shared
+{
+    static TesseractLaunchNotifications* instance = [[TesseractLaunchNotifications alloc] init];
+    return instance;
+}
+
++ (void)install
+{
+    UNUserNotificationCenter.currentNotificationCenter.delegate = [self shared];
+}
+
++ (void)handOverTo:(id<UNUserNotificationCenterDelegate>)delegate
+{
+    TesseractLaunchNotifications* shared = [self shared];
+    shared->_target = delegate;
+    UNUserNotificationCenter.currentNotificationCenter.delegate = delegate;
+    NSArray<dispatch_block_t>* pending = shared->_pending;
+    shared->_pending = nil;
+    for (dispatch_block_t deliver in pending)
+    {
+        deliver();
+    }
+}
+
+- (void)userNotificationCenter:(UNUserNotificationCenter*)center
+    didReceiveNotificationResponse:(UNNotificationResponse*)response
+             withCompletionHandler:(void (^)(void))completionHandler
+{
+    void (^done)(void) = [completionHandler copy];
+    // May arrive off the main thread, and after the hand-over.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        dispatch_block_t deliver = ^{
+            [self->_target userNotificationCenter:center
+                   didReceiveNotificationResponse:response
+                            withCompletionHandler:done];
+        };
+        if (self->_target)
+        {
+            deliver();
+            return;
+        }
+        if (!self->_pending)
+        {
+            self->_pending = [NSMutableArray array];
+        }
+        [self->_pending addObject:[deliver copy]];
+    });
+}
+@end

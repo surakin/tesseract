@@ -39,6 +39,14 @@ std::vector<ShortcutDef> build(tk::Platform platform)
         show_shortcuts.push_back(key(Key::F1));
     }
 
+    std::vector<KeyChord> add_room;
+    std::vector<KeyChord> insert_emoji;
+    if (mac)
+    {
+        add_room = {chr("n", P)};
+        insert_emoji = {chr("e", P)};
+    }
+
     std::vector<ShortcutDef> v{
         // ── General ─────────────────────────────────────────────────────
         {ShortcutId::ShowShortcuts, G::General, S::Window, tk::N_("Show keyboard shortcuts"),
@@ -60,6 +68,9 @@ std::vector<ShortcutDef> build(tk::Platform platform)
          {chr("f", P | Sh)}},
         {ShortcutId::RoomInfo, G::General, S::Window, tk::N_("Show room info"), {chr("i", P)}},
         {ShortcutId::Settings, G::General, S::Window, tk::N_("Open settings"), {chr(",", P)}},
+        {ShortcutId::AddRoom, G::General, S::Window, tk::N_("Add a room"), add_room},
+        {ShortcutId::InsertEmoji, G::General, S::Application, tk::N_("Insert an emoji"),
+         insert_emoji},
         {ShortcutId::MoveFocus,
          G::General,
          S::Contextual,

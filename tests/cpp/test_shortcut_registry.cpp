@@ -34,7 +34,9 @@ TEST_CASE("shortcut registry: ids unique, entries complete", "[shortcuts]")
             CHECK(ids.insert(def.id).second);
             CHECK(def.description != nullptr);
             CHECK(!std::string(def.description).empty());
-            CHECK_FALSE(def.chords.empty());
+            const bool mac_only =
+                def.id == ShortcutId::AddRoom || def.id == ShortcutId::InsertEmoji;
+            CHECK(def.chords.empty() == (mac_only && p != Platform::MacOS));
             CHECK_FALSE(group_title(def.group).empty());
         }
         // Every ShortcutId is in every platform's table.

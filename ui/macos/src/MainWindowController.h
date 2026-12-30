@@ -1,5 +1,6 @@
 #pragma once
 #import <AppKit/AppKit.h>
+#import <UserNotifications/UserNotifications.h>
 
 #include <tesseract/launch_args.h>
 #include <tesseract/types.h>
@@ -84,4 +85,14 @@
 /// AppDelegate's -application:continueUserActivity:restorationHandler:.
 - (void)activateSpotlightResult:(NSString*)identifier;
 
+@end
+
+/// Notification delegate until an account is restored: a click or a typed
+/// reply that launched the app arrives before there is anything to handle it.
+@interface TesseractLaunchNotifications : NSObject <UNUserNotificationCenterDelegate>
+/// Call from applicationWillFinishLaunching:, as Apple requires for launch
+/// responses.
++ (void)install;
+/// Makes `delegate` the centre's delegate and gives it what was held back.
++ (void)handOverTo:(id<UNUserNotificationCenterDelegate>)delegate;
 @end

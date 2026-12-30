@@ -6213,5 +6213,13 @@ msgstr "Filen ble ikke lagt ved fordi du byttet rom"
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Nøkkelringen kunne ikke oppdateres, så den kan fortsatt inneholde innloggingsopplysninger for {0}."
 
+#: ui/shared/views
+msgid "Add a room"
+msgstr "Legg til et rom"
+
+#: ui/shared/views
+msgid "Insert an emoji"
+msgstr "Sett inn en emoji"
+
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} ble beholdt: den lagrede påloggingen kan ikke leses. Lås opp nøkkelringen og prøv igjen."

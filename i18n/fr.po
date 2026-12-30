@@ -7851,5 +7851,13 @@ msgstr "Le fichier n’a pas été joint, car vous avez changé de salon"
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Le trousseau de clés n’a pas pu être mis à jour : il contient peut-être encore les informations de connexion de {0}."
 
+#: ui/shared/views
+msgid "Add a room"
+msgstr "Ajouter un salon"
+
+#: ui/shared/views
+msgid "Insert an emoji"
+msgstr "Insérer un émoji"
+
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} a été conservé : impossible de lire sa connexion enregistrée. Déverrouillez le trousseau, puis réessayez."

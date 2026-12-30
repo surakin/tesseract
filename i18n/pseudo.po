@@ -8335,5 +8335,13 @@ msgstr "[Ţhé fîlé wàšñ'ţ àţţàchéd bécàüšé yöü šwîţchéd r
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "[Ţhé kéyrîñg cöüld ñöţ bé üpdàţéd, šö šîgñ-îñ déţàîlš för {0} mày rémàîñ îñ îţ.]"
 
+#: ui/shared/views
+msgid "Add a room"
+msgstr "[Àdd à röömxxx]"
+
+#: ui/shared/views
+msgid "Insert an emoji"
+msgstr "[Însért àn émöjîxxx]"
+
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "[Ķéƥţ {0}: îţš šåṽéđ šîĝñ-îñ çåñ'ţ ƀé ŕéåđ. Ûñļöçķ ţĥé ķéŷŕîñĝ, ţĥéñ ţŕŷ åĝåîñ.]"

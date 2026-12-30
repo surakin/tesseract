@@ -31,6 +31,8 @@ enum class ShortcutId
     SearchMessages,
     RoomInfo,
     Settings,
+    AddRoom,     // macOS menu only
+    InsertEmoji, // macOS menu only
     MoveFocus,
     Activate,
     ContextMenu,
@@ -128,7 +130,8 @@ struct ShortcutDef
 
 // All shortcuts for `platform`, in display order (grouped). Platform
 // differences are resolved here: history is ⌘[ / ⌘] on macOS, and macOS
-// has no F1 (it is a media key there).
+// has no F1 (it is a media key there). An entry only one platform has carries no
+// chords on the others, and is not listed there.
 const std::vector<ShortcutDef>& shortcuts(tk::Platform platform = tk::current_platform());
 
 // The entry for `id` on `platform`.

@@ -251,6 +251,10 @@ void KeyboardShortcutsOverlay::build_rows_()
             column->add_child(std::move(heading));
         }
         std::vector<std::string> keys;
+        if (def.chords.empty())
+        {
+            continue; // another platform's shortcut
+        }
         keys.reserve(def.chords.size());
         for (const auto& chord : def.chords)
         {

@@ -11,10 +11,12 @@
 // custom AVAssetResourceLoaderDelegate (TkVideoStreamLoader) with an
 // append-only growable buffer, so AVPlayer can start decoding a fast-start
 // MP4/MOV before the whole file has downloaded. See TkVideoStreamLoader
-// below.
+// below. play() feeds the same loader a complete buffer: nothing is written to
+// disk.
 
 #include "video.h"
 #include "canvas_cg.h"
+#include "pixel_orientation.h"
 
 #import <AVFoundation/AVFoundation.h>
 #import <CoreVideo/CoreVideo.h>
@@ -24,7 +26,6 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
-#include <unistd.h>
 #include <vector>
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -132,8 +133,7 @@
 //  append-only in-memory buffer. This is the macOS analogue of Windows'
 //  GrowableMfByteStream (ui/windows/tk/video_win32.cpp): AVURLAsset has no
 //  native way to read from an in-memory buffer that grows over time, so a
-//  custom-scheme URL + resource loader delegate is used instead of the
-//  temp-file trick play() uses for already-complete buffers.
+//  custom-scheme URL + resource loader delegate is used instead of anything else.
 //
 //  Threading: the delegate is registered on dispatch_get_main_queue(), and
 //  feed:/endWithHint:/fail/setTotalLength: are only ever called from the UI
@@ -389,42 +389,20 @@ public:
         teardown();
     }
 
-    void play(const std::uint8_t* data, std::size_t size, std::string_view /*mime*/) override
+    void play(const std::uint8_t* data, std::size_t size, std::string_view mime) override
     {
         if (!data || size == 0)
         {
             return;
         }
         teardown();
-        bytes_ = std::vector<uint8_t>(data, data + size);
-
-        NSData* ns_data = [NSData dataWithBytesNoCopy:bytes_.data()
-                                               length:bytes_.size()
-                                         freeWhenDone:NO];
-
-        // AVURLAsset has no native in-memory-buffer support, so write the
-        // (already-complete) bytes to a temp file and open that. For bytes
-        // arriving incrementally, begin_stream() below uses a custom
-        // AVAssetResourceLoaderDelegate instead.
-        NSString* tmp_dir = NSTemporaryDirectory();
-        NSString* uuid = [[NSUUID UUID] UUIDString];
-        NSString* tmp_path_ns =
-            [[tmp_dir stringByAppendingPathComponent:uuid] stringByAppendingPathExtension:@"mp4"];
-        tmp_path_ = [tmp_path_ns UTF8String];
-        BOOL ok = [ns_data writeToFile:tmp_path_ns atomically:NO];
-        if (!ok)
-        {
-            tmp_path_.clear();
-            return;
-        }
-
-        // The temp file is now the only source AVFoundation reads; drop the
-        // in-memory copy of the whole clip.
-        std::vector<uint8_t>().swap(bytes_);
-
-        NSURL* url = [NSURL fileURLWithPath:tmp_path_ns];
-        AVAsset* va = [AVURLAsset URLAssetWithURL:url options:nil];
-        start_playback_with_asset_(va);
+        // Served from memory through the same resource loader as a stream, so
+        // decrypted media never reaches disk.
+        load_from_memory_(mime, size);
+        [stream_loader_ feed:data length:size];
+        [stream_loader_ endWithHint:0];
+        buffered_bytes_ = size;
+        start_playback_with_asset_(loader_asset_());
     }
 
     bool begin_stream(std::string_view mime, std::uint64_t total_size_hint) override
@@ -432,18 +410,8 @@ public:
         teardown();
         is_streaming_ = true;
 
-        NSString* content_type = content_type_for_mime_(mime);
-        stream_loader_ = [[TkVideoStreamLoader alloc] initWithContentType:content_type];
-        if (total_size_hint > 0)
-        {
-            [stream_loader_ setTotalLength:total_size_hint];
-        }
-
-        NSURL* url = [NSURL URLWithString:@"tesseract-video-stream://stream"];
-        AVURLAsset* asset = [AVURLAsset URLAssetWithURL:url options:nil];
-        [asset.resourceLoader setDelegate:stream_loader_ queue:dispatch_get_main_queue()];
-
-        start_playback_with_asset_(asset);
+        load_from_memory_(mime, total_size_hint);
+        start_playback_with_asset_(loader_asset_());
         return true;
     }
 
@@ -587,7 +555,7 @@ public:
     }
     std::size_t memory_bytes() const override
     {
-        std::size_t total = bytes_.size();
+        std::size_t total = buffered_bytes_;
         std::lock_guard lk(frame_mutex_);
         if (current_frame_)
         {
@@ -622,6 +590,25 @@ public:
     }
 
 private:
+    void load_from_memory_(std::string_view mime, std::uint64_t total_size_hint)
+    {
+        stream_loader_ =
+            [[TkVideoStreamLoader alloc] initWithContentType:content_type_for_mime_(mime)];
+        if (total_size_hint > 0)
+        {
+            [stream_loader_ setTotalLength:total_size_hint];
+        }
+    }
+
+    // An asset that reads from stream_loader_.
+    AVAsset* loader_asset_()
+    {
+        NSURL* url = [NSURL URLWithString:@"tesseract-video-stream://stream"];
+        AVURLAsset* asset = [AVURLAsset URLAssetWithURL:url options:nil];
+        [asset.resourceLoader setDelegate:stream_loader_ queue:dispatch_get_main_queue()];
+        return asset;
+    }
+
     void start_playback_with_asset_(AVAsset* asset)
     {
         AVPlayerItem* item = [AVPlayerItem playerItemWithAsset:asset];
@@ -703,11 +690,7 @@ private:
             stream_loader_ = nil;
         }
         is_streaming_ = false;
-        if (!tmp_path_.empty())
-        {
-            ::unlink(tmp_path_.c_str());
-            tmp_path_.clear();
-        }
+        buffered_bytes_ = 0;
         {
             std::lock_guard lk(frame_mutex_);
             current_frame_.reset();
@@ -760,6 +743,31 @@ private:
         }
     }
 
+    // The video output hands out frames as stored; a phone's portrait video is
+    // stored landscape with a transform saying how to show it.
+    tk::QuarterTransform track_orientation_() const
+    {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+        // Frames are flowing, so the asset's tracks are already loaded.
+        AVAssetTrack* track =
+            [[player_.currentItem.asset tracksWithMediaType:AVMediaTypeVideo] firstObject];
+        if (!track)
+        {
+            return {};
+        }
+        const CGAffineTransform m = track.preferredTransform;
+#pragma clang diagnostic pop
+        const auto unit = [](CGFloat v)
+        {
+            return v > 0.5 ? 1 : v < -0.5 ? -1 : 0;
+        };
+        const tk::QuarterTransform t{unit(m.a), unit(m.b), unit(m.c), unit(m.d)};
+        const bool turned = t.a == 0 && t.d == 0 && t.b != 0 && t.c != 0;
+        const bool upright = t.b == 0 && t.c == 0 && t.a != 0 && t.d != 0;
+        return (turned || upright) ? t : tk::QuarterTransform{};
+    }
+
     void capture_frame(CVPixelBufferRef pbuf)
     {
         CVPixelBufferLockBaseAddress(pbuf, kCVPixelBufferLock_ReadOnly);
@@ -780,12 +788,17 @@ private:
         }
 
         // Draw pixels into a BGRA CGBitmapContext to get a CGImage.
+        const tk::QuarterTransform orientation = track_orientation_();
+        const auto [out_w, out_h] =
+            tk::oriented_size(static_cast<int>(w), static_cast<int>(h), orientation);
+
         CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-anon-enum-enum-conversion"
-        CGContextRef ctx = CGBitmapContextCreate(
-            nullptr, // let CG allocate its own buffer (safe copy)
-            w, h, 8, w * 4, cs, kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
+        CGContextRef ctx =
+            CGBitmapContextCreate(nullptr, // let CG allocate its own buffer (safe copy)
+                                  out_w, out_h, 8, out_w * 4, cs,
+                                  kCGBitmapByteOrder32Little | kCGImageAlphaPremultipliedFirst);
 #pragma clang diagnostic pop
         CGColorSpaceRelease(cs);
 
@@ -796,19 +809,17 @@ private:
             if (dst)
             {
                 const size_t row_bytes = w * 4;
-                if (is_bgra)
+                // Only a turned or RGBA frame needs the intermediate copy.
+                std::vector<uint8_t> swapped;
+                const uint8_t* pixels = src;
+                size_t pixel_stride = stride;
+                if (is_rgba) // RGBA → BGRA: swap byte 0 (R) and byte 2 (B)
                 {
-                    for (size_t row = 0; row < h; ++row)
-                    {
-                        memcpy(dst + row * row_bytes, src + row * stride, row_bytes);
-                    }
-                }
-                else // RGBA → BGRA: swap byte 0 (R) and byte 2 (B) per pixel
-                {
+                    swapped.resize(row_bytes * h);
                     for (size_t row = 0; row < h; ++row)
                     {
                         const uint8_t* s = src + row * stride;
-                        uint8_t* d = dst + row * row_bytes;
+                        uint8_t* d = swapped.data() + row * row_bytes;
                         for (size_t col = 0; col < w; ++col, s += 4, d += 4)
                         {
                             d[0] = s[2]; // B ← src[2]
@@ -817,6 +828,21 @@ private:
                             d[3] = s[3]; // A
                         }
                     }
+                    pixels = swapped.data();
+                    pixel_stride = row_bytes;
+                }
+                const size_t out_row_bytes = static_cast<size_t>(out_w) * 4;
+                if (orientation.identity())
+                {
+                    for (size_t row = 0; row < h; ++row)
+                    {
+                        memcpy(dst + row * out_row_bytes, pixels + row * pixel_stride, row_bytes);
+                    }
+                }
+                else
+                {
+                    tk::orient_pixels(pixels, static_cast<int>(w), static_cast<int>(h),
+                                      pixel_stride, orientation, dst, out_row_bytes);
                 }
             }
             CGImageRef img = CGBitmapContextCreateImage(ctx);
@@ -846,11 +872,10 @@ private:
     AVPlayerItemVideoOutput* video_output_ = nil;
     TkVideoDelegate* delegate_ = nil;
     NSTimer* timer_ = nil;
-    std::string tmp_path_;
     float rate_ = 1.0f;
     bool loop_ = false;
     bool muted_ = false;
-    std::vector<uint8_t> bytes_;
+    std::size_t buffered_bytes_ = 0; // the clip held by stream_loader_ (play() only)
 
     TkVideoStreamLoader* stream_loader_ = nil;
     bool is_streaming_ = false;

@@ -1138,6 +1138,10 @@ bool MainWindow::is_ctrl_held_() const
 // Nothing else owns a spawned window's controller (MainWindow only holds a
 // weak back-pointer), so this array keeps it alive until its window closes
 // (see window_should_close).
+// The primary window was closed while other account windows were open. It is
+// only hidden then: it holds the tray and the notification delegate.
+static bool primary_window_closed = false;
+
 static NSMutableArray<MainWindowController*>* spawned_controllers()
 {
     static NSMutableArray<MainWindowController*>* controllers = [NSMutableArray new];
@@ -2417,11 +2421,18 @@ bool MainWindow::window_should_close(NSWindow* sender)
             break;
         }
     }
+    if (!is_pinned_window_ && account_manager_.window_count() > 1)
+    {
+        primary_window_closed = true;
+        [sender orderOut:nil];
+        return false;
+    }
     // Hand this window's account bridge back to the primary, release its
     // dedicated mapping and tray ownership (multi-window), then unregister.
     on_window_closing_();
     account_manager_.unregister_window(this);
-    if (account_manager_.window_count() == 0)
+    if (account_manager_.window_count() == 0 ||
+        (primary_window_closed && account_manager_.window_count() == 1))
     {
         [NSApp terminate:nil];
         return false; // terminate is async; don't let the window close prematurely
@@ -2443,6 +2454,10 @@ bool MainWindow::window_should_close(NSWindow* sender)
 
 void MainWindow::window_did_become_key()
 {
+    if (!is_pinned_window_)
+    {
+        primary_window_closed = false; // shown again from the Dock or tray
+    }
     cancel_user_attention();
     notify_window_active_(true);
 }
@@ -2955,7 +2970,8 @@ void MainWindow::start_platform_services_ui_()
         // app runs) may own it, or closing a spawned window would clear it.
         if (!is_pinned_window_)
         {
-            center.delegate = ctrl_;
+            // Also delivers a response that launched the app.
+            [TesseractLaunchNotifications handOverTo:ctrl_];
         }
         UNAuthorizationOptions opts =
             UNAuthorizationOptionAlert | UNAuthorizationOptionSound | UNAuthorizationOptionBadge;

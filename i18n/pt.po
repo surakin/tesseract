@@ -8298,5 +8298,13 @@ msgstr "O ficheiro não foi anexado porque mudou de sala"
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Não foi possível atualizar o porta-chaves, pelo que os dados de início de sessão de {0} podem continuar lá."
 
+#: ui/shared/views
+msgid "Add a room"
+msgstr "Adicionar uma sala"
+
+#: ui/shared/views
+msgid "Insert an emoji"
+msgstr "Inserir um emoji"
+
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} foi mantida: não é possível ler o início de sessão guardado. Desbloqueie o porta-chaves e tente novamente."

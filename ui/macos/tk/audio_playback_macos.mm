@@ -75,33 +75,34 @@ public:
         [engine_ attachNode:src_];
         [engine_ connect:src_ to:engine_.mainMixerNode format:fmt];
 
-        // Select the preferred output device if one is configured.
-        // The stored ID is the CoreAudio AudioDeviceID rendered as a decimal string.
-        const std::string& pref = tesseract::Settings::instance().audio_output_device_id;
-        if (!pref.empty())
-        {
-            try
-            {
-                AudioDeviceID dev_id = static_cast<AudioDeviceID>(std::stoul(pref));
-                AudioUnit au = engine_.outputNode.audioUnit;
-                AudioUnitSetProperty(au, kAudioOutputUnitProperty_CurrentDevice,
-                                     kAudioUnitScope_Global, 0, &dev_id, sizeof(dev_id));
-            }
-            catch (...)
-            {
-            } // ignore conversion errors — fall back to default
-        }
+        apply_preferred_output_();
 
         NSError* err = nil;
         if (![engine_ startAndReturnError:&err])
         {
             engine_ = nil;
             src_ = nil;
+            return;
         }
+
+        // The engine stops itself when the output hardware changes (a headset
+        // connects, say); reconnect and carry on.
+        config_observer_ = [NSNotificationCenter.defaultCenter
+            addObserverForName:AVAudioEngineConfigurationChangeNotification
+                        object:engine_
+                         queue:NSOperationQueue.mainQueue
+                    usingBlock:^(NSNotification*) {
+                        restart_();
+                    }];
     }
 
     ~AudioPlaybackMacOS() override
     {
+        if (config_observer_)
+        {
+            [NSNotificationCenter.defaultCenter removeObserver:config_observer_];
+            config_observer_ = nil;
+        }
         if (engine_)
         {
             // Signal the render block to stop producing audio before we tear
@@ -137,9 +138,57 @@ public:
     }
 
 private:
+    // Selects the saved output device; the stored id is the device UID.
+    void apply_preferred_output_()
+    {
+        const std::string& pref = tesseract::Settings::instance().audio_output_device_id;
+        if (pref.empty())
+        {
+            return;
+        }
+        CFStringRef uid = CFStringCreateWithCString(nullptr, pref.c_str(), kCFStringEncodingUTF8);
+        if (!uid)
+        {
+            return;
+        }
+        AudioDeviceID dev_id = kAudioObjectUnknown;
+        AudioObjectPropertyAddress addr{kAudioHardwarePropertyTranslateUIDToDevice,
+                                        kAudioObjectPropertyScopeGlobal,
+                                        kAudioObjectPropertyElementMain};
+        UInt32 size = sizeof(dev_id);
+        if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &addr, sizeof(uid), &uid, &size,
+                                       &dev_id) != noErr)
+        {
+            dev_id = kAudioObjectUnknown;
+        }
+        CFRelease(uid);
+        // Gone (or saved by an older version as a number): the default.
+        if (dev_id != kAudioObjectUnknown)
+        {
+            AudioUnit au = engine_.outputNode.audioUnit;
+            AudioUnitSetProperty(au, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global,
+                                 0, &dev_id, sizeof(dev_id));
+        }
+    }
+
+    void restart_()
+    {
+        // Running again already (our own device selection can notify too).
+        if (!engine_ || engine_.isRunning)
+        {
+            return;
+        }
+        apply_preferred_output_();
+        // The mixer's link to the output still has the old hardware format.
+        [engine_ connect:engine_.mainMixerNode to:engine_.outputNode format:nil];
+        NSError* err = nil;
+        [engine_ startAndReturnError:&err]; // the next change tries again
+    }
+
     std::shared_ptr<PlaybackState> state_;
     AVAudioEngine* __strong engine_ = nil;
     AVAudioSourceNode* __strong src_ = nil;
+    id config_observer_ = nil;
 };
 
 } // namespace

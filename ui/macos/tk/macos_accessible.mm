@@ -3,6 +3,7 @@
 #include "access_tree.h"
 #include "list_view.h"
 
+#include <algorithm>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -643,6 +644,29 @@ static NSString* const kTKLanguageAttribute = @"AXLanguage";
         return @[ el ];
     }
     return @[];
+}
+
+// VoiceOver adjusts a slider through these, a twentieth of its range a step.
+- (BOOL)tkStepValue:(double)direction
+{
+    const tk::AccessNode* n = self.tkNode;
+    if (!n || !n->value.present || n->value.max <= n->value.min)
+    {
+        return NO;
+    }
+    const double step = (n->value.max - n->value.min) / 20.0;
+    return tk::set_node_value(
+        *n, std::clamp(n->value.now + direction * step, n->value.min, n->value.max));
+}
+
+- (BOOL)accessibilityPerformIncrement
+{
+    return [self tkStepValue:1.0];
+}
+
+- (BOOL)accessibilityPerformDecrement
+{
+    return [self tkStepValue:-1.0];
 }
 
 - (BOOL)accessibilityPerformPress

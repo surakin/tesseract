@@ -18,11 +18,8 @@
 // model. ARC manages TKAccessElement lifetime (no hand-rolled refcounting
 // needed, unlike Windows' COM); the detach() pattern still applies, since
 // VoiceOver can hold a strong reference past a node's retirement or past
-// the whole Surface tearing down. See
-// /home/rayden/.claude/plans/can-we-continue-with-dazzling-hoare.md for the
-// Windows design this follows (Phase 3 of the accessibility rollout;
-// macOS is the second platform in that phase) and
-// docs/ACCESSIBILITY-PLAN.md for the full design history.
+// the whole Surface tearing down. It follows the Windows bridge; see
+// docs/ACCESSIBILITY-PLAN.md for the design history.
 //
 // UNVERIFIED: written without a macOS/Xcode toolchain available in this
 // environment. Needs a real macOS build, then a VoiceOver pass, before

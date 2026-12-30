@@ -7949,5 +7949,13 @@ msgstr "El archivo no se adjuntó porque cambiaste de sala"
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "No se pudo actualizar el depósito de claves, así que puede que aún contenga datos de inicio de sesión de {0}."
 
+#: ui/shared/views
+msgid "Add a room"
+msgstr "Añadir una sala"
+
+#: ui/shared/views
+msgid "Insert an emoji"
+msgstr "Insertar un emoji"
+
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "Se ha conservado {0}: no se puede leer su inicio de sesión guardado. Desbloquea el depósito de claves y vuelve a intentarlo."

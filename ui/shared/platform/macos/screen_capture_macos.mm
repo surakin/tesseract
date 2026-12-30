@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstring>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -161,8 +162,8 @@ public:
 
     std::vector<tk::ScreenSource> enumerate_sources() override
     {
-        std::vector<tk::ScreenSource> result;
-        __block std::vector<tk::ScreenSource>* out = &result;
+        // Shared with the block: it may complete after the wait has given up.
+        auto out = std::make_shared<std::vector<tk::ScreenSource>>();
         dispatch_semaphore_t sem = dispatch_semaphore_create(0);
         [SCShareableContent
             getShareableContentWithCompletionHandler:^(SCShareableContent* content, NSError* err) {
@@ -188,8 +189,11 @@ public:
                 }
                 dispatch_semaphore_signal(sem);
             }];
-        dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC));
-        return result;
+        if (dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC)) != 0)
+        {
+            return {};
+        }
+        return std::move(*out);
     }
 
     void set_source(const std::string& source_id) override
@@ -249,6 +253,7 @@ public:
         __block TKScreenStreamOutput* out = output_;
         __block bool ok = false;
         __block SCStream* strm = nil;
+        auto abandoned = std::make_shared<std::atomic<bool>>(false);
 
         [SCShareableContent
             getShareableContentWithCompletionHandler:^(SCShareableContent* content, NSError* err) {
@@ -334,6 +339,12 @@ public:
 
                 [strm startCaptureWithCompletionHandler:^(NSError* startErr) {
                     ok = (startErr == nil);
+                    if (ok && abandoned->load())
+                    {
+                        // start() gave up: nothing else would ever stop it.
+                        [strm stopCaptureWithCompletionHandler:^(NSError*){
+                        }];
+                    }
                     dispatch_semaphore_signal(sem);
                 }];
             }];
@@ -344,7 +355,10 @@ public:
             stream_ = strm;
             running_ = true;
         }
+        else
         {
+            abandoned->store(true);
+            output_ = nil;
             report_failure_();
         }
     }
@@ -389,9 +403,12 @@ private:
     // while waiting for the second one deadlocks that queue; the inner wait
     // always times out and result_image stays nil.
     API_AVAILABLE(macos(14.0))
-    bool capture_thumbnail_impl_(const std::string& sid, std::vector<std::uint8_t>& out_rgba,
+    bool capture_thumbnail_impl_(const std::string& source_id, std::vector<std::uint8_t>& out_rgba,
                                  std::uint32_t& out_w, std::uint32_t& out_h)
     {
+        // A copy: a block that outlives its wait must not read a reference.
+        const std::string sid = source_id;
+
         // Step 1: resolve source_id → SCContentFilter (wait is outside the block).
         __block SCContentFilter* filter = nil;
         {

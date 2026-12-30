@@ -148,6 +148,10 @@ TEST_CASE("shortcuts overlay lists every registry entry", "[shortcuts][overlay]"
     const auto& all = tesseract::views::shortcuts();
     for (const auto& def : all)
     {
+        if (def.chords.empty())
+        {
+            continue; // another platform's shortcut: not listed
+        }
         const std::string want =
             std::string(def.description) + ", " + tesseract::views::shortcut_label(def.id);
         CHECK(std::find(texts.begin(), texts.end(), want) != texts.end());

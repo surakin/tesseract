@@ -545,6 +545,40 @@ bool props_dims_allowed(CFDictionaryRef props, bool animated)
                                    animated);
 }
 
+// The longest side to decode a still at so that, as displayed, it fits
+// max_w x max_h; its own longest side when unbounded or already smaller.
+CFIndex bounded_still_dim(CFDictionaryRef props, int max_w, int max_h)
+{
+    const auto number = [props](CFStringRef key)
+    {
+        CFIndex v = 0;
+        if (auto* n = static_cast<CFNumberRef>(CFDictionaryGetValue(props, key)))
+        {
+            CFNumberGetValue(n, kCFNumberCFIndexType, &v);
+        }
+        return v;
+    };
+    CFIndex w = number(kCGImagePropertyPixelWidth);
+    CFIndex h = number(kCGImagePropertyPixelHeight);
+    const CFIndex longest = std::max(w, h);
+    if (max_w <= 0 || max_h <= 0 || w <= 0 || h <= 0)
+    {
+        return longest;
+    }
+    // EXIF orientations 5 to 8 are displayed turned a quarter.
+    if (number(kCGImagePropertyOrientation) >= 5)
+    {
+        std::swap(w, h);
+    }
+    const double scale = std::min(static_cast<double>(max_w) / static_cast<double>(w),
+                                  static_cast<double>(max_h) / static_cast<double>(h));
+    if (scale >= 1.0)
+    {
+        return longest;
+    }
+    return std::max<CFIndex>(1, static_cast<CFIndex>(std::ceil(longest * scale)));
+}
+
 } // namespace
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -2407,8 +2441,10 @@ decode_image_bytes(std::span<const std::uint8_t> bytes, int max_w, int max_h,
     {
         return d;
     }
-    CGImageRef img =
-        create_thumbnail_at_native_size(src.get(), 0, frame_native_dim(still_props.get()));
+    // ImageIO scales while decoding, so a bounded still never sits in the
+    // caches at its full size.
+    CGImageRef img = create_thumbnail_at_native_size(
+        src.get(), 0, bounded_still_dim(still_props.get(), max_w, max_h));
     if (!img)
     {
         return d;

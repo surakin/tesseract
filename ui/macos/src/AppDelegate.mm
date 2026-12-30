@@ -94,6 +94,7 @@ static NSString* const kActivateRoomKey = @"room_id";
 - (void)applicationWillFinishLaunching:(NSNotification*)note
 {
     _launchedAsLoginItem = [self _wasLaunchedAsLoginItem];
+    [TesseractLaunchNotifications install];
 
     [NSDistributedNotificationCenter.defaultCenter addObserver:self
                                                       selector:@selector(handleActivateRequest:)
@@ -294,9 +295,10 @@ static void TkApplyShortcut(NSMenuItem* item, tesseract::views::ShortcutId id)
     // ── File menu ─────────────────────────────────────────────────────
     NSMenuItem* fileItem = [[NSMenuItem alloc] init];
     NSMenu* fileMenu = [[NSMenu alloc] initWithTitle:TkTr("File")];
-    [fileMenu addItemWithTitle:TkTr("Add Room\xe2\x80\xa6")
-                        action:@selector(addRoomMenuAction:)
-                 keyEquivalent:@"n"];
+    TkApplyShortcut([fileMenu addItemWithTitle:TkTr("Add Room\xe2\x80\xa6")
+                                        action:@selector(addRoomMenuAction:)
+                                 keyEquivalent:@""],
+                    tesseract::views::ShortcutId::AddRoom);
     fileItem.submenu = fileMenu;
     [mainMenu addItem:fileItem];
 
@@ -328,8 +330,8 @@ static void TkApplyShortcut(NSMenuItem* item, tesseract::views::ShortcutId id)
     [editMenu addItem:[NSMenuItem separatorItem]];
     NSMenuItem* emojiItem = [editMenu addItemWithTitle:TkTr("Insert Emoji\xe2\x80\xa6")
                                                 action:@selector(showEmojiPicker:)
-                                         keyEquivalent:@"e"];
-    emojiItem.keyEquivalentModifierMask = NSEventModifierFlagCommand;
+                                         keyEquivalent:@""];
+    TkApplyShortcut(emojiItem, tesseract::views::ShortcutId::InsertEmoji);
     editItem.submenu = editMenu;
     [mainMenu addItem:editItem];
 

@@ -7847,5 +7847,13 @@ msgstr "Die Datei wurde nicht angehängt, weil du den Raum gewechselt hast"
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Der Schlüsselbund konnte nicht aktualisiert werden, daher sind dort möglicherweise noch Anmeldedaten für {0} gespeichert."
 
+#: ui/shared/views
+msgid "Add a room"
+msgstr "Raum hinzufügen"
+
+#: ui/shared/views
+msgid "Insert an emoji"
+msgstr "Emoji einfügen"
+
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} wurde behalten: Die gespeicherte Anmeldung kann nicht gelesen werden. Entsperre den Schlüsselbund und versuche es erneut."

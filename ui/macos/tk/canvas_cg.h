@@ -97,10 +97,9 @@ struct DecodedFrames
 // fit within that box via a second, offline CGContextDrawImage pass after
 // the native-size decode above — see scale_cgimage's doc comment in
 // canvas_cg.cpp for why this isn't folded into the thumbnail-generator call
-// itself (also reused as-is by canvas_cg_webp.cpp's libwebp path). The
-// still-image fallback is deliberately left undownscaled here (same
-// native-size decode, no second pass) — same tradeoff the R/B-swap-avoidance
-// design already makes for it elsewhere.
+// itself (also reused as-is by canvas_cg_webp.cpp's libwebp path). A still is
+// instead bounded while decoding, through the thumbnail generator's size
+// limit, so it needs no second pass.
 //
 // `on_first_frame`/`on_extra_frame` (both null by default) stream frames out
 // as they're decoded instead of collecting them into the returned
