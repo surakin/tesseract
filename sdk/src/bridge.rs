@@ -910,6 +910,10 @@ pub mod ffi {
         is_audio_muted: bool,
         is_video_muted: bool,
         is_screen_sharing: bool,
+        /// On our SFU without having joined the call in the room.
+        is_unverified: bool,
+        /// Unverified in an unencrypted call: they receive our media.
+        hears_us: bool,
     }
 
     /// Result of a GitHub release update check.
@@ -5036,6 +5040,8 @@ impl super::client::rtc::RtcEventSink for RtcCxxBridgeSink {
                 is_audio_muted: info.is_audio_muted,
                 is_video_muted: info.is_video_muted,
                 is_screen_sharing: info.is_screen_sharing,
+                is_unverified: info.is_unverified,
+                hears_us: info.hears_us,
             },
         );
     }
@@ -5060,6 +5066,8 @@ impl super::client::rtc::RtcEventSink for RtcCxxBridgeSink {
                 is_audio_muted: info.is_audio_muted,
                 is_video_muted: info.is_video_muted,
                 is_screen_sharing: info.is_screen_sharing,
+                is_unverified: info.is_unverified,
+                hears_us: info.hears_us,
             },
         );
     }

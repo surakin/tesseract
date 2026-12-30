@@ -578,6 +578,10 @@ void CallOverlayWidget::update_participants(const std::vector<tesseract::RtcPart
             {
                 dname = p.participant_id;
             }
+            if (p.is_unverified)
+            {
+                dname = tk::trf(tk::tr("{0} (not in this call)"), {dname});
+            }
 
             const bool this_is_self = (!local_user_id_.empty() && p.user_id == local_user_id_);
             ParticipantTile::State s;

@@ -6162,6 +6162,18 @@ msgstr "Bytt til denne kontoen for å starte en samtale."
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "Logger fortsatt ut av denne kontoen. Prøv igjen om et øyeblikk."
 
+msgid "{0} (not in this call)"
+msgstr "{0} (ikke med i samtalen)"
+
+msgid "Someone is listening who isn't in the call"
+msgstr "Noen som ikke er med i samtalen lytter"
+
+msgid "{0} is connected to this call but hasn't joined it in the room. Your microphone, camera and screen sharing have been turned off."
+msgstr "{0} er koblet til samtalen, men har ikke blitt med i den i rommet. Mikrofonen, kameraet og skjermdelingen din er slått av."
+
+msgid "Stay"
+msgstr "Bli"
+
 msgid "Sign-in saved unencrypted"
 msgstr "Innloggingen er lagret ukryptert"
 

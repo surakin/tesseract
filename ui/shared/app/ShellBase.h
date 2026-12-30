@@ -4011,6 +4011,11 @@ protected:
     std::atomic<std::uint64_t> call_audio_session_id_{0};
     std::unique_ptr<CallWindowBase> call_window_;
     CallOverlayState call_overlay_state_;
+    // Participants of this call already reported as not having joined it.
+    std::set<std::string> call_strangers_warned_;
+    // Someone on the media server who hasn't joined the call in the room can
+    // hear us: turn our mic, camera and screen share off and ask what to do.
+    void warn_of_call_stranger_(const RtcParticipantInfo& info);
     // True iff Tesseract (not the user) forced Floating mode because the
     // user navigated away from the active call's room. Lets
     // handle_call_room_navigation_() tell "returning to a room we auto-

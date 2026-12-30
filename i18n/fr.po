@@ -7800,6 +7800,18 @@ msgstr "Passez à ce compte pour démarrer un appel."
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "La déconnexion de ce compte est encore en cours. Réessayez dans un instant."
 
+msgid "{0} (not in this call)"
+msgstr "{0} (ne participe pas à cet appel)"
+
+msgid "Someone is listening who isn't in the call"
+msgstr "Quelqu'un écoute sans participer à l'appel"
+
+msgid "{0} is connected to this call but hasn't joined it in the room. Your microphone, camera and screen sharing have been turned off."
+msgstr "{0} est connecté à cet appel sans l'avoir rejoint dans le salon. Votre micro, votre caméra et le partage d'écran ont été désactivés."
+
+msgid "Stay"
+msgstr "Rester"
+
 msgid "Sign-in saved unencrypted"
 msgstr "Connexion enregistrée sans chiffrement"
 

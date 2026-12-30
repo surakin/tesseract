@@ -1143,6 +1143,7 @@ void ShellBase::end_call(bool wait_for_leave)
         main_app_->unmount_call_overlay();
     }
     call_overlay_state_ = {};
+    call_strangers_warned_.clear();
     call_auto_floated_ = false;
     // The call may still be running for others: bring its banner back.
     refresh_call_banners_();
@@ -1174,6 +1175,7 @@ void ShellBase::handle_rtc_participant_joined_ui_(std::uint64_t session_id, RtcP
     {
         ov->update_participants(call_session_->participants());
     }
+    warn_of_call_stranger_(info);
 }
 
 void ShellBase::handle_rtc_participant_left_ui_(std::uint64_t session_id,
@@ -1201,6 +1203,54 @@ void ShellBase::handle_rtc_participant_updated_ui_(std::uint64_t session_id,
     if (auto* ov = active_call_overlay_())
     {
         ov->update_participants(call_session_->participants());
+    }
+    warn_of_call_stranger_(info);
+}
+
+void ShellBase::warn_of_call_stranger_(const RtcParticipantInfo& info)
+{
+    if (!info.is_unverified || !info.hears_us ||
+        !call_strangers_warned_.insert(info.participant_id).second)
+    {
+        return;
+    }
+    auto* ov = active_call_overlay_();
+    call_session_->mute_audio(true);
+    call_overlay_state_.audio_muted = true;
+    stop_call_video_capture_();
+    call_session_->mute_video(true);
+    call_overlay_state_.video_muted = true;
+    stop_screen_share_();
+    if (ov)
+    {
+        ov->set_audio_muted(true);
+        ov->set_video_muted(true);
+    }
+
+    const std::string body =
+        tk::trf(tk::tr("{0} is connected to this call but hasn't joined it in the room. Your "
+                       "microphone, camera and screen sharing have been turned off."),
+                {info.user_id});
+    views::ConfirmDialog::Options opts;
+    opts.title = tk::tr("Someone is listening who isn't in the call");
+    opts.body = body;
+    opts.confirm_label = tk::tr("Leave call");
+    opts.cancel_label = tk::tr("Stay");
+    opts.destructive = true;
+    const std::uint64_t session_id = call_session_->session_id();
+    const bool asked =
+        room_view_ && room_view_->request_confirm(std::move(opts),
+                                                  [this, session_id, alive = weak_flag()]
+                                                  {
+                                                      if (!alive.expired() && call_session_ &&
+                                                          call_session_->session_id() == session_id)
+                                                      {
+                                                          end_call(false);
+                                                      }
+                                                  });
+    if (!asked)
+    {
+        show_status_message_(body);
     }
 }
 

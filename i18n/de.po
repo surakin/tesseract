@@ -7796,6 +7796,18 @@ msgid "Switch to this account to start a call."
 
 msgid "Still signing out of this account. Try again in a moment."
 
+msgid "{0} (not in this call)"
+msgstr "{0} (nicht in diesem Anruf)"
+
+msgid "Someone is listening who isn't in the call"
+msgstr "Jemand hört mit, der nicht am Anruf teilnimmt"
+
+msgid "{0} is connected to this call but hasn't joined it in the room. Your microphone, camera and screen sharing have been turned off."
+msgstr "{0} ist mit diesem Anruf verbunden, aber ihm im Raum nicht beigetreten. Mikrofon, Kamera und Bildschirmfreigabe wurden ausgeschaltet."
+
+msgid "Stay"
+msgstr "Bleiben"
+
 msgid "Sign-in saved unencrypted"
 msgstr "Anmeldung unverschlüsselt gespeichert"
 

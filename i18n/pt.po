@@ -8247,6 +8247,18 @@ msgstr "Mude para esta conta para iniciar uma chamada."
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "Ainda a terminar a sessão desta conta. Tente novamente daqui a pouco."
 
+msgid "{0} (not in this call)"
+msgstr "{0} (não está nesta chamada)"
+
+msgid "Someone is listening who isn't in the call"
+msgstr "Alguém que não está na chamada está a ouvir"
+
+msgid "{0} is connected to this call but hasn't joined it in the room. Your microphone, camera and screen sharing have been turned off."
+msgstr "{0} está ligado a esta chamada, mas não se juntou a ela na sala. O microfone, a câmara e a partilha de ecrã foram desligados."
+
+msgid "Stay"
+msgstr "Ficar"
+
 msgid "Sign-in saved unencrypted"
 msgstr "Início de sessão guardado sem encriptação"
 

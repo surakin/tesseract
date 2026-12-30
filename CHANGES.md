@@ -8,20 +8,24 @@ Tagged releases summarize all changes since the previous tag.
 - fix(cli): `--logoutall` no longer says an account was removed when it was kept. Linux build, ctest
 - feat(accounts): Tesseract now says when your sign-in is saved unencrypted for want of a keyring. ctest, cargo test, CI build
 - feat(accounts): an account the server signed out can be removed from this computer. ctest, cargo test, CI build
+- feat(calls): up to 16 other homeservers can take part in a call, instead of 4. ctest, cargo test, CI build
 - fix(accounts): a locked keyring, failed sign-in or ended session no longer destroys accounts or message keys. ctest, cargo test, CI build
 - fix(accounts): the account list and settings survive corrupt values, upgrades and simultaneous changes. ctest, cargo test, CI build
 - fix(encryption): recovery keys are no longer lost, hidden or deleted by another account's setup. ctest, cargo test, CI build
 - fix(messages): replies, edits and reactions that fail or are sent offline are no longer silently lost. ctest, cargo test, CI build
 - fix(composer): drafts and replies now stay with their own room, tab or thread. ctest, cargo test, CI build
 - fix(settings): typed profile fields, sticker packs and favourites are no longer thrown away. ctest, cargo test, CI build
+- fix(calls): unencrypted media is ignored in encrypted calls, and uninvited participants are flagged. ctest, cargo test, CI build
 - fix(security): nothing is uploaded unencrypted, or previewed by the server, while encryption is unknown. ctest, cargo test, CI build
 - fix(privacy): sign-out, cache clearing and search opt-out now remove the cached content they should. ctest, cargo test, CI build
 - fix(privacy): account data and search indexes are now readable only by you. ctest, cargo test, CI build
 - fix(security): crafted messages, images and files can no longer crash the app or exhaust memory. ctest, cargo test, CI build
 - fix(notifications): other programs can no longer redirect Linux push notifications. ctest, cargo test, CI build
 - fix(room): people invited to a new private room or space no longer get your power level. ctest, cargo test, CI build
+- fix(calls): encryption key changes, reconnects and mute state are handled reliably. ctest, cargo test, CI build
 - fix(calls): camera and screen sharing start, stop and display correctly. ctest, cargo test, CI build
 - fix(calls): sharing a window shares only that window, on X11 too where a compositor is running. Linux build, ctest
+- fix(calls): participants, rings and the call banner stay accurate. ctest, cargo test, CI build
 - fix(timeline): ordering, jumping to messages, threads and undecryptable messages behave correctly. ctest, cargo test, CI build
 - fix(timeline): spoilers, links, tables, server notices and unknown events display correctly. ctest, cargo test, CI build
 - fix(rooms): room settings, pins, spaces and room ordering save and update reliably. ctest, cargo test, CI build

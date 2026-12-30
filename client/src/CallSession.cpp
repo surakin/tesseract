@@ -83,8 +83,8 @@ std::vector<RtcParticipantInfo> CallSession::participants() const
 
 void CallSession::on_participant_joined(const RtcParticipantInfo& p)
 {
-    std::lock_guard<std::mutex> lk(mu_);
-    participants_.push_back(p);
+    // An identity can be announced by more than one SFU connection.
+    on_participant_updated(p);
 }
 
 void CallSession::on_participant_left(const std::string& participant_id)

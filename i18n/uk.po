@@ -8398,6 +8398,18 @@ msgstr "Перейдіть до цього облікового запису, щ
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "Вихід із цього облікового запису ще триває. Спробуйте за мить."
 
+msgid "{0} (not in this call)"
+msgstr "{0} (не бере участі в дзвінку)"
+
+msgid "Someone is listening who isn't in the call"
+msgstr "Хтось слухає, не беручи участі в дзвінку"
+
+msgid "{0} is connected to this call but hasn't joined it in the room. Your microphone, camera and screen sharing have been turned off."
+msgstr "{0} під’єднано до цього дзвінка, але не приєднано до нього в кімнаті. Мікрофон, камеру та показ екрана вимкнено."
+
+msgid "Stay"
+msgstr "Залишитися"
+
 msgid "Sign-in saved unencrypted"
 msgstr "Дані входу збережено без шифрування"
 

@@ -12,6 +12,10 @@ pub struct RtcParticipantInfo {
     pub is_audio_muted: bool,
     pub is_video_muted: bool,
     pub is_screen_sharing: bool,
+    /// Connected to our SFU without having joined the call in the room.
+    pub is_unverified: bool,
+    /// Unverified in an unencrypted call: they receive our audio and video.
+    pub hears_us: bool,
 }
 
 // ---------------------------------------------------------------------------

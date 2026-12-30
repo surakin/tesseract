@@ -299,6 +299,17 @@ fn announced_ids() -> &'static std::sync::Mutex<AnnouncedIds> {
     IDS.get_or_init(Default::default)
 }
 
+/// When a legacy ring started. `sender_ts` is the sender's claim: MSC4075 has
+/// it replaced by the server's time when the two differ by more than 20 s, so a
+/// future date can't keep a ring alive.
+pub fn ring_start_ms(sender_ts: u64, origin_server_ts: u64) -> u64 {
+    if sender_ts.abs_diff(origin_server_ts) > 20_000 {
+        origin_server_ts
+    } else {
+        sender_ts
+    }
+}
+
 /// Whether the plain-event ring handler should announce this event: only if
 /// no handler announced it before and the sticky map does not hold it (the
 /// sticky-map watcher announces those, with their real slot id). Marks it
@@ -681,6 +692,13 @@ mod tests {
 
     fn active(entries: &[StickyEntry], ctx: &InviteContext) -> Vec<ActiveInvite> {
         active_invites(entries, ctx, NOW)
+    }
+
+    #[test]
+    fn a_ring_dated_far_from_the_server_time_uses_the_server_time() {
+        assert_eq!(ring_start_ms(1_000_000, 1_005_000), 1_000_000);
+        assert_eq!(ring_start_ms(u64::MAX, 1_005_000), 1_005_000);
+        assert_eq!(ring_start_ms(0, 1_005_000), 1_005_000);
     }
 
     #[test]

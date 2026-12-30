@@ -6,8 +6,11 @@
 //! every other member so we receive their media.
 
 use std::{
-    collections::{BTreeSet, HashMap},
-    sync::Arc,
+    collections::{BTreeSet, HashMap, HashSet},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 
@@ -92,6 +95,12 @@ pub struct SfuSet {
     keys: SharedKeys,
     remotes: PLMutex<HashMap<String, Remote>>,
     retries: PLMutex<HashMap<String, Retry>>,
+    /// Connections being made, so that the caller of `reconcile` (which also
+    /// delivers frame keys) never waits on another server.
+    connects: PLMutex<tokio::task::JoinSet<()>>,
+    connecting: PLMutex<HashSet<String>>,
+    /// Set once the call is left; guarded by the `remotes` lock.
+    closed: AtomicBool,
 }
 
 /// SFUs to connect to and SFUs no longer wanted.
@@ -122,6 +131,9 @@ impl SfuSet {
             keys,
             remotes: PLMutex::new(HashMap::new()),
             retries: PLMutex::new(HashMap::new()),
+            connects: Default::default(),
+            connecting: Default::default(),
+            closed: AtomicBool::new(false),
         }
     }
 
@@ -168,13 +180,35 @@ impl SfuSet {
     /// Show remote-SFU participants whose membership has synced since they
     /// joined, and retract ones that are no longer members publishing there.
     pub fn recheck_participants(&self) {
+        self.primary.recheck_participants();
         for remote in self.remotes.lock().values() {
             remote.room.recheck_participants();
         }
     }
 
     /// Connect to newly needed SFUs and drop the ones nobody publishes on.
-    pub async fn reconcile(&self, desired: &BTreeSet<String>) {
+    pub async fn reconcile(self: &Arc<Self>, desired: &BTreeSet<String>) {
+        // Backoff state only for URLs still in use, or ones abandoned by their
+        // members would count against the cap for the rest of the call.
+        self.retries.lock().retain(|url, _| desired.contains(url));
+        // A connection that died is dropped here, which retracts its
+        // participants; still desired, it is then connected again below.
+        let dead: Vec<(String, Arc<RemoteSfuRoom>)> = {
+            let mut remotes = self.remotes.lock();
+            let urls: Vec<String> = remotes
+                .iter()
+                .filter(|(_, r)| r.room.is_dead())
+                .map(|(url, _)| url.clone())
+                .collect();
+            urls.into_iter()
+                .filter_map(|url| remotes.remove(&url).map(|r| (url, r.room)))
+                .collect()
+        };
+        for (url, room) in dead {
+            warn!("rtc: lost the connection to remote SFU {url}");
+            room.disconnect().await;
+        }
+
         let (to_connect, to_drop) = {
             let mut remotes = self.remotes.lock();
             let current: BTreeSet<String> = remotes.keys().cloned().collect();
@@ -207,41 +241,73 @@ impl SfuSet {
             room.disconnect().await;
         }
 
+        let mut connects = self.connects.lock();
+        while connects.try_join_next().is_some() {}
         for url in to_connect {
-            self.connect_remote(&url).await;
+            if self.may_connect(&url) {
+                let set = Arc::clone(self);
+                connects.spawn(async move { set.connect_remote(url).await });
+            }
         }
     }
 
-    async fn connect_remote(&self, service_url: &str) {
+    /// Whether to start connecting to `service_url` now; if so it is marked
+    /// as being connected.
+    fn may_connect(&self, service_url: &str) -> bool {
+        // Refused for good: not an attempt, so it takes no retry slot.
+        if !remote_service_url_ok(service_url) {
+            return false;
+        }
         {
             let retries = self.retries.lock();
             if retries
                 .get(service_url)
                 .is_some_and(|r| Instant::now() < r.next_attempt)
             {
-                return;
+                return false;
             }
             // Bound the bookkeeping a member can force with distinct URLs.
             if !retries.contains_key(service_url) && retries.len() >= MAX_REMOTE_SFUS * 4 {
-                return;
+                return false;
             }
         }
-        if self.remotes.lock().len() >= MAX_REMOTE_SFUS {
-            warn!("rtc: not connecting to remote SFU {service_url}: too many remote SFUs");
-            return;
+        let mut connecting = self.connecting.lock();
+        if connecting.contains(service_url) {
+            return false;
         }
+        if self.remotes.lock().len() + connecting.len() >= MAX_REMOTE_SFUS {
+            warn!("rtc: not connecting to remote SFU {service_url}: too many remote SFUs");
+            return false;
+        }
+        connecting.insert(service_url.to_owned());
+        true
+    }
+
+    async fn connect_remote(&self, url: String) {
+        let service_url = url.as_str();
         info!("rtc: connecting to remote SFU {service_url}");
         match self.try_connect_remote(service_url).await {
             Ok(room) => {
                 self.retries.lock().remove(service_url);
                 room.apply_all_peer_keys();
-                self.remotes.lock().insert(
-                    service_url.to_owned(),
-                    Remote {
-                        room: Arc::new(room),
-                        unused_since: None,
-                    },
-                );
+                let room = Arc::new(room);
+                let left = {
+                    let mut remotes = self.remotes.lock();
+                    let left = self.closed.load(Ordering::Acquire);
+                    if !left {
+                        remotes.insert(
+                            url.clone(),
+                            Remote {
+                                room: Arc::clone(&room),
+                                unused_since: None,
+                            },
+                        );
+                    }
+                    left
+                };
+                if left {
+                    room.disconnect().await;
+                }
             }
             Err(e) => {
                 let mut retries = self.retries.lock();
@@ -260,6 +326,7 @@ impl SfuSet {
                 );
             }
         }
+        self.connecting.lock().remove(service_url);
     }
 
     async fn try_connect_remote(&self, service_url: &str) -> anyhow::Result<RemoteSfuRoom> {
@@ -292,6 +359,9 @@ impl SfuSet {
         if !crate::net_guard::host_is_safe(&ws_host).await {
             anyhow::bail!("remote SFU LiveKit host resolves to a disallowed address");
         }
+        if self.closed.load(Ordering::Acquire) {
+            anyhow::bail!("the call ended while connecting");
+        }
         RemoteSfuRoom::connect(
             &transport.server_url,
             &transport.jwt,
@@ -322,8 +392,13 @@ impl SfuSet {
     /// seconds (this runs on the runtime, in a hang-up's teardown or when the
     /// connection to our SFU is lost).
     pub async fn disconnect_all(&self) {
-        let remotes: Vec<Arc<RemoteSfuRoom>> =
-            self.remotes.lock().drain().map(|(_, r)| r.room).collect();
+        // Connects still under way are left to finish: each sees `closed` and
+        // leaves its room. Aborted part-way, a room would be dropped unleft.
+        let remotes: Vec<Arc<RemoteSfuRoom>> = {
+            let mut remotes = self.remotes.lock();
+            self.closed.store(true, Ordering::Release);
+            remotes.drain().map(|(_, r)| r.room).collect()
+        };
         let primary = Arc::clone(&self.primary);
         let all = async move {
             let mut tasks = vec![tokio::spawn(async move { primary.disconnect().await })];

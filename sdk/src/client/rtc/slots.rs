@@ -303,6 +303,16 @@ pub async fn read_slot_state_keyed(room: &Room) -> (SlotState, &'static str) {
     slot_state_of(&events)
 }
 
+/// Only a live answer counts: if the server can't be asked, the synced store does, never an
+/// earlier cached reply.
+    match fetch_slot_events(room).await {
+        Some(events) => {
+            server_slot_cache().lock().insert(
+                slot_cache_key(room),
+                (std::time::Instant::now(), events.clone()),
+            );
+            slot_state_of(&events)
+        }
 /// Slot events as `slot_state_of` reads them: `(state key, {"content": …})`.
 type SlotEvents = Vec<(&'static str, serde_json::Value)>;
 
@@ -318,17 +328,16 @@ fn server_slot_cache() -> &'static parking_lot::Mutex<SlotCache> {
     CACHE.get_or_init(Default::default)
 }
 
+fn slot_cache_key(room: &Room) -> SlotCacheKey {
+    let user = room.client().user_id().map(|u| u.to_string());
+    (user.unwrap_or_default(), room.room_id().to_string())
+}
+
 /// The room's slot events as the homeserver has them, cached for [`SERVER_SLOT_TTL`] per
 /// account and room. `None` when the server could not be asked and nothing is cached; a
 /// failed read keeps the last answer (stale beats "no slot", which would drop members).
 async fn slot_events_from_server(room: &Room) -> Option<SlotEvents> {
-    let id: SlotCacheKey = (
-        room.client()
-            .user_id()
-            .map(|u| u.to_string())
-            .unwrap_or_default(),
-        room.room_id().to_string(),
-    );
+    let id = slot_cache_key(room);
     if let Some((at, events)) = server_slot_cache().lock().get(&id) {
         if at.elapsed() < SERVER_SLOT_TTL {
             return Some(events.clone());

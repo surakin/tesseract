@@ -1561,6 +1561,10 @@ struct RtcParticipantInfo
     bool is_audio_muted = false;
     bool is_video_muted = false;
     bool is_screen_sharing = false;
+    /// Connected to the media server without having joined the call in the room.
+    bool is_unverified = false;
+    /// Unverified in an unencrypted call: they receive our audio and video.
+    bool hears_us = false;
 };
 
 /// High-level phases of the sliding-sync `RoomListService`. Surfaced via

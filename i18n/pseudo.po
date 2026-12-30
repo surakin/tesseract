@@ -8284,6 +8284,18 @@ msgstr "[Šwîtçh tö thîš àççöûñt tö štàrt à çàll.]"
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "[Štîll šîgñîñg öût öf thîš àççöûñt. Trý àgàîñ îñ à möméñt.]"
 
+msgid "{0} (not in this call)"
+msgstr "[{0} (ñöt îñ thîš çàll)]"
+
+msgid "Someone is listening who isn't in the call"
+msgstr "[Šöméöñé îš lîštéñîñg whö îšñ't îñ thé çàll]"
+
+msgid "{0} is connected to this call but hasn't joined it in the room. Your microphone, camera and screen sharing have been turned off."
+msgstr "[{0} îš çöññéçtéd tö thîš çàll bût hàšñ't jöîñéd ît îñ thé rööm. Ýöûr mîçröphöñé, çàmérà àñd šçrééñ šhàrîñg hàvé bééñ tûrñéd öff.]"
+
+msgid "Stay"
+msgstr "[Štàý]"
+
 msgid "Sign-in saved unencrypted"
 msgstr "[Šîgñ-îñ šàvéd üñéñcrypţéd]"
 

@@ -647,6 +647,7 @@ pub async fn start_call(
         sfu_url: None,
         server_name: None,
     };
+    member_transports.set_known(initial_members.iter().map(|m| m.key()));
     member_transports.replace(transport_map(
         &initial_members,
         Some((join_ts, &local_focus)),
@@ -675,6 +676,7 @@ pub async fn start_call(
     // Now that the SFU's WebSocket URL is known, a member that names only that
     // URL as its transport can be recognised as being on our SFU.
     local_focus.sfu_url = Some(lk_transport.server_url.clone());
+    member_transports.set_known(initial_members.iter().map(|m| m.key()));
     member_transports.replace(transport_map(
         &initial_members,
         Some((join_ts, &local_focus)),
@@ -1881,6 +1883,8 @@ fn spawn_membership_task(
         *delay_id.lock() = first;
 
         let mut created_ts = None;
+        // Set when the server has sent our delayed leave: rejoin now.
+        let mut rejoin = false;
         let mut last_refresh = Instant::now();
         let mut interval = tokio::time::interval(DELAYED_LEAVE_HEARTBEAT);
         interval.tick().await; // skip the immediate 0-delay first tick
@@ -1895,12 +1899,18 @@ fn spawn_membership_task(
                 crate::client::activity::JobKind::Periodic,
             );
 
+            // Taken while our join still stands; a leave would replace it.
+            if created_ts.is_none() {
+                created_ts = signaling::own_msc3401_created_ts(&room, &user_id, &member_id).await;
+            }
+
             if delayed_ok {
                 let current = delay_id.lock().clone();
                 match current {
                     Some(id) => match signaling::restart_delayed_event(&client, &id).await {
                         DelayedRestart::Ok => {}
                         DelayedRestart::Gone => {
+                            rejoin = true;
                             let n = signaling::schedule_delayed_msc3401_leave(
                                 &room,
                                 &user_id,
@@ -1920,13 +1930,12 @@ fn spawn_membership_task(
                 }
             }
 
-            if last_refresh.elapsed() >= MEMBERSHIP_REFRESH {
-                if created_ts.is_none() {
-                    created_ts =
-                        signaling::own_msc3401_created_ts(&room, &user_id, &member_id).await;
+            if rejoin || last_refresh.elapsed() >= MEMBERSHIP_REFRESH {
+                // Without our original join time a refresh would reset our age.
+                // Rejoining after a leave has to happen either way.
+                if created_ts.is_none() && !rejoin {
+                    continue;
                 }
-                // Without our original join time a resend would reset our age.
-                let Some(ts) = created_ts else { continue };
                 // Held until the resend and its delayed leave are out, so a
                 // teardown's leave cannot be overtaken by them.
                 let Some(_open) = announced.open_for_join().await else {
@@ -1941,13 +1950,14 @@ fn spawn_membership_task(
                     &lk_alias,
                     &user_id,
                     audio_only,
-                    Some(ts),
+                    created_ts,
                 )
                 .await;
                 if let Err(e) = sent {
                     warn!("rtc: membership refresh failed: {e}");
                     continue;
                 }
+                rejoin = false;
                 last_refresh = Instant::now();
                 // A new state event for the same key cancels the delayed leave.
                 if delayed_ok {
@@ -2167,6 +2177,7 @@ async fn reconcile_loop(
             release_gate(&mut gate, &delivery, &e2ee, &sfus);
         }
 
+        member_transports.set_known(members.iter().map(|m| m.key()));
         member_transports.replace(transport_map(&members, Some((join_ts, &local_focus))));
         sfus.recheck_participants();
         let desired = desired_sfus(
@@ -2353,7 +2364,11 @@ pub fn register_rtc_notification_handler(
                         .unwrap_or_default()
                         .as_millis() as u64
                 };
-                let expiry_ms = orig.content.sender_ts.saturating_add(orig.content.lifetime);
+                let expiry_ms = super::invites::ring_start_ms(
+                    orig.content.sender_ts,
+                    u64::from(orig.origin_server_ts.get()),
+                )
+                .saturating_add(orig.content.lifetime);
                 let remaining_ms = expiry_ms.saturating_sub(now_ms).min(120_000);
                 if remaining_ms == 0 {
                     return;

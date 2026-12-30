@@ -26,6 +26,8 @@ using PostFn = tk::AudioCapturePostFn;
 
 // 48kHz / 16-bit / mono frame size in bytes.
 constexpr std::size_t kBytesPerFrame = 2;
+// Recording stops growing here (30 minutes of 48 kHz mono PCM).
+constexpr std::size_t kMaxPcmBytes = 48000 * kBytesPerFrame * 60 * 30;
 // Target engine period in 100ns units (10ms).
 constexpr REFERENCE_TIME kCaptureBufferDuration = 100'000;
 
@@ -124,7 +126,13 @@ public:
             return;
         }
 
-        client->Start();
+        if (FAILED(client->Start()))
+        {
+            capture->Release();
+            client->Release();
+            fire_error_();
+            return;
+        }
         audio_client_ = client;
         capture_client_ = capture;
 
@@ -223,7 +231,11 @@ private:
                 std::size_t frame_n = 0;
                 {
                     std::lock_guard<std::mutex> lk(mu_);
-                    if (silent)
+                    if (pcm_.size() >= kMaxPcmBytes)
+                    {
+                        // Full: keep draining the device, store no more.
+                    }
+                    else if (silent)
                     {
                         pcm_.insert(pcm_.end(), bytes, 0);
                         window_byte_count_ += bytes;

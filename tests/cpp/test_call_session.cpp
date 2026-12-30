@@ -110,3 +110,16 @@ TEST_CASE("CallSession controls forward while the call is live", "[call_session]
     CHECK_NOTHROW(s.hang_up());
     CHECK_NOTHROW(s.hang_up()); // idempotent
 }
+
+TEST_CASE("CallSession lists a participant once however often they are announced", "[call_session]")
+{
+    // Both our SFU and their own can announce the same identity.
+    tesseract::Client client;
+    CallSession s(&client, "!r:x", "s", 1);
+    s.on_participant_joined(call_session_participant("a", true));
+    s.on_participant_joined(call_session_participant("a"));
+    REQUIRE(s.participants().size() == 1);
+    CHECK_FALSE(s.participants()[0].is_audio_muted);
+    s.on_participant_left("a");
+    CHECK(s.participants().empty());
+}

@@ -203,6 +203,33 @@ TEST_CASE("participant events build the roster of the call they belong to", "[sh
     CHECK(s.call_session_->participants()[0].participant_id == "b");
 }
 
+TEST_CASE("a stranger who can hear the call turns the mic and camera off, once", "[shell][calls]")
+{
+    tesseract::Client c; // outlives the shell (its CallSession hangs up on it)
+    CallShell s;
+    shell_calls_install_session(s, c, "!r:x");
+
+    // Encrypted call: they can't read our media, so nothing is turned off.
+    auto quiet = shell_calls_participant("a");
+    quiet.is_unverified = true;
+    s.handle_rtc_participant_updated_ui_(5, quiet);
+    CHECK_FALSE(s.call_overlay_state_.audio_muted);
+
+    auto eve = shell_calls_participant("eve");
+    eve.is_unverified = true;
+    eve.hears_us = true;
+    s.handle_rtc_participant_updated_ui_(5, eve);
+    CHECK(s.call_overlay_state_.audio_muted);
+    CHECK(s.call_overlay_state_.video_muted);
+    REQUIRE(s.status.size() == 1);
+    CHECK(s.status[0].find("@eve:x") != std::string::npos);
+
+    // Having unmuted, the user isn't overruled by the same person again.
+    s.call_overlay_state_.audio_muted = false;
+    s.handle_rtc_participant_updated_ui_(5, eve);
+    CHECK_FALSE(s.call_overlay_state_.audio_muted);
+}
+
 TEST_CASE("a join for another session is ignored", "[shell][calls]")
 {
     tesseract::Client c;

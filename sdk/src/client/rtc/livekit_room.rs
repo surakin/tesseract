@@ -49,6 +49,8 @@ pub struct SharedKeys {
     pub key_provider: KeyProvider,
     pending: Arc<parking_lot::Mutex<PendingKeys>>,
     identities: IdentityMap,
+    /// The index of our own key that outgoing media is encrypted with.
+    own_key_index: Arc<parking_lot::Mutex<i32>>,
 }
 
 /// A device whose keys we hold is dropped once it has been absent from the
@@ -136,6 +138,7 @@ impl SharedKeys {
             key_provider,
             pending: Arc::new(parking_lot::Mutex::new(PendingKeys::default())),
             identities,
+            own_key_index: Arc::new(parking_lot::Mutex::new(0)),
         }
     }
 
@@ -290,6 +293,8 @@ pub struct MemberTransports(
     Arc<parking_lot::Mutex<HashMap<(String, String), String>>>,
     IdentityMap,
     Arc<AtomicBool>,
+    /// Every live member, whether or not its SFU could be told.
+    Arc<parking_lot::Mutex<HashSet<(String, String)>>>,
 );
 
 impl MemberTransports {
@@ -301,6 +306,10 @@ impl MemberTransports {
 
     fn is_ended(&self) -> bool {
         self.2.load(Ordering::SeqCst)
+    }
+
+    pub fn set_known(&self, keys: impl IntoIterator<Item = (String, String)>) {
+        *self.3.lock() = keys.into_iter().collect();
     }
 
     pub fn replace(&self, map: HashMap<(String, String), String>) {
@@ -336,6 +345,15 @@ impl MemberTransports {
     }
 }
 
+/// How long someone on our SFU may go without a matching membership (which may
+/// not have synced yet) before being treated as not in the call.
+const UNVERIFIED_GRACE: std::time::Duration = std::time::Duration::from_secs(30);
+
+struct Stranger {
+    first_seen: std::time::Instant,
+    flagged: bool,
+}
+
 /// Forwards call events to the UI, dropping those of participants that are not
 /// real publishers on this SFU (see [`MemberTransports::allows`]).
 struct FilteredSink {
@@ -351,6 +369,12 @@ struct FilteredSink {
     /// held across the inner calls (they only post to the UI) so a LiveKit
     /// disconnect and a re-check cannot interleave and leave a ghost tile.
     shown: parking_lot::Mutex<HashSet<String>>,
+    /// Identities on our SFU with no membership. Kept when they leave, so that
+    /// reconnecting doesn't start the grace period again.
+    strangers: parking_lot::Mutex<HashMap<String, Stranger>>,
+    grace: std::time::Duration,
+    /// The call is end-to-end encrypted, so a stranger can't read our media.
+    encrypted: bool,
 }
 
 impl FilteredSink {
@@ -370,6 +394,9 @@ impl FilteredSink {
                 role,
                 local_identity,
                 shown: parking_lot::Mutex::new(HashSet::new()),
+                strangers: Default::default(),
+                grace: UNVERIFIED_GRACE,
+                encrypted: false,
             })
         })
     }
@@ -380,6 +407,60 @@ impl FilteredSink {
                 || self
                     .members
                     .allows(&self.sfu_url, participant_id, self.role))
+    }
+
+    /// Only our own SFU lets unknown identities through (see
+    /// [`MemberTransports::allows`]).
+    fn is_stranger(&self, participant_id: &str) -> bool {
+        if self.role != SfuRole::Primary || self.local_identity.as_deref() == Some(participant_id) {
+            return false;
+        }
+        let key = self
+            .members
+            .1
+            .resolve(participant_id)
+            .unwrap_or_else(|| split_identity(participant_id));
+        !self.members.0.lock().contains_key(&key) && !self.members.3.lock().contains(&key)
+    }
+
+    /// Start the grace period of a stranger seen for the first time.
+    fn note(&self, participant_id: &str) {
+        if self.is_stranger(participant_id) {
+            self.strangers
+                .lock()
+                .entry(participant_id.to_owned())
+                .or_insert_with(|| Stranger {
+                    first_seen: std::time::Instant::now(),
+                    flagged: false,
+                });
+        }
+    }
+
+    fn is_flagged(&self, participant_id: &str) -> bool {
+        self.strangers
+            .lock()
+            .get(participant_id)
+            .is_some_and(|s| s.flagged)
+    }
+
+    /// `info` as the UI should show it: a flagged stranger is marked, and where
+    /// it can read us its own media is shown as off, because it is dropped.
+    fn marked(&self, mut info: RtcParticipantInfo) -> RtcParticipantInfo {
+        if self.is_flagged(&info.participant_id) {
+            info.is_unverified = true;
+            info.hears_us = !self.encrypted;
+            if info.hears_us {
+                info.is_audio_muted = true;
+                info.is_video_muted = true;
+                info.is_screen_sharing = false;
+            }
+        }
+        info
+    }
+
+    /// Whether this participant's audio and video are passed on.
+    fn media_ok(&self, participant_id: &str) -> bool {
+        self.ok(participant_id) && (self.encrypted || !self.is_flagged(participant_id))
     }
 
     /// Re-judge one participant LiveKit already reported: announce it if it is
@@ -397,12 +478,32 @@ impl FilteredSink {
         let mut shown = self.shown.lock();
         let allowed = self.ok(participant_id);
         let is_shown = shown.contains(participant_id);
-        if allowed && !is_shown {
+        if !allowed {
+            if is_shown {
+                shown.remove(participant_id);
+                self.inner.on_participant_left(session_id, participant_id);
+            }
+            return;
+        }
+        // Whether the mark has to change: `None` leaves it as it is.
+        let flag = if self.is_stranger(participant_id) {
+            self.note(participant_id);
+            let mut strangers = self.strangers.lock();
+            strangers
+                .get_mut(participant_id)
+                .filter(|s| !s.flagged && s.first_seen.elapsed() >= self.grace)
+                .map(|s| s.flagged = true)
+        } else {
+            self.strangers
+                .lock()
+                .remove(participant_id)
+                .filter(|s| s.flagged)
+                .map(drop)
+        };
+        if !is_shown || flag.is_some() {
             shown.insert(participant_id.to_owned());
-            self.inner.on_participant_updated(session_id, info());
-        } else if !allowed && is_shown {
-            shown.remove(participant_id);
-            self.inner.on_participant_left(session_id, participant_id);
+            self.inner
+                .on_participant_updated(session_id, self.marked(info()));
         }
     }
 
@@ -442,7 +543,9 @@ impl RtcEventSink for FilteredSink {
         let mut shown = self.shown.lock();
         if self.ok(&info.participant_id) {
             shown.insert(info.participant_id.clone());
-            self.inner.on_participant_joined(session_id, info);
+            self.note(&info.participant_id);
+            self.inner
+                .on_participant_joined(session_id, self.marked(info));
         }
     }
     fn on_participant_left(&self, session_id: u64, participant_id: &str) {
@@ -455,7 +558,9 @@ impl RtcEventSink for FilteredSink {
         let mut shown = self.shown.lock();
         if self.ok(&info.participant_id) {
             shown.insert(info.participant_id.clone());
-            self.inner.on_participant_updated(session_id, info);
+            self.note(&info.participant_id);
+            self.inner
+                .on_participant_updated(session_id, self.marked(info));
         }
     }
     fn on_session_ended(&self, session_id: u64, reason: &str) {
@@ -469,7 +574,7 @@ impl RtcEventSink for FilteredSink {
         height: u32,
         rgba: Vec<u8>,
     ) {
-        if self.ok(participant_id) {
+        if self.media_ok(participant_id) {
             self.inner
                 .on_video_frame(session_id, participant_id, width, height, rgba);
         }
@@ -482,7 +587,7 @@ impl RtcEventSink for FilteredSink {
         height: u32,
         rgba: Vec<u8>,
     ) {
-        if self.ok(participant_id) {
+        if self.media_ok(participant_id) {
             self.inner
                 .on_screen_frame(session_id, participant_id, width, height, rgba);
         }
@@ -495,7 +600,7 @@ impl RtcEventSink for FilteredSink {
         sample_rate: u32,
         num_channels: u32,
     ) {
-        if self.ok(participant_id) {
+        if self.media_ok(participant_id) {
             self.inner.on_audio_frame(
                 session_id,
                 participant_id,
@@ -525,16 +630,21 @@ impl RtcEventSink for FilteredSink {
         }
     }
     fn accepts_participant(&self, participant_id: &str) -> bool {
-        self.ok(participant_id)
+        self.media_ok(participant_id)
     }
 }
 
 pub struct LiveKitRoom {
     room: Arc<Room>,
+    /// The sink filter of this connection, for `recheck_participants`.
+    filter: Option<Arc<FilteredSink>>,
+    shared_identities: IdentityMap,
     platform_audio: PlatformAudio,
     video_source: NativeVideoSource,
-    audio_publication: LocalTrackPublication,
-    video_publication: LocalTrackPublication,
+    /// Our tracks, not their publications: a full reconnect publishes the same
+    /// tracks again under new publications, leaving the old ones inert.
+    audio_track: LocalAudioTrack,
+    video_track: LocalVideoTrack,
     /// The user asked for video but no real camera frame has arrived since.
     /// The camera track is published muted and only unmuted by the next
     /// `push_video_frame_i420`: until a real frame lands, `NativeVideoSource`
@@ -545,9 +655,8 @@ pub struct LiveKitRoom {
     video_unmute_pending: StdMutex<bool>,
     /// Separate gate for the local self-view loopback.
     local_video_in_flight: Arc<AtomicBool>,
-    /// Screen share source and publication; None until start_screen_share().
     screen_source: StdMutex<Option<NativeVideoSource>>,
-    screen_publication: StdMutex<Option<LocalTrackPublication>>,
+    /// Screen share source and track; None until start_screen_share().
     /// Separate in-flight gate for screen frames â€” must not share with camera.
     screen_frame_in_flight: Arc<AtomicBool>,
     /// Separate gate for the local screen-share self-view loopback.
@@ -567,6 +676,22 @@ pub struct LiveKitRoom {
 pub type PrimaryEnded = Arc<dyn Fn() -> bool + Send + Sync>;
 
 impl LiveKitRoom {
+    /// Re-judge our SFU's participants against the current member map; this
+    /// is also what times out someone who never joined in the room.
+    pub fn recheck_participants(&self) {
+        if let Some(ref f) = self.filter {
+            for (identity, rp) in self.room.remote_participants() {
+                f.recheck(self.session_id, identity.as_str(), || {
+                    participant_info(
+                        &rp,
+                        &self.shared_identities,
+                        self.room.e2ee_manager().enabled(),
+                    )
+                });
+            }
+        }
+    }
+
     /// Connect, publish local audio + video tracks, start the event loop.
     /// This is the primary connection: it publishes on our own homeserver's
     /// SFU, and its `Disconnected` event ends the call session (after calling
@@ -639,9 +764,8 @@ impl LiveKitRoom {
                 source: TrackSource::Microphone,
                 ..Default::default()
             };
-            let audio_publication = room
-                .local_participant()
-                .publish_track(LocalTrack::Audio(local_audio), audio_opts_pub)
+            room.local_participant()
+                .publish_track(LocalTrack::Audio(local_audio.clone()), audio_opts_pub)
                 .await?;
 
             // Local video track (camera frames injected by Layer 3)
@@ -666,19 +790,15 @@ impl LiveKitRoom {
                 source: TrackSource::Camera,
                 ..Default::default()
             };
-            let video_publication = room
-                .local_participant()
-                .publish_track(LocalTrack::Video(local_video), video_opts_pub)
+            room.local_participant()
+                .publish_track(LocalTrack::Video(local_video.clone()), video_opts_pub)
                 .await?;
-            Ok((
-                platform_audio,
-                video_source,
-                audio_publication,
-                video_publication,
-            ))
+            // Publishing enabled it; it was published muted.
+            silence_if_muted(&LocalTrack::Video(local_video.clone()));
+            Ok((platform_audio, video_source, local_audio, local_video))
         }
         .await;
-        let (platform_audio, video_source, audio_publication, video_publication) = match published {
+        let (platform_audio, video_source, audio_track, video_track) = match published {
             Ok(parts) => parts,
             Err(e) => {
                 let _ = room.close().await;
@@ -696,39 +816,40 @@ impl LiveKitRoom {
         }
 
         let local_identity = room.local_participant().identity().as_str().to_owned();
-        let video_frame_in_flight = Arc::new(AtomicBool::new(false));
         let local_video_in_flight = Arc::new(AtomicBool::new(false));
         let screen_frame_in_flight = Arc::new(AtomicBool::new(false));
         let local_screen_in_flight = Arc::new(AtomicBool::new(false));
+        let mut filter = FilteredSink::wrap(
+            sink.clone(),
+            sfu_url,
+            &members,
+            SfuRole::Primary,
+            Some(local_identity.clone()),
+        );
+        if let Some(f) = filter.as_mut().and_then(Arc::get_mut) {
+            f.encrypted = use_e2ee;
+        }
         let event_task = spawn_event_task(
             Arc::clone(&room),
             events,
             session_id,
-            video_frame_in_flight,
-            Arc::clone(&screen_frame_in_flight),
-            FilteredSink::wrap(
-                sink.clone(),
-                sfu_url,
-                &members,
-                SfuRole::Primary,
-                Some(local_identity.clone()),
-            )
-            .map(|f| f as Arc<dyn RtcEventSink>),
+            filter.clone().map(|f| f as Arc<dyn RtcEventSink>),
             shared.clone(),
             Some(on_ended),
         );
 
         info!("rtc: livekit connected (session {session_id}), local identity={local_identity}");
         Ok(Self {
+            filter,
+            shared_identities: shared.identities.clone(),
             room,
             platform_audio,
             video_source,
-            audio_publication,
-            video_publication,
+            audio_track,
+            video_track,
             video_unmute_pending: StdMutex::new(false),
             local_video_in_flight,
             screen_source: StdMutex::new(None),
-            screen_publication: StdMutex::new(None),
             screen_frame_in_flight,
             local_screen_in_flight,
             local_identity,
@@ -742,9 +863,9 @@ impl LiveKitRoom {
 
     pub fn set_audio_muted(&self, muted: bool) {
         if muted {
-            self.audio_publication.mute();
+            self.audio_track.mute();
         } else {
-            self.audio_publication.unmute();
+            self.audio_track.unmute();
         }
     }
 
@@ -758,8 +879,8 @@ impl LiveKitRoom {
             .unwrap_or_else(|e| e.into_inner());
         if muted {
             *pending = false;
-            self.video_publication.mute();
-        } else if self.video_publication.is_muted() {
+            self.video_track.mute();
+        } else if self.video_track.is_muted() {
             *pending = true;
         }
     }
@@ -796,7 +917,7 @@ impl LiveKitRoom {
                 .unwrap_or_else(|e| e.into_inner());
             if *pending {
                 *pending = false;
-                self.video_publication.unmute();
+                self.video_track.unmute();
             }
         }
 
@@ -835,16 +956,11 @@ impl LiveKitRoom {
             source: TrackSource::Screenshare,
             ..Default::default()
         };
-        let pub_ = self
-            .room
+        self.room
             .local_participant()
-            .publish_track(LocalTrack::Video(screen_track), opts)
+            .publish_track(LocalTrack::Video(screen_track.clone()), opts)
             .await?;
         *self.screen_source.lock().unwrap_or_else(|e| e.into_inner()) = Some(screen_source);
-        *self
-            .screen_publication
-            .lock()
-            .unwrap_or_else(|e| e.into_inner()) = Some(pub_);
         // LocalTrackPublished only logs (see spawn_event_task below) — emit the
         // participant update ourselves so the UI creates the local ":screen"
         // tile. Without this, is_screen_sharing never flips true for the local
@@ -879,16 +995,11 @@ impl LiveKitRoom {
     }
 
     fn unpublish_screen_share(&self) {
-        let pub_ = self
-            .screen_publication
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .take();
         *self.screen_source.lock().unwrap_or_else(|e| e.into_inner()) = None;
-        if let Some(pub_) = pub_ {
-            pub_.mute();
             let room = Arc::clone(&self.room);
-            let sid = pub_.sid();
             tokio::spawn(async move {
                 if let Err(e) = room.local_participant().unpublish_track(&sid).await {
                     warn!("rtc: failed to unpublish screen share track: {e}");
@@ -982,6 +1093,10 @@ impl LiveKitRoom {
         self.shared
             .key_provider
             .set_key(&identity, index, raw_key.to_vec());
+        // Storing a key does not switch to it: the senders keep encrypting
+        // with the index they have until told otherwise.
+        *self.shared.own_key_index.lock() = index;
+        use_own_key_index(&self.room, &self.shared);
     }
 
     /// Apply a peer's key to the matching participants of this connection.
@@ -1044,8 +1159,6 @@ impl RemoteSfuRoom {
             Arc::clone(&room),
             events,
             session_id,
-            Arc::new(AtomicBool::new(false)),
-            Arc::new(AtomicBool::new(false)),
             filter.clone().map(|f| f as Arc<dyn RtcEventSink>),
             shared.clone(),
             None,
@@ -1082,10 +1195,20 @@ impl RemoteSfuRoom {
         if let Some(ref f) = self.filter {
             for (identity, rp) in self.room.remote_participants() {
                 f.recheck(self.session_id, identity.as_str(), || {
-                    participant_info(&rp, &self.shared.identities)
+                    participant_info(
+                        &rp,
+                        &self.shared.identities,
+                        self.room.e2ee_manager().enabled(),
+                    )
                 });
             }
         }
+    }
+
+    /// The connection dropped for good (LiveKit's own reconnects included):
+    /// its event task has ended.
+    pub fn is_dead(&self) -> bool {
+        self.event_task.is_finished()
     }
 
     /// Leave this SFU. Its participants vanish from the call, and LiveKit will
@@ -1188,12 +1311,46 @@ fn copy_plane(src: &[u8], dst: &mut [u8], width: usize, rows: usize, stride: usi
 // Background event task
 // ---------------------------------------------------------------------------
 
+/// Point every sender cryptor of ours at the key in use. A new cryptor starts
+/// at index 0, so this also runs for each track published later.
+fn use_own_key_index(room: &Room, shared: &SharedKeys) {
+    let me = room.local_participant().identity();
+    // Held across the loop: a rotation and a publish arrive on different
+    // threads, and the older index must not be applied last.
+    let index = shared.own_key_index.lock();
+    for ((identity, _), cryptor) in room.e2ee_manager().frame_cryptors() {
+        if identity == me {
+            cryptor.set_key_index(*index);
+        }
+    }
+}
+
+/// LiveKit enables a track at the end of every publish, including the
+/// republish after a full reconnect, and muting an already-muted track does
+/// nothing. So put a muted track back to silence after each publish.
+fn silence_if_muted(track: &LocalTrack) {
+    if !track.is_muted() {
+        return;
+    }
+    match track {
+        LocalTrack::Audio(t) => t.disable(),
+        LocalTrack::Video(t) => t.disable(),
+    }
+}
+
+/// Aborts a task when dropped.
+struct AbortOnDrop(AbortHandle);
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
 fn spawn_event_task(
     room: Arc<Room>,
     mut events: tokio::sync::mpsc::UnboundedReceiver<RoomEvent>,
     session_id: u64,
-    video_in_flight: Arc<AtomicBool>,
-    screen_in_flight: Arc<AtomicBool>,
     sink: Option<Arc<dyn RtcEventSink>>,
     shared: SharedKeys,
     on_primary_ended: Option<PrimaryEnded>,
@@ -1201,6 +1358,9 @@ fn spawn_event_task(
     tokio::spawn(async move {
         // Created on the first remote audio track; stops with this task.
         let mut audio_mixer: Option<RemoteAudioMixer> = None;
+        // A track's stream does not end when the track does: each reader is
+        // aborted on unsubscribe, or with this task.
+        let mut readers: std::collections::HashMap<TrackSid, AbortOnDrop> = Default::default();
         while let Some(event) = events.recv().await {
             match event {
                 RoomEvent::Connected {
@@ -1213,7 +1373,11 @@ fn spawn_event_task(
                         if let Some(ref s) = sink {
                             s.on_participant_joined(
                                 session_id,
-                                participant_info(participant, &shared.identities),
+                                participant_info(
+                                    participant,
+                                    &shared.identities,
+                                    room.e2ee_manager().enabled(),
+                                ),
                             );
                         }
                         // Apply any stored E2EE keys for this participant.
@@ -1233,6 +1397,12 @@ fn spawn_event_task(
                 }
                 RoomEvent::LocalTrackPublished { track, .. } => {
                     info!("rtc: local track published: {:?}", track.kind());
+                    use_own_key_index(&room, &shared);
+                }
+                // A full reconnect publishes our tracks again.
+                RoomEvent::LocalTrackRepublished { track, .. } => {
+                    silence_if_muted(&track);
+                    use_own_key_index(&room, &shared);
                 }
                 RoomEvent::LocalTrackSubscribed { .. } => {}
                 RoomEvent::TrackSubscriptionFailed {
@@ -1249,7 +1419,7 @@ fn spawn_event_task(
                     if let Some(ref s) = sink {
                         s.on_participant_joined(
                             session_id,
-                            participant_info(&p, &shared.identities),
+                            participant_info(&p, &shared.identities, room.e2ee_manager().enabled()),
                         );
                     }
                     apply_pending_for(
@@ -1266,8 +1436,27 @@ fn spawn_event_task(
                     }
                 }
                 RoomEvent::TrackSubscribed {
-                    track, participant, ..
+                    track,
+                    publication,
+                    participant,
                 } => {
+                    // The publication's encryption label can change after
+                    // LiveKit chose whether to attach a decryptor, which it
+                    // does before raising this event: ask for the decryptor.
+                    let e2ee = room.e2ee_manager();
+                    if e2ee.enabled()
+                        && !e2ee
+                            .frame_cryptors()
+                            .contains_key(&(participant.identity(), publication.sid()))
+                    {
+                        warn!(
+                            "rtc: ignoring unencrypted {:?} track from {} in an encrypted call",
+                            track.kind(),
+                            participant.identity()
+                        );
+                        publication.set_subscribed(false);
+                        continue;
+                    }
                     info!(
                         "rtc: TrackSubscribed from {} kind={:?}",
                         participant.identity(),
@@ -1280,7 +1469,11 @@ fn spawn_event_task(
                     if let Some(ref s) = sink {
                         s.on_participant_updated(
                             session_id,
-                            participant_info(&participant, &shared.identities),
+                            participant_info(
+                                &participant,
+                                &shared.identities,
+                                room.e2ee_manager().enabled(),
+                            ),
                         );
                     }
                     let pid = participant.identity().as_str().to_owned();
@@ -1297,16 +1490,12 @@ fn spawn_event_task(
                             // while the other shows only an avatar.
                             let is_screen = video_track.source() == TrackSource::Screenshare;
                             let sink2 = sink.clone();
-                            let vif = if is_screen {
-                                Arc::clone(&screen_in_flight)
-                            } else {
-                                Arc::clone(&video_in_flight)
-                            };
+                            let vif = Arc::new(AtomicBool::new(false));
                             let sid = session_id;
                             let pid2 = pid.clone();
                             let rtc = video_track.rtc_track();
                             let is_scr = is_screen;
-                            tokio::spawn(async move {
+                            let reader = tokio::spawn(async move {
                                 let mut stream = NativeVideoStream::new(rtc);
                                 while let Some(frame) = stream.next().await {
                                     if vif
@@ -1342,6 +1531,7 @@ fn spawn_event_task(
                                     vif.store(false, Ordering::Release);
                                 }
                             });
+                            readers.insert(publication.sid(), AbortOnDrop(reader.abort_handle()));
                         }
                         RemoteTrack::Audio(audio_track) => {
                             // Every audio track (mic, screen-share audio, other
@@ -1358,16 +1548,21 @@ fn spawn_event_task(
                                 });
                                 let handle = mixer.add_track(pid);
                                 let rtc = audio_track.rtc_track();
-                                tokio::spawn(async move {
+                                let reader = tokio::spawn(async move {
                                     // Request 48kHz mono to match our capture format.
                                     let mut stream = NativeAudioStream::new(rtc, 48_000, 1);
                                     while let Some(frame) = stream.next().await {
                                         handle.push(&frame.data);
                                     }
                                 });
+                                readers
+                                    .insert(publication.sid(), AbortOnDrop(reader.abort_handle()));
                             }
                         }
                     }
+                }
+                RoomEvent::TrackUnsubscribed { publication, .. } => {
+                    readers.remove(&publication.sid());
                 }
                 RoomEvent::TrackMuted { participant, .. } => {
                     if let Some(ref s) = sink {
@@ -1375,7 +1570,11 @@ fn spawn_event_task(
                         if let Some(rp) = room.remote_participants().get(&identity) {
                             s.on_participant_updated(
                                 session_id,
-                                participant_info(&rp, &shared.identities),
+                                participant_info(
+                                    &rp,
+                                    &shared.identities,
+                                    room.e2ee_manager().enabled(),
+                                ),
                             );
                         } else if on_primary_ended.is_some()
                             && identity == room.local_participant().identity()
@@ -1393,7 +1592,11 @@ fn spawn_event_task(
                         if let Some(rp) = room.remote_participants().get(&identity) {
                             s.on_participant_updated(
                                 session_id,
-                                participant_info(&rp, &shared.identities),
+                                participant_info(
+                                    &rp,
+                                    &shared.identities,
+                                    room.e2ee_manager().enabled(),
+                                ),
                             );
                         } else if on_primary_ended.is_some()
                             && identity == room.local_participant().identity()
@@ -1413,7 +1616,11 @@ fn spawn_event_task(
                     if let Some(ref s) = sink {
                         s.on_participant_updated(
                             session_id,
-                            participant_info(&participant, &shared.identities),
+                            participant_info(
+                                &participant,
+                                &shared.identities,
+                                room.e2ee_manager().enabled(),
+                            ),
                         );
                     }
                 }
@@ -1445,8 +1652,20 @@ fn spawn_event_task(
     .abort_handle()
 }
 
-fn participant_info(p: &RemoteParticipant, identities: &IdentityMap) -> RtcParticipantInfo {
-    let pubs = p.track_publications();
+/// Whether a remote track may be played. LiveKit attaches no decryptor to a
+/// publication that says it is unencrypted and hands its frames through, so in
+/// an encrypted call anyone able to join the SFU room could inject media.
+fn media_accepted(require_e2ee: bool, encryption: EncryptionType) -> bool {
+    !require_e2ee || encryption != EncryptionType::None
+}
+
+fn participant_info(
+    p: &RemoteParticipant,
+    identities: &IdentityMap,
+    require_e2ee: bool,
+) -> RtcParticipantInfo {
+    let mut pubs = p.track_publications();
+    pubs.retain(|_, pub_| media_accepted(require_e2ee, pub_.encryption_type()));
     let is_audio_muted = !pubs
         .values()
         .any(|pub_| pub_.kind() == TrackKind::Audio && !pub_.is_muted());
@@ -1471,6 +1690,7 @@ fn participant_info(p: &RemoteParticipant, identities: &IdentityMap) -> RtcParti
         is_audio_muted,
         is_video_muted,
         is_screen_sharing,
+        ..Default::default()
     }
 }
 
@@ -1494,6 +1714,7 @@ fn local_participant_info(p: &LocalParticipant) -> RtcParticipantInfo {
         is_audio_muted,
         is_video_muted,
         is_screen_sharing,
+        ..Default::default()
     }
 }
 
@@ -1838,6 +2059,33 @@ mod helper_tests {
     use super::*;
     use std::sync::Mutex;
 
+    #[tokio::test]
+    async fn a_muted_track_stays_silent_after_being_published_again() {
+        let source = NativeVideoSource::new(
+            livekit::webrtc::video_source::VideoResolution {
+                width: 16,
+                height: 16,
+            },
+            false,
+        );
+        let track = LocalVideoTrack::create_video_track("t", RtcVideoSource::Native(source));
+        track.mute();
+        track.enable(); // what publish_track does last
+        silence_if_muted(&LocalTrack::Video(track.clone()));
+        assert!(!track.rtc_track().enabled());
+
+        track.unmute();
+        silence_if_muted(&LocalTrack::Video(track.clone()));
+        assert!(track.rtc_track().enabled());
+    }
+
+    #[test]
+    fn an_encrypted_call_accepts_only_encrypted_media() {
+        assert!(!media_accepted(true, EncryptionType::None));
+        assert!(media_accepted(true, EncryptionType::Gcm));
+        assert!(media_accepted(false, EncryptionType::None));
+    }
+
     #[test]
     fn split_identity_separates_user_and_device() {
         assert_eq!(
@@ -2170,6 +2418,88 @@ mod helper_tests {
         assert!(
             FilteredSink::wrap(None, "sfu", &m, SfuRole::Primary, Some("@me:x:D".into())).is_none()
         );
+    }
+
+    /// Keeps the participant infos and mixed/track audio a sink lets through.
+    #[derive(Default)]
+    struct Infos {
+        updated: std::sync::Mutex<Vec<RtcParticipantInfo>>,
+        video: std::sync::Mutex<usize>,
+    }
+
+    impl RtcEventSink for Infos {
+        fn on_invitation(&self, _: &str, _: &str, _: &str, _: &str, _: u64, _: &str) {}
+        fn on_participant_joined(&self, _: u64, info: RtcParticipantInfo) {
+            self.updated.lock().unwrap().push(info);
+        }
+        fn on_participant_left(&self, _: u64, _: &str) {}
+        fn on_participant_updated(&self, _: u64, info: RtcParticipantInfo) {
+            self.updated.lock().unwrap().push(info);
+        }
+        fn on_session_ended(&self, _: u64, _: &str) {}
+        fn on_video_frame(&self, _: u64, _: &str, _: u32, _: u32, _: Vec<u8>) {
+            *self.video.lock().unwrap() += 1;
+        }
+        fn on_screen_frame(&self, _: u64, _: &str, _: u32, _: u32, _: Vec<u8>) {}
+        fn on_audio_frame(&self, _: u64, _: &str, _: &[i16], _: u32, _: u32) {}
+    }
+
+    fn primary_for_strangers(encrypted: bool) -> (Arc<Infos>, MemberTransports, Arc<FilteredSink>) {
+        let rec = Arc::new(Infos::default());
+        let members = MemberTransports::default();
+        let mut sink = FilteredSink::wrap(
+            Some(rec.clone() as Arc<dyn RtcEventSink>),
+            "sfu-here",
+            &members,
+            SfuRole::Primary,
+            Some("@me:x:D".into()),
+        )
+        .unwrap();
+        let s = Arc::get_mut(&mut sink).unwrap();
+        s.grace = std::time::Duration::ZERO;
+        s.encrypted = encrypted;
+        (rec, members, sink)
+    }
+
+    #[test]
+    fn someone_who_never_joins_in_the_room_is_flagged_and_silenced() {
+        let (rec, members, sink) = primary_for_strangers(false);
+        sink.on_participant_joined(1, info("@eve:x:D"));
+        assert!(!rec.updated.lock().unwrap()[0].is_unverified, "grace first");
+        assert!(sink.accepts_participant("@eve:x:D"));
+
+        sink.recheck(1, "@eve:x:D", || info("@eve:x:D"));
+        let got = rec.updated.lock().unwrap().last().unwrap().clone();
+        assert!(got.is_unverified && got.hears_us);
+        assert!(got.is_audio_muted && got.is_video_muted && !got.is_screen_sharing);
+        assert!(!sink.accepts_participant("@eve:x:D"));
+        sink.on_video_frame(1, "@eve:x:D", 1, 1, vec![0; 4]);
+        assert_eq!(*rec.video.lock().unwrap(), 0);
+
+        // Their membership arrives after all.
+        members.set_known([("@eve:x".to_owned(), "D".to_owned())]);
+        sink.recheck(1, "@eve:x:D", || info("@eve:x:D"));
+        assert!(!rec.updated.lock().unwrap().last().unwrap().is_unverified);
+        assert!(sink.accepts_participant("@eve:x:D"));
+    }
+
+    #[test]
+    fn in_an_encrypted_call_a_stranger_is_only_flagged() {
+        let (rec, _members, sink) = primary_for_strangers(true);
+        sink.on_participant_joined(1, info("@eve:x:D"));
+        sink.recheck(1, "@eve:x:D", || info("@eve:x:D"));
+        let got = rec.updated.lock().unwrap().last().unwrap().clone();
+        assert!(got.is_unverified && !got.hears_us);
+        assert!(sink.accepts_participant("@eve:x:D"));
+    }
+
+    #[test]
+    fn a_member_of_unknown_transport_is_not_a_stranger() {
+        let (rec, members, sink) = primary_for_strangers(false);
+        members.set_known([("@b:x".to_owned(), "D".to_owned())]);
+        sink.on_participant_joined(1, info("@b:x:D"));
+        sink.recheck(1, "@b:x:D", || info("@b:x:D"));
+        assert!(rec.updated.lock().unwrap().iter().all(|i| !i.is_unverified));
     }
 
     #[test]
