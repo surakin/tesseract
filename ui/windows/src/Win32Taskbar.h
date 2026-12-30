@@ -119,6 +119,8 @@ public:
     void rebuild_jump_list(const std::wstring& quick_switcher, const std::wstring& message_search,
                            const std::wstring& settings);
     void record_recent_room(const std::wstring& room_id, const std::wstring& title);
+    // Forgets every recent room and its saved avatar.
+    void clear_recent_rooms();
     void record_recent_room_avatar(const std::wstring& room_id,
                                    std::span<const std::uint8_t> bytes);
 

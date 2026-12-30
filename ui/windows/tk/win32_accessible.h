@@ -12,12 +12,9 @@
 // ListView/GridView "current row" reporting), adapted to UIA's COM/provider
 // model and hand-rolled refcounting (see host_win32.cpp's own DropTarget
 // class for the project's established idiom this follows). See
-// /home/rayden/.claude/plans/can-we-continue-with-dazzling-hoare.md for the
-// full plan this implements (Phase 3 of the accessibility rollout).
+// docs/ACCESSIBILITY-PLAN.md for the design history.
 //
-// UNVERIFIED: written without a Windows/MSVC toolchain available in this
-// environment (the repo's MinGW cross-compile presets are not to be relied
-// on — see the plan doc). Needs a real Windows/MSVC build, then Narrator/
+// UNVERIFIED: written without a Windows/MSVC toolchain. Needs a real Windows/MSVC build, then Narrator/
 // NVDA verification, before this can be considered working.
 
 #ifndef WIN32_LEAN_AND_MEAN

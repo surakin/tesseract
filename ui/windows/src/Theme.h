@@ -135,7 +135,7 @@ enum class FontRole
 
 // Owned by the theme module; do not DeleteObject. Lazily created with
 // Segoe UI Variable Display/Text where available, falling back to Segoe UI.
-HFONT font(FontRole);
+HFONT font(FontRole, HWND window = nullptr); // null: the main window
 
 // Family/size/weight for a FontRole, for callers that need to build
 // something other than a GDI HFONT from it (e.g. a BetterText

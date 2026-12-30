@@ -268,7 +268,13 @@ void ShellBase::show_status_message_(std::string msg, int auto_clear_ms, bool al
             {
                 last_announced_status_ = msg;
                 last_announced_status_at_ = now;
-                main_app_->host()->announce(msg);
+                // A link is spoken by its label, not as markdown.
+                std::string spoken;
+                for (const auto& segment : parse_status_message_(msg))
+                {
+                    spoken += segment.text;
+                }
+                main_app_->host()->announce(spoken);
             }
         });
     // auto_clear_ms <= 0 → persistent: the message stays until a newer

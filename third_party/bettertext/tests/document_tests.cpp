@@ -208,6 +208,25 @@ void SendMessageWithCtrl(HWND hwnd, UINT message, WPARAM wparam) {
     SetKeyboardState(keyboard_state);
 }
 
+// AltGr reaches the window as Ctrl and Alt held together.
+void SendKeyWithAltGr(HWND hwnd, WPARAM key) {
+    BYTE keyboard_state[256] = {};
+    if (!GetKeyboardState(keyboard_state)) {
+        SendMessageW(hwnd, WM_KEYDOWN, key, 0);
+        return;
+    }
+
+    const BYTE previous_ctrl = keyboard_state[VK_CONTROL];
+    const BYTE previous_alt = keyboard_state[VK_MENU];
+    keyboard_state[VK_CONTROL] |= 0x80;
+    keyboard_state[VK_MENU] |= 0x80;
+    SetKeyboardState(keyboard_state);
+    SendMessageW(hwnd, WM_KEYDOWN, key, 0);
+    keyboard_state[VK_CONTROL] = previous_ctrl;
+    keyboard_state[VK_MENU] = previous_alt;
+    SetKeyboardState(keyboard_state);
+}
+
 void SendKeyWithShift(HWND hwnd, WPARAM key) {
     SendMessageWithShift(hwnd, WM_KEYDOWN, key);
 }
@@ -396,6 +415,96 @@ void AltGrTranslatedCharacterInsertsWithCtrlDown() {
     wchar_t buffer[16] = {};
     BetterTextGetText(hwnd, buffer, 16);
     Expect(std::wstring(buffer) == L"@@", "AltGr-translated printable character inserts while Ctrl is down");
+
+    DestroyWindow(hwnd);
+}
+
+void AltGrLettersDoNotRunCtrlShortcuts() {
+    HWND hwnd = CreateHiddenControl(GetModuleHandleW(nullptr));
+    Expect(hwnd != nullptr, "create hidden control for AltGr shortcut test");
+    if (!hwnd) {
+        return;
+    }
+
+    BetterTextSetText(hwnd, L"keep me");
+    BetterTextSetSelection(hwnd, 0, 7);
+    SendKeyWithAltGr(hwnd, L'X');
+
+    wchar_t buffer[16] = {};
+    BetterTextGetText(hwnd, buffer, 16);
+    Expect(std::wstring(buffer) == L"keep me", "AltGr+X does not cut the selection");
+
+    DestroyWindow(hwnd);
+}
+
+// Mouse messages carry physical pixels; the caret rect is in DIPs. The two only
+// differ, and this only bites, above 100% display scaling.
+void ClickLandsOnTheClickedCharacterAtAnyScaling() {
+    HWND hwnd = CreateHiddenControl(GetModuleHandleW(nullptr));
+    Expect(hwnd != nullptr, "create hidden control for scaled click test");
+    if (!hwnd) {
+        return;
+    }
+
+    BetterTextSetText(hwnd, L"abcdefghij");
+    BetterTextSetSelection(hwnd, 5, 5);
+    RECT caret = {};
+    Expect(BetterTextGetCaretRect(hwnd, &caret), "caret rect");
+    BetterTextSetSelection(hwnd, 0, 0);
+
+    const UINT dpi = GetDpiForWindow(hwnd);
+    const LPARAM point = MAKELPARAM(MulDiv(caret.left, dpi, 96),
+                                    MulDiv((caret.top + caret.bottom) / 2, dpi, 96));
+    SendMessageW(hwnd, WM_LBUTTONDOWN, MK_LBUTTON, point);
+    SendMessageW(hwnd, WM_LBUTTONUP, 0, point);
+
+    BetterTextSelection selection = {};
+    BetterTextGetSelection(hwnd, &selection);
+    Expect(selection.caret == 5, "click puts the caret where it was made");
+
+    DestroyWindow(hwnd);
+}
+
+// SetText replaces the whole content on the host's behalf (another room's draft,
+// say), so there is nothing of the user's to step back to.
+void SetTextStartsANewUndoHistory() {
+    HWND hwnd = CreateHiddenControl(GetModuleHandleW(nullptr));
+    Expect(hwnd != nullptr, "create hidden control for undo history test");
+    if (!hwnd) {
+        return;
+    }
+
+    BetterTextSetText(hwnd, L"draft of one room");
+    BetterTextInsertText(hwnd, L"typed ");
+    Expect(BetterTextUndo(hwnd), "typing can be undone");
+    BetterTextSetText(hwnd, L"another room");
+    Expect(!BetterTextCanUndo(hwnd), "nothing to undo after SetText");
+    Expect(!BetterTextCanRedo(hwnd), "nothing to redo after SetText");
+
+    DestroyWindow(hwnd);
+}
+
+// Styling the host derives from the text (emoji sizing) is not an edit of the
+// user's, so it adds no undo step and keeps redo.
+void DerivedTextStyleAddsNoUndoStep() {
+    HWND hwnd = CreateHiddenControl(GetModuleHandleW(nullptr));
+    Expect(hwnd != nullptr, "create hidden control for derived style test");
+    if (!hwnd) {
+        return;
+    }
+
+    BetterTextSetText(hwnd, L"a");
+    BetterTextSetSelection(hwnd, 1, 1);
+    BetterTextInsertText(hwnd, L"\U0001F600");
+    BetterTextTextStyle style{ L"Segoe UI", 24.0f, 0x000000ff, 400, FALSE, FALSE };
+    Expect(BetterTextSetDerivedTextStyle(hwnd, 1, 2, &style), "derived style applies");
+
+    wchar_t buffer[16] = {};
+    Expect(BetterTextUndo(hwnd), "undo after a derived style");
+    BetterTextGetText(hwnd, buffer, 16);
+    Expect(std::wstring(buffer) == L"a", "one undo removes the typed emoji");
+    Expect(BetterTextSetDerivedTextStyle(hwnd, 0, 1, &style), "restyle after undo");
+    Expect(BetterTextCanRedo(hwnd), "a derived style keeps redo");
 
     DestroyWindow(hwnd);
 }
@@ -602,6 +711,10 @@ int main() {
     SingleLineSuppressesEnterAndFiresSubmit();
     SubmitOnEnterAllowsShiftNewline();
     AltGrTranslatedCharacterInsertsWithCtrlDown();
+    AltGrLettersDoNotRunCtrlShortcuts();
+    ClickLandsOnTheClickedCharacterAtAnyScaling();
+    SetTextStartsANewUndoHistory();
+    DerivedTextStyleAddsNoUndoStep();
     NotifyCallbackFiresOnChange();
     ContentHeightIsPositiveAndGrowsWithText();
     PasswordModeLeavesUnderlyingTextIntact();

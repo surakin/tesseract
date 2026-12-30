@@ -2248,9 +2248,17 @@ struct Surface::Impl
         }
         dc->SetTarget(nullptr);
         target_bmp.Reset();
-        check(swap_chain->ResizeBuffers(0, static_cast<UINT>(std::max(w, 1)),
-                                        static_cast<UINT>(std::max(h, 1)), DXGI_FORMAT_UNKNOWN, 0),
-              "IDXGISwapChain1::ResizeBuffers");
+        const HRESULT resized =
+            swap_chain->ResizeBuffers(0, static_cast<UINT>(std::max(w, 1)),
+                                      static_cast<UINT>(std::max(h, 1)), DXGI_FORMAT_UNKNOWN, 0);
+        if (is_device_lost_hr(resized))
+        {
+            // Nothing above the window procedure catches: rebuild on the
+            // repaint that follows the resize instead of throwing.
+            drop_target(true);
+            return;
+        }
+        check(resized, "IDXGISwapChain1::ResizeBuffers");
         // ResizeBuffers discards existing buffer contents, and any
         // previously recorded backlog rects are in stale pre-resize
         // coordinates anyway — the caller (Host::on_resize) always triggers
@@ -2384,7 +2392,19 @@ Surface::BeginPaintResult Surface::begin_paint(bool has_dirty, Rect dirty_rect)
         }
     }
 
-    impl_->create_target_bitmap(idx);
+    try
+    {
+        impl_->create_target_bitmap(idx);
+    }
+    catch (const HrError& e)
+    {
+        if (!is_device_lost_hr(e.hr))
+        {
+            throw;
+        }
+        impl_->drop_target(true);
+        return {nullptr, false, {}};
+    }
     impl_->dc->BeginDraw();
     impl_->painting = true;
     impl_->canvas->rebind(impl_->dc.Get());

@@ -1269,15 +1269,19 @@ private:
     // if none of its children claim the point.
     static const tk::AccessNode* hit_test(const tk::AccessNode& node, tk::Point world)
     {
+        // Children are in reading order, not paint order: where they overlap,
+        // the smallest is the control floating over the rest.
+        const tk::AccessNode* best = nullptr;
         for (const auto& child : node.children)
         {
             if (child.rect.x <= world.x && world.x <= child.rect.x + child.rect.w &&
-                child.rect.y <= world.y && world.y <= child.rect.y + child.rect.h)
+                child.rect.y <= world.y && world.y <= child.rect.y + child.rect.h &&
+                (!best || child.rect.w * child.rect.h < best->rect.w * best->rect.h))
             {
-                return hit_test(child, world);
+                best = &child;
             }
         }
-        return &node;
+        return best ? hit_test(*best, world) : &node;
     }
 
     AccessBridge* bridge_; // nulled by detach()
@@ -1305,18 +1309,25 @@ void AccessBridge::rebuild_if_dirty()
     std::unordered_map<AccessKey, AccessKey, AccessKeyHash> new_parent;
     index_tree(tree_, new_index, new_parent);
 
+    // Everything a query reads is made consistent with the new tree before any
+    // provider is disconnected: that call pumps sent messages, and a UIA request
+    // handled meanwhile must find neither the old tree's nodes nor a map being
+    // iterated.
+    index_ = std::move(new_index);
+    parent_of_ = std::move(new_parent);
+
     // Retire providers for keys that no longer resolve to a node (row/cell
-    // removed, widget torn down) — disconnect first (a UIA client may still
-    // hold a reference; see the class's own doc comment), then drop our
-    // cached ref. Mirrors qt_accessible.cpp's identical retire loop, using
+    // removed, widget torn down) — disconnect (a UIA client may still hold a
+    // reference; see the class's own doc comment), then drop our cached ref.
+    // Mirrors qt_accessible.cpp's identical retire loop, using
     // UiaDisconnectProvider/AccessNodeProvider::detach() in place of Qt's
     // QAccessible::deleteAccessibleInterface().
+    std::vector<decltype(providers_)::mapped_type> retired;
     for (auto it = providers_.begin(); it != providers_.end();)
     {
-        if (!new_index.contains(it->first))
+        if (!index_.contains(it->first))
         {
-            UiaDisconnectProvider(it->second.Get());
-            it->second->detach();
+            retired.push_back(std::move(it->second));
             it = providers_.erase(it);
         }
         else
@@ -1324,9 +1335,11 @@ void AccessBridge::rebuild_if_dirty()
             ++it;
         }
     }
-
-    index_ = std::move(new_index);
-    parent_of_ = std::move(new_parent);
+    for (auto& provider : retired)
+    {
+        provider->detach();
+        UiaDisconnectProvider(provider.Get());
+    }
 
     // ChildrenInvalidated on each container (that a UIA client has seen)
     // whose child list changed — never on the root: it is a nameless Pane,

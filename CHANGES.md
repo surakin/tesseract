@@ -26,6 +26,9 @@ Tagged releases summarize all changes since the previous tag.
 - fix(composer): /gif, slash commands, shortcodes and mentions no longer mangle or misdirect text. ctest, cargo test, CI build
 - fix(presence): a status message set in another client is no longer erased. ctest, cargo test, CI build
 - fix(verification): emoji verification works when the other device starts it first. ctest, cargo test, CI build
+- fix(windows): text fields, undo, AltGr and input methods work properly, including when scaled. Windows CI build
+- fix(windows): video, call audio, camera and screen sharing no longer freeze or misbehave. Windows CI build
+- fix(windows): menus, popups, taskbar and window sizing behave correctly. Windows CI build
 - feat(settings): camera settings now have a live preview and resolution and pixel-format selectors. Linux release build, ctest 4159/4159
 - feat(calls): the call lobby can change camera settings without leaving it. Linux release build, ctest 4159/4159
 - fix(calls): your mic and camera choice now carries over between calls until the app closes. Linux release build, ctest 4159/4159

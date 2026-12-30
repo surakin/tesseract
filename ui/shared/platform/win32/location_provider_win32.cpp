@@ -42,15 +42,13 @@ public:
         }
         cb_ = std::move(cb);
 
-        // guarded() is called HERE, synchronously (this is a normal,
-        // directly-invoked member function — `this` is definitely alive) —
-        // NOT from inside the WinRT completion handlers below, which fire
-        // later, on whatever thread WinRT uses, possibly after this object
-        // is gone.
+        // WinRT runs the handlers on its own threads, where this object must
+        // not be touched: the poster is built here and runs fn on the UI
+        // thread only if the provider is still alive.
         auto access_op = WDG::Geolocator::RequestAccessAsync();
-        access_op.Completed(guarded(
-            [this](WF::IAsyncOperation<WDG::GeolocationAccessStatus> const& op,
-                   WF::AsyncStatus status)
+        access_op.Completed(
+            [this, ui = ui_poster(post_)](
+                WF::IAsyncOperation<WDG::GeolocationAccessStatus> const& op, WF::AsyncStatus status)
             {
                 WDG::GeolocationAccessStatus access = WDG::GeolocationAccessStatus::Unspecified;
                 if (status == WF::AsyncStatus::Completed)
@@ -64,7 +62,7 @@ public:
                     }
                 }
 
-                post_(guarded(
+                ui(
                     [this, access]()
                     {
                         if (access != WDG::GeolocationAccessStatus::Allowed)
@@ -73,8 +71,8 @@ public:
                             return;
                         }
                         start_position_request_();
-                    }));
-            }));
+                    });
+            });
     }
 
     void cancel() override
@@ -99,8 +97,9 @@ private:
         }
 
         auto pos_op = geolocator_.GetGeopositionAsync();
-        pos_op.Completed(guarded(
-            [this](WF::IAsyncOperation<WDG::Geoposition> const& op, WF::AsyncStatus status)
+        pos_op.Completed(
+            [this, ui = ui_poster(post_)](WF::IAsyncOperation<WDG::Geoposition> const& op,
+                                          WF::AsyncStatus status)
             {
                 tk::LocationFix fix;
                 tk::LocationError error = tk::LocationError::Unknown;
@@ -130,12 +129,12 @@ private:
                     error = tk::LocationError::Timeout;
                 }
 
-                post_(guarded(
+                ui(
                     [this, success, fix, error]()
                     {
                         finish_(success, fix, error);
-                    }));
-            }));
+                    });
+            });
     }
 
     void finish_(bool success, tk::LocationFix fix, tk::LocationError error)

@@ -119,30 +119,31 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
     // COM must be initialised on this thread for MF APIs. Calling with
     // COINIT_MULTITHREADED is safe even if it was already initialised on this
     // thread with the same mode (returns S_FALSE and still functions).
-    HRESULT hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    const bool com_init_needed = SUCCEEDED(hr);
-
-    auto cleanup_com = [&]()
+    // Declared before the ComPtrs below, so they are released while COM is
+    // still up.
+    struct ComScope
     {
-        if (com_init_needed)
+        bool initialised = SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED));
+        ~ComScope()
         {
-            CoUninitialize();
+            if (initialised)
+            {
+                CoUninitialize();
+            }
         }
-    };
+    } com_scope;
 
     // Wrap the raw bytes in an IStream / IMFByteStream.
     Microsoft::WRL::ComPtr<IStream> stream;
     stream.Attach(SHCreateMemStream(reinterpret_cast<const BYTE*>(data), static_cast<UINT>(size)));
     if (!stream)
     {
-        cleanup_com();
         return result;
     }
 
     Microsoft::WRL::ComPtr<IMFByteStream> mf_stream;
     if (FAILED(MFCreateMFByteStreamOnStream(stream.Get(), mf_stream.GetAddressOf())))
     {
-        cleanup_com();
         return result;
     }
 
@@ -158,7 +159,6 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
     if (FAILED(MFCreateSourceReaderFromByteStream(mf_stream.Get(), attrs.Get(),
                                                   reader.GetAddressOf())))
     {
-        cleanup_com();
         return result;
     }
 
@@ -178,7 +178,6 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
     if (FAILED(reader->GetCurrentMediaType(static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM),
                                            actual_type.GetAddressOf())))
     {
-        cleanup_com();
         return result;
     }
 
@@ -186,7 +185,6 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
     MFGetAttributeSize(actual_type.Get(), MF_MT_FRAME_SIZE, &frame_w, &frame_h);
     if (frame_w == 0 || frame_h == 0)
     {
-        cleanup_com();
         return result;
     }
 
@@ -242,8 +240,9 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
         DWORD stream_idx = 0, flags = 0;
         LONGLONG ts = 0;
         Microsoft::WRL::ComPtr<IMFSample> sample;
-        hr = reader->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM), 0,
-                                &stream_idx, &flags, &ts, sample.GetAddressOf());
+        const HRESULT hr =
+            reader->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM), 0,
+                               &stream_idx, &flags, &ts, sample.GetAddressOf());
 
         if (FAILED(hr))
         {
@@ -397,8 +396,6 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
         // Scale to the preview cell size so the cached frames stay small.
         result.frames.push_back(downscale_bgra(std::move(f), max_w, max_h));
     }
-
-    cleanup_com();
     return result;
 }
 

@@ -3681,6 +3681,12 @@ protected:
         reset_pending_login_client_();
         show_login_ui_(views::LoginView::Mode::Initial);
     }
+    // An account was removed (signed out, or its session expired). For what a
+    // shell keeps about rooms outside the account's own store. Default: nothing.
+    virtual void on_account_forgotten_(const std::string& /*uid*/)
+    {
+    }
+
     // A sign-out finished (called before the above, in both cases). Default:
     // nothing. macOS reindexes Spotlight and refreshes the invite list.
     virtual void on_signed_out_ui_(const LogoutResult& /*result*/)

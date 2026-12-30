@@ -258,53 +258,77 @@ private:
 // ─────────────────────────────────────────────────────────────────────────
 class GrowableMfByteStream final : public IMFByteStream
 {
+private:
+    struct Data
+    {
+        std::mutex mu; // guards this and every view's position
+        std::condition_variable cv;
+        std::vector<std::uint8_t> buf;
+        QWORD final_length = 0;
+        // Real total size once known (e.g. HTTP Content-Length) — see
+        // set_total_length()/GetLength(). 0 = not yet known.
+        QWORD known_total = 0;
+        bool ended = false;
+        bool failed = false;
+        bool cancelled = false;
+    };
+
 public:
     std::size_t buffered_bytes() const
     {
-        std::lock_guard<std::mutex> lk(mu_);
-        return buf_.size();
+        std::lock_guard<std::mutex> lk(data_->mu);
+        return data_->buf.size();
     }
 
-    GrowableMfByteStream() = default;
+    GrowableMfByteStream() : data_(std::make_shared<Data>())
+    {
+    }
+
+    // Another consumer of the same bytes with its own read position: the audio
+    // engine and the video reader each seek independently.
+    GrowableMfByteStream* new_reader() const
+    {
+        return new GrowableMfByteStream(data_);
+    }
 
     // ── Producer side (UI thread only) ──────────────────────────────────
     void feed(const std::uint8_t* data, std::size_t size)
     {
-        std::lock_guard<std::mutex> lk(mu_);
-        if (cancelled_ || failed_ || ended_ || !data || size == 0)
+        std::lock_guard<std::mutex> lk(data_->mu);
+        if (data_->cancelled || data_->failed || data_->ended || !data || size == 0)
         {
             return;
         }
-        buf_.insert(buf_.end(), data, data + size);
-        cv_.notify_all();
+        data_->buf.insert(data_->buf.end(), data, data + size);
+        data_->cv.notify_all();
     }
     // total_hint: declared content length if known, 0 otherwise (falls back
     // to whatever was actually fed).
     void end(std::uint64_t total_hint)
     {
-        std::lock_guard<std::mutex> lk(mu_);
-        if (cancelled_ || failed_)
+        std::lock_guard<std::mutex> lk(data_->mu);
+        if (data_->cancelled || data_->failed)
         {
             return;
         }
-        ended_ = true;
-        final_length_ = (total_hint >= buf_.size()) ? total_hint : buf_.size();
-        cv_.notify_all();
+        data_->ended = true;
+        data_->final_length = (total_hint >= data_->buf.size()) ? total_hint : data_->buf.size();
+        data_->cv.notify_all();
     }
     void fail()
     {
-        std::lock_guard<std::mutex> lk(mu_);
-        failed_ = true;
-        cv_.notify_all();
+        std::lock_guard<std::mutex> lk(data_->mu);
+        data_->failed = true;
+        data_->cv.notify_all();
     }
     // Unblocks any pending Read()/BeginRead() promptly instead of waiting
     // out the safety timeout below — called from stop()/the destructor so
     // closing the lightbox mid-stream doesn't stall the UI thread's join().
     void cancel()
     {
-        std::lock_guard<std::mutex> lk(mu_);
-        cancelled_ = true;
-        cv_.notify_all();
+        std::lock_guard<std::mutex> lk(data_->mu);
+        data_->cancelled = true;
+        data_->cv.notify_all();
     }
 
     // ── IUnknown ─────────────────────────────────────────────────────────
@@ -340,9 +364,9 @@ public:
         {
             return E_POINTER;
         }
-        std::lock_guard<std::mutex> lk(mu_);
+        std::lock_guard<std::mutex> lk(data_->mu);
         *pdwCapabilities = MFBYTESTREAM_IS_READABLE | MFBYTESTREAM_IS_SEEKABLE;
-        if (!ended_)
+        if (!data_->ended)
         {
             // Tells MF the reported length is provisional and will grow —
             // the same flag HTTP progressive-download byte streams use.
@@ -356,14 +380,14 @@ public:
         {
             return E_POINTER;
         }
-        std::lock_guard<std::mutex> lk(mu_);
-        // Prefer the real total (known_total_, e.g. HTTP Content-Length)
+        std::lock_guard<std::mutex> lk(data_->mu);
+        // Prefer the real total (data_->known_total, e.g. HTTP Content-Length)
         // over the current partial buffer size — reporting a growing
         // partial size here is what makes MF's reader conclude it has
         // caught up to EOF and stop asking for more (see set_total_length).
-        *pqwLength = ended_             ? final_length_
-                     : known_total_ > 0 ? known_total_
-                                        : static_cast<QWORD>(buf_.size());
+        *pqwLength = data_->ended             ? data_->final_length
+                     : data_->known_total > 0 ? data_->known_total
+                                              : static_cast<QWORD>(data_->buf.size());
         return S_OK;
     }
     // Called once the fetch layer learns the real total size (e.g. an HTTP
@@ -371,10 +395,10 @@ public:
     // comment for why this matters. Safe to call repeatedly.
     void set_total_length(std::uint64_t total)
     {
-        std::lock_guard<std::mutex> lk(mu_);
-        if (total > 0 && !ended_)
+        std::lock_guard<std::mutex> lk(data_->mu);
+        if (total > 0 && !data_->ended)
         {
-            known_total_ = total;
+            data_->known_total = total;
         }
     }
     HRESULT STDMETHODCALLTYPE SetLength(QWORD) override
@@ -387,13 +411,13 @@ public:
         {
             return E_POINTER;
         }
-        std::lock_guard<std::mutex> lk(mu_);
+        std::lock_guard<std::mutex> lk(data_->mu);
         *pqwPosition = pos_;
         return S_OK;
     }
     HRESULT STDMETHODCALLTYPE SetCurrentPosition(QWORD qwPosition) override
     {
-        std::lock_guard<std::mutex> lk(mu_);
+        std::lock_guard<std::mutex> lk(data_->mu);
         pos_ = qwPosition;
         return S_OK;
     }
@@ -403,8 +427,8 @@ public:
         {
             return E_POINTER;
         }
-        std::lock_guard<std::mutex> lk(mu_);
-        *pfEndOfStream = (ended_ && pos_ >= buf_.size()) ? TRUE : FALSE;
+        std::lock_guard<std::mutex> lk(data_->mu);
+        *pfEndOfStream = (data_->ended && pos_ >= data_->buf.size()) ? TRUE : FALSE;
         return S_OK;
     }
 
@@ -414,36 +438,37 @@ public:
         {
             return E_POINTER;
         }
-        std::unique_lock<std::mutex> lk(mu_);
+        std::unique_lock<std::mutex> lk(data_->mu);
         // Safety timeout: only reached if the fetch neither delivers more
         // data nor calls end()/fail() — the network layer's own stall
         // timeout should fire first in practice; this is defense in depth
         // against a request the caller forgot to terminate.
-        const bool woke = cv_.wait_for(lk, std::chrono::seconds(30),
-                                       [&]
-                                       {
-                                           return cancelled_ || failed_ || pos_ < buf_.size() ||
-                                                  (ended_ && pos_ >= buf_.size());
-                                       });
-        if (cancelled_)
+        const bool woke = data_->cv.wait_for(lk, std::chrono::seconds(30),
+                                             [&]
+                                             {
+                                                 return data_->cancelled || data_->failed ||
+                                                        pos_ < data_->buf.size() ||
+                                                        (data_->ended && pos_ >= data_->buf.size());
+                                             });
+        if (data_->cancelled)
         {
             *pcbRead = 0;
             return MF_E_OPERATION_CANCELLED;
         }
-        if (!woke || failed_)
+        if (!woke || data_->failed)
         {
             *pcbRead = 0;
             return E_FAIL;
         }
-        if (pos_ >= buf_.size())
+        if (pos_ >= data_->buf.size())
         {
             *pcbRead = 0; // clean EOF
             return S_OK;
         }
-        const std::uint64_t avail = buf_.size() - pos_;
+        const std::uint64_t avail = data_->buf.size() - pos_;
         const ULONG n =
             static_cast<ULONG>(std::min<std::uint64_t>(avail, static_cast<std::uint64_t>(cb)));
-        std::memcpy(pb, buf_.data() + pos_, n);
+        std::memcpy(pb, data_->buf.data() + pos_, n);
         pos_ += n;
         *pcbRead = n;
         return S_OK;
@@ -504,7 +529,7 @@ public:
     HRESULT STDMETHODCALLTYPE Seek(MFBYTESTREAM_SEEK_ORIGIN eSeekOrigin, LONGLONG llSeekOffset,
                                    DWORD, QWORD* pqwCurrentPosition) override
     {
-        std::lock_guard<std::mutex> lk(mu_);
+        std::lock_guard<std::mutex> lk(data_->mu);
         const std::int64_t base = (eSeekOrigin == msoBegin) ? 0 : static_cast<std::int64_t>(pos_);
         const std::int64_t newpos = base + llSeekOffset;
         if (newpos < 0)
@@ -549,17 +574,12 @@ private:
 
     std::atomic<ULONG> ref_{1};
 
-    mutable std::mutex mu_;
-    std::condition_variable cv_;
-    std::vector<std::uint8_t> buf_;
+    const std::shared_ptr<Data> data_;
     QWORD pos_ = 0;
-    QWORD final_length_ = 0;
-    // Real total size once known (e.g. HTTP Content-Length) — see
-    // set_total_length()/GetLength(). 0 = not yet known.
-    QWORD known_total_ = 0;
-    bool ended_ = false;
-    bool failed_ = false;
-    bool cancelled_ = false;
+
+    explicit GrowableMfByteStream(std::shared_ptr<Data> data) : data_(std::move(data))
+    {
+    }
 
     // BeginRead/EndRead bookkeeping: IMFAsyncResult carries a status but not
     // a generic byte-count slot, so the worker thread stashes the actual
@@ -614,6 +634,10 @@ public:
         if (!data || size == 0)
         {
             return;
+        }
+        if (stream_source_)
+        {
+            stream_source_->cancel(); // unblock a read before joining
         }
         stop_decode_thread();
         stop_timer();
@@ -673,10 +697,9 @@ public:
 
     void pause() override
     {
-        // Actually halt the decode thread — it otherwise keeps reading and
-        // converting frames (burning CPU, and silently advancing the
-        // displayed frame) regardless of the audio-only engine's state.
-        stop_decode_thread();
+        // Idle the decode thread rather than join it: it may be inside a read
+        // that waits on the network, and this is the UI thread.
+        set_paused_(true);
         if (engine_)
         {
             engine_->Pause();
@@ -689,10 +712,12 @@ public:
     }
     void resume() override
     {
+        bool from_top = false;
         if (engine_)
         {
             if (engine_->IsEnded())
             {
+                from_top = true;
                 engine_->SetCurrentTime(0.0);
                 decode_position_.store(0);
                 pending_seek_100ns_.store(-1);
@@ -700,11 +725,16 @@ public:
             engine_->SetPlaybackRate(static_cast<double>(rate_));
             engine_->Play();
         }
-        // Always restart: pause() now genuinely stops the thread, so it must
-        // always be restarted here (start_decode_thread() already stops any
-        // still-joinable thread first, so this is safe even if it wasn't
-        // actually paused). Resumes from decode_position_, not frame 0.
-        start_decode_thread();
+        // An idling thread carries on where it is; one that ran to the end (or
+        // gave up) is replaced, and resumes from decode_position_.
+        if (!from_top && decode_thread_.joinable() && !decode_done_.load())
+        {
+            set_paused_(false);
+        }
+        else
+        {
+            start_decode_thread();
+        }
         start_timer();
     }
     void stop() override
@@ -884,6 +914,10 @@ public:
 
     bool begin_stream(std::string_view mime, std::uint64_t /*total_size_hint*/) override
     {
+        if (stream_source_)
+        {
+            stream_source_->cancel(); // unblock a read before joining
+        }
         stop_decode_thread();
         stop_timer();
         decode_position_.store(0);
@@ -1014,17 +1048,33 @@ private:
     void start_decode_thread()
     {
         stop_decode_thread();
+        decode_done_ = false;
         decode_running_ = true;
         decode_thread_ = std::thread(
             [this]()
             {
                 decode_loop();
+                decode_done_ = true;
             });
+    }
+
+    void set_paused_(bool paused)
+    {
+        {
+            std::lock_guard lk(pace_mutex_);
+            decode_paused_ = paused;
+        }
+        pace_cv_.notify_all();
     }
 
     void stop_decode_thread()
     {
-        decode_running_ = false;
+        {
+            std::lock_guard lk(pace_mutex_);
+            decode_running_ = false;
+            decode_paused_ = false;
+        }
+        pace_cv_.notify_all();
         if (decode_thread_.joinable())
         {
             decode_thread_.join();
@@ -1050,15 +1100,15 @@ private:
                 });
         };
 
-        // Streaming mode: read directly from the same GrowableMfByteStream
-        // instance the audio engine was given in begin_stream() — one
-        // shared write cursor and final length for both consumers. Otherwise
+        // Streaming mode: read the bytes the audio engine is given in
+        // begin_stream() — one shared write cursor and final length for both
+        // consumers, each with its own read position. Otherwise
         // (the classic one-shot path): wrap bytes_ the same way it always
         // has.
         Microsoft::WRL::ComPtr<IMFByteStream> mf_stream;
         if (is_streaming_ && stream_source_)
         {
-            mf_stream = stream_source_;
+            mf_stream.Attach(stream_source_->new_reader());
         }
         else
         {
@@ -1202,6 +1252,19 @@ private:
         // Read video samples and deliver them at the correct frame rate.
         while (decode_running_)
         {
+            {
+                std::unique_lock lk(pace_mutex_);
+                pace_cv_.wait(lk,
+                              [this]
+                              {
+                                  return !decode_paused_ || !decode_running_;
+                              });
+            }
+            if (!decode_running_)
+            {
+                break;
+            }
+
             // Cooperative seek: apply any pending reposition request in
             // place on this same reader, rather than tearing the thread and
             // reader down and rebuilding them (which risks a long UI-thread
@@ -1504,7 +1567,13 @@ private:
 
                 if (sleep_ms > 0)
                 {
-                    Sleep(sleep_ms);
+                    // Cut short by pause and teardown.
+                    std::unique_lock lk(pace_mutex_);
+                    pace_cv_.wait_for(lk, std::chrono::milliseconds(sleep_ms),
+                                      [this]
+                                      {
+                                          return decode_paused_ || !decode_running_;
+                                      });
                 }
             }
         }
@@ -1566,6 +1635,10 @@ private:
 
     std::atomic<bool> decode_running_{false};
     std::thread decode_thread_;
+    std::atomic<bool> decode_done_{false};
+    std::mutex pace_mutex_; // guards decode_paused_, pairs with pace_cv_
+    std::condition_variable pace_cv_;
+    bool decode_paused_ = false;
     // Presentation timestamp (100-ns units) of the last frame delivered by
     // decode_loop(), so pause()/resume() can stop/restart the decode thread
     // without losing position. Reset to 0 on a fresh play()/stop() or when

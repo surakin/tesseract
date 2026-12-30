@@ -630,8 +630,15 @@ void Win32Taskbar::record_recent_room(const std::wstring& room_id, const std::ws
     }
     save_recent_rooms_();
     if (!quick_switcher_label_.empty())
+}
+
+void Win32Taskbar::clear_recent_rooms()
+{
+    recent_rooms_.clear();
+    if (package_context::is_packaged() && !package_context::local_state_path().empty())
     {
         rebuild_jump_list_();
+        prune_packaged_avatars_(); // nothing is kept now
     }
 }
 

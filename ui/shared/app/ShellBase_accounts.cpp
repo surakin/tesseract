@@ -2019,6 +2019,7 @@ void ShellBase::forget_account_(const std::string& uid)
 {
     per_account_rooms_.erase(uid);
     per_account_invites_.erase(uid);
+    on_account_forgotten_(uid);
     drop_call_invites_of_account_(uid);
     account_manager_.clear_dedicated(uid);
     account_manager_.mark_draining(uid);

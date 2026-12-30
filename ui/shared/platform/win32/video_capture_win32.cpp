@@ -27,6 +27,7 @@
 #include <mfidl.h>
 #include <mfreadwrite.h>
 #include <windows.h>
+#include <wrl/client.h>
 
 #include <algorithm>
 #include <atomic>
@@ -208,15 +209,23 @@ tk::VideoCapture::Error classify_hr(HRESULT hr)
     return Error::Failed;
 }
 
-class VideoCaptureWin32 : public tk::VideoCapture, public IMFSourceReaderCallback
+class VideoCaptureWin32;
+
+// What Media Foundation holds. It can outlive the capture (a late Release, or
+// an OnFlush after stop() gave up waiting), so it is refcounted on its own and
+// cut loose when the capture goes.
+class ReaderCallback : public IMFSourceReaderCallback
 {
 public:
-    VideoCaptureWin32() : ref_count_(1)
+    explicit ReaderCallback(VideoCaptureWin32* owner) : owner_(owner)
     {
     }
-    ~VideoCaptureWin32() override
+
+    // Returns once no call into the owner is running.
+    void detach()
     {
-        stop();
+        std::lock_guard lock(mutex_);
+        owner_ = nullptr;
     }
 
     // IUnknown
@@ -226,7 +235,7 @@ public:
     }
     ULONG STDMETHODCALLTYPE Release() override
     {
-        ULONG n = InterlockedDecrement(&ref_count_);
+        const ULONG n = InterlockedDecrement(&ref_count_);
         if (n == 0)
         {
             delete this;
@@ -250,25 +259,49 @@ public:
     {
         return S_OK;
     }
-    HRESULT STDMETHODCALLTYPE OnFlush(DWORD) override
+    HRESULT STDMETHODCALLTYPE OnFlush(DWORD) override;
+    HRESULT STDMETHODCALLTYPE OnReadSample(HRESULT hr, DWORD stream_index, DWORD stream_flags,
+                                           LONGLONG timestamp, IMFSample* sample) override;
+
+private:
+    virtual ~ReaderCallback() = default;
+
+    LONG ref_count_ = 1;
+    // Recursive: a frame or error handler may tear the capture down.
+    std::recursive_mutex mutex_;
+    VideoCaptureWin32* owner_;
+};
+
+class VideoCaptureWin32 : public tk::VideoCapture
+{
+public:
+    VideoCaptureWin32()
+    {
+        events_.Attach(new ReaderCallback(this));
+    }
+    ~VideoCaptureWin32() override
+    {
+        stop();
+        events_->detach();
+    }
+
+    void on_flush()
     {
         {
             std::lock_guard<std::mutex> lk(mu_);
             flush_done_ = true;
         }
         flush_cv_.notify_all();
-        return S_OK;
     }
 
-    HRESULT STDMETHODCALLTYPE OnReadSample(HRESULT hr, DWORD /*stream_index*/, DWORD stream_flags,
-                                           LONGLONG /*timestamp*/, IMFSample* sample) override
+    void on_read_sample(HRESULT hr, DWORD stream_flags, IMFSample* sample)
     {
         if (running_.load() && (FAILED(hr) || (stream_flags & MF_SOURCE_READERF_ERROR)))
         {
             // Dead source: stop reading (no ReadSample re-issue) and report.
             // stop() still releases the reader when the owner reacts.
             report_error_(FAILED(hr) ? classify_hr(hr) : Error::Failed);
-            return S_OK;
+            return;
         }
         if (running_.load() && (stream_flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED))
         {
@@ -287,7 +320,7 @@ public:
             {
                 reader_->ReadSample(kFirstVideoStream, 0, nullptr, nullptr, nullptr, nullptr);
             }
-            return S_OK;
+            return;
         }
 
         IMFMediaBuffer* buf = nullptr;
@@ -314,7 +347,6 @@ public:
         {
             reader_->ReadSample(kFirstVideoStream, 0, nullptr, nullptr, nullptr, nullptr);
         }
-        return S_OK;
     }
 
     void set_callback(tk::VideoCapture::FrameCallback cb) override
@@ -341,7 +373,7 @@ public:
 
         IMFAttributes* attrs = nullptr;
         MFCreateAttributes(&attrs, 3);
-        attrs->SetUnknown(MF_SOURCE_READER_ASYNC_CALLBACK, this);
+        attrs->SetUnknown(MF_SOURCE_READER_ASYNC_CALLBACK, events_.Get());
         // MF_SOURCE_READER_ENABLE_ADVANCED_VIDEO_PROCESSING inserts the Video
         // Processor MFT, which supports ARGB32 output. The basic
         // MF_SOURCE_READER_ENABLE_VIDEO_PROCESSING uses the Color Converter DSP
@@ -589,7 +621,7 @@ private:
         }
     }
 
-    LONG ref_count_;
+    Microsoft::WRL::ComPtr<ReaderCallback> events_;
     std::atomic<bool> running_{false};
     bool bgra_mode_ = false;
     bool use_nv12_ = false;
@@ -604,6 +636,27 @@ private:
     tk::VideoCapture::BgraCallback bgra_callback_;
     std::vector<std::uint8_t> i420_buf_;
 };
+
+HRESULT ReaderCallback::OnFlush(DWORD)
+{
+    std::lock_guard lock(mutex_);
+    if (owner_)
+    {
+        owner_->on_flush();
+    }
+    return S_OK;
+}
+
+HRESULT ReaderCallback::OnReadSample(HRESULT hr, DWORD /*stream_index*/, DWORD stream_flags,
+                                     LONGLONG /*timestamp*/, IMFSample* sample)
+{
+    std::lock_guard lock(mutex_);
+    if (owner_)
+    {
+        owner_->on_read_sample(hr, stream_flags, sample);
+    }
+    return S_OK;
+}
 
 } // namespace
 

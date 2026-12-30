@@ -158,6 +158,7 @@ public:
     void rebind_login_client_ui_() override;
     void on_show_status_message_ui_(const std::string& msg) override;
     void on_restore_status_ui_() override;
+    void on_account_forgotten_(const std::string& uid) override;
     void on_startup_restore_progress_ui_(const std::string& status) override;
 
     // Returns the user-chosen path, or L"" if cancelled.

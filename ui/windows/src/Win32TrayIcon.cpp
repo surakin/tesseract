@@ -105,7 +105,9 @@ LRESULT CALLBACK Win32TrayIcon::wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPA
                 const std::size_t idx = static_cast<std::size_t>(cmd - kMenuWinBase);
                 if (idx < self->window_items_.size() && self->window_items_[idx].second)
                 {
-                    self->window_items_[idx].second();
+                    // A copy: the callback rebuilds window_items_.
+                    const auto activate = self->window_items_[idx].second;
+                    activate();
                 }
                 return 0;
             }

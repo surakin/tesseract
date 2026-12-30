@@ -2,7 +2,7 @@
 
 // GTK4 accessibility bridge: builds a real, navigable GtkAccessible tree
 // from tk::build_access_tree()'s output — see
-// /home/rayden/.claude/plans/i-need-an-assessment-graceful-steele.md for
+// docs/ACCESSIBILITY-PLAN.md for
 // the full history. Supersedes the earlier hardcoded gtk_accessible_spike.
 // {h,cpp} (one fake button).
 //

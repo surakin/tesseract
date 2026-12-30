@@ -1055,7 +1055,9 @@ HRESULT CreateLayout(ControlState* state, IDWriteTextLayout** layout) {
         ApplyEmojiFallback(state, *layout, text);
         ApplyTagSequences(state, *layout, text);
     }
-    if (SUCCEEDED(hr) && !state->resolved_images.empty()) {
+    // resolved_sources alone is enough: after a render reset the bitmaps are
+    // gone and are rebuilt here.
+    if (SUCCEEDED(hr) && (!state->resolved_images.empty() || !state->resolved_sources.empty())) {
         for (const auto& info : state->document.ImageAtoms()) {
             auto found = state->resolved_images.find(info.uri);
             if (found == state->resolved_images.end() || !found->second) {
@@ -1882,6 +1884,13 @@ int64_t HitTest(ControlState* state, float x, float y) {
     return std::clamp<int64_t>(position, 0, static_cast<int64_t>(state->document.Length()));
 }
 
+// HitTest() for a mouse message, whose position is in physical pixels.
+int64_t HitTestMouse(ControlState* state, LPARAM lparam) {
+    const float scale = DipScale(state->hwnd);
+    return HitTest(state, static_cast<float>(GET_X_LPARAM(lparam)) / scale,
+                   static_cast<float>(GET_Y_LPARAM(lparam)) / scale);
+}
+
 // Single-line fields don't wrap — instead they scroll horizontally, mirroring
 // EDIT's ES_AUTOHSCROLL. Called after every caret-affecting edit/navigation
 // while single_line is set.
@@ -2183,7 +2192,8 @@ bool ShiftDown() {
 }
 
 LRESULT HandleKeyDown(ControlState* state, WPARAM key) {
-    const bool ctrl = CtrlDown();
+    // AltGr arrives as Ctrl+Alt and types a character; it is not a shortcut.
+    const bool ctrl = CtrlDown() && (GetKeyState(VK_MENU) & 0x8000) == 0;
     const bool shift = ShiftDown();
     if (ctrl) {
         switch (key) {
@@ -2435,8 +2445,8 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             SetFocus(hwnd);
             SetCapture(hwnd);
             state->dragging = true;
-            const int64_t pos = HitTest(state, static_cast<float>(GET_X_LPARAM(lparam)), static_cast<float>(GET_Y_LPARAM(lparam)));
             state->selection = { pos, pos };
+            const int64_t pos = HitTestMouse(state, lparam);
             state->ResetVerticalCaretX();
             EnsureCaretVisibleHorizontally(state);
             EnsureCaretVisibleVertically(state);
@@ -2445,7 +2455,7 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
         return 0;
     case WM_MOUSEMOVE:
         if (state && state->dragging && (wparam & MK_LBUTTON)) {
-            const int64_t pos = HitTest(state, static_cast<float>(GET_X_LPARAM(lparam)), static_cast<float>(GET_Y_LPARAM(lparam)));
+            const int64_t pos = HitTestMouse(state, lparam);
             state->selection.caret = pos;
             state->ResetVerticalCaretX();
             EnsureCaretVisibleHorizontally(state);

@@ -27,118 +27,42 @@ namespace
 // Target hardware buffer duration in 100ns units (200ms for jitter tolerance).
 constexpr REFERENCE_TIME kPlaybackBufferDuration = 2'000'000;
 
-class AudioPlaybackWin32 : public tk::AudioPlayback
+// One started output stream on the saved device, or the default one when that is
+// unset or gone.
+struct Endpoint
 {
-public:
-    AudioPlaybackWin32(IAudioClient* client, IAudioRenderClient* renderer, UINT32 buffer_frames)
-        : audio_client_(client), renderer_(renderer), buffer_frames_(buffer_frames)
-    {
-        audio_client_->Start();
-        render_thread_ = std::thread(
-            [this]()
-            {
-                render_loop_();
-            });
-    }
+    IAudioClient* client = nullptr;
+    IAudioRenderClient* renderer = nullptr;
+    UINT32 buffer_frames = 0;
 
-    ~AudioPlaybackWin32() override
+    bool open();
+
+    void close()
     {
-        stop_.store(true, std::memory_order_release);
-        if (render_thread_.joinable())
+        if (client)
         {
-            render_thread_.join();
+            client->Stop();
         }
-        audio_client_->Stop();
-        renderer_->Release();
-        audio_client_->Release();
-    }
-
-    void push_frame(const std::int16_t* samples, std::size_t sample_count,
-                    std::uint32_t /*sample_rate*/, std::uint32_t /*num_channels*/) override
-    {
-        std::lock_guard<std::mutex> lk(mu_);
-        // Cap to ~500ms to prevent unbounded growth if the render thread lags.
-        if (pending_.size() + sample_count > 48000 / 2)
+        if (renderer)
         {
-            return;
+            renderer->Release();
+            renderer = nullptr;
         }
-        pending_.insert(pending_.end(), samples, samples + sample_count);
-    }
-
-private:
-    void render_loop_()
-    {
-        while (!stop_.load(std::memory_order_acquire))
+        if (client)
         {
-            Sleep(10);
-
-            UINT32 padding = 0;
-            if (FAILED(audio_client_->GetCurrentPadding(&padding)))
-            {
-                continue;
-            }
-            const UINT32 available = buffer_frames_ - padding;
-            if (available == 0)
-            {
-                continue;
-            }
-
-            std::vector<std::int16_t> local;
-            {
-                std::lock_guard<std::mutex> lk(mu_);
-                const std::size_t n =
-                    std::min(static_cast<std::size_t>(available), pending_.size());
-                if (n > 0)
-                {
-                    local.assign(pending_.begin(),
-                                 pending_.begin() + static_cast<std::ptrdiff_t>(n));
-                    pending_.erase(pending_.begin(),
-                                   pending_.begin() + static_cast<std::ptrdiff_t>(n));
-                }
-            }
-
-            BYTE* buf = nullptr;
-            const UINT32 write_frames =
-                local.empty() ? std::min(available, static_cast<UINT32>(480)) // silence chunk
-                              : static_cast<UINT32>(local.size());
-            if (FAILED(renderer_->GetBuffer(write_frames, &buf)))
-            {
-                continue;
-            }
-
-            if (local.empty())
-            {
-                renderer_->ReleaseBuffer(write_frames, AUDCLNT_BUFFERFLAGS_SILENT);
-            }
-            else
-            {
-                std::memcpy(buf, local.data(), local.size() * sizeof(std::int16_t));
-                renderer_->ReleaseBuffer(write_frames, 0);
-            }
+            client->Release();
+            client = nullptr;
         }
     }
-
-    IAudioClient* audio_client_;
-    IAudioRenderClient* renderer_;
-    UINT32 buffer_frames_;
-    std::atomic<bool> stop_{false};
-    std::thread render_thread_;
-    std::mutex mu_;
-    std::vector<std::int16_t> pending_;
 };
 
-} // namespace
-
-namespace tk
-{
-
-std::unique_ptr<tk::AudioPlayback> make_audio_playback_win32()
+bool Endpoint::open()
 {
     IMMDeviceEnumerator* enumerator = nullptr;
     if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL,
                                 IID_PPV_ARGS(&enumerator))))
     {
-        return nullptr;
+        return false;
     }
 
     IMMDevice* device = nullptr;
@@ -163,17 +87,17 @@ std::unique_ptr<tk::AudioPlayback> make_audio_playback_win32()
         enumerator->Release();
         if (FAILED(hr2))
         {
-            return nullptr;
+            return false;
         }
     }
 
-    IAudioClient* client = nullptr;
     HRESULT hr = device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
                                   reinterpret_cast<void**>(&client));
     device->Release();
     if (FAILED(hr))
     {
-        return nullptr;
+        client = nullptr;
+        return false;
     }
 
     WAVEFORMATEX wfx{};
@@ -190,22 +114,142 @@ std::unique_ptr<tk::AudioPlayback> make_audio_playback_win32()
                             kPlaybackBufferDuration, 0, &wfx, nullptr);
     if (FAILED(hr))
     {
-        client->Release();
-        return nullptr;
+        close();
+        return false;
     }
 
-    UINT32 buffer_frames = 0;
     client->GetBufferSize(&buffer_frames);
 
-    IAudioRenderClient* renderer = nullptr;
     hr = client->GetService(IID_PPV_ARGS(&renderer));
     if (FAILED(hr))
     {
-        client->Release();
-        return nullptr;
+        close();
+        return false;
     }
 
-    return std::make_unique<AudioPlaybackWin32>(client, renderer, buffer_frames);
+    if (FAILED(client->Start()))
+    {
+        close();
+        return false;
+    }
+    return true;
+}
+
+class AudioPlaybackWin32 : public tk::AudioPlayback
+{
+public:
+    explicit AudioPlaybackWin32(Endpoint endpoint) : endpoint_(endpoint)
+    {
+        render_thread_ = std::thread(
+            [this]()
+            {
+                const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                render_loop_();
+                endpoint_.close();
+                if (SUCCEEDED(com))
+                {
+                    CoUninitialize();
+                }
+            });
+    }
+
+    ~AudioPlaybackWin32() override
+    {
+        stop_.store(true, std::memory_order_release);
+        if (render_thread_.joinable())
+        {
+            render_thread_.join();
+        }
+    }
+
+    void push_frame(const std::int16_t* samples, std::size_t sample_count,
+                    std::uint32_t /*sample_rate*/, std::uint32_t /*num_channels*/) override
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        // Cap to ~500ms to prevent unbounded growth if the render thread lags.
+        if (pending_.size() + sample_count > 48000 / 2)
+        {
+            return;
+        }
+        pending_.insert(pending_.end(), samples, samples + sample_count);
+    }
+
+private:
+    void render_loop_()
+    {
+        int wait_ticks = 0;
+        while (!stop_.load(std::memory_order_acquire))
+        {
+            Sleep(10);
+
+            if (!endpoint_.client)
+            {
+                // The device went away: try again twice a second.
+                if (++wait_ticks >= 50)
+                {
+                    wait_ticks = 0;
+                    endpoint_.open();
+                }
+                continue;
+            }
+
+            UINT32 padding = 0;
+            HRESULT hr = endpoint_.client->GetCurrentPadding(&padding);
+            if (FAILED(hr))
+            {
+                endpoint_.close(); // unplugged, disabled or reformatted
+                continue;
+            }
+            const UINT32 available = endpoint_.buffer_frames - padding;
+
+            std::vector<std::int16_t> local;
+            {
+                std::lock_guard<std::mutex> lk(mu_);
+                const std::size_t n =
+                    std::min(static_cast<std::size_t>(available), pending_.size());
+                local.assign(pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(n));
+                pending_.erase(pending_.begin(), pending_.begin() + static_cast<std::ptrdiff_t>(n));
+            }
+            // Nothing to play: an underrun is already silent, and writing silence
+            // would delay everything that arrives after it.
+            if (local.empty())
+            {
+                continue;
+            }
+
+            BYTE* buf = nullptr;
+            const auto frames = static_cast<UINT32>(local.size());
+            hr = endpoint_.renderer->GetBuffer(frames, &buf);
+            if (FAILED(hr))
+            {
+                endpoint_.close();
+                continue;
+            }
+            std::memcpy(buf, local.data(), local.size() * sizeof(std::int16_t));
+            endpoint_.renderer->ReleaseBuffer(frames, 0);
+        }
+    }
+
+    Endpoint endpoint_;
+    std::atomic<bool> stop_{false};
+    std::thread render_thread_;
+    std::mutex mu_;
+    std::vector<std::int16_t> pending_;
+};
+
+} // namespace
+
+namespace tk
+{
+
+std::unique_ptr<tk::AudioPlayback> make_audio_playback_win32()
+{
+    Endpoint endpoint;
+    if (!endpoint.open())
+    {
+        return nullptr;
+    }
+    return std::make_unique<AudioPlaybackWin32>(endpoint);
 }
 
 } // namespace tk

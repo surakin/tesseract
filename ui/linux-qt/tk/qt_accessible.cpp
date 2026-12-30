@@ -282,6 +282,9 @@ private:
         dirty_ = false;
 
         Widget* root = surface_->root();
+        // index_ points into the old tree until it is replaced below, and the
+        // bridge reads retiring interfaces while ObjectHide is delivered.
+        const AccessNode old_tree = std::move(tree_);
         tree_ = root ? tk::build_access_tree(root) : AccessNode{};
 
         // Index against tree_ itself (not a temporary later moved into
@@ -905,7 +908,9 @@ public:
         }
         if (const AccessNode* n = node())
         {
-            tk::invoke_default_action(*n);
+            // A copy: the action may relayout and rebuild the tree under it.
+            const AccessNode target = *n;
+            tk::invoke_default_action(target);
         }
     }
     QStringList keyBindingsForAction(const QString&) const override

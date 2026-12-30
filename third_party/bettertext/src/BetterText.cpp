@@ -99,9 +99,10 @@ BOOL BetterTextSetText(HWND control, const wchar_t* text) {
     if (!state) {
         return FALSE;
     }
-    state->PushUndo();
-    state->ClearRedo();
     state->document.SetPlainText(text ? text : L"");
+    // New content, not an edit: Ctrl+Z must not bring the old text back.
+    state->undo_stack.clear();
+    state->redo_stack.clear();
     state->selection = { 0, 0 };
     state->ResetVerticalCaretX();
     bettertext::InvalidateBetterText(state);
@@ -353,8 +354,8 @@ BOOL BetterTextGetDefaultTextStyle(HWND control, BetterTextTextStyle* style) {
     return TRUE;
 }
 
-BOOL BetterTextSetTextStyle(
-    HWND control, int64_t start, int64_t length, const BetterTextTextStyle* style) {
+static BOOL ApplyTextStyle(
+    HWND control, int64_t start, int64_t length, const BetterTextTextStyle* style, bool undoable) {
     ControlState* state = bettertext::GetState(control);
     if (!state || !style || start < 0 || length < 0 ||
         start > static_cast<int64_t>(state->document.Length())) {
@@ -363,8 +364,10 @@ BOOL BetterTextSetTextStyle(
     if (length == 0) {
         return TRUE;
     }
-    state->PushUndo();
-    state->ClearRedo();
+    if (undoable) {
+        state->PushUndo();
+        state->ClearRedo();
+    }
     state->document.SetTextStyle(
         static_cast<size_t>(start),
         static_cast<size_t>(length),
@@ -373,6 +376,16 @@ BOOL BetterTextSetTextStyle(
     bettertext::InvalidateBetterText(state);
     bettertext::NotifyChanged(state);
     return TRUE;
+}
+
+BOOL BetterTextSetTextStyle(
+    HWND control, int64_t start, int64_t length, const BetterTextTextStyle* style) {
+    return ApplyTextStyle(control, start, length, style, /*undoable=*/true);
+}
+
+BOOL BetterTextSetDerivedTextStyle(
+    HWND control, int64_t start, int64_t length, const BetterTextTextStyle* style) {
+    return ApplyTextStyle(control, start, length, style, /*undoable=*/false);
 }
 
 BOOL BetterTextSetImageProvider(HWND control, IBetterTextImageProvider* provider) {

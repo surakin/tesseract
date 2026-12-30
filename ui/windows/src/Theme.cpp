@@ -8,6 +8,7 @@
 #include <uxtheme.h>
 
 #include <algorithm>
+#include <map>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
@@ -78,7 +79,8 @@ void apply_menu_theme(Mode m)
 }
 
 std::unordered_map<COLORREF, HBRUSH> g_brush_cache;
-HFONT g_fonts[5] = {}; // indexed by FontRole
+// By role and DPI: windows on different monitors need different sizes.
+std::map<std::pair<int, UINT>, HFONT> g_fonts;
 
 const Palette& light_palette()
 {
@@ -249,21 +251,15 @@ void pt_and_weight_for(FontRole role, int& pt, LONG& weight)
     }
 }
 
-HFONT make_font(FontRole role)
+HFONT make_font(FontRole role, UINT dpi)
 {
     int pt = 0;
     LONG weight = FW_NORMAL;
     pt_and_weight_for(role, pt, weight);
 
-    // Point size → device units relative to a 96-DPI logical inch. Must come
-    // from the main window's own DPI (GetDpiForWindow), not a screen DC's
-    // GetDeviceCaps(LOGPIXELSY) — on a per-monitor-DPI-aware process the
-    // latter is captured once and never reflects a monitor move or a live
-    // WM_DPICHANGED, so on_dpi_changed() below would clear the font cache
-    // only to rebuild it at the same wrong size.
-    const int dpi =
-        g_main_hwnd ? static_cast<int>(GetDpiForWindow(g_main_hwnd)) : GetDpiForSystem();
-    LONG height = -MulDiv(pt, dpi, 72);
+    // Point size → device units. The DPI is the drawing window's own: a screen
+    // DC's LOGPIXELSY is captured once on a per-monitor-DPI-aware process.
+    LONG height = -MulDiv(pt, static_cast<int>(dpi), 72);
 
     LOGFONTW lf{};
     lf.lfHeight = height;
@@ -508,10 +504,14 @@ void set_mode(Mode m)
 {
     bool was_initialised = g_mode_initialised;
     g_mode_initialised = true;
-    if (was_initialised && m == g_mode)
+    // The mode may already have been read from the system without the menus
+    // having been told.
+    static bool menus_themed = false;
+    if (menus_themed && was_initialised && m == g_mode)
     {
         return;
     }
+    menus_themed = true;
     g_mode = m;
     clear_brush_cache();
     apply_menu_theme(m);
@@ -567,14 +567,19 @@ void apply_control_theme(HWND hwnd)
     SetWindowTheme(hwnd, sub, nullptr);
 }
 
-HFONT font(FontRole role)
+HFONT font(FontRole role, HWND window)
 {
-    int idx = static_cast<int>(role);
-    if (!g_fonts[idx])
+    if (!window)
     {
-        g_fonts[idx] = make_font(role);
+        window = g_main_hwnd;
     }
-    return g_fonts[idx];
+    const UINT dpi = window ? GetDpiForWindow(window) : GetDpiForSystem();
+    HFONT& cached = g_fonts[{static_cast<int>(role), dpi}];
+    if (!cached)
+    {
+        cached = make_font(role, dpi);
+    }
+    return cached;
 }
 
 FontDesc font_desc(FontRole role)
@@ -604,27 +609,27 @@ void on_fonts_changed()
 
 void on_dpi_changed()
 {
-    for (HFONT& f : g_fonts)
+    for (auto& [key, f] : g_fonts)
     {
         if (f)
         {
             DeleteObject(f);
-            f = nullptr;
         }
     }
+    g_fonts.clear();
 }
 
 void shutdown()
 {
     clear_brush_cache();
-    for (HFONT& f : g_fonts)
+    for (auto& [key, f] : g_fonts)
     {
         if (f)
         {
             DeleteObject(f);
-            f = nullptr;
         }
     }
+    g_fonts.clear();
     g_main_hwnd = nullptr;
 }
 

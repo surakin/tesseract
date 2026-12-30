@@ -105,6 +105,11 @@ BETTERTEXT_API BOOL BetterTextGetDefaultTextStyle(HWND control, BetterTextTextSt
 BETTERTEXT_API BOOL BetterTextSetTextStyle(
     HWND control, int64_t start, int64_t length, const BetterTextTextStyle* style);
 
+// As BetterTextSetTextStyle, for styling the host derives from the text itself:
+// it adds no undo step and leaves redo alone.
+BETTERTEXT_API BOOL BetterTextSetDerivedTextStyle(
+    HWND control, int64_t start, int64_t length, const BetterTextTextStyle* style);
+
 // Fires BetterTextEvent_Changed on every document mutation and
 // BetterTextEvent_Submit when Enter is pressed and swallowed (see
 // BetterTextSetSingleLine / BetterTextSetSubmitOnEnter). Pass a null callback

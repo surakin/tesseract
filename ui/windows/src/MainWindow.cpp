@@ -248,6 +248,15 @@ struct StatusBarLinkState
 // Draw the low-power (Lucide battery-low) glyph, tinted to `color`, centred in
 // `box`. Caches the rasterized GDI+ bitmap keyed by size+colour so it is not
 // re-rasterized on every WM_PAINT.
+struct LowPowerGlyph
+{
+    std::vector<std::uint8_t> pixels;
+    std::unique_ptr<Gdiplus::Bitmap> bmp;
+    int px = -1;
+    COLORREF color = CLR_INVALID;
+};
+LowPowerGlyph g_low_power_glyph;
+
 void draw_low_power_glyph(HDC hdc, RECT box, COLORREF color)
 {
     const int px = std::min<LONG>(box.right - box.left, box.bottom - box.top);
@@ -256,15 +265,7 @@ void draw_low_power_glyph(HDC hdc, RECT box, COLORREF color)
         return;
     }
 
-    struct Slot
-    {
-        std::vector<std::uint8_t> pixels;
-        std::unique_ptr<Gdiplus::Bitmap> bmp;
-        int px = -1;
-        COLORREF color = CLR_INVALID;
-    };
-    static Slot slot;
-
+    LowPowerGlyph& slot = g_low_power_glyph;
     if (!slot.bmp || slot.px != px || slot.color != color)
     {
         const tk::Color tint{GetRValue(color), GetGValue(color), GetBValue(color), 255};
@@ -517,7 +518,7 @@ LRESULT CALLBACK status_bar_wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         if (p && !p->empty())
         {
             SetBkMode(hdc, TRANSPARENT);
-            HFONT small_font = theme::font(theme::FontRole::Small);
+            HFONT small_font = theme::font(theme::FontRole::Small, hwnd);
             // Reserve space on the right for the inflight dot (DPI-scaled), plus
             // a little more for the low-power glyph when it is showing.
             RECT text_rc = {rc.left + MulDiv(10, sb_dpi, 96), rc.top,
@@ -683,7 +684,7 @@ void MainWindow::apply_default_font(HWND h)
 {
     if (h)
     {
-        SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(theme::font(theme::FontRole::Ui)),
+        SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(theme::font(theme::FontRole::Ui, h)),
                      TRUE);
     }
 }
@@ -900,6 +901,13 @@ void MainWindow::on_show_status_message_ui_(const std::string& msg)
         SetWindowTextW(hStatus_, utf8_to_wstr(msg).c_str());
         UpdateWindow(hStatus_);
     }
+}
+
+void MainWindow::on_account_forgotten_(const std::string& /*uid*/)
+{
+    // The jump list does not say whose each room is: drop them all, and let
+    // the accounts that remain fill it again.
+    taskbar_.clear_recent_rooms();
 }
 
 void MainWindow::on_restore_status_ui_()
@@ -1373,7 +1381,6 @@ LRESULT CALLBACK MainWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         {
             return 0;
         }
-        if (wParam == 'K' && (GetKeyState(VK_CONTROL) & 0x8000))
         {
             if (self->main_app_)
             {
@@ -1591,6 +1598,7 @@ MainWindow::~MainWindow()
         if (!is_pinned_window_)
         {
             CustomTitleBar::shutdown_icon_cache();
+            g_low_power_glyph.bmp.reset();
         }
         Gdiplus::GdiplusShutdown(gdiplus_token_);
     }
@@ -1627,8 +1635,14 @@ bool MainWindow::create(int nCmdShow)
         const auto geom = clamp_to_screens_(g, 1024, 768, get_screen_work_areas_());
         if (geom.valid)
         {
-            SetWindowPos(hwnd_, nullptr, geom.x, geom.y, geom.w, geom.h,
-                         SWP_NOZORDER | SWP_NOACTIVATE);
+            // Twice: arriving on a monitor with another scale sends
+            // WM_DPICHANGED, whose suggested rect scales the saved one again.
+            // The second call finds the window already there and it sticks.
+            for (int pass = 0; pass < 2; ++pass)
+            {
+                SetWindowPos(hwnd_, nullptr, geom.x, geom.y, geom.w, geom.h,
+                             SWP_NOZORDER | SWP_NOACTIVATE);
+            }
         }
         else
         {

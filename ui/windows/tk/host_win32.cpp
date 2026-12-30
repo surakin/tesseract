@@ -960,7 +960,7 @@ public:
             // Restyle the existing text too, not just text typed from now on.
             const int64_t len = static_cast<int64_t>(utf8_to_wide(text()).size());
             suppress_changed_ = true;
-            BetterTextSetTextStyle(hwnd_, 0, len, &base);
+            BetterTextSetDerivedTextStyle(hwnd_, 0, len, &base);
             suppress_changed_ = false;
         }
     }
@@ -1808,16 +1808,7 @@ public:
         {
             return {};
         }
-        POINT tl{r.left, r.top};
-        POINT br{r.right, r.bottom};
-        MapWindowPoints(hwnd_, GetParent(hwnd_), &tl, 1);
-        MapWindowPoints(hwnd_, GetParent(hwnd_), &br, 1);
-        // MapWindowPoints operates in physical pixels; divide back to DIP so
-        // this matches the documented surface-local/DIP contract (and the
-        // Qt/macOS backends) — see applied_rect_ below for the same pattern.
         const float s = dip_scale();
-        return {static_cast<float>(tl.x) / s, static_cast<float>(tl.y) / s,
-                static_cast<float>(br.x - tl.x) / s, static_cast<float>(br.y - tl.y) / s};
     }
 
     void replace_range(int start, int end, std::string utf8_text) override
@@ -2325,10 +2316,9 @@ private:
     // Re-scan the text and reapply FontRole::InlineEmoji sizing to exactly
     // the current emoji runs, resetting the whole range to the default style
     // first — full reset-and-reapply on every change avoids tracking stale
-    // ranges across undo/paste/IME edits. Skips BetterTextSetTextStyle
-    // entirely when there is no emoji now and none last time, so a message
-    // with no emoji (the common case) doesn't push an undo entry every
-    // keystroke. `base` is read fresh from BetterTextGetDefaultTextStyle, so
+    // ranges across undo/paste/IME edits. Skips restyling entirely when there
+    // is no emoji now and none last time (the common case). The styling is
+    // derived from the text, so it adds no undo steps. `base` is read fresh from BetterTextGetDefaultTextStyle, so
     // its foreground_rgba always matches the live default style and applying
     // it back never clobbers the theme-driven text colour (BetterText only
     // overrides colour for a run when that run's foreground_rgba differs
@@ -2336,20 +2326,10 @@ private:
     //
     // Called only from on_notify()'s BetterTextEvent_Changed branch, inside
     // the `!suppress_changed_` guard — this function's own suppress_changed_
-    // = true wrapping the BetterTextSetTextStyle calls below makes those
+    // = true wrapping the BetterTextSetDerivedTextStyle calls below makes those
     // calls' own re-entrant Changed events land back in on_notify() with
     // suppress_changed_ already true, so they skip that guard (and thus
     // never re-enter reformat_emoji_runs()) without needing a second flag.
-    //
-    // OPEN RISK, needs manual verification: BetterText's header says style
-    // changes participate in undo/redo. Confirmed by reading
-    // third_party/bettertext/src/BetterText.cpp that every
-    // BetterTextSetTextStyle call with length > 0 unconditionally calls
-    // state->PushUndo()/ClearRedo() — i.e. every reformat pass that touches
-    // any range pushes its own undo entry(ies) in addition to the character
-    // edit's own. Needs manual on-device verification: type a message with
-    // emoji, then Ctrl+Z repeatedly, and confirm each press removes exactly
-    // one expected unit with no extra steps or visual glitches.
     void reformat_emoji_runs()
     {
         if (!hwnd_)
@@ -2372,7 +2352,7 @@ private:
         const int64_t total_len = static_cast<int64_t>(wide.size());
 
         suppress_changed_ = true;
-        BetterTextSetTextStyle(hwnd_, 0, total_len, &base);
+        BetterTextSetDerivedTextStyle(hwnd_, 0, total_len, &base);
 
         if (!ranges.empty())
         {
@@ -2384,7 +2364,7 @@ private:
             {
                 int ws = utf8_byte_to_utf16_len(t, static_cast<int>(r.start_byte));
                 int we = utf8_byte_to_utf16_len(t, static_cast<int>(r.end_byte));
-                BetterTextSetTextStyle(hwnd_, ws, we - ws, &emoji);
+                BetterTextSetDerivedTextStyle(hwnd_, ws, we - ws, &emoji);
             }
         }
         suppress_changed_ = false;
@@ -2524,7 +2504,8 @@ private:
         // subclass proc, so the WM_PASTE handler below can't catch it.
         if (msg == WM_KEYDOWN)
         {
-            const bool is_ctrl_v = wParam == 'V' && (GetKeyState(VK_CONTROL) & 0x8000);
+            const bool is_ctrl_v = wParam == 'V' && (GetKeyState(VK_CONTROL) & 0x8000) &&
+                                   !(GetKeyState(VK_MENU) & 0x8000); // not AltGr
             const bool is_shift_ins = wParam == VK_INSERT && (GetKeyState(VK_SHIFT) & 0x8000);
             if ((is_ctrl_v || is_shift_ins) && self->on_image_paste_ && self->wic_ &&
                 (IsClipboardFormatAvailable(CF_DIBV5) || IsClipboardFormatAvailable(CF_DIB)))
@@ -2903,9 +2884,8 @@ private:
                                       Color::rgb(0xCFE3FF), Color::rgb(0x004A9E)};
     int mention_counter_ = 0;
     // Whether the last reformat_emoji_runs() pass found any emoji — lets a
-    // change with no emoji (the common case) skip BetterTextSetTextStyle
-    // entirely instead of issuing a whole-range reset (and its undo entry)
-    // on every keystroke, once there is nothing stale left to clear.
+    // change with no emoji (the common case) skip the whole-range restyle
+    // once there is nothing stale left to clear.
     bool had_emoji_runs_ = false;
 
     // Mention pills are real BetterText Image atoms (see insert_mention /
@@ -3134,6 +3114,12 @@ private:
             hook_() = SetWindowsHookExW(WH_MOUSE, &Win32PopupSurfaceHandle::mouse_hook_proc,
                                         nullptr, GetCurrentThreadId());
         }
+        if (!window_hook_())
+        {
+            window_hook_() =
+                SetWindowsHookExW(WH_CALLWNDPROC, &Win32PopupSurfaceHandle::window_hook_proc,
+                                  nullptr, GetCurrentThreadId());
+        }
     }
 
     void unwatch_clicks_()
@@ -3145,6 +3131,11 @@ private:
         watching_ = false;
         auto& v = instances_();
         v.erase(std::remove(v.begin(), v.end(), this), v.end());
+        if (v.empty() && window_hook_())
+        {
+            UnhookWindowsHookEx(window_hook_());
+            window_hook_() = nullptr;
+        }
         if (v.empty() && hook_())
         {
             UnhookWindowsHookEx(hook_());
@@ -3183,6 +3174,38 @@ private:
             }
         }
         return CallNextHookEx(nullptr, code, wParam, lParam);
+    }
+
+    // The popup is a separate topmost window: it must go when the app is
+    // switched away from, or when its window moves or is minimised.
+    static LRESULT CALLBACK window_hook_proc(int code, WPARAM wParam, LPARAM lParam)
+    {
+        if (code == HC_ACTION)
+        {
+            const auto* info = reinterpret_cast<const CWPSTRUCT*>(lParam);
+            const bool switched_away = info->message == WM_ACTIVATEAPP && !info->wParam;
+            const bool moved = info->message == WM_MOVE ||
+                               (info->message == WM_SIZE && info->wParam == SIZE_MINIMIZED);
+            if (switched_away || moved)
+            {
+                auto snapshot = instances_();
+                for (auto* inst : snapshot)
+                {
+                    if (inst->visible_ && inst->on_dismiss_requested &&
+                        (switched_away || info->hwnd == GetAncestor(inst->anchor_hwnd_, GA_ROOT)))
+                    {
+                        inst->on_dismiss_requested();
+                    }
+                }
+            }
+        }
+        return CallNextHookEx(nullptr, code, wParam, lParam);
+    }
+
+    static HHOOK& window_hook_()
+    {
+        static HHOOK h = nullptr;
+        return h;
     }
 
     static std::vector<Win32PopupSurfaceHandle*>& instances_()
