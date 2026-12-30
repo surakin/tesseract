@@ -61,6 +61,10 @@ public:
     // the send still keeps its place in the room's order.
     void submit(const std::string& room_id, Prepare prepare, Send send);
 
+    // Hand every waiting send to the worker now, without its prepare result.
+    // For shutdown, where a slow prepare would take the message with it.
+    void flush();
+
     // True while `room_id` is reported busy (see class comment).
     bool is_busy(const std::string& room_id) const;
 

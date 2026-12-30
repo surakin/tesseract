@@ -470,7 +470,12 @@ impl ClientFfi {
 
         let result: Result<(), String> = self.rt.block_on(async move {
             let size = mp4.len();
-            let (video_media, thumb_media) = if room.encryption_state().is_encrypted() {
+            let (video_media, thumb_media) = if room
+                .latest_encryption_state()
+                .await
+                .map_err(|e| e.to_string())?
+                .is_encrypted()
+            {
                 let mut cur = std::io::Cursor::new(mp4);
                 let file = client
                     .upload_encrypted_file(&mut cur)
@@ -639,7 +644,12 @@ impl ClientFfi {
                 };
                 let size = image_bytes.len();
                 async {
-                    let (video_media, thumb_media) = if room.encryption_state().is_encrypted() {
+                    let (video_media, thumb_media) = if room
+                .latest_encryption_state()
+                .await
+                .map_err(|e| e.to_string())?
+                .is_encrypted()
+            {
                         let mut cur = std::io::Cursor::new(image_bytes);
                         let file = client
                             .upload_encrypted_file(&mut cur)
@@ -704,7 +714,12 @@ impl ClientFfi {
                 let mime_owned = mime.clone();
                 let size = image_bytes.len();
                 async {
-                    let media = if room.encryption_state().is_encrypted() {
+                    let media = if room
+                .latest_encryption_state()
+                .await
+                .map_err(|e| e.to_string())?
+                .is_encrypted()
+            {
                         let mut cur = std::io::Cursor::new(image_bytes.clone());
                         let file = client
                             .upload_encrypted_file(&mut cur)

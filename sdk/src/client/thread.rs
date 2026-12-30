@@ -499,7 +499,7 @@ impl ClientFfi {
             Ok(id) => id,
             Err(e) => return err(format!("invalid thread root id: {e}")),
         };
-        let result = self.block_on_cancellable(async move {
+        let result = self.block_on_send(async move {
             if follow {
                 room.subscribe_thread(root, None).await
             } else {

@@ -11,7 +11,9 @@ Tagged releases summarize all changes since the previous tag.
 - fix(accounts): a locked keyring, failed sign-in or ended session no longer destroys accounts or message keys. ctest, cargo test, CI build
 - fix(accounts): the account list and settings survive corrupt values, upgrades and simultaneous changes. ctest, cargo test, CI build
 - fix(encryption): recovery keys are no longer lost, hidden or deleted by another account's setup. ctest, cargo test, CI build
+- fix(messages): replies, edits and reactions that fail or are sent offline are no longer silently lost. ctest, cargo test, CI build
 - fix(settings): typed profile fields, sticker packs and favourites are no longer thrown away. ctest, cargo test, CI build
+- fix(security): nothing is uploaded unencrypted, or previewed by the server, while encryption is unknown. ctest, cargo test, CI build
 - fix(privacy): sign-out, cache clearing and search opt-out now remove the cached content they should. ctest, cargo test, CI build
 - fix(privacy): account data and search indexes are now readable only by you. ctest, cargo test, CI build
 - fix(verification): emoji verification works when the other device starts it first. ctest, cargo test, CI build

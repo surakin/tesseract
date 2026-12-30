@@ -712,8 +712,7 @@ impl ClientFfi {
                 guard.get(&room_id).map(|h| h.timeline.clone())
             };
             if let Some(timeline) = maybe_tl {
-                return match self.block_on_cancellable(async move { timeline.send(content).await })
-                {
+                return match self.block_on_send(async move { timeline.send(content).await }) {
                     Some(Ok(_)) => ok(""),
                     Some(Err(e)) => err(e.to_string()),
                     None => err("cancelled"),
@@ -724,7 +723,7 @@ impl ClientFfi {
         let room = try_op!(client
             .get_room(&room_id)
             .ok_or_else(|| err("room not found")));
-        match self.block_on_cancellable(async move { room.send(content).await }) {
+        match self.block_on_send(async move { room.send(content).await }) {
             Some(Ok(_)) => ok(""),
             Some(Err(e)) => err(e.to_string()),
             None => err("cancelled"),
@@ -836,7 +835,7 @@ impl ClientFfi {
             #[cfg(debug_assertions)]
             "send/bot_command".to_string(),
         );
-        match self.block_on_cancellable(async move {
+        match self.block_on_send(async move {
             if let Err(e) = resolve_bot_command_references(&client, &mut arguments).await {
                 return Err(e);
             }
@@ -872,6 +871,41 @@ impl ClientFfi {
         err("not logged in")
     }
 
+    /// The timeline with the local echo `txn_id`: a thread's, which the room
+    /// timeline hides, or else the room's.
+    #[cfg(not(test))]
+    fn timeline_holding(
+        &self,
+        room_id: &OwnedRoomId,
+        txn_id: &matrix_sdk::ruma::TransactionId,
+    ) -> Option<Arc<matrix_sdk_ui::Timeline>> {
+        let threads: Vec<_> = self
+            .thread_timelines
+            .read()
+            .iter()
+            .filter(|((rid, _), _)| rid == room_id)
+            .map(|(_, h)| Arc::clone(&h.timeline))
+            .collect();
+        let in_thread = self.rt.block_on(async {
+            for timeline in threads {
+                let holds = timeline.items().await.iter().any(|it| {
+                    it.as_event()
+                        .is_some_and(|ev| ev.transaction_id() == Some(txn_id))
+                });
+                if holds {
+                    return Some(timeline);
+                }
+            }
+            None
+        });
+        in_thread.or_else(|| {
+            self.timelines
+                .read()
+                .get(room_id)
+                .map(|h| Arc::clone(&h.timeline))
+        })
+    }
+
     #[cfg(not(test))]
     pub fn retry_send(&self, room_id: &str, txn_id: &str) -> OpResult {
         let Some(client) = self.client.clone() else {
@@ -879,18 +913,13 @@ impl ClientFfi {
         };
         let (parsed_room_id, room) = try_op!(require_room(&client, room_id));
         if !txn_id.is_empty() {
-            let timeline = self
-                .timelines
-                .read()
-                .get(&parsed_room_id)
-                .map(|h| Arc::clone(&h.timeline));
-            if let Some(timeline) = timeline {
-                let txn_id = txn_id.to_owned();
+            let txn_id: matrix_sdk::ruma::OwnedTransactionId = txn_id.into();
+            if let Some(timeline) = self.timeline_holding(&parsed_room_id, &txn_id) {
                 let unwedged = self.rt.block_on(async move {
                     let items = timeline.items().await;
                     let handle = items.iter().find_map(|it| {
                         let ev = it.as_event()?;
-                        (ev.transaction_id().map(|t| t.as_str()) == Some(txn_id.as_str()))
+                        (ev.transaction_id() == Some(&*txn_id))
                             .then(|| ev.local_echo_send_handle())
                             .flatten()
                     });
@@ -928,15 +957,11 @@ impl ClientFfi {
             #[cfg(debug_assertions)]
             "send/abort".to_string(),
         );
-        let timeline = {
-            let guard = self.timelines.read();
-            let Some(handle) = guard.get(&room_id) else {
-                return err("no timeline for room");
-            };
-            handle.timeline.clone()
+        let Some(timeline) = self.timeline_holding(&room_id, &txn_id) else {
+            return err("no timeline for room");
         };
         let item_id = TimelineEventItemId::TransactionId(txn_id);
-        match self.block_on_cancellable(async move { timeline.redact(&item_id, None).await }) {
+        match self.block_on_send(async move { timeline.redact(&item_id, None).await }) {
             Some(Ok(_)) => ok(""),
             Some(Err(e)) => err(e.to_string()),
             None => err("cancelled"),
@@ -982,8 +1007,8 @@ impl ClientFfi {
     pub fn send_typing_notice(&self, _room_id: &str, _typing: bool) {}
 
     /// Send `body` as an `m.text` reply to `event_id` in `room_id`. Builds the
-    /// `m.in_reply_to` relation and sends via `room.send()`. Does not require
-    /// `subscribe_room`. Does not add the plain-text fallback body (Tesseract
+    /// `m.in_reply_to` relation and queues it on the room's send queue. Does not
+    /// require `subscribe_room`. Does not add the plain-text fallback body (Tesseract
     /// renders its own quote block).
     #[cfg(not(test))]
     pub fn send_reply(
@@ -1025,7 +1050,7 @@ impl ClientFfi {
         ))));
         set_url_previews(&mut content, parse_url_previews_json(url_previews_json));
         let own_id = client.user_id().map(|u| u.to_owned());
-        match self.block_on_cancellable(async move {
+        match self.block_on_send(async move {
             // Mention the author being replied to, as Element does, so the reply
             // notifies them even when the text has no pill. Our own messages are not mentioned.
             // Bounded: an event outside the local cache is a network fetch, and
@@ -1058,7 +1083,9 @@ impl ClientFfi {
                     .user_ids
                     .insert(author);
             }
-            room.send(content).await
+            // Through the send queue, like any other message: it shows at once,
+            // waits out an outage and can be retried.
+            room.send_queue().send(content.into()).await
         }) {
             Some(Ok(_)) => ok(""),
             Some(Err(e)) => err(e.to_string()),
@@ -1178,9 +1205,7 @@ impl ClientFfi {
             msg.mentions = mentions;
             set_url_previews(&mut msg, parse_url_previews_json(url_previews_json));
             if in_reply_to.is_empty() {
-                return match self
-                    .block_on_cancellable(async move { timeline.send(msg.into()).await })
-                {
+                return match self.block_on_send(async move { timeline.send(msg.into()).await }) {
                     Some(Ok(_)) => ok(""),
                     Some(Err(e)) => err(e.to_string()),
                     None => err("cancelled"),
@@ -1190,9 +1215,9 @@ impl ClientFfi {
                 Ok(id) => id,
                 Err(e) => return err(format!("invalid in_reply_to id: {e}")),
             };
-            return match self.block_on_cancellable(async move {
-                timeline.send_reply(msg.into(), reply_id).await
-            }) {
+            return match self
+                .block_on_send(async move { timeline.send_reply(msg.into(), reply_id).await })
+            {
                 Some(Ok(_)) => ok(""),
                 Some(Err(e)) => err(e.to_string()),
                 None => err("cancelled"),
@@ -1213,7 +1238,7 @@ impl ClientFfi {
         };
         let mut content = build_thread_message_content(body, formatted_body, root, reply_owned);
         set_url_previews(&mut content, parse_url_previews_json(url_previews_json));
-        match self.block_on_cancellable(async move { room.send(content).await }) {
+        match self.block_on_send(async move { room.send(content).await }) {
             Some(Ok(_)) => ok(""),
             Some(Err(e)) => err(e.to_string()),
             None => err("cancelled"),
@@ -1367,8 +1392,13 @@ impl ClientFfi {
             let thread_root = thread_root.to_owned();
             let size = bytes.len();
             let bytes_owned = bytes.to_vec();
-            let result: Option<Result<(), String>> = self.block_on_cancellable(async move {
-                let media = if room.encryption_state().is_encrypted() {
+            let result: Option<Result<(), String>> = self.block_on_send(async move {
+                let media = if room
+                    .latest_encryption_state()
+                    .await
+                    .map_err(|e| e.to_string())?
+                    .is_encrypted()
+                {
                     let mut cur = std::io::Cursor::new(bytes_owned);
                     let file = client
                         .upload_encrypted_file(&mut cur)
@@ -1430,7 +1460,7 @@ impl ClientFfi {
         let data = bytes.to_vec();
         let filename = filename.to_owned();
 
-        match self.block_on_cancellable(do_send_attachment(room, filename, mime, data, config)) {
+        match self.block_on_send(do_send_attachment(room, filename, mime, data, config)) {
             Some(Ok(())) => ok(""),
             Some(Err(e)) => err(e),
             None => err("cancelled"),
@@ -1502,7 +1532,7 @@ impl ClientFfi {
         let data = bytes.to_vec();
         let filename = filename.to_owned();
 
-        match self.block_on_cancellable(do_send_attachment(room, filename, mime, data, config)) {
+        match self.block_on_send(do_send_attachment(room, filename, mime, data, config)) {
             Some(Ok(())) => ok(""),
             Some(Err(e)) => err(e),
             None => err("cancelled"),
@@ -1582,7 +1612,7 @@ impl ClientFfi {
         let data = bytes;
         let filename = filename.to_owned();
 
-        match self.block_on_cancellable(do_send_attachment(room, filename, mime, data, config)) {
+        match self.block_on_send(do_send_attachment(room, filename, mime, data, config)) {
             Some(Ok(())) => ok(""),
             Some(Err(e)) => err(e),
             None => err("cancelled"),
@@ -1685,7 +1715,7 @@ impl ClientFfi {
         let data = bytes;
         let filename = filename.to_owned();
 
-        match self.block_on_cancellable(do_send_attachment(room, filename, mime, data, config)) {
+        match self.block_on_send(do_send_attachment(room, filename, mime, data, config)) {
             Some(Ok(())) => ok(""),
             Some(Err(e)) => err(e),
             None => err("cancelled"),
@@ -1793,7 +1823,12 @@ impl ClientFfi {
                 let (progress, watcher) =
                     begin_upload_progress(&progress_handler, request_id, size);
                 let result: Result<(), String> = async {
-                    let media = if room.encryption_state().is_encrypted() {
+                    let media = if room
+                        .latest_encryption_state()
+                        .await
+                        .map_err(|e| e.to_string())?
+                        .is_encrypted()
+                    {
                         let mut cur = std::io::Cursor::new(bytes.clone());
                         let file = client
                             .upload_encrypted_file(&mut cur)
@@ -2589,7 +2624,7 @@ impl ClientFfi {
             "send/voice".to_string(),
         );
 
-        match self.block_on_cancellable(async move {
+        match self.block_on_send(async move {
             room.send_attachment("voice-message.ogg".to_owned(), &mime, ogg_bytes, config)
                 .await
         }) {
@@ -2794,7 +2829,7 @@ impl ClientFfi {
         let item_id = TimelineEventItemId::EventId(event_id);
         let key = key.to_owned();
 
-        match self.block_on_cancellable(async move { tl.toggle_reaction(&item_id, &key).await }) {
+        match self.block_on_send(async move { tl.toggle_reaction(&item_id, &key).await }) {
             Some(Ok(_)) => ok(""),
             Some(Err(e)) => err(e.to_string()),
             None => err("cancelled"),
@@ -2847,7 +2882,7 @@ impl ClientFfi {
                 let item_id = TimelineEventItemId::EventId(eid);
                 let key = key.to_owned();
                 return match self
-                    .block_on_cancellable(async move { tl.toggle_reaction(&item_id, &key).await })
+                    .block_on_send(async move { tl.toggle_reaction(&item_id, &key).await })
                 {
                     Some(Ok(_)) => ok(""),
                     Some(Err(e)) => err(e.to_string()),
@@ -2860,7 +2895,7 @@ impl ClientFfi {
         let key = key.to_owned();
         let shortcode = shortcode.to_owned();
 
-        match self.block_on_cancellable(async move {
+        match self.block_on_send(async move {
             let mut content = serde_json::json!({
                 "m.relates_to": {
                     "rel_type": "m.annotation",
@@ -3328,9 +3363,7 @@ impl ClientFfi {
             Some(reason.to_owned())
         };
 
-        match self
-            .block_on_cancellable(async move { tl.redact(&item_id, reason_opt.as_deref()).await })
-        {
+        match self.block_on_send(async move { tl.redact(&item_id, reason_opt.as_deref()).await }) {
             Some(Ok(_)) => ok(""),
             Some(Err(e)) => err(e.to_string()),
             None => err("cancelled"),
@@ -3367,9 +3400,7 @@ impl ClientFfi {
             Some(reason.to_owned())
         };
 
-        match self
-            .block_on_cancellable(async move { room.report_content(event_id, reason_opt).await })
-        {
+        match self.block_on_send(async move { room.report_content(event_id, reason_opt).await }) {
             Some(Ok(_)) => ok(""),
             Some(Err(e)) => err(e.to_string()),
             None => err("cancelled"),
@@ -3451,7 +3482,7 @@ impl ClientFfi {
         };
         new_content.mentions = mentions;
         set_url_previews(&mut new_content, parse_url_previews_json(url_previews_json));
-        match self.block_on_cancellable(async move {
+        match self.block_on_send(async move {
             let edit_event = room
                 .make_edit_event(&event_id, EditedContent::RoomMessage(new_content.into()))
                 .await
@@ -3509,7 +3540,7 @@ impl ClientFfi {
                 Some((content, mentions)) => (Some(content.body), content.formatted, mentions),
                 None => (None, None, None),
             };
-        match self.block_on_cancellable(async move {
+        match self.block_on_send(async move {
             let edit_event = room
                 .make_edit_event(
                     &event_id,
@@ -3600,7 +3631,6 @@ impl ClientFfi {
             content.relates_to = Some(Relation::Reply(Reply::new(InReplyTo::new(id))));
         }
 
-        match self.block_on_cancellable(async move { room.send(content).await }) {
             Some(Ok(_)) => ok(""),
             Some(Err(e)) => err(e.to_string()),
             None => err("cancelled"),
@@ -3693,9 +3723,7 @@ impl ClientFfi {
             } else {
                 Thread::without_fallback(root)
             }));
-            return match self
-                .block_on_cancellable(async move { timeline.send(content.into()).await })
-            {
+            return match self.block_on_send(async move { timeline.send(content.into()).await }) {
                 Some(Ok(_)) => ok(""),
                 Some(Err(e)) => err(e.to_string()),
                 None => err("cancelled"),
@@ -3722,7 +3750,7 @@ impl ClientFfi {
                 "is_falling_back": is_falling_back
             }
         });
-        match self.block_on_cancellable(async move { room.send_raw("m.sticker", content).await }) {
+        match self.block_on_send(async move { room.send_raw("m.sticker", content).await }) {
             Some(Ok(_)) => ok(""),
             Some(Err(e)) => err(e.to_string()),
             None => err("cancelled"),

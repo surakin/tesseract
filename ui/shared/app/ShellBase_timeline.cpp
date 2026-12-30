@@ -341,6 +341,13 @@ void ShellBase::flush_pending_fully_read_now_(const std::string& user_id)
         }
         it = pending_fully_read_.erase(it); // the armed timer finds nothing
     }
+    if (user_id.empty())
+    {
+        // Shutting down: a message still waiting for its link preview is only
+        // held here. Get it into the SDK's send queue, which persists it.
+        send_pipeline_.flush();
+        mut_pool_.wait_idle(std::chrono::seconds(2));
+    }
 }
 
 void ShellBase::notify_fully_read_moved_(const std::string& user_id, const std::string& room_id)

@@ -3199,6 +3199,7 @@ void ShellBase::handle_sync_error_impl_(std::string context, std::string user_id
             if (affected->client)
             {
                 affected->client->stop_sync();
+                affected->client->request_stop();
             }
             affected->sync_started = false;
         }

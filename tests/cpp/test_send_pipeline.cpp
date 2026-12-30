@@ -247,3 +247,30 @@ TEST_CASE("SendPipeline stale timer from an earlier burst is ignored", "[send_pi
     h.fire_timers();
     REQUIRE(h.pipeline.is_busy("!a"));
 }
+
+TEST_CASE("SendPipeline::flush sends what is still waiting for a preview, in order",
+          "[send_pipeline]")
+{
+    Harness h;
+    h.pipeline.submit(
+        "!r",
+        []
+        {
+            return std::string{"preview"};
+        },
+        h.recorder("!r", "first"));
+    h.pipeline.submit("!r", {}, h.recorder("!r", "second"));
+    REQUIRE(h.sends.empty()); // both wait on the preview
+
+    h.pipeline.flush();
+    h.drain_sends();
+    CHECK(h.sent == std::vector<std::string>{"!r:first:", "!r:second:"});
+
+    // The preview arriving late sends nothing again.
+    for (auto& p : h.prepares)
+    {
+        p();
+    }
+    h.drain_sends();
+    CHECK(h.sent.size() == 2);
+}

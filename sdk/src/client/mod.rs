@@ -698,6 +698,10 @@ pub struct ClientFfi {
     /// handler. `&self`-compatible unlike `Option::take`, so `request_stop`
     /// itself can stay a shared-borrow method. See `sync.rs::request_stop`.
     pub(super) stop_requested: std::sync::atomic::AtomicBool,
+    /// Set while the account is being torn down, the only time a user's send is
+    /// cancelled. A stopped sync (soft logout, restart after an error) is not
+    /// that: see `block_on_send`.
+    pub(super) teardown: watch::Sender<bool>,
     pub(super) oauth_flow: Option<oauth::PendingFlow>,
     qr_grant: Option<qr_grant::QrGrantHandle>,
     #[cfg(not(test))]
@@ -1483,6 +1487,7 @@ impl ClientFfi {
             stop_tx: None,
             stop_rx: None,
             stop_requested: std::sync::atomic::AtomicBool::new(false),
+            teardown: watch::Sender::new(false),
             oauth_flow: None,
             qr_grant: None,
             #[cfg(not(test))]
@@ -1689,6 +1694,30 @@ impl ClientFfi {
         })
     }
 
+    /// `block_on` for something the user asked to send: cancelled only by
+    /// teardown, because the composer is already cleared and nothing would
+    /// report or restore a message dropped for any other reason.
+    pub(super) fn block_on_send<F: std::future::Future>(&self, fut: F) -> Option<F::Output> {
+        let mut teardown = self.teardown.subscribe();
+        self.rt.block_on(async move {
+            if *teardown.borrow() {
+                return None;
+            }
+            tokio::select! {
+                _ = teardown.changed() => None,
+                v = fut => Some(v),
+            }
+        })
+    }
+
+    pub(super) fn cancel_sends(&self) {
+        self.teardown.send_replace(true);
+    }
+
+    pub(super) fn resume_sends(&self) {
+        self.teardown.send_replace(false);
+    }
+
     #[cfg(test)]
     pub fn new() -> Self {
         Self {
@@ -1698,6 +1727,7 @@ impl ClientFfi {
             stop_tx: None,
             stop_rx: None,
             stop_requested: std::sync::atomic::AtomicBool::new(false),
+            teardown: watch::Sender::new(false),
             oauth_flow: None,
             qr_grant: None,
             media_upload_limit: AtomicU64::new(0),
@@ -4718,6 +4748,23 @@ mod tests {
     #[test]
     fn clamp_notification_counts_clamps_independently() {
         assert_eq!(clamp_notification_counts(1, 4, 2), (1, 2));
+    }
+
+    #[test]
+    fn a_stopped_sync_does_not_cancel_sends() {
+        let mut c = ClientFfi::new();
+        let (tx, rx) = watch::channel(false);
+        c.stop_tx = Some(tx);
+        c.stop_rx = Some(rx);
+        c.stop_sync();
+
+        assert_eq!(c.block_on_cancellable(async { 1 }), None);
+        assert_eq!(c.block_on_send(async { 1 }), Some(1));
+        // Teardown does cancel them, until sync starts again.
+        c.cancel_sends();
+        assert_eq!(c.block_on_send(async { 1 }), None);
+        c.resume_sends();
+        assert_eq!(c.block_on_send(async { 1 }), Some(1));
     }
 
     #[test]

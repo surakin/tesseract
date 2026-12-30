@@ -768,3 +768,11 @@ TEST_CASE("retargeting resets per-room caches and refreshes send busy", "[roompa
     f.pane().retarget("!other:x");
     CHECK(f.pane().room_id() == "!other:x");
 }
+
+TEST_CASE("a reply that fails to send puts its text back", "[roompane][compose]")
+{
+    RpFx f;
+    f.view->on_send_reply("$e", "answer");
+    f.s.pump();
+    CHECK(f.view->compose_bar()->current_text() == "answer");
+}

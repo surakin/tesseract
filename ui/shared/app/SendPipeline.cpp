@@ -67,6 +67,18 @@ void SendPipeline::submit(const std::string& room_id, Prepare prepare, Send send
         });
 }
 
+void SendPipeline::flush()
+{
+    for (auto& [room_id, room] : rooms_)
+    {
+        for (auto& e : room.queue)
+        {
+            e.ready = true;
+        }
+        pump_(room_id);
+    }
+}
+
 void SendPipeline::on_prepared_(const std::string& room_id, std::uint64_t id, std::string prepared)
 {
     auto it = rooms_.find(room_id);

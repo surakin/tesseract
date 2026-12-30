@@ -170,7 +170,7 @@ impl ClientFfi {
         };
         let content = make(event_id);
         let _in_flight = self.in_flight_guard(format!("poll/{room_id}"));
-        match self.block_on_cancellable(async move { tl.send(content).await }) {
+        match self.block_on_send(async move { tl.send(content).await }) {
             Some(Ok(_)) => ok(""),
             Some(Err(e)) => err(e.to_string()),
             None => err("cancelled"),

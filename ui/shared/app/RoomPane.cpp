@@ -2167,16 +2167,19 @@ void RoomPane::wire_room_view_()
         auto sess = session_();
         auto rid = room_id_;
         auto root = thread_root_;
-        shell_->submit_room_send_(sess, rid, msg.body,
-                                  [sess, rid, root, msg](const std::string& previews) mutable
-                                  {
-                                      if (!sess || !sess->client)
-                                      {
-                                          return;
-                                      }
-                                      sess->client->send_thread_message(
-                                          rid, root, msg.body, msg.formatted_body, previews);
-                                  });
+        shell_->submit_room_send_(
+            sess, rid, msg.body,
+            [shell = shell_, sess, rid, root, msg, body](const std::string& previews) mutable
+            {
+                if (!sess || !sess->client)
+                {
+                    return;
+                }
+                shell->report_unsent_message_(sess->user_id, rid, body,
+                                              sess->client->send_thread_message(rid, root, msg.body,
+                                                                                msg.formatted_body,
+                                                                                previews));
+            });
         if (auto* ta = compose_text_area_())
         {
             ta->set_text("");
@@ -2196,14 +2199,17 @@ void RoomPane::wire_room_view_()
         auto root = thread_root_;
         shell_->submit_room_send_(
             sess, rid, msg.body,
-            [sess, rid, root, reply_id, msg](const std::string& previews) mutable
+            [shell = shell_, sess, rid, root, reply_id, msg,
+             body](const std::string& previews) mutable
             {
                 if (!sess || !sess->client)
                 {
                     return;
                 }
-                sess->client->send_thread_reply(rid, root, reply_id, msg.body, msg.formatted_body,
-                                                previews);
+                shell->report_unsent_message_(
+                    sess->user_id, rid, body,
+                    sess->client->send_thread_reply(rid, root, reply_id, msg.body,
+                                                    msg.formatted_body, previews));
             });
         if (auto* ta = compose_text_area_())
         {
@@ -3511,7 +3517,7 @@ void RoomPane::send_reply_(const std::string& reply_event_id, const std::string&
     auto msg = draft_outgoing_message_(body);
     shell_->submit_room_send_(
         sess, rid, msg.body,
-        [this, sess, rid, reply_id, msg,
+        [this, sess, rid, reply_id, msg, body,
          ui = ui_poster(shell_poster(shell_))](const std::string& previews) mutable
         {
             if (!ui.owner_alive()) // owner gone before the job started
@@ -3522,18 +3528,9 @@ void RoomPane::send_reply_(const std::string& reply_event_id, const std::string&
             {
                 return;
             }
-            auto res =
-                sess->client->send_reply(rid, reply_id, msg.body, msg.formatted_body, previews);
-            if (res)
-            {
-                return;
-            }
-            ui(
-                [this, message = res.message]() mutable
-                {
-                    shell_show_status_message_(
-                        tk::trf(tk::tr("Send reply failed: {0}"), {message}));
-                });
+            shell_->report_unsent_message_(
+                sess->user_id, rid, body,
+                sess->client->send_reply(rid, reply_id, msg.body, msg.formatted_body, previews));
         });
 }
 

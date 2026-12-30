@@ -303,6 +303,7 @@ impl ClientFfi {
         // which runs its own on the same connection.
         self.stop_encryption_sync();
 
+        self.resume_sends();
         let (stop_tx, stop_rx) = watch::channel(false);
         let stop_tx_auth = stop_tx.clone();
         self.stop_rx = Some(stop_rx.clone());
@@ -1428,6 +1429,13 @@ impl ClientFfi {
     /// while the C++ `EventHandler` is still alive, ensures the most recent
     /// refresh token is always persisted on clean shutdown.
     pub fn request_stop(&self) {
+        self.cancel_sends();
+        self.signal_sync_stop();
+    }
+
+    /// The part of `request_stop` that `stop_sync` needs too: it ends syncing
+    /// without giving up on messages being sent.
+    fn signal_sync_stop(&self) {
         if self
             .stop_requested
             .swap(true, std::sync::atomic::Ordering::AcqRel)
@@ -1450,7 +1458,7 @@ impl ClientFfi {
     }
 
     pub fn stop_sync(&mut self) {
-        self.request_stop();
+        self.signal_sync_stop();
         self.stop_encryption_sync();
         // Detach the handler so a sync-task callback that fires after this
         // point (tokio abort only *requests* cancellation) observes a null
