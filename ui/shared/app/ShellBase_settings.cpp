@@ -1574,6 +1574,7 @@ void ShellBase::ensure_history_export_controller_()
             creq.zip_output = req.zip_output;
             creq.stop_at_ts_ms = req.stop_at_ts_ms;
             creq.resume_from_event_id = req.resume_from_event_id;
+            creq.resume_out_path = req.resume_out_path;
             history_export_controller_->begin(std::move(creq));
         };
         dlg->on_go_to_other_export = [this](std::string room_id)

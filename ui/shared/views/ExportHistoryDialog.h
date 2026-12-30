@@ -46,6 +46,7 @@ public:
         // Oldest event to include, Unix ms. 0 = all history.
         std::uint64_t stop_at_ts_ms = 0;
         std::string resume_from_event_id; // non-empty when resuming
+        std::string resume_out_path;      // the folder the resumed run used
     };
 
     ExportHistoryDialog();

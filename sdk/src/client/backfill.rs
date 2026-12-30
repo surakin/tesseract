@@ -1366,7 +1366,7 @@ pub(super) fn open_app_cache_db(data_dir: &std::path::Path) -> Option<rusqlite::
     .ok()?;
     conn.execute_batch(super::history_export::store::CREATE_TABLE_SQL)
         .ok()?;
-    super::history_export::store::ensure_stop_at_ts_column(&conn).ok()?;
+    super::history_export::store::ensure_checkpoint_columns(&conn).ok()?;
     ensure_bridge_status_columns(&conn).ok()?;
     conn.execute_batch(super::room_media_store::CREATE_TABLE_SQL)
         .ok()?;
@@ -1394,7 +1394,7 @@ fn reset_backfill_ts_once(conn: &rusqlite::Connection) {
 /// room is bridged to instead of a generic "Bridged" label, and `cap_threads`
 /// (one nullable column per bridge capability, NULL = not fetched yet) after
 /// that. Same
-/// check-then-`ALTER TABLE` shape as `ensure_stop_at_ts_column` in
+/// check-then-`ALTER TABLE` shape as `ensure_checkpoint_columns` in
 /// `history_export::store`, since `ALTER TABLE ADD COLUMN` errors on a column
 /// that already exists.
 fn ensure_bridge_status_columns(conn: &rusqlite::Connection) -> rusqlite::Result<()> {

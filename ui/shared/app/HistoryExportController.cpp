@@ -82,6 +82,21 @@ std::string HistoryExportController::suggested_folder_name(const Request& req)
     return sanitized + "-history";
 }
 
+std::string HistoryExportController::export_dir_for(const std::string& chosen,
+                                                    const std::string& suggested)
+{
+    namespace fs = std::filesystem;
+    const fs::path dir(reinterpret_cast<const char8_t*>(chosen.c_str()));
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec) || fs::is_empty(dir, ec) || ec)
+    {
+        return chosen;
+    }
+    const fs::path inside = dir / reinterpret_cast<const char8_t*>(suggested.c_str());
+    const std::u8string out = inside.u8string();
+    return std::string(out.begin(), out.end());
+}
+
 // Fixed-order label templates for room-history export prose. Order MUST
 // match `history_export::labels::ExportLabel` on the Rust side exactly —
 // Rust only substitutes `{0}`/`{1}` placeholders in these; it never
@@ -138,7 +153,7 @@ std::vector<std::string> HistoryExportController::build_labels()
 
 void HistoryExportController::begin(Request req)
 {
-    if (!show_save_folder_dialog || active_)
+    if ((!show_save_folder_dialog && req.resume_out_path.empty()) || active_)
     {
         return;
     }
@@ -146,69 +161,77 @@ void HistoryExportController::begin(Request req)
     // Evaluated before `req` is moved into the lambda: argument evaluation order
     // is unspecified.
     std::string suggested_name = suggested_folder_name(req);
-    show_save_folder_dialog(
-        std::move(suggested_name),
-        guarded(
-            [this, req = std::move(req)](std::string path) mutable
+    const std::string resume_path = req.resume_out_path;
+    auto start = guarded(
+        [this, req = std::move(req), suggested_name,
+         resuming = !resume_path.empty()](std::string path) mutable
+        {
+            if (path.empty())
             {
-                if (path.empty())
+                return;
+            }
+
+            tesseract::RoomExportOptions options;
+            // A resumed export already has its folder.
+            options.out_path = resuming ? path : export_dir_for(path, suggested_name);
+            options.format = extension_for(req.format);
+            options.include_images = req.include_images && req.format == Format::Html;
+            options.zip_output = req.zip_output;
+            options.stop_at_ts_ms = req.stop_at_ts_ms;
+            options.labels = build_labels();
+            options.resume_from_event_id = req.resume_from_event_id;
+
+            const std::uint64_t request_id = ++next_request_id_;
+            active_ = true;
+            active_request_id_ = request_id;
+            active_room_id_ = req.room_id;
+            active_out_path_ = path;
+            last_progress_ = tesseract::RoomExportProgress{};
+
+            if (on_started)
+            {
+                on_started(req.room_id, path);
+            }
+
+            auto* c = client_;
+            auto owner = client_owner_;
+            // A "fresh" request (no explicit resume point) must not
+            // silently resume from a stale checkpoint — Rust's
+            // start_room_export_async auto-matches any existing
+            // checkpoint by (room_id, format, out_path) regardless of
+            // caller intent, so the dialog's "Start new export" choice
+            // (which only changes local UI state, see
+            // ExportHistoryDialog::start_new_btn_) would otherwise
+            // inherit an old, unrelated run's events_written/
+            // oldest_ts_ms baseline. Clearing first, in the same
+            // async call, guarantees this happens before Rust's own
+            // checkpoint lookup — no race between a separate clear
+            // call and the start call landing on different threads.
+            const bool is_fresh_request = options.resume_from_event_id.empty();
+            run_async_(
+                [c, owner, request_id, room_id = req.room_id, options = std::move(options),
+                 is_fresh_request, alive = weak_flag()]() mutable
                 {
-                    return;
-                }
-
-                tesseract::RoomExportOptions options;
-                options.out_path = path;
-                options.format = extension_for(req.format);
-                options.include_images = req.include_images && req.format == Format::Html;
-                options.zip_output = req.zip_output;
-                options.stop_at_ts_ms = req.stop_at_ts_ms;
-                options.labels = build_labels();
-                options.resume_from_event_id = req.resume_from_event_id;
-
-                const std::uint64_t request_id = ++next_request_id_;
-                active_ = true;
-                active_request_id_ = request_id;
-                active_room_id_ = req.room_id;
-                active_out_path_ = path;
-                last_progress_ = tesseract::RoomExportProgress{};
-
-                if (on_started)
-                {
-                    on_started(req.room_id, path);
-                }
-
-                auto* c = client_;
-                auto owner = client_owner_;
-                // A "fresh" request (no explicit resume point) must not
-                // silently resume from a stale checkpoint — Rust's
-                // start_room_export_async auto-matches any existing
-                // checkpoint by (room_id, format, out_path) regardless of
-                // caller intent, so the dialog's "Start new export" choice
-                // (which only changes local UI state, see
-                // ExportHistoryDialog::start_new_btn_) would otherwise
-                // inherit an old, unrelated run's events_written/
-                // oldest_ts_ms baseline. Clearing first, in the same
-                // async call, guarantees this happens before Rust's own
-                // checkpoint lookup — no race between a separate clear
-                // call and the start call landing on different threads.
-                const bool is_fresh_request = options.resume_from_event_id.empty();
-                run_async_(
-                    [c, owner, request_id, room_id = req.room_id, options = std::move(options),
-                     is_fresh_request, alive = weak_flag()]() mutable
+                    // Controller gone before the job started (e.g. its
+                    // account logged out): nothing would receive progress.
+                    if (!c || alive.expired())
                     {
-                        // Controller gone before the job started (e.g. its
-                        // account logged out): nothing would receive progress.
-                        if (!c || alive.expired())
-                        {
-                            return;
-                        }
-                        if (is_fresh_request)
-                        {
-                            c->clear_room_export_checkpoint(room_id);
-                        }
-                        c->start_room_export_async(request_id, room_id, options);
-                    });
-            }));
+                        return;
+                    }
+                    if (is_fresh_request)
+                    {
+                        c->clear_room_export_checkpoint(room_id);
+                    }
+                    c->start_room_export_async(request_id, room_id, options);
+                });
+        });
+    // A resume carries on in the folder the earlier run used.
+    if (!resume_path.empty())
+    {
+        start(resume_path);
+        return;
+    }
+    show_save_folder_dialog(std::move(suggested_name), std::move(start));
 }
 
 void HistoryExportController::cancel()

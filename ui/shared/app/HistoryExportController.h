@@ -44,6 +44,8 @@ public:
         std::uint64_t stop_at_ts_ms = 0;
         /// Non-empty when resuming a prior checkpoint (its `oldest_event_id`).
         std::string resume_from_event_id;
+        /// The folder that run used; a resume doesn't ask for one.
+        std::string resume_out_path;
     };
 
     HistoryExportController(tesseract::Client* client,
@@ -121,6 +123,10 @@ public:
     // ThreadPanelController::compute_transition for the same pattern).
     static std::vector<std::string> build_labels();
     static std::string suggested_folder_name(const Request& req);
+    // Where to export when the user picked `chosen` (UTF-8): the folder itself
+    // if it is empty or new, else a `suggested` folder inside it, so nothing
+    // lands among or beside the files already there.
+    static std::string export_dir_for(const std::string& chosen, const std::string& suggested);
     static std::string extension_for(Format format);
 
 private:

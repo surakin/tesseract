@@ -130,6 +130,8 @@ TEST_CASE("ExportHistoryDialog resume checkpoint offers resume or start over",
     cp.room_id = "!r:x";
     cp.oldest_event_id = "$old";
     cp.events_written = 42;
+    cp.format = "txt";
+    cp.out_path = "/tmp/earlier";
     s.dlg->set_resume_checkpoint(cp);
     s.run();
     CHECK(s.dlg->access_description().find("42") != std::string::npos);
@@ -142,6 +144,9 @@ TEST_CASE("ExportHistoryDialog resume checkpoint offers resume or start over",
     };
     REQUIRE(vt::press(*s.dlg, "Resume export"));
     CHECK(got.resume_from_event_id == "$old");
+    // Resuming carries on where, and as, the interrupted export was writing.
+    CHECK(got.format == ExportHistoryDialog::Format::Text);
+    CHECK(got.resume_out_path == "/tmp/earlier");
 
     REQUIRE(vt::press(*s.dlg, "Start new export"));
     s.run();

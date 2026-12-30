@@ -29,6 +29,9 @@ pub(super) struct Checkpoint {
     /// history). Persisted so a resumed export silently reapplies the same
     /// bound instead of drifting forward from a freshly recomputed "now".
     pub stop_at_ts_ms: u64,
+    /// Thread roots already written with their replies. A resumed export
+    /// must not write them again.
+    pub written_roots: Vec<String>,
 }
 
 /// Adds the `room_export_progress` table to an already-open app-cache
@@ -45,26 +48,31 @@ pub(crate) const CREATE_TABLE_SQL: &str = "
         events_written   INTEGER NOT NULL,
         segments_written INTEGER NOT NULL,
         updated_at_secs  INTEGER NOT NULL,
-        stop_at_ts_ms    INTEGER NOT NULL DEFAULT 0
+        stop_at_ts_ms    INTEGER NOT NULL DEFAULT 0,
+        written_roots    TEXT    NOT NULL DEFAULT ''
     );";
 
-/// Migration for DBs created before the time-range cutoff was persisted:
-/// adds the `stop_at_ts_ms` column to `room_export_progress` if it isn't
-/// already there. Mirrors `search::ensure_thread_root_column`'s
-/// check-then-`ALTER TABLE` shape, since `ALTER TABLE ADD COLUMN` errors on
-/// a column that already exists.
-pub(crate) fn ensure_stop_at_ts_column(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+/// Migration for DBs created before a column of `room_export_progress` was
+/// added. Mirrors `search::ensure_thread_root_column`'s check-then-`ALTER
+/// TABLE` shape, since `ALTER TABLE ADD COLUMN` errors on a column that
+/// already exists.
+pub(crate) fn ensure_checkpoint_columns(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     let mut stmt = conn.prepare("PRAGMA table_info(room_export_progress)")?;
-    let has_column = stmt
+    let existing: Vec<String> = stmt
         .query_map([], |row| row.get::<_, String>(1))?
         .filter_map(Result::ok)
-        .any(|name| name == "stop_at_ts_ms");
+        .collect();
     drop(stmt);
-    if !has_column {
-        conn.execute(
-            "ALTER TABLE room_export_progress ADD COLUMN stop_at_ts_ms INTEGER NOT NULL DEFAULT 0",
-            [],
-        )?;
+    for (name, definition) in [
+        ("stop_at_ts_ms", "INTEGER NOT NULL DEFAULT 0"),
+        ("written_roots", "TEXT NOT NULL DEFAULT ''"),
+    ] {
+        if !existing.iter().any(|column| column == name) {
+            conn.execute(
+                &format!("ALTER TABLE room_export_progress ADD COLUMN {name} {definition}"),
+                [],
+            )?;
+        }
     }
     Ok(())
 }
@@ -78,7 +86,7 @@ pub(super) const PRUNE_STALE_SQL: &str =
 pub(super) fn query_checkpoint(conn: &rusqlite::Connection, room_id: &str) -> Option<Checkpoint> {
     conn.query_row(
         "SELECT room_id, out_path, format, oldest_event_id, oldest_ts_ms, \
-                events_written, segments_written, updated_at_secs, stop_at_ts_ms \
+                events_written, segments_written, updated_at_secs, stop_at_ts_ms, written_roots \
          FROM room_export_progress WHERE room_id = ?1",
         [room_id],
         |row| {
@@ -92,6 +100,11 @@ pub(super) fn query_checkpoint(conn: &rusqlite::Connection, room_id: &str) -> Op
                 segments_written: row.get::<_, i64>(6)? as u32,
                 updated_at_secs: row.get(7)?,
                 stop_at_ts_ms: row.get::<_, i64>(8)? as u64,
+                written_roots: row
+                    .get::<_, String>(9)?
+                    .lines()
+                    .map(str::to_owned)
+                    .collect(),
             })
         },
     )
@@ -102,8 +115,8 @@ pub(super) fn upsert_checkpoint(conn: &rusqlite::Connection, cp: &Checkpoint) {
     let _ = conn.execute(
         "INSERT OR REPLACE INTO room_export_progress \
          (room_id, out_path, format, oldest_event_id, oldest_ts_ms, \
-          events_written, segments_written, updated_at_secs, stop_at_ts_ms) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+          events_written, segments_written, updated_at_secs, stop_at_ts_ms, written_roots) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
         rusqlite::params![
             cp.room_id,
             cp.out_path,
@@ -114,6 +127,7 @@ pub(super) fn upsert_checkpoint(conn: &rusqlite::Connection, cp: &Checkpoint) {
             cp.segments_written as i64,
             cp.updated_at_secs,
             cp.stop_at_ts_ms as i64,
+            cp.written_roots.join("\n"),
         ],
     );
 }
@@ -151,6 +165,7 @@ mod tests {
             segments_written: 1,
             updated_at_secs: 1_700_000_000,
             stop_at_ts_ms: 0,
+            written_roots: vec!["$root_a".to_string(), "$root_b".to_string()],
         }
     }
 
@@ -234,7 +249,7 @@ mod tests {
     }
 
     #[test]
-    fn ensure_stop_at_ts_column_migrates_a_pre_existing_table() {
+    fn ensure_checkpoint_columns_migrates_a_pre_existing_table() {
         let conn = Connection::open_in_memory().unwrap();
         // Pre-migration schema: no `stop_at_ts_ms` column at all.
         conn.execute_batch(
@@ -259,12 +274,14 @@ mod tests {
         )
         .unwrap();
 
-        ensure_stop_at_ts_column(&conn).expect("migration must add stop_at_ts_ms without erroring");
+        ensure_checkpoint_columns(&conn)
+            .expect("migration must add stop_at_ts_ms without erroring");
 
         let loaded = query_checkpoint(&conn, "!old:example.org").unwrap();
         assert_eq!(loaded.stop_at_ts_ms, 0);
+        assert!(loaded.written_roots.is_empty());
 
         // Running it again on an already-migrated table must not error.
-        ensure_stop_at_ts_column(&conn).expect("re-running the migration must be a no-op");
+        ensure_checkpoint_columns(&conn).expect("re-running the migration must be a no-op");
     }
 }

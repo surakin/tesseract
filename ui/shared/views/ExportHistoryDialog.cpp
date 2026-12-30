@@ -58,10 +58,11 @@ ExportHistoryDialog::ExportHistoryDialog()
         {
             Request req;
             req.room_id = room_id_;
-            req.format = format_;
-            req.include_images = include_images_ && format_ == Format::Html;
+            req.format = checkpoint_.format == "txt" ? Format::Text : Format::Html;
+            req.include_images = include_images_ && req.format == Format::Html;
             req.zip_output = zip_output_;
             req.resume_from_event_id = checkpoint_.oldest_event_id;
+            req.resume_out_path = checkpoint_.out_path;
             if (on_export_requested)
             {
                 on_export_requested(req);

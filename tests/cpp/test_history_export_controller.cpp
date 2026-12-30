@@ -1,4 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
+
+#include <filesystem>
+#include <fstream>
 #include "app/HistoryExportController.h"
 #include <functional>
 #include <string>
@@ -389,4 +392,50 @@ TEST_CASE("HistoryExportController: set_client to another client abandons the ac
     // The old export's late completion must not reach the UI again.
     ctrl.handle_complete(1, true, false, true, "/tmp/export/history.html", 42, 1234, "");
     CHECK(finished_count == 1);
+}
+
+TEST_CASE("HistoryExportController resumes into the earlier folder without asking",
+          "[history_export]")
+{
+    auto inline_run = [](std::function<void()> f)
+    {
+        f();
+    };
+    HistoryExportController ctrl(nullptr, inline_run, inline_run);
+    int dialog_calls = 0;
+    ctrl.show_save_folder_dialog = [&](std::string, std::function<void(std::string)>)
+    {
+        ++dialog_calls;
+    };
+    std::string started_path;
+    ctrl.on_started = [&](const std::string&, const std::string& path)
+    {
+        started_path = path;
+    };
+
+    HistoryExportController::Request req;
+    req.room_id = "!room:example.org";
+    req.resume_from_event_id = "$old";
+    req.resume_out_path = "/tmp/earlier";
+    ctrl.begin(req);
+
+    CHECK(dialog_calls == 0);
+    CHECK(started_path == "/tmp/earlier");
+}
+
+TEST_CASE("HistoryExportController: a used folder gets the export in a subfolder of it",
+          "[history_export]")
+{
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / "tesseract-export-dir-test";
+    std::error_code ec;
+    fs::remove_all(dir, ec);
+    fs::create_directories(dir);
+
+    const std::string chosen = dir.string();
+    CHECK(HistoryExportController::export_dir_for(chosen, "Room-history") == chosen);
+    std::ofstream(dir / "something") << "x";
+    CHECK(fs::path(HistoryExportController::export_dir_for(chosen, "Room-history")) ==
+          dir / "Room-history");
+    fs::remove_all(dir, ec);
 }

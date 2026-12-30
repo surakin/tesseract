@@ -17,6 +17,12 @@ fn segment_path(dir: &Path, index: u32) -> PathBuf {
     dir.join(format!("segment_{index:06}.part"))
 }
 
+/// Whether an earlier run's `count` segments are all still on disk. A resume
+/// only walks older history, so without them the newer part would be lost.
+pub(super) fn all_segments_present(dir: &Path, count: u32) -> bool {
+    (0..count).all(|i| segment_path(dir, i).is_file())
+}
+
 /// Accumulates one export run's segment files under `dir` (a private
 /// subdirectory the caller creates alongside the final output path).
 pub(super) struct SegmentWriter {
@@ -44,10 +50,8 @@ impl SegmentWriter {
     /// Resumes into an existing segment directory, preserving
     /// `existing_segment_count` previously finished segments (`segment_0`
     /// through `segment_{n-1}`) so a resumed export's final concatenation
-    /// still includes them. Missing files are skipped with a warning rather
-    /// than failing the resume outright — losing one window's worth of
-    /// already-fetched history is recoverable (the window gets re-walked),
-    /// refusing to resume at all is not friendlier to the user.
+    /// still includes them. Check `all_segments_present` first: nothing walks a
+    /// missing segment's events again.
     pub(super) fn resume(dir: &Path, existing_segment_count: u32) -> io::Result<Self> {
         crate::private_fs::create_dir_all(dir)?;
         let mut finished = Vec::new();
@@ -248,6 +252,19 @@ mod tests {
         assert_eq!(resumed.finished.len(), 0);
         assert_eq!(resumed.segments_written(), 2);
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_resume_needs_every_earlier_segment() {
+        let dir = unique_test_dir("complete");
+        let mut w = SegmentWriter::create(&dir).unwrap();
+        w.begin_segment().unwrap();
+        w.write("x\n").unwrap();
+        w.finish_segment().unwrap();
+        assert!(all_segments_present(&dir, 1));
+        assert!(!all_segments_present(&dir, 2));
+        w.cleanup().unwrap();
+        assert!(!all_segments_present(&dir, 1));
     }
 
     #[test]

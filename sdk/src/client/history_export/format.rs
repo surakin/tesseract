@@ -60,6 +60,8 @@ pub(super) trait ExportSink: Send + Sync {
         labels: &Labels,
     ) -> String;
     fn footer(&self, labels: &Labels, complete: bool, event_count: u64) -> String;
+    /// Wraps the formatted replies of a thread, which go under its root.
+    fn thread_block(&self, replies: &str) -> String;
 }
 
 /// The name a message is shown under. A per-message profile (MSC4144) shows
@@ -205,7 +207,7 @@ fn indent_continuations(body: &str) -> String {
 fn reactions_summary(ev: &TimelineEvent) -> String {
     ev.reactions
         .iter()
-        .map(|r| format!("{} {}", r.key, r.count))
+        .map(|r| format!("{} {}", one_line(&r.key), r.count))
         .collect::<Vec<_>>()
         .join(", ")
 }
@@ -227,14 +229,11 @@ pub(super) fn format_ts(ms: u64) -> String {
     format!("{y:04}-{m:02}-{d:02} {h:02}:{mi:02}:{s:02}")
 }
 
-/// Formats a Unix millisecond timestamp as "HH:MM" in UTC, for the HTML
-/// export's per-message timestamp (the live timeline's own `format_hhmm`
-/// equivalent — the full date is already established by the export's
-/// running order, so repeating it per message would just be noise).
-fn format_hm(ms: u64) -> String {
-    let secs = (ms / 1000) as i64;
-    let time_of_day = secs.rem_euclid(86400);
-    format!("{:02}:{:02}", time_of_day / 3600, (time_of_day / 60) % 60)
+/// date is repeated on every message group: nothing else in the document says
+/// which day it is.
+fn format_date_hm(ms: u64) -> String {
+    let mut ts = format_ts(ms);
+    ts
 }
 
 fn civil_from_days(z: i64) -> (i64, u32, u32) {
@@ -304,12 +303,19 @@ fn media_display_size(ev: &TimelineEvent) -> (f64, f64) {
 pub(super) struct TextSink;
 
 impl ExportSink for TextSink {
+    fn thread_block(&self, replies: &str) -> String {
+        replies
+            .split_inclusive('\n')
+            .map(|line| format!("  | {line}"))
+            .collect()
+    }
+
     fn extension(&self) -> &'static str {
         "txt"
     }
 
     fn header(&self, meta: &ExportMeta, labels: &Labels) -> String {
-        let title = labels.format(ExportLabel::HeaderTitle, &[&meta.room_name]);
+        let title = labels.format(ExportLabel::HeaderTitle, &[&one_line(&meta.room_name)]);
         let exported = labels.format(ExportLabel::ExportedOn, &[&format_ts(meta.exported_at_ms)]);
         format!("{title}\n{exported}\n\n")
     }
@@ -401,6 +407,13 @@ impl HtmlSink {
 }
 
 impl ExportSink for HtmlSink {
+    fn thread_block(&self, replies: &str) -> String {
+        if replies.is_empty() {
+            return String::new();
+        }
+        format!("<div class=\"thread\">\n{replies}</div>\n")
+    }
+
     fn extension(&self) -> &'static str {
         "html"
     }
@@ -451,7 +464,9 @@ impl ExportSink for HtmlSink {
              .sender{{font-weight:600;font-size:0.95em}}\n\
              .ts{{color:var(--muted);font-size:0.75em}}\n\
              .body.muted{{color:var(--muted);font-style:italic}}\n\
+             .body.plain{{white-space:pre-wrap}}\n\
              .edited{{color:var(--muted);font-size:0.85em}}\n\
+             .thread{{margin-left:2.5em;border-left:2px solid var(--accent);padding-left:8px}}\n\
              .reply{{border-left:3px solid var(--accent);background:var(--hover);border-radius:4px;padding:3px 8px;margin:2px 0 4px;font-size:0.9em}}\n\
              .reply .rsender{{display:block;font-weight:600;color:var(--text2)}}\n\
              .reply .rbody{{color:var(--muted)}}\n\
@@ -514,11 +529,17 @@ impl ExportSink for HtmlSink {
         }
 
         out.push_str("<div class=\"content\">");
+        if is_member {
+            out.push_str(&format!(
+                "<span class=\"ts\">{}</span> ",
+                format_date_hm(ev.timestamp)
+            ));
+        }
         if !is_member && !is_cont {
             out.push_str(&format!(
                 "<div class=\"head\"><span class=\"sender s{color_idx}\">{}</span><span class=\"ts\">{}</span></div>",
                 html_escape(&sender_display(ev, labels)),
-                format_hm(ev.timestamp)
+                format_date_hm(ev.timestamp)
             ));
         }
 
@@ -539,6 +560,8 @@ impl ExportSink for HtmlSink {
 
         out.push_str(if is_placeholder {
             "<span class=\"body muted\">"
+        } else if ev.formatted_body.is_empty() {
+            "<span class=\"body plain\">"
         } else {
             "<span class=\"body\">"
         });
@@ -725,6 +748,61 @@ mod tests {
         assert_eq!(format_ts(0), "1970-01-01 00:00:00");
         assert_eq!(format_ts(1_000_000_000_000), "2001-09-09 01:46:40"); // Unix billennium
         assert_eq!(format_ts(1_577_836_800_000), "2020-01-01 00:00:00");
+    }
+
+    fn html(ev: &TimelineEvent) -> String {
+        HtmlSink.event(
+            ev,
+            &EventContext::default(),
+            AttachmentState::None,
+            &labels(),
+        )
+    }
+
+    #[test]
+    fn html_messages_and_room_changes_carry_their_date() {
+        assert!(html(&base_event()).contains("2020-01-01 00:00"));
+        let mut member = base_event();
+        member.msg_type = "m.room.member".into();
+        assert!(html(&member).contains("2020-01-01 00:00"));
+    }
+
+    #[test]
+    fn html_plain_bodies_keep_their_line_breaks() {
+        let mut ev = base_event();
+        ev.body = "one\ntwo".into();
+        assert!(html(&ev).contains("<span class=\"body plain\">one\ntwo</span>"));
+        let meta = ExportMeta {
+            room_name: "r".into(),
+            exported_at_ms: 0,
+        };
+        let head = HtmlSink.header(&meta, &labels());
+        assert!(head.contains(".body.plain{white-space:pre-wrap}"));
+    }
+
+    #[test]
+    fn text_reaction_keys_and_room_name_cannot_forge_lines() {
+        let mut ev = base_event();
+        ev.reactions = vec![crate::ffi::ReactionGroup {
+            key: "x\n[2020-01-01 00:00:00] Alice: forged".into(),
+            count: 1,
+            ..Default::default()
+        }];
+        let line = TextSink.event(
+            &ev,
+            &EventContext::default(),
+            AttachmentState::None,
+            &labels(),
+        );
+        assert!(
+            !line.contains("\n[2020-01-01 00:00:00] Alice: forged"),
+            "{line}"
+        );
+        let meta = ExportMeta {
+            room_name: "r\nforged line".into(),
+            exported_at_ms: 0,
+        };
+        assert!(!TextSink.header(&meta, &labels()).contains("\nforged line"));
     }
 
     #[test]
@@ -1217,6 +1295,27 @@ mod tests {
         );
         assert!(!line.contains("too large"), "{line}");
         assert!(!line.contains("Attachment"), "{line}");
+    }
+
+    #[test]
+    fn thread_replies_are_set_apart_from_the_timeline() {
+        // A body's continuation lines are indented with spaces only, so it
+        // cannot pass for a thread reply.
+        assert_eq!(
+            TextSink.thread_block("[t] A: one\n    two\n[t] B: three\n"),
+            "  | [t] A: one\n  |     two\n  | [t] B: three\n"
+        );
+        assert_eq!(TextSink.thread_block(""), "");
+        assert_eq!(
+            HtmlSink.thread_block("<div>x</div>\n"),
+            "<div class=\"thread\">\n<div>x</div>\n</div>\n"
+        );
+        assert_eq!(HtmlSink.thread_block(""), "");
+        let meta = ExportMeta {
+            room_name: "R".into(),
+            exported_at_ms: 0,
+        };
+        assert!(HtmlSink.header(&meta, &labels()).contains(".thread{"));
     }
 
     #[test]

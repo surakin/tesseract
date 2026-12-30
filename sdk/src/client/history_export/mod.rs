@@ -62,6 +62,9 @@ pub(super) mod store;
 mod zip;
 
 use super::ClientFfi;
+use matrix_sdk::ruma::serde::Raw;
+#[cfg(test)]
+use matrix_sdk::ruma::OwnedEventId;
 
 #[cfg(not(test))]
 use crate::ffi::{RoomExportCheckpointFfi, RoomExportOptionsFfi, RoomExportProgressFfi};
@@ -73,7 +76,7 @@ use images::{ImageDescriptor, ImageOutcome};
 #[cfg(not(test))]
 use labels::Labels;
 #[cfg(not(test))]
-use segments::SegmentWriter;
+use segments::{all_segments_present, SegmentWriter};
 
 #[cfg(not(test))]
 use matrix_sdk::{
@@ -493,6 +496,51 @@ async fn resolve_newest_event(
         .map_err(|e| e.to_string())
 }
 
+/// The first event that is not a thread reply. A walk focused on a reply would
+/// cover only its thread.
+fn newest_unthreaded<'a>(
+    events: impl Iterator<Item = &'a Raw<matrix_sdk::ruma::events::AnySyncTimelineEvent>>,
+) -> Option<OwnedEventId> {
+    events
+        .filter(|raw| {
+            raw.get_field::<serde_json::Value>("content")
+                .ok()
+                .flatten()
+                .is_none_or(|c| c["m.relates_to"]["rel_type"] != "m.thread")
+        })
+        .find_map(|raw| raw.get_field::<OwnedEventId>("event_id").ok().flatten())
+}
+
+/// Where to focus the first window: `newest`, or if that is a thread reply the
+/// newest event before it that isn't.
+#[cfg(not(test))]
+async fn unthreaded_focus(room: &Room, newest: OwnedEventId) -> OwnedEventId {
+    const MAX_PAGES: usize = 20;
+    let Ok(event) = room.event(&newest, None).await else {
+        return newest;
+    };
+    if newest_unthreaded(std::iter::once(event.raw())).is_some() {
+        return newest;
+    }
+    let mut from = None;
+    for _ in 0..MAX_PAGES {
+        let mut options = matrix_sdk::room::MessagesOptions::backward();
+        options.from = from;
+        options.limit = UInt::from(100u32);
+        let Ok(page) = room.messages(options).await else {
+            break;
+        };
+        if let Some(id) = newest_unthreaded(page.chunk.iter().map(|e| e.raw())) {
+            return id;
+        }
+        from = page.end;
+        if from.is_none() {
+            break;
+        }
+    }
+    newest
+}
+
 /// Best-effort resolution of a room's creation timestamp, from the local
 /// state store's `m.room.create` event — never a network call. Unlike
 /// `Room::create_content()` (which reads the minimal, persisted-summary
@@ -560,6 +608,81 @@ async fn build_focused_timeline(
     }
 }
 
+/// Most pagination rounds for one thread.
+#[cfg(not(test))]
+const MAX_THREAD_ROUNDS: usize = 10_000;
+
+/// Every root of the room's threads, from the server. Best-effort: a server
+/// without the endpoint leaves the thread summaries on the roots themselves.
+#[cfg(not(test))]
+    let mut from = None;
+    for _ in 0..MAX_THREAD_ROUNDS {
+        let mut opts = matrix_sdk::room::ListThreadsOptions::default();
+        opts.from = from;
+        let page = match room.list_threads(opts).await {
+            Ok(page) => page,
+            Err(e) => {
+                tracing::warn!("history export: could not list threads: {e}");
+                break;
+            }
+        };
+        from = page.prev_batch_token;
+        if from.is_none() {
+            break;
+        }
+    }
+    roots
+}
+
+/// The replies of the thread under `root`, oldest first. The main walk leaves
+/// threaded events out, so each thread is walked on its own.
+#[cfg(not(test))]
+async fn thread_replies(
+    ctx: &ExportCtx,
+    root: &str,
+    me: Option<&matrix_sdk::ruma::UserId>,
+    let thread_id: OwnedEventId = root.parse().map_err(|e| format!("invalid root id: {e}"))?;
+    let room = ctx.room.clone();
+    let inner_handle = ctx.rt_handle.clone();
+    let timeline = ctx
+        .rt_handle
+        .spawn_blocking(move || {
+            inner_handle.block_on(async move {
+                room.timeline_builder()
+                    .with_focus(TimelineFocus::Thread { thread_id })
+                    .build()
+                    .await
+            })
+        })
+        .await
+        .map_err(|e| format!("build thread timeline task: {e}"))?
+        .map_err(|e| format!("build thread timeline: {e}"))?;
+    for _ in 0..MAX_THREAD_ROUNDS {
+        if ctx.cancel.load(Ordering::Relaxed) || ctx.stop.load(Ordering::Relaxed) {
+            break;
+        }
+        if timeline
+            .paginate_backwards(EXPORT_BATCH)
+            .await
+            .map_err(|e| format!("load thread: {e}"))?
+        {
+            break;
+        }
+    }
+
+    let room_id = ctx.room_id.to_string();
+    let mut out = Vec::new();
+    for item in timeline.items().await.iter() {
+        let TimelineItemKind::Event(e) = item.kind() else {
+            continue;
+        };
+        let converted =
+            super::timeline_convert::timeline_item_to_ffi(item, &room_id, &ctx.room, me).await;
+        if let Some(ev) = converted.filter(|ev| !skip_in_export(ev)) {
+        }
+    }
+}
+
 #[cfg(not(test))]
 enum WindowOutcome {
     Continue {
@@ -592,6 +715,39 @@ enum MediaOutcomeForEvent {
 /// like the rest of this module, since it's pure `Vec` manipulation with no
 /// timeline/client dependency — unlike `run_window`, safe (and worth) unit
 /// testing directly.
+/// The thread roots, oldest activity first, that a start date left out of the
+/// main walk but whose threads may still have replies in the range.
+fn older_roots(
+    roots: &std::collections::HashMap<String, Option<u64>>,
+    unfiltered: &[(String, bool)],
+    kept: &std::collections::HashSet<&str>,
+    dropped: &std::collections::HashSet<&str>,
+    seen: impl Fn(&str) -> bool,
+    written: &std::collections::HashSet<String>,
+    stop_at: u64,
+) -> Vec<String> {
+    let mut older: Vec<(Option<u64>, &String)> = roots
+        .iter()
+        .map(|(id, latest)| (*latest, id))
+        .chain(
+            unfiltered
+                .iter()
+                .filter(|(id, is_root)| *is_root && !roots.contains_key(id))
+                .map(|(id, _)| (None, id)),
+        )
+        .filter(|(latest, id)| {
+            may_have_replies_since(*latest, stop_at)
+                && !kept.contains(id.as_str())
+                // Not written before a resume, which `seen` knows nothing of.
+                && !written.contains(id.as_str())
+                // Not already written by a newer window.
+                && (!seen(id) || dropped.contains(id.as_str()))
+        })
+        .collect();
+    older.sort();
+    older.into_iter().map(|(_, id)| id.clone()).collect()
+}
+
 fn apply_stop_at_ts_ms(events: &mut Vec<crate::ffi::TimelineEvent>, stop_at_ts_ms: u64) -> bool {
     if stop_at_ts_ms == 0 {
         return false;
@@ -724,6 +880,7 @@ async fn run_window(
     focus_event_id: OwnedEventId,
     seed_seen: Option<&str>,
     seen: &mut HashSet<String>,
+    written_roots: &mut HashSet<String>,
     window_events: u32,
     sink: &dyn ExportSink,
     labels: &Labels,
@@ -885,6 +1042,35 @@ async fn run_window(
     // than the requested range — and the walk halts here.
     let hit_stop = apply_stop_at_ts_ms(&mut window_events_vec, ctx.options.stop_at_ts_ms);
 
+    // Thread pass: each root is followed by its replies, so that the image and
+    // avatar passes below cover them too.
+    let mut reply_ids: HashSet<String> = HashSet::new();
+    let mut with_threads = Vec::with_capacity(window_events_vec.len());
+    for ev in window_events_vec {
+        with_threads.push(ev);
+        let Some(root) = root.filter(|id| !id.is_empty()) else {
+            continue;
+        };
+        written_roots.insert(root.clone());
+        };
+        for reply in replies {
+                reply_ids.insert(reply.event_id.clone());
+                with_threads.push(reply);
+            }
+        }
+    }
+        let older = older_roots(
+            roots,
+            &unfiltered,
+            &kept,
+            &dropped,
+            |id| seen.contains(id),
+            written_roots,
+            stop_at,
+        );
+        for root in older {
+    let window_events_vec = with_threads;
+
     // Image pass: collect descriptors from this window only, so memory
     // stays bounded to one window regardless of room size.
     let mut media_outcomes: std::collections::HashMap<String, MediaOutcomeForEvent> =
@@ -1016,7 +1202,21 @@ async fn run_window(
     let mut oldest_written_id: Option<String> = None;
     let mut oldest_written_ts = running_totals.oldest_ts_ms;
     let mut prev: Option<&crate::ffi::TimelineEvent> = None;
+    // Formatted replies waiting to be written under their root.
+    let mut thread = String::new();
     for ev in &window_events_vec {
+        let is_reply = reply_ids.contains(&ev.event_id);
+        if !is_reply && !thread.is_empty() {
+            if let Err(e) = segment_writer.write(&sink.thread_block(&thread)) {
+                return WindowOutcome::Failed(e.to_string());
+            }
+            thread.clear();
+            prev = None;
+        }
+        // The first reply doesn't continue the root's message group.
+        if is_reply && thread.is_empty() {
+            prev = None;
+        }
         let attachment = match media_outcomes.get(&ev.event_id) {
             Some(MediaOutcomeForEvent::Saved(path)) => AttachmentState::Saved(path.as_str()),
             Some(MediaOutcomeForEvent::TooLarge) => AttachmentState::TooLarge,
@@ -1026,7 +1226,9 @@ async fn run_window(
         let event_ctx = EventContext { prev, avatar_path };
         let line = sink.event(ev, &event_ctx, attachment, labels);
         prev = Some(ev);
-        if let Err(e) = segment_writer.write(&line) {
+        if is_reply {
+            thread.push_str(&line);
+        } else if let Err(e) = segment_writer.write(&line) {
             return WindowOutcome::Failed(e.to_string());
         }
         // Virtual items (date dividers, read markers, the timeline-start
@@ -1041,7 +1243,7 @@ async fn run_window(
         if !is_virtual {
             running_totals.events_written += 1;
             running_totals.bytes_written += line.len() as u64;
-            if running_totals.newest_ts_ms == 0 {
+            if running_totals.newest_ts_ms == 0 && !is_reply {
                 running_totals.newest_ts_ms = ev.timestamp;
             }
         }
@@ -1049,9 +1251,15 @@ async fn run_window(
         // seen here is the oldest one in this window — only that one
         // should ever set these, not every event (which would leave the
         // window's newest event behind instead).
-        if oldest_written_id.is_none() && !is_virtual && !ev.event_id.is_empty() {
+        // A reply is never the next focus: its walk would cover only its thread.
+        if oldest_written_id.is_none() && !is_reply && !is_virtual && !ev.event_id.is_empty() {
             oldest_written_id = Some(ev.event_id.clone());
             oldest_written_ts = ev.timestamp;
+        }
+    }
+    if !thread.is_empty() {
+        if let Err(e) = segment_writer.write(&sink.thread_block(&thread)) {
+            return WindowOutcome::Failed(e.to_string());
         }
     }
     running_totals.oldest_ts_ms = oldest_written_ts;
@@ -1078,6 +1286,7 @@ async fn run_window(
             segments_written: segment_writer.segments_written(),
             updated_at_secs: now_secs,
             stop_at_ts_ms: ctx.options.stop_at_ts_ms,
+            written_roots: written_roots.iter().cloned().collect(),
         };
         let guard = ctx.app_cache_db.lock();
         if let Some(conn) = guard.as_ref() {
@@ -1166,10 +1375,22 @@ async fn run_export(mut ctx: ExportCtx) {
     // indeterminate spinner whenever this is `0`.
     let room_created_ts_ms = resolve_room_created_ts_ms(&ctx.room).await;
 
+    // The threads already in the finished segments, kept in the checkpoint.
+    let mut written_roots: HashSet<String> = HashSet::new();
+
     let (mut focus_id, mut seen, mut segment_writer, mut totals, mut seed_for_first_window) = 'setup: {
-        if let Some(cp) = checkpoint
-            .filter(|cp| cp.format == ctx.options.format && cp.out_path == ctx.options.out_path)
-        {
+        // The UI doesn't ask for the range again on a resume.
+        if !ctx.options.resume_from_event_id.is_empty() {
+            if let Some(cp) = &checkpoint {
+                ctx.options.stop_at_ts_ms = cp.stop_at_ts_ms;
+            }
+        }
+        let segments = staging_dir(&ctx).join("segments");
+        if let Some(cp) = checkpoint.filter(|cp| {
+            cp.format == ctx.options.format
+                && cp.out_path == ctx.options.out_path
+                && all_segments_present(&segments, cp.segments_written)
+        }) {
             let focus: OwnedEventId = match cp.oldest_event_id.parse() {
                 Ok(id) => id,
                 Err(e) => {
@@ -1192,6 +1413,7 @@ async fn run_export(mut ctx: ExportCtx) {
             // UI doesn't re-prompt for a range on resume, so this is the
             // only place the original bound survives.
             ctx.options.stop_at_ts_ms = cp.stop_at_ts_ms;
+            written_roots.extend(cp.written_roots.iter().cloned());
             let staging = staging_dir(&ctx);
             let writer = match SegmentWriter::resume(&staging.join("segments"), cp.segments_written)
             {
@@ -1235,50 +1457,27 @@ async fn run_export(mut ctx: ExportCtx) {
             );
         }
 
-        let (focus, newest_ts_ms) = if !ctx.options.resume_from_event_id.is_empty() {
-            let focus = match ctx.options.resume_from_event_id.parse::<OwnedEventId>() {
-                Ok(id) => id,
-                Err(e) => {
-                    emit_complete(
-                        &ctx.handler,
-                        ctx.request_id,
-                        false,
-                        false,
-                        false,
-                        "",
-                        0,
-                        0,
-                        &format!("invalid resume_from_event_id: {e}"),
-                    );
-                    return;
-                }
-            };
-            // Same best-effort re-resolution as the checkpoint path above.
-            let newest_ts_ms = resolve_newest_event(&ctx.client, &ctx.room_id)
-                .await
-                .map(|(_, ts)| ts)
-                .unwrap_or(0);
-            (focus, newest_ts_ms)
-        } else {
-            match resolve_newest_event(&ctx.client, &ctx.room_id).await {
-                Ok((id, ts)) => (id, ts),
-                Err(e) => {
-                    emit_complete(
-                        &ctx.handler,
-                        ctx.request_id,
-                        false,
-                        false,
-                        false,
-                        "",
-                        0,
-                        0,
-                        &format!("failed to resolve starting point: {e}"),
-                    );
-                    return;
-                }
+        // No usable checkpoint: walk everything again. Resuming from an event
+        // alone would leave out all that is newer than it.
+        let (focus, newest_ts_ms) = match resolve_newest_event(&ctx.client, &ctx.room_id).await {
+            Ok((id, ts)) => (unthreaded_focus(&ctx.room, id).await, ts),
+            Err(e) => {
+                emit_complete(
+                    &ctx.handler,
+                    ctx.request_id,
+                    false,
+                    false,
+                    false,
+                    "",
+                    0,
+                    0,
+                );
+                return;
             }
         };
         let staging = staging_dir(&ctx);
+        // Images staged by an earlier, unfinished run are not part of this one.
+        let _ = std::fs::remove_dir_all(staging.join("media"));
         let writer = match SegmentWriter::create(&staging.join("segments")) {
             Ok(w) => w,
             Err(e) => {
@@ -1296,16 +1495,10 @@ async fn run_export(mut ctx: ExportCtx) {
                 return;
             }
         };
-        let seed = if !ctx.options.resume_from_event_id.is_empty() {
-            Some(ctx.options.resume_from_event_id.clone())
-        } else {
-            None
-        };
         let totals = RunningTotals {
             newest_ts_ms,
             ..Default::default()
         };
-        (focus, HashSet::new(), writer, totals, seed)
     };
 
     let window_events = if ctx.options.window_events == 0 {
@@ -1349,6 +1542,7 @@ async fn run_export(mut ctx: ExportCtx) {
     // with what an earlier (resumed) run already saved: they share one media
     // directory, and a reused name would replace another sender's picture.
     let mut media_names_used: HashSet<String> = images::saved_stems(&media_dir);
+    let roots = thread_roots(&ctx.room).await;
 
     for _ in 0..MAX_WINDOWS {
         let result = run_window(
@@ -1356,6 +1550,7 @@ async fn run_export(mut ctx: ExportCtx) {
             focus_id.clone(),
             seed_for_first_window.as_deref(),
             &mut seen,
+            &mut written_roots,
             window_events,
             sink.as_ref(),
             &labels,
@@ -1365,6 +1560,7 @@ async fn run_export(mut ctx: ExportCtx) {
             room_created_ts_ms,
             &mut avatar_cache,
             &mut media_names_used,
+            &roots,
         )
         .await;
         seed_for_first_window = None;
@@ -1392,7 +1588,10 @@ async fn run_export(mut ctx: ExportCtx) {
     }
 
     if let Some(err_msg) = outcome_failed {
-        let _ = segment_writer.cleanup();
+        // A resume needs what was fetched; with nothing finished, leave nothing.
+        if segment_writer.segments_written() == 0 {
+            let _ = segment_writer.cleanup();
+        }
         emit_complete(
             &ctx.handler,
             ctx.request_id,
@@ -1437,7 +1636,7 @@ async fn run_export(mut ctx: ExportCtx) {
             source: assembled_path.clone(),
             archive_path: doc_name.clone(),
         });
-        if media_dir.is_dir() {
+        if include_media_dir.is_some() && media_dir.is_dir() {
             if let Ok(rd) = std::fs::read_dir(&media_dir) {
                 for entry in rd.flatten() {
                     let path = entry.path();
@@ -1497,9 +1696,10 @@ async fn run_export(mut ctx: ExportCtx) {
         outcome_reached_start || outcome_reached_stop,
         totals.events_written,
     );
-    // From here the staging directory holds the decrypted document, so every
-    // exit, including the early error returns below, must clear it.
-    let _staging_cleanup = StagingCleanup(&staging);
+    // From here the staging directory also holds the assembled document, so
+    // every exit, including the early error returns below, removes it. The
+    // segments stay until success, for a resume.
+    let _assembled_cleanup = FileCleanup(&assembled_path);
     let concat_result =
         segment_writer.concatenate_reverse(&assembled_path, &header, &footer, |done| {
             emit_progress(
@@ -1520,7 +1720,6 @@ async fn run_export(mut ctx: ExportCtx) {
             );
         });
     if let Err(e) = concat_result {
-        let _ = segment_writer.cleanup();
         emit_complete(
             &ctx.handler,
             ctx.request_id,
@@ -1610,7 +1809,7 @@ async fn run_export(mut ctx: ExportCtx) {
             );
             return;
         }
-        if media_dir.is_dir() {
+        if include_media_dir.is_some() && media_dir.is_dir() {
             let dest_media = out_dir.join("media");
             let _ = crate::private_fs::create_dir_all(&dest_media);
             if let Ok(rd) = std::fs::read_dir(&media_dir) {
@@ -1651,12 +1850,12 @@ async fn run_export(mut ctx: ExportCtx) {
     );
 }
 
-/// Removes the export's staging directory when dropped.
-struct StagingCleanup<'a>(&'a std::path::Path);
+/// Removes a temporary file when dropped.
+struct FileCleanup<'a>(&'a std::path::Path);
 
-impl Drop for StagingCleanup<'_> {
+impl Drop for FileCleanup<'_> {
     fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(self.0);
+        let _ = std::fs::remove_file(self.0);
     }
 }
 
@@ -1729,20 +1928,72 @@ mod fresh_export_dir_tests {
 }
 
 #[cfg(test)]
-mod staging_cleanup_tests {
-    use super::StagingCleanup;
+mod file_cleanup_tests {
+    use super::FileCleanup;
 
     #[test]
-    fn dropping_the_guard_removes_the_decrypted_staging_files() {
+    fn dropping_the_guard_removes_only_the_assembled_document() {
         let dir =
-            std::env::temp_dir().join(format!("tesseract-staging-cleanup-{}", std::process::id()));
+            std::env::temp_dir().join(format!("tesseract-file-cleanup-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("history.html"), b"decrypted").unwrap();
+        std::fs::write(dir.join("segment_000000.part"), b"for a resume").unwrap();
         {
-            let _guard = StagingCleanup(&dir);
-            assert!(dir.exists());
+            let _guard = FileCleanup(&dir.join("history.html"));
         }
-        assert!(!dir.exists());
+        assert!(!dir.join("history.html").exists());
+        assert!(dir.join("segment_000000.part").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod first_focus_tests {
+    use super::newest_unthreaded;
+    use matrix_sdk::ruma::serde::Raw;
+
+    fn event(json: &str) -> Raw<matrix_sdk::ruma::events::AnySyncTimelineEvent> {
+        Raw::from_json_string(json.to_owned()).unwrap()
+    }
+
+    #[test]
+    fn the_walk_does_not_start_inside_a_thread() {
+        // Newest first, as /messages returns them.
+        let events = [
+            event(
+                r#"{"event_id":"$reply:x","content":{"m.relates_to":
+                    {"rel_type":"m.thread","event_id":"$root:x"}}}"#,
+            ),
+            event(r#"{"event_id":"$plain:x","content":{}}"#),
+            event(r#"{"event_id":"$older:x","content":{}}"#),
+        ];
+        assert_eq!(newest_unthreaded(events.iter()).unwrap(), "$plain:x");
+        assert_eq!(newest_unthreaded(events[..1].iter()), None);
+    }
+}
+
+#[cfg(test)]
+mod older_roots_tests {
+    use super::older_roots;
+    use std::collections::{HashMap, HashSet};
+
+    #[test]
+    fn a_resumed_export_skips_the_threads_written_before_it() {
+        let roots = HashMap::from([
+            ("$written".to_string(), Some(500)),
+            ("$older".to_string(), Some(600)),
+        ]);
+        // After a resume nothing is in `seen`.
+        let older = older_roots(
+            &roots,
+            &[],
+            &HashSet::new(),
+            &HashSet::new(),
+            |_| false,
+            &HashSet::from(["$written".to_string()]),
+            100,
+        );
+        assert_eq!(older, ["$older"]);
     }
 }
