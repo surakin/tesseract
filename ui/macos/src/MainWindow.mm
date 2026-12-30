@@ -1,5 +1,6 @@
 #import "MainWindowController.h"
 #import "MainWindow.h"
+#import <tesseract/child_env.h>
 #import "MacSteps.h"
 #import "util.h"
 #import "tk_locale.h"
@@ -91,7 +92,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include <crt_externs.h>
 #include <spawn.h>
 #include <atomic>
 #include <chrono>
@@ -1072,9 +1072,15 @@ bool MainWindow::spawn_relaunch_(const std::vector<std::string>& args)
     {
         posix_spawn_file_actions_addinherit_np(&actions, fd);
     }
+    std::vector<std::string> env = tesseract::child_environment();
+    std::vector<char*> envp;
+    for (auto& entry : env)
+    {
+        envp.push_back(entry.data());
+    }
+    envp.push_back(nullptr);
     pid_t pid = 0;
-    const int rc =
-        posix_spawn(&pid, program.c_str(), &actions, &attr, argv.data(), *_NSGetEnviron());
+    const int rc = posix_spawn(&pid, program.c_str(), &actions, &attr, argv.data(), envp.data());
     posix_spawn_file_actions_destroy(&actions);
     posix_spawnattr_destroy(&attr);
     return rc == 0;

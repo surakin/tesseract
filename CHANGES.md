@@ -55,6 +55,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(windows): text fields, undo, AltGr and input methods work properly, including when scaled. Windows CI build
 - fix(windows): video, call audio, camera and screen sharing no longer freeze or misbehave. Windows CI build
 - fix(windows): menus, popups, taskbar and window sizing behave correctly. Windows CI build
+- fix(proxy): maps, GIFs, avatars and calls work behind local or named proxies. ctest, cargo test, CI build
 - feat(settings): camera settings now have a live preview and resolution and pixel-format selectors. Linux release build, ctest 4159/4159
 - feat(calls): the call lobby can change camera settings without leaving it. Linux release build, ctest 4159/4159
 - fix(calls): your mic and camera choice now carries over between calls until the app closes. Linux release build, ctest 4159/4159

@@ -345,6 +345,7 @@ public:
     mutable bool proxy_creds_in_keyring = false;
     mutable bool proxy_creds_unreadable = false; // the keyring couldn't be read at load
     mutable std::string proxy_creds_saved;       // the userinfo last written there
+    mutable std::string proxy_creds_url;         // the proxy it belongs to
 
     // ── MSC4278 media-preview controls ────────────────────────────────
     // In-memory mirror of the active account's global `m.media_preview_config`
@@ -617,5 +618,8 @@ ProxyUrlParts split_proxy_credentials(const std::string& url);
 /// Inverse of split_proxy_credentials; `url` is returned unchanged when
 /// `userinfo` is empty or `url` has no scheme.
 std::string join_proxy_credentials(const std::string& url, const std::string& userinfo);
+/// Whether two proxy URLs name the same host and port (userinfo, scheme and
+/// path aside).
+bool same_proxy_endpoint(const std::string& a, const std::string& b);
 
 } // namespace tesseract

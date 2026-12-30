@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include <tesseract/child_env.h>
 #include <shlobj.h> // SHBrowseForFolderW — native folder picker for history export
 #include "RoomWindow.h"
 #include "AuxWindow.h"
@@ -4147,8 +4148,10 @@ bool MainWindow::spawn_relaunch_(const std::vector<std::string>& args)
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(exe_path, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si,
-                        &pi))
+    std::wstring env = tesseract::child_environment_block();
+    const DWORD flags = env.empty() ? 0 : CREATE_UNICODE_ENVIRONMENT;
+    if (!CreateProcessW(exe_path, cmd.data(), nullptr, nullptr, FALSE, flags,
+                        env.empty() ? nullptr : env.data(), nullptr, &si, &pi))
     {
         return false;
     }

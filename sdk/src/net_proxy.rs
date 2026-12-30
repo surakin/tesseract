@@ -173,8 +173,8 @@ pub(crate) fn current() -> ProxyMode {
     PROXY.read().map(|g| g.clone()).unwrap_or(ProxyMode::System)
 }
 
-/// True when the user configured an explicit (Manual) proxy, so every
-/// connection's peer is that proxy rather than the target.
+/// True when the user configured an explicit (Manual) proxy, which then
+/// resolves every target name.
 pub(crate) fn is_manual() -> bool {
     matches!(current(), ProxyMode::Manual(_))
 }
@@ -198,6 +198,35 @@ fn apply_mode(mode: &ProxyMode, b: reqwest::ClientBuilder) -> reqwest::ClientBui
     }
 }
 
+/// Whether `name` is the host of the configured (or environment) proxy, which
+/// the user chose and which may well be on a loopback or private address.
+pub(crate) fn is_proxy_host(name: &str) -> bool {
+    match &current() {
+        ProxyMode::Manual(url) => url_names_host(url.as_str(), name),
+        ProxyMode::System => ORIGINAL_ENV
+            .read()
+            .ok()
+            .and_then(|g| g.clone())
+            .is_some_and(|env| {
+                [env.https, env.http]
+                    .into_iter()
+                    .flatten()
+                    .any(|url| url_names_host(&url, name))
+            }),
+        ProxyMode::None | ProxyMode::Blocked => false,
+    }
+}
+
+fn url_names_host(url: &str, name: &str) -> bool {
+    // An environment value may be a bare `host:port`.
+    reqwest::Url::parse(url)
+        .ok()
+        .filter(|u| u.has_host())
+        .or_else(|| reqwest::Url::parse(&format!("http://{url}")).ok())
+        .and_then(|u| u.host_str().map(|h| h.eq_ignore_ascii_case(name)))
+        .unwrap_or(false)
+}
+
 /// Apply the configured proxy to a client builder.
 pub(crate) fn apply(b: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
     apply_mode(&current(), b)
@@ -206,6 +235,14 @@ pub(crate) fn apply(b: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_proxy_url_names_its_own_host_only() {
+        assert!(url_names_host("http://localhost:7890", "localhost"));
+        assert!(url_names_host("http://u:p@Proxy.Corp:3128", "proxy.corp"));
+        assert!(url_names_host("proxy.corp:3128", "proxy.corp"));
+        assert!(!url_names_host("http://proxy.corp:3128", "intranet.corp"));
+    }
 
     #[test]
     fn parse_modes() {

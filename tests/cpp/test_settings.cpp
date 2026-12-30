@@ -1071,6 +1071,16 @@ TEST_CASE("Settings open_windows round-trip")
     fs::remove_all(dir);
 }
 
+TEST_CASE("a proxy credential belongs to one proxy host and port", "[settings][proxy]")
+{
+    using tesseract::same_proxy_endpoint;
+    CHECK(same_proxy_endpoint("http://corp:8080", "http://corp:8080/"));
+    CHECK(same_proxy_endpoint("http://u:p@corp:8080", "socks5://corp:8080"));
+    CHECK_FALSE(same_proxy_endpoint("http://corp:8080", "http://other:8080"));
+    CHECK_FALSE(same_proxy_endpoint("http://corp:8080", "http://corp:3128"));
+    CHECK_FALSE(same_proxy_endpoint("http://corp:8080", ""));
+}
+
 TEST_CASE("Settings: one wrong-typed field does not reset the ones after it")
 {
     reset_settings();

@@ -124,13 +124,24 @@ fn is_internal_name(name: &str) -> bool {
 /// always refused, and behind a Manual proxy so is any other internal name
 /// ([`is_internal_name`]). Other names are vetted again at connect time by
 /// [`SafeResolver`] (or by [`host_is_safe`] for callers not using
-/// [`guarded_client`]).
+/// [`guarded_client`]). The proxy's own host is never a target: the resolver
+/// lets that one name through unvetted.
 pub(crate) fn url_is_fetchable(url: &Url) -> bool {
-    url_is_fetchable_with(url, crate::net_proxy::is_manual())
+    url_is_fetchable_with(
+        url,
+        crate::net_proxy::is_manual(),
+        crate::net_proxy::is_proxy_host,
+    )
 }
 
-fn url_is_fetchable_with(url: &Url, manual_proxy: bool) -> bool {
+fn url_is_fetchable_with(url: &Url, manual_proxy: bool, is_proxy: impl Fn(&str) -> bool) -> bool {
     if url.scheme() != "http" && url.scheme() != "https" {
+        return false;
+    }
+    let names_proxy = url
+        .host_str()
+        .is_some_and(|h| is_proxy(&h.trim_end_matches('.').to_ascii_lowercase()));
+    if names_proxy {
         return false;
     }
     match url.host() {
@@ -198,7 +209,13 @@ impl reqwest::dns::Resolve for SafeResolver {
         Box::pin(async move {
             let addrs: Vec<SocketAddr> =
                 tokio::net::lookup_host((host.as_str(), 0)).await?.collect();
-            match vet_addrs(addrs) {
+            // reqwest resolves the proxy's own name through here too.
+            let vetted = if crate::net_proxy::is_proxy_host(&host) {
+                Some(addrs)
+            } else {
+                vet_addrs(addrs)
+            };
+            match vetted {
                 Some(ok) => Ok(Box::new(ok.into_iter()) as reqwest::dns::Addrs),
                 None => Err(format!("{host}: resolves to a disallowed address").into()),
             }
@@ -217,9 +234,12 @@ pub(crate) const GUARDED_MAX_REDIRECTS: u8 = 5;
 /// Tradeoff: when a proxy is in use (Manual, or a System/env proxy) the proxy
 /// resolves the target name, so [`SafeResolver`] never runs and DNS-rebinding
 /// protection is lost. The URL-literal checks ([`url_is_fetchable`]) still
-/// apply to every hop. The peer-address check in [`guarded_get`] is skipped
-/// only for a Manual proxy (the peer is then the proxy, not the target); an
-/// OS/env proxy on a private address makes guarded fetches fail closed.
+/// apply to every hop.
+///
+/// The connected peer's address isn't checked afterwards: a direct connection
+/// goes only where those two checks allowed, and behind a proxy (which may be
+/// on a private address, and which the OS can set without us knowing) the peer
+/// is the proxy and the request has already been made.
 pub(crate) fn guarded_client(total_timeout: Duration) -> Option<reqwest::Client> {
     crate::net_proxy::apply(reqwest::Client::builder())
         .user_agent(crate::oauth::build_user_agent())
@@ -233,8 +253,7 @@ pub(crate) fn guarded_client(total_timeout: Duration) -> Option<reqwest::Client>
 
 /// GET `url` through the guarded client, walking redirects manually so
 /// every hop's scheme and IP-literal host are vetted (the resolver
-/// vets hostnames) and the peer address is re-checked. Returns the
-/// final successful response and its URL.
+/// vets hostnames). Returns the final successful response and its URL.
 pub(crate) async fn guarded_get(
     http: &reqwest::Client,
     url: Url,
@@ -268,15 +287,6 @@ async fn guarded_walk(
             return None;
         }
         let resp = http.get(current.clone()).send().await.ok()?;
-        // Behind the user's Manual proxy the peer is that proxy, not the
-        // target, so the check is skipped. Under System it still runs: an
-        // OS/env proxy on a private address fails closed (the caller falls
-        // back to the homeserver) rather than weakening the guard.
-        if !crate::net_proxy::is_manual()
-            && resp.remote_addr().is_some_and(|a| is_disallowed_ip(a.ip()))
-        {
-            return None;
-        }
         if resp.status().is_redirection() {
             let location = resp
                 .headers()
@@ -411,7 +421,7 @@ mod tests {
     #[test]
     fn url_is_fetchable_always_refuses_loopback_names_and_ip_spellings() {
         for manual in [false, true] {
-            let ok = |s: &str| url_is_fetchable_with(&Url::parse(s).unwrap(), manual);
+            let ok = |s: &str| url_is_fetchable_with(&Url::parse(s).unwrap(), manual, |_| false);
             for host in [
                 "localhost",
                 "localhost.",
@@ -433,8 +443,9 @@ mod tests {
 
     #[test]
     fn url_is_fetchable_refuses_internal_names_only_behind_a_manual_proxy() {
-        let behind_proxy = |s: &str| url_is_fetchable_with(&Url::parse(s).unwrap(), true);
-        let direct = |s: &str| url_is_fetchable_with(&Url::parse(s).unwrap(), false);
+        let behind_proxy =
+            |s: &str| url_is_fetchable_with(&Url::parse(s).unwrap(), true, |_| false);
+        let direct = |s: &str| url_is_fetchable_with(&Url::parse(s).unwrap(), false, |_| false);
         for host in [
             "printer.local",
             "nas.internal",
@@ -453,6 +464,16 @@ mod tests {
             );
         }
         assert!(behind_proxy("https://example.local.org/"));
+    }
+
+    #[test]
+    fn url_is_fetchable_refuses_the_proxy_itself_as_a_target() {
+        // The resolver lets the proxy's name through, so no fetch may aim at it.
+        let ok =
+            |s: &str| url_is_fetchable_with(&Url::parse(s).unwrap(), false, |h| h == "proxy.corp");
+        assert!(!ok("http://proxy.corp/admin"));
+        assert!(!ok("https://PROXY.corp.:3128/x"));
+        assert!(ok("https://example.com/"));
     }
 
     #[test]

@@ -18,6 +18,7 @@ add_library(tesseract_client STATIC
     src/paths.cpp
     src/open_media.cpp
     src/detached_launch.cpp
+    src/child_env.cpp
     src/emoji.cpp
     src/prefs.cpp
     src/settings.cpp
@@ -122,3 +123,7 @@ if(APPLE)
 endif()
 
 target_sources(tesseract_client PRIVATE src/CallSession.cpp)
+
+# Its Windows half needs <shellapi.h> ahead of <shldisp.h>, which a unity batch
+# can't promise.
+set_source_files_properties(src/child_env.cpp PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)

@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include <tesseract/child_env.h>
 #include "AuxWindow.h"
 #include "CallWindow.h"
 #include "LinuxNotifier.h"
@@ -3969,9 +3970,17 @@ bool MainWindow::spawn_relaunch_(const std::vector<std::string>& args)
     }
     argv.push_back(nullptr);
 
+    std::vector<std::string> env = tesseract::child_environment();
+    std::vector<gchar*> envp;
+    for (auto& entry : env)
+    {
+        envp.push_back(entry.data());
+    }
+    envp.push_back(nullptr);
+
     GError* error = nullptr;
-    if (!g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_DEFAULT, nullptr, nullptr, nullptr,
-                       &error))
+    if (!g_spawn_async(nullptr, argv.data(), envp.data(), G_SPAWN_DEFAULT, nullptr, nullptr,
+                       nullptr, &error))
     {
         g_warning("relaunch failed: %s", error ? error->message : "unknown");
         g_clear_error(&error);

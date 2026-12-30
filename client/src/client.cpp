@@ -1,3 +1,4 @@
+#include "tesseract/child_env.h"
 #include "tesseract/client.h"
 #include "tesseract/utf8.h"
 #include "tesseract/event_handler_bridge.h"
@@ -367,6 +368,7 @@ bool Client::block_sends_on_unverified_devices_applied()
 
 bool Client::set_proxy(Settings::ProxyMode mode, const std::string& url)
 {
+    remember_launch_proxy_env(); // the call below edits it
     const std::uint8_t m = mode == Settings::ProxyMode::None     ? 1
                            : mode == Settings::ProxyMode::Manual ? 2
                                                                  : 0;
@@ -470,8 +472,7 @@ bool Client::open_in_browser(const std::string& url)
     std::wstring wurl(static_cast<std::size_t>(wlen), L'\0');
     MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, url.c_str(), static_cast<int>(url.size()),
                         wurl.data(), wlen);
-    HINSTANCE hi = ShellExecuteW(nullptr, L"open", wurl.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    return reinterpret_cast<INT_PTR>(hi) > 32;
+    return shell_open(wurl);
 #else
     // Dispatches the launch and does not wait on the opener; see
     // detached_launch.cpp. We can only report that the launch was dispatched,

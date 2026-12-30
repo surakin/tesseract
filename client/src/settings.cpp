@@ -43,6 +43,19 @@ std::string join_proxy_credentials(const std::string& url, const std::string& us
     return url.substr(0, scheme + 3) + userinfo + "@" + url.substr(scheme + 3);
 }
 
+bool same_proxy_endpoint(const std::string& a, const std::string& b)
+{
+    const auto endpoint = [](const std::string& url)
+    {
+        const std::string bare = split_proxy_credentials(url).url;
+        const auto scheme = bare.find("://");
+        const auto start = scheme == std::string::npos ? 0 : scheme + 3;
+        const auto end = bare.find_first_of("/?#", start);
+        return bare.substr(start, end == std::string::npos ? std::string::npos : end - start);
+    };
+    return endpoint(a) == endpoint(b);
+}
+
 namespace
 {
 
@@ -199,6 +212,7 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
             proxy_creds_in_keyring = false;
             proxy_creds_unreadable = false;
             proxy_creds_saved.clear();
+            proxy_creds_url = proxy_url;
             // The credential was moved to the secret store when it was saved; put
             // it back so the rest of the app sees one URL.
             if (get_or(j, "proxy_credentials", std::string()) == "keyring" &&
@@ -544,13 +558,14 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
                 SecretStore::save_proxy_credentials(parts.userinfo))
             {
                 proxy_creds_saved = parts.userinfo;
+                proxy_creds_url = parts.url;
                 proxy_creds_in_keyring = true;
                 proxy_creds_unreadable = false;
                 proxy_url_to_write = parts.url;
                 creds_in_keyring = true;
             }
         }
-        else if (proxy_creds_unreadable)
+        else if (proxy_creds_unreadable && same_proxy_endpoint(parts.url, proxy_creds_url))
         {
             creds_in_keyring = true; // keep the marker; the secret is still there
         }
@@ -559,6 +574,7 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
             // The user took the credential out of the URL.
             SecretStore::remove_proxy_credentials();
             proxy_creds_in_keyring = false;
+            proxy_creds_unreadable = false;
             proxy_creds_saved.clear();
         }
     }

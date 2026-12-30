@@ -2,12 +2,12 @@
 
 #if !defined(_WIN32)
 
+#include <tesseract/child_env.h>
+
 #include <cerrno>
 #include <spawn.h>
 #include <sys/types.h>
 #include <sys/wait.h>
-
-extern char** environ;
 
 namespace tesseract::detail
 {
@@ -33,8 +33,16 @@ bool launch_detached(const char* opener, const std::string& arg)
         const_cast<char*>(arg.c_str()),
         nullptr,
     };
+    std::vector<std::string> env = child_environment();
+    std::vector<char*> envp;
+    for (auto& entry : env)
+    {
+        envp.push_back(entry.data());
+    }
+    envp.push_back(nullptr);
+
     pid_t pid = -1;
-    if (posix_spawn(&pid, "/bin/sh", nullptr, nullptr, argv, environ) != 0)
+    if (posix_spawn(&pid, "/bin/sh", nullptr, nullptr, argv, envp.data()) != 0)
     {
         return false;
     }

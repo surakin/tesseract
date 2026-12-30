@@ -1,5 +1,6 @@
 #include "tesseract/open_media.h"
 
+#include "tesseract/child_env.h"
 #include "tesseract/client.h"
 #include "tesseract/paths.h"
 #include "detached_launch.h"
@@ -320,8 +321,7 @@ bool open_local_file(const fs::path& path)
     }
 
 #if defined(_WIN32)
-    HINSTANCE hi = ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
-    return reinterpret_cast<INT_PTR>(hi) > 32;
+    return shell_open(path.wstring());
 #else
 #if defined(__APPLE__)
     const char* opener = "open";

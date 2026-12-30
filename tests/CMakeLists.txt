@@ -264,6 +264,7 @@ add_executable(tesseract_tests
     cpp/test_i18n.cpp
     cpp/test_media_disk_cache.cpp
     cpp/test_detached_launch.cpp
+    cpp/test_child_env.cpp
     cpp/test_plaintext_secrets.cpp
     cpp/test_tk_storage_group.cpp
     cpp/test_tk_settings_view.cpp

@@ -168,7 +168,7 @@ pub trait ShortlinkFetcher: Send + Sync {
 
 /// Production fetcher: walks the redirect chain through the guarded client
 /// (`net_guard::guarded_get`), which vets every hop's scheme and host and
-/// checks the peer address, and never lets reqwest follow redirects itself.
+/// never lets reqwest follow redirects itself.
 ///
 /// The final URL is the last hop's target as joined from its `Location`
 /// header, so the fragment survives. That matters because OpenStreetMap's

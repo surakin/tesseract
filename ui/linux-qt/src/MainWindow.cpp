@@ -1,4 +1,5 @@
 #include "MainWindow.h"
+#include <tesseract/child_env.h>
 #include "AuxWindow.h"
 #include "CallWindow.h"
 #include "LinuxNotifier.h"
@@ -50,6 +51,7 @@
 #include <QMetaType>
 #include <QApplication>
 #include <QProcess>
+#include <QProcessEnvironment>
 #include <QClipboard>
 #include <QStyleHints>
 #include <QCloseEvent>
@@ -1278,7 +1280,21 @@ bool MainWindow::spawn_relaunch_(const std::vector<std::string>& args)
     {
         qargs << QString::fromStdString(a);
     }
-    return QProcess::startDetached(program, qargs);
+    QProcessEnvironment env;
+    for (const auto& entry : tesseract::child_environment())
+    {
+        const auto eq = entry.find('=');
+        if (eq != std::string::npos)
+        {
+            env.insert(QString::fromLocal8Bit(entry.data(), static_cast<qsizetype>(eq)),
+                       QString::fromLocal8Bit(entry.c_str() + eq + 1));
+        }
+    }
+    QProcess child;
+    child.setProgram(program);
+    child.setArguments(qargs);
+    child.setProcessEnvironment(env);
+    return child.startDetached();
 }
 
 void MainWindow::quit_app_()
@@ -2353,7 +2369,10 @@ bool MainWindow::open_login_url_ui_(const std::string& url)
     {
         return true; // nothing to open, nothing to report
     }
-    if (QDesktopServices::openUrl(QUrl(QString::fromStdString(url))))
+    // Qt's opener passes on this process's environment, proxy password and
+    // all, so it is skipped while that differs from the one we started with.
+    if (!tesseract::proxy_env_overridden() &&
+        QDesktopServices::openUrl(QUrl(QString::fromStdString(url))))
     {
         return true;
     }
