@@ -1,3 +1,4 @@
+#include "tesseract/sdk_localizer.h"
 #include "tesseract/child_env.h"
 #include "tesseract/client.h"
 #include "tesseract/utf8.h"
@@ -169,7 +170,7 @@ Client::OAuthFlow Client::begin_oauth(const std::string& homeserver, bool regist
                                      redirect == OAuthRedirect::External);
     return OAuthFlow{
         .ok = r.ok,
-        .message = std::string(r.message),
+        .message = tesseract::localize_sdk_message(std::string(r.message)),
         .auth_url = std::string(r.auth_url),
         .redirect_uri = std::string(r.redirect_uri),
     };
@@ -223,7 +224,7 @@ Result Client::await_oauth()
         });
     if (!step.ok)
     {
-        return {false, std::string(step.message)};
+        return {false, tesseract::localize_sdk_message(std::string(step.message))};
     }
     MUT_FFI;
     return from_ffi(impl_->ffi->oauth_commit());
@@ -266,7 +267,7 @@ Client::OAuthFlow Client::begin_sso(const std::string& homeserver, const std::st
     auto r = impl_->ffi->sso_begin(homeserver, idp_id, redirect == OAuthRedirect::External);
     return OAuthFlow{
         .ok = r.ok,
-        .message = std::string(r.message),
+        .message = tesseract::localize_sdk_message(std::string(r.message)),
         .auth_url = std::string(r.auth_url),
         .redirect_uri = std::string(r.redirect_uri),
     };
@@ -309,7 +310,7 @@ Result Client::await_qr_scanned()
             SH_FFI;
             return impl_->ffi->qr_grant_wait_scanned();
         });
-    return {step.ok, std::string(step.message)};
+    return {step.ok, tesseract::localize_sdk_message(std::string(step.message))};
 }
 
 Result Client::submit_qr_check_code(uint8_t code)
@@ -328,7 +329,7 @@ Client::QrGrantAuth Client::await_qr_auth()
         });
     return {
         .ok = step.ok,
-        .message = std::string(step.message),
+        .message = tesseract::localize_sdk_message(std::string(step.message)),
         .verification_uri = std::string(step.verification_uri),
     };
 }
@@ -341,7 +342,7 @@ Result Client::await_qr_complete()
             SH_FFI;
             return impl_->ffi->qr_grant_wait_complete();
         });
-    return {step.ok, std::string(step.message)};
+    return {step.ok, tesseract::localize_sdk_message(std::string(step.message))};
 }
 
 void Client::cancel_qr_grant()
@@ -1606,7 +1607,7 @@ Client::DeleteDeviceBegin Client::begin_delete_device(const std::string& device_
     auto r = impl_->ffi->begin_delete_device(device_id);
     DeleteDeviceBegin out;
     out.ok = r.ok;
-    out.message = std::string(r.message);
+    out.message = tesseract::localize_sdk_message(std::string(r.message));
     out.needs_uia = r.needs_uia;
     out.fallback_url = std::string(r.fallback_url);
     out.session = std::string(r.session);
@@ -3406,7 +3407,7 @@ Client::CryptoResetBegin Client::begin_reset_crypto_identity()
     auto r = impl_->ffi->begin_reset_crypto_identity();
     CryptoResetBegin out;
     out.ok = r.ok;
-    out.message = std::string(r.message);
+    out.message = tesseract::localize_sdk_message(std::string(r.message));
     out.needs_approval = r.needs_approval;
     out.approval_url = std::string(r.approval_url);
     out.needs_password = r.needs_password;

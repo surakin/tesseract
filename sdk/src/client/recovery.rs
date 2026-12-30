@@ -184,7 +184,7 @@ impl ClientFfi {
             return err("not logged in");
         };
         if key_or_passphrase.trim().is_empty() {
-            return err("recovery key or passphrase is empty");
+            return err(crate::client::text_code("recovery_key_empty"));
         }
         let key = key_or_passphrase.to_owned();
         let _guard = super::InFlightGuard::new(
@@ -219,8 +219,7 @@ impl ClientFfi {
                 ok("")
             }
             Err(RecoveryError::SecretStorage(SecretStorageError::MissingKeyInfo { .. })) => {
-                err("No recovery key is configured for this account. \
-                 Please verify this device using another signed-in device instead.")
+                err(crate::client::text_code("no_recovery_key"))
             }
             Err(e) => err(e.to_string()),
         }
@@ -519,7 +518,7 @@ impl ClientFfi {
             return err("not logged in");
         };
         if passphrase.is_empty() {
-            return err("passphrase must not be empty");
+            return err(crate::client::text_code("passphrase_empty"));
         }
         let path_buf = std::path::PathBuf::from(path);
         let pass = passphrase.to_owned();

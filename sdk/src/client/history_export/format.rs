@@ -48,6 +48,16 @@ pub(super) struct EventContext<'a> {
     pub avatar_path: Option<&'a str>,
 }
 
+// The count follows a colon so it needs no plural forms.
+fn footer_note(labels: &Labels, complete: bool, event_count: u64) -> String {
+    let label = if complete {
+        ExportLabel::Footer
+    } else {
+        ExportLabel::FooterIncomplete
+    };
+    labels.format(label, &[&event_count.to_string()])
+}
+
 /// One output format's rendering rules. Implementors are pure functions of
 /// their inputs — no shared mutable state — so header/event/footer calls
 /// can be tested independently and in any order.
@@ -383,12 +393,8 @@ impl ExportSink for TextSink {
         out
     }
 
-    fn footer(&self, _labels: &Labels, complete: bool, event_count: u64) -> String {
-        if complete {
-            format!("\n— {event_count} messages —\n")
-        } else {
-            format!("\n— {event_count} messages (export incomplete) —\n")
-        }
+    fn footer(&self, labels: &Labels, complete: bool, event_count: u64) -> String {
+        format!("\n— {} —\n", footer_note(labels, complete, event_count))
     }
 }
 
@@ -667,12 +673,8 @@ impl ExportSink for HtmlSink {
         out
     }
 
-    fn footer(&self, _labels: &Labels, complete: bool, event_count: u64) -> String {
-        let note = if complete {
-            format!("{event_count} messages")
-        } else {
-            format!("{event_count} messages (export incomplete)")
-        };
+    fn footer(&self, labels: &Labels, complete: bool, event_count: u64) -> String {
+        let note = footer_note(labels, complete, event_count);
         format!(
             "<hr><p class=\"footer\">{}</p>\n</body></html>\n",
             html_escape(&note)
@@ -772,6 +774,8 @@ mod tests {
         t[ExportLabel::MembershipLeft as usize] = "{0} left the room".into();
         t[ExportLabel::MembershipReason as usize] = "{0}. Reason: {1}".into();
         t[ExportLabel::PerMessageProfile as usize] = "{0} via {1}".into();
+        t[ExportLabel::Footer as usize] = "Messages: {0}".into();
+        t[ExportLabel::FooterIncomplete as usize] = "Messages: {0} (export incomplete)".into();
         Labels::new(t)
     }
 
@@ -1425,7 +1429,7 @@ mod tests {
         assert!(header.contains("<html>"));
         let footer = HtmlSink.footer(&labels(), true, 42);
         assert!(footer.contains("</html>"));
-        assert!(footer.contains("42 messages"));
+        assert!(footer.contains("Messages: 42"));
     }
 
     #[test]

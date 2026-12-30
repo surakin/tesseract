@@ -227,11 +227,9 @@ pub(crate) fn build_forward(
     };
     let event_type = match envelope["type"].as_str() {
         Some(t @ ("m.room.message" | "m.sticker")) => t,
-        Some("m.room.encrypted") => {
-            return Err("this message could not be decrypted, so it can't be forwarded".into())
-        }
-        Some(other) => return Err(format!("{other} events can't be forwarded")),
-        None => return Err("missing event type".into()),
+        Some("m.room.encrypted") => return Err(crate::client::text_code("forward_undecryptable")),
+        Some(other) => return Err(crate::client::text_code_arg("forward_unsupported", other)),
+        None => return Err(crate::client::text_code("forward_empty")),
     };
 
     let (src, forwarded) = match parse(&envelope["content"], event_type)
@@ -272,8 +270,8 @@ pub(crate) fn build_forward(
             obj.remove("formatted_body");
         }
     }
-        return Err("this message is too large to forward".into());
     if serialized_len(&content) > max_bytes {
+        return Err(crate::client::text_code("forward_too_large"));
     }
     Ok((event_type.to_owned(), content))
 }
@@ -309,7 +307,7 @@ fn original_content(envelope: &Value, event_type: &str) -> Result<Value, String>
     if is_valid_content(&content, event_type) {
         Ok(content)
     } else {
-        Err("this message has no content that can be forwarded".into())
+        Err(crate::client::text_code("forward_empty"))
     }
 }
 
@@ -1106,8 +1104,8 @@ mod tests {
             json!({ "msgtype": "m.text", "body": "a".repeat(35_000) }),
         );
         assert_eq!(
-            "this message is too large to forward"
             build_forward(&env, None, false).unwrap_err(),
+            "\u{1}forward_too_large"
         );
         let env = envelope(
             "m.room.message",
@@ -1380,8 +1378,8 @@ mod tests {
             json!({ "msgtype": "m.text", "body": text }),
         );
         assert_eq!(
-            "this message is too large to forward"
             build_forward(&env, Some(&ctx()), false).unwrap_err(),
+            "\u{1}forward_too_large"
         );
     }
 

@@ -53,6 +53,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(ui): dialogs, popups, pickers and scrolling handle mouse and keyboard input properly. ctest, cargo test, CI build
 - fix(ui): long text, large fonts and small windows no longer break layouts. ctest, cargo test, CI build
 - fix(a11y): screen readers can reach and announce more of the app, without the crashes. ctest, cargo test, CI build
+- fix(i18n): the remaining English and hand-built strings are now translated. ctest, cargo test, CI build
 - fix(linux): single instance, quitting, start at login and push notifications work reliably. ctest, cargo test, CI build
 - fix(linux): DEB, RPM and AppImage builds use the system keyring and include translations. Linux build, ctest
 - fix(linux): location, portals, copy and paste and keyboard shortcuts have fewer rough edges. Linux build, ctest

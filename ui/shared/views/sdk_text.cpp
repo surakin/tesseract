@@ -143,6 +143,66 @@ std::string localize(std::string_view text)
         return tk::tr("changed the pinned messages");
     }
 
+    // Errors, as {code, message}; "{0}" takes the code's argument.
+    struct Error
+    {
+        const char* code;
+        const char* message;
+    };
+    static constexpr Error kErrors[] = {
+        {"save_layout_failed", tk::N_("Couldn't save your room layout: {0}")},
+        {"reset_cancelled", tk::N_("The reset was cancelled.")},
+        {"gif_load_failed", tk::N_("Couldn't load GIF")},
+        {"recovery_key_empty", tk::N_("Enter your recovery key or passphrase.")},
+        {"no_recovery_key", tk::N_("No recovery key is set up for this account.")},
+        {"passphrase_empty", tk::N_("The passphrase must not be empty.")},
+        {"dir_timeout", tk::N_("Your homeserver took too long to respond")},
+        {"dir_timeout_server", tk::N_("{0} took too long to respond")},
+        {"dir_bad_server", tk::N_("Invalid server name: {0}")},
+        {"room_not_found", tk::N_("Room not found")},
+        {"space_not_found", tk::N_("Space not found")},
+        {"invalid_user", tk::N_("Invalid user ID")},
+        {"invalid_room", tk::N_("Invalid room ID or alias")},
+        {"no_route_server", tk::N_("Couldn't find a server to route this room through")},
+        {"network_error", tk::N_("Network error: {0}")},
+        {"server_error", tk::N_("Server error: {0}")},
+        {"image_download_failed", tk::N_("Couldn't download the image")},
+        {"bad_url", tk::N_("Not a valid web address")},
+        {"membership_missing", tk::N_("Couldn't find your membership in this room")},
+        {"sticker_too_large", tk::N_("The encrypted sticker is too large to save")},
+        {"sticker_download_failed", tk::N_("Couldn't download the encrypted sticker: {0}")},
+        {"sticker_download_timeout", tk::N_("Downloading the encrypted sticker timed out")},
+        {"sticker_not_image", tk::N_("The encrypted sticker is not an image")},
+        {"sticker_upload_failed", tk::N_("Couldn't upload the sticker: {0}")},
+        {"sticker_not_saved", tk::N_("Save the sticker before adding it to favourites")},
+        {"shortcode_missing", tk::N_("That shortcode does not exist")},
+        {"packs_unreadable", tk::N_("Couldn't read the room's packs; nothing was changed")},
+        {"pack_save_failed", tk::N_("Couldn't save the image pack: {0}")},
+        {"personal_pack_disabled",
+         tk::N_("Your personal sticker pack is turned off. Turn on “Support older image "
+                "packs” in Settings → Emojis & Stickers.")},
+        {"qr_failed", tk::N_("Signing in the other device failed")},
+        {"forward_undecryptable",
+         tk::N_("This message could not be decrypted, so it can't be forwarded")},
+        {"forward_unsupported", tk::N_("{0} events can't be forwarded")},
+        {"forward_empty", tk::N_("This message has nothing that can be forwarded")},
+        {"forward_too_large", tk::N_("This message is too large to forward")},
+        {"signin_interrupted", tk::N_("Sign-in was interrupted; start again")},
+        {"signin_timeout",
+         tk::N_("The sign-in in the browser was not completed in time; start again")},
+        {"login_failed", tk::N_("Sign-in failed: {0}")},
+        {"export_busy", tk::N_("Another export is already running")},
+        {"export_stalled", tk::N_("The export stopped making progress")},
+        {"export_failed", tk::N_("Export failed: {0}")},
+    };
+    for (const auto& error : kErrors)
+    {
+        if (name == error.code)
+        {
+            return tk::trf(tk::tr(error.message), {arg});
+        }
+    }
+
     return name; // a code from a newer SDK: better its name than a control character
 }
 

@@ -622,7 +622,7 @@ impl ClientFfi {
             // The provider chose the MIME type. Check the bytes match it before
             // uploading, and drop a preview that is not an image.
             if image_bytes.is_empty() || !content_matches_mime(&image_bytes, &image_mime) {
-                deliver(false, "Couldn't load GIF");
+                deliver(false, &crate::client::text_code("gif_load_failed"));
                 return;
             }
             let preview_bytes = if infer::get(&preview_bytes).is_some_and(|k| k.mime_type().starts_with("image/")) {

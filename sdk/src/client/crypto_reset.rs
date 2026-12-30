@@ -146,6 +146,9 @@ impl ClientFfi {
             let g = handler.lock();
             match res {
                 Ok(true) => g.on_crypto_reset_result(true, ""),
+                Ok(false) => {
+                    g.on_crypto_reset_result(false, &crate::client::text_code("reset_cancelled"))
+                }
                 Err(e) => g.on_crypto_reset_result(false, &e.to_string()),
             }
         });

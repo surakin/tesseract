@@ -1852,7 +1852,8 @@ ShellBase::apply_image_pack_changes_(tesseract::Client* client,
     std::vector<std::string> errors;
     if (!client)
     {
-        errors.emplace_back("image_packs: not logged in");
+        errors.push_back(
+            tk::trf(tk::tr("{0}: {1}"), {tk::tr("Image packs"), tk::tr("Not logged in")}));
         return errors;
     }
 
@@ -1861,7 +1862,7 @@ ShellBase::apply_image_pack_changes_(tesseract::Client* client,
         auto r = client->remove_room_pack(result.room_id, state_key);
         if (!r.ok)
         {
-            errors.push_back("image_packs.remove: " + r.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Image packs"), r.message}));
         }
     }
 
@@ -1885,7 +1886,8 @@ ShellBase::apply_image_pack_changes_(tesseract::Client* client,
                 auto upload = client->upload_media(img.pending_bytes, img.pending_mime);
                 if (!upload.ok)
                 {
-                    errors.push_back("image_packs." + pack.display_name + ": " + upload.message);
+                    errors.push_back(
+                        tk::trf(tk::tr("{0}: {1}"), {pack.display_name, upload.message}));
                     continue; // drop just this image; keep the rest of the pack
                 }
                 resolved.push_back(tesseract::PackImageInput{
@@ -1902,7 +1904,7 @@ ShellBase::apply_image_pack_changes_(tesseract::Client* client,
                                    static_cast<std::uint8_t>(pack.usage), resolved);
         if (!r.ok)
         {
-            errors.push_back("image_packs." + pack.display_name + ": " + r.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {pack.display_name, r.message}));
         }
     }
 
@@ -1936,7 +1938,7 @@ ShellBase::apply_room_settings_(tesseract::Client* client, const std::string& ro
         auto r = client->set_room_display_name(room_id, *changes.name);
         if (!r.ok)
         {
-            errors.push_back("name: " + r.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Name"), r.message}));
         }
     }
     if (changes.topic)
@@ -1944,7 +1946,7 @@ ShellBase::apply_room_settings_(tesseract::Client* client, const std::string& ro
         auto r = client->set_room_topic(room_id, *changes.topic);
         if (!r.ok)
         {
-            errors.push_back("topic: " + r.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Topic"), r.message}));
         }
     }
     if (changes.avatar_upload)
@@ -1953,14 +1955,14 @@ ShellBase::apply_room_settings_(tesseract::Client* client, const std::string& ro
             client->upload_media(changes.avatar_upload->bytes, changes.avatar_upload->mime);
         if (!upload.ok)
         {
-            errors.push_back("avatar: " + upload.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Avatar"), upload.message}));
         }
         else
         {
             auto r = client->set_room_avatar(room_id, upload.message);
             if (!r.ok)
             {
-                errors.push_back("avatar: " + r.message);
+                errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Avatar"), r.message}));
             }
         }
     }
@@ -1969,7 +1971,7 @@ ShellBase::apply_room_settings_(tesseract::Client* client, const std::string& ro
         auto r = client->set_room_avatar(room_id, *changes.avatar_mxc);
         if (!r.ok)
         {
-            errors.push_back("avatar: " + r.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Avatar"), r.message}));
         }
     }
     // Encryption can only be turned on — compute_room_settings_changes never
@@ -1980,7 +1982,7 @@ ShellBase::apply_room_settings_(tesseract::Client* client, const std::string& ro
         auto r = client->set_room_encryption(room_id);
         if (!r.ok)
         {
-            errors.push_back("encryption: " + r.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Encryption"), r.message}));
         }
     }
     if (changes.join_rule)
@@ -1988,7 +1990,7 @@ ShellBase::apply_room_settings_(tesseract::Client* client, const std::string& ro
         auto r = client->set_room_join_rule(room_id, *changes.join_rule);
         if (!r.ok)
         {
-            errors.push_back("join_rule: " + r.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Who can join"), r.message}));
         }
     }
     if (changes.guest_access)
@@ -1996,7 +1998,7 @@ ShellBase::apply_room_settings_(tesseract::Client* client, const std::string& ro
         auto r = client->set_room_guest_access(room_id, *changes.guest_access);
         if (!r.ok)
         {
-            errors.push_back("guest_access: " + r.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Guest access"), r.message}));
         }
     }
     if (changes.history_visibility)
@@ -2004,7 +2006,8 @@ ShellBase::apply_room_settings_(tesseract::Client* client, const std::string& ro
         auto r = client->set_room_history_visibility(room_id, *changes.history_visibility);
         if (!r.ok)
         {
-            errors.push_back("history_visibility: " + r.message);
+            errors.push_back(
+                tk::trf(tk::tr("{0}: {1}"), {tk::tr("History visibility"), r.message}));
         }
     }
     if (changes.permissions)
@@ -2012,7 +2015,7 @@ ShellBase::apply_room_settings_(tesseract::Client* client, const std::string& ro
         auto r = client->set_room_power_levels(room_id, *changes.permissions);
         if (!r.ok)
         {
-            errors.push_back("permissions: " + r.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Permissions"), r.message}));
         }
     }
     if (changes.image_packs)
@@ -2030,7 +2033,7 @@ ShellBase::apply_room_settings_(tesseract::Client* client, const std::string& ro
             room_id, changes.media_override->has_override, changes.media_override->mode);
         if (!r.ok)
         {
-            errors.push_back("media_preview: " + r.message);
+            errors.push_back(tk::trf(tk::tr("{0}: {1}"), {tk::tr("Media previews"), r.message}));
         }
     }
     out.ok = errors.empty();

@@ -149,8 +149,8 @@ TEST_CASE("every populated field is attempted and its failure named", "[shell][s
     auto out = SmShell::apply_room_settings_(&client, "!r:x", c);
     CHECK_FALSE(out.ok);
     for (const char* field :
-         {"name:", "topic:", "avatar:", "encryption:", "join_rule:", "guest_access:",
-          "history_visibility:", "permissions:", "media_preview:"})
+         {"Name:", "Topic:", "Avatar:", "Encryption:", "Who can join:", "Guest access:",
+          "History visibility:", "Permissions:", "Media previews:"})
     {
         CHECK(out.error.find(field) != std::string::npos);
     }
@@ -168,15 +168,15 @@ TEST_CASE("a staged avatar upload takes precedence over an mxc and a disabled "
     c.is_encrypted = false;
     auto out = SmShell::apply_room_settings_(&client, "!r:x", c);
     CHECK_FALSE(out.ok);
-    CHECK(out.error.find("avatar:") != std::string::npos);
-    CHECK(out.error.find("encryption:") == std::string::npos);
+    CHECK(out.error.find("Avatar:") != std::string::npos);
+    CHECK(out.error.find("Encryption:") == std::string::npos);
 }
 
 TEST_CASE("image pack commits report removal, upload and save failures", "[shell][settings_misc]")
 {
     auto errors = SmShell::apply_image_pack_changes_(nullptr, {});
     REQUIRE(errors.size() == 1);
-    CHECK(errors[0] == "image_packs: not logged in");
+    CHECK(errors[0] == "Image packs: Not logged in");
 
     tesseract::Client client;
     tv::ImagePackEditorResult r;
@@ -200,10 +200,10 @@ TEST_CASE("image pack commits report removal, upload and save failures", "[shell
     errors = SmShell::apply_image_pack_changes_(&client, r);
     // two removals + one failed upload + one failed save
     REQUIRE(errors.size() == 4);
-    CHECK(errors[0].rfind("image_packs.remove:", 0) == 0);
-    CHECK(errors[1].rfind("image_packs.remove:", 0) == 0);
-    CHECK(errors[2].rfind("image_packs.Faces:", 0) == 0);
-    CHECK(errors[3].rfind("image_packs.Faces:", 0) == 0);
+    CHECK(errors[0].rfind("Image packs:", 0) == 0);
+    CHECK(errors[1].rfind("Image packs:", 0) == 0);
+    CHECK(errors[2].rfind("Faces:", 0) == 0);
+    CHECK(errors[3].rfind("Faces:", 0) == 0);
 }
 
 TEST_CASE("image pack errors surface through the room-settings commit", "[shell][settings_misc]")
@@ -216,7 +216,7 @@ TEST_CASE("image pack errors surface through the room-settings commit", "[shell]
     c.image_packs = r;
     auto out = SmShell::apply_room_settings_(&client, "!r:x", c);
     CHECK_FALSE(out.ok);
-    CHECK(out.error.find("image_packs.remove:") != std::string::npos);
+    CHECK(out.error.find("Image packs:") != std::string::npos);
 }
 
 TEST_CASE("bridge overrides mark rooms and are only persisted on change",

@@ -551,9 +551,13 @@ void ThreadListView::paint_row(std::size_t index, tk::PaintCtx& ctx, tk::Rect r,
         std::string preview;
         if (!t.root_sender_name.empty())
         {
-            preview = t.root_sender_name + ": ";
+            preview =
+                tk::trf(tk::tr("{0}: {1}"), {t.root_sender_name, truncate_utf8(t.root_body, 80)});
         }
-        preview += truncate_utf8(t.root_body, 80);
+        else
+        {
+            preview = truncate_utf8(t.root_body, 80);
+        }
 
         tk::TextStyle st{};
         st.role = tk::FontRole::Body;
@@ -573,9 +577,8 @@ void ThreadListView::paint_row(std::size_t index, tk::PaintCtx& ctx, tk::Rect r,
     if (!t.latest_sender_name.empty())
     {
         std::string preview = "\xE2\x86\xB3 "; // U+21B3 ↳
-        preview += t.latest_sender_name;
-        preview += ": ";
-        preview += truncate_utf8(t.latest_body, 80);
+        preview +=
+            tk::trf(tk::tr("{0}: {1}"), {t.latest_sender_name, truncate_utf8(t.latest_body, 80)});
 
         tk::TextStyle st{};
         st.role = tk::FontRole::Small;
@@ -618,21 +621,24 @@ std::string ThreadListView::access_name_for_row(std::size_t index) const
     std::string name;
     if (!t.root_sender_name.empty())
     {
-        name = t.root_sender_name + ": ";
+        name = tk::trf(tk::tr("{0}: {1}"), {t.root_sender_name, truncate_utf8(t.root_body, 80)});
     }
-    name += truncate_utf8(t.root_body, 80);
+    else
+    {
+        name = truncate_utf8(t.root_body, 80);
+    }
 
-    name += " (" +
-            tk::trf(tk::trn("{0} reply", "{0} replies", static_cast<int>(t.num_replies)),
-                    {std::to_string(t.num_replies)}) +
-            ")";
+    name =
+        tk::trf(tk::tr("{0} ({1})"),
+                {name, tk::trf(tk::trn("{0} reply", "{0} replies", static_cast<int>(t.num_replies)),
+                               {std::to_string(t.num_replies)})});
     if (t.unread)
     {
-        name += tk::tr(" (unread)");
+        name = tk::trf(tk::tr("{0} (unread)"), {name});
     }
     if (subscriptions_supported_ && t.subscribed)
     {
-        name += tk::tr(" (following)");
+        name = tk::trf(tk::tr("{0} (following)"), {name});
     }
     return name;
 }

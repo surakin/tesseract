@@ -302,7 +302,7 @@ fn cancel_source(cancel: &RedirectCancel) {
 /// Waits for the redirect, bounded so a login the user walked away from must not
 /// hold the flow forever.
 async fn await_redirect(source: RedirectSource) -> anyhow::Result<UrlOrQuery> {
-    const CANCELLED: &str = "oauth flow cancelled or redirect server error";
+    const CANCELLED: &str = "\u{1}signin_interrupted\u{1}oauth flow cancelled";
     match source {
         RedirectSource::Loopback(handle) => {
             let shutdown = handle.shutdown_handle();
@@ -327,7 +327,7 @@ async fn await_redirect(source: RedirectSource) -> anyhow::Result<UrlOrQuery> {
     }
 }
 
-const TIMED_OUT: &str = "the sign-in in the browser was not completed in time; start again";
+const TIMED_OUT: &str = "\u{1}signin_timeout\u{1}the sign-in was not completed in time";
 
 /// The half-built client and the redirect source, consumed once by the first
 /// `await_slice`.
@@ -769,7 +769,9 @@ pub async fn await_slice(flow: &PendingFlow) -> Option<anyhow::Result<()>> {
             return None;
         }
         // The task ended without sending: it panicked, or the runtime went away.
-        Ok(Err(_closed)) => Err(anyhow!("oauth flow cancelled or redirect server error")),
+        Ok(Err(_closed)) => Err(anyhow!(
+            "\u{1}signin_interrupted\u{1}oauth flow cancelled or redirect server error"
+        )),
         Ok(Ok(result)) => result,
     };
     Some(match outcome {

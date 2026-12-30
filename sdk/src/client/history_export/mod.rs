@@ -325,7 +325,7 @@ impl ClientFfi {
                     "",
                     0,
                     0,
-                    "another export is already in progress",
+                    &crate::client::text_code("export_busy"),
                 );
                 return;
             }
@@ -1573,7 +1573,7 @@ async fn run_window(
     } else {
         // No new events were written and we haven't reached the start —
         // avoid spinning forever on a window that made no progress.
-        WindowOutcome::Failed("export made no progress in this window".to_string())
+        WindowOutcome::Failed(crate::client::text_code("export_stalled"))
     }
 }
 
@@ -1647,7 +1647,7 @@ async fn run_export(mut ctx: ExportCtx) {
                         "",
                         0,
                         0,
-                        &format!("invalid checkpoint event id: {e}"),
+                        &crate::client::text_code_arg("export_failed", &e),
                     );
                     return;
                 }
@@ -1672,7 +1672,7 @@ async fn run_export(mut ctx: ExportCtx) {
                         "",
                         0,
                         0,
-                        &format!("failed to resume export: {e}"),
+                        &crate::client::text_code_arg("export_failed", &e),
                     );
                     return;
                 }
@@ -1715,6 +1715,7 @@ async fn run_export(mut ctx: ExportCtx) {
                     "",
                     0,
                     0,
+                    &crate::client::text_code_arg("export_failed", &e),
                 );
                 return;
             }
@@ -1734,7 +1735,7 @@ async fn run_export(mut ctx: ExportCtx) {
                     "",
                     0,
                     0,
-                    &format!("failed to start export: {e}"),
+                    &crate::client::text_code_arg("export_failed", &e),
                 );
                 return;
             }
@@ -1974,7 +1975,7 @@ async fn run_export(mut ctx: ExportCtx) {
             "",
             totals.events_written,
             totals.bytes_written,
-            &format!("failed to assemble export: {e}"),
+            &crate::client::text_code_arg("export_failed", &e),
         );
         return;
     }
@@ -1990,7 +1991,7 @@ async fn run_export(mut ctx: ExportCtx) {
             "",
             totals.events_written,
             totals.bytes_written,
-            &format!("failed to create output folder: {e}"),
+            &crate::client::text_code_arg("export_failed", &e),
         );
         return;
     }
@@ -2026,7 +2027,7 @@ async fn run_export(mut ctx: ExportCtx) {
                     "",
                     totals.events_written,
                     totals.bytes_written,
-                    &format!("failed to package zip: {e}"),
+                    &crate::client::text_code_arg("export_failed", &e),
                 );
                 return;
             }
@@ -2050,7 +2051,7 @@ async fn run_export(mut ctx: ExportCtx) {
                 "",
                 totals.events_written,
                 totals.bytes_written,
-                &format!("failed to write output file: {e}"),
+                &crate::client::text_code_arg("export_failed", &e),
             );
             return;
         }

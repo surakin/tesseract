@@ -18,8 +18,8 @@ ImagePacksSection::ImagePacksSection(SettingBinder& binder)
 
     // Stays visible when compatibility is off (it is what turns it back on);
     // only the editor and Save button hide then.
-    auto cb = tk::create_widget<tk::CheckButton>(
-        this, tk::tr("Use historical MSC2545 compatibility"), s.msc2545_legacy_compat);
+    auto cb = tk::create_widget<tk::CheckButton>(this, tk::tr("Support older image packs"),
+                                                 s.msc2545_legacy_compat);
     legacy_compat_cb_ = user_pack_group_->add_widget(std::move(cb));
     binder.bind(legacy_compat_cb_, &S::msc2545_legacy_compat, SettingKey::Msc2545Compat);
     legacy_compat_cb_->on_hover_enter = [this]
@@ -28,9 +28,9 @@ ImagePacksSection::ImagePacksSection(SettingBinder& binder)
         {
             host_->show_tooltip(
                 legacy_compat_cb_,
-                tk::tr("When enabled, reads unstable-named MSC2545 fields from account "
-                       "data in addition to the stable names, and enables your personal "
-                       "image pack. Disable for strict stable-name-only behavior."),
+                tk::tr("Also reads image packs saved in the older format, and enables "
+                       "your personal image pack. Turn off to use only the current "
+                       "format."),
                 legacy_compat_cb_->bounds());
         }
     };

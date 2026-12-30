@@ -1,5 +1,6 @@
 #include "views/sas_emoji_tiles.h"
 
+#include "tk/i18n.h"
 #include "tk/theme.h"
 
 #include <algorithm>
@@ -10,6 +11,27 @@ namespace tesseract::views
 
 namespace
 {
+
+// The 64 names of the specification's SAS emoji, as the SDK reports them.
+[[maybe_unused]] constexpr const char* kSasEmojiNames[] = {
+    tk::N_("Dog"),       tk::N_("Cat"),        tk::N_("Lion"),      tk::N_("Horse"),
+    tk::N_("Unicorn"),   tk::N_("Pig"),        tk::N_("Elephant"),  tk::N_("Rabbit"),
+    tk::N_("Panda"),     tk::N_("Rooster"),    tk::N_("Penguin"),   tk::N_("Turtle"),
+    tk::N_("Fish"),      tk::N_("Octopus"),    tk::N_("Butterfly"), tk::N_("Flower"),
+    tk::N_("Tree"),      tk::N_("Cactus"),     tk::N_("Mushroom"),  tk::N_("Globe"),
+    tk::N_("Moon"),      tk::N_("Cloud"),      tk::N_("Fire"),      tk::N_("Banana"),
+    tk::N_("Apple"),     tk::N_("Strawberry"), tk::N_("Corn"),      tk::N_("Pizza"),
+    tk::N_("Cake"),      tk::N_("Heart"),      tk::N_("Smiley"),    tk::N_("Robot"),
+    tk::N_("Hat"),       tk::N_("Glasses"),    tk::N_("Spanner"),   tk::N_("Santa"),
+    tk::N_("Thumbs Up"), tk::N_("Umbrella"),   tk::N_("Hourglass"), tk::N_("Clock"),
+    tk::N_("Gift"),      tk::N_("Light Bulb"), tk::N_("Book"),      tk::N_("Pencil"),
+    tk::N_("Paperclip"), tk::N_("Scissors"),   tk::N_("Lock"),      tk::N_("Key"),
+    tk::N_("Hammer"),    tk::N_("Telephone"),  tk::N_("Flag"),      tk::N_("Train"),
+    tk::N_("Bicycle"),   tk::N_("Aeroplane"),  tk::N_("Rocket"),    tk::N_("Trophy"),
+    tk::N_("Ball"),      tk::N_("Guitar"),     tk::N_("Trumpet"),   tk::N_("Bell"),
+    tk::N_("Anchor"),    tk::N_("Headphones"), tk::N_("Folder"),    tk::N_("Pin"),
+};
+
 constexpr int kColumns = 4;
 constexpr float kTileH = 72.0f;
 constexpr float kTileGap = 8.0f;
@@ -89,7 +111,7 @@ void paint_sas_emoji_grid(tk::PaintCtx& ctx, tk::Rect area,
                                  {r.x + (r.w - sz.w) * 0.5f, r.y + (kGlyphH - sz.h) * 0.5f + 2.0f},
                                  pal.text_primary);
         }
-        if (auto lo = ctx.factory.build_text(emojis[i].description, caption_style))
+        if (auto lo = ctx.factory.build_text(tk::tr(emojis[i].description.c_str()), caption_style))
         {
             const tk::Size sz = lo->measure();
             ctx.canvas.draw_text(

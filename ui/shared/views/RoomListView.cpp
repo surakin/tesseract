@@ -89,8 +89,6 @@ std::string format_unread(std::uint64_t count)
 // Last-message preview string for a room row (spaces show their topic).
 // Extracted from Adapter::paint_room so the sidebar-width pre-measure
 // (room_row_content_width) and the row painter build the identical string.
-// NOTE: pre-existing i18n gap — the "sent an image" / "You" fragments here
-// are copied verbatim from paint_room and are not yet localized.
 std::string preview_text_for(const tesseract::RoomInfo& room)
 {
     if (room.is_space)
@@ -107,47 +105,54 @@ std::string preview_text_for(const tesseract::RoomInfo& room)
         return {};
     }
     const std::string& kind = room.last_message_kind;
-    const std::string sender =
-        room.last_message_sender_name.empty() ? tk::tr("You") : room.last_message_sender_name;
+    const std::string& sender = room.last_message_sender_name;
+    // Our own messages have no sender name, and need their own sentences: "You"
+    // cannot be dropped into one written for a name.
+    const bool own = sender.empty();
+    auto sent = [&](const char* theirs, const char* mine) -> std::string
+    {
+        return own ? tk::tr(mine) : tk::trf(tk::tr(theirs), {sender});
+    };
     if (kind == "text")
     {
         if (!room.is_direct)
         {
-            return sender + ": " + room.last_message_body;
+            return tk::trf(tk::tr("{0}: {1}"),
+                           {own ? tk::tr("You") : sender, room.last_message_body});
         }
         return room.last_message_body;
     }
     if (kind == "image")
     {
-        return tk::trf(tk::tr("{0} sent an image"), {sender});
+        return sent(tk::N_("{0} sent an image"), tk::N_("You sent an image"));
     }
     if (kind == "video")
     {
-        return tk::trf(tk::tr("{0} sent a video"), {sender});
+        return sent(tk::N_("{0} sent a video"), tk::N_("You sent a video"));
     }
     if (kind == "gif")
     {
-        return tk::trf(tk::tr("{0} sent a GIF"), {sender});
+        return sent(tk::N_("{0} sent a GIF"), tk::N_("You sent a GIF"));
     }
     if (kind == "file")
     {
-        return tk::trf(tk::tr("{0} sent a file"), {sender});
+        return sent(tk::N_("{0} sent a file"), tk::N_("You sent a file"));
     }
     if (kind == "audio")
     {
-        return tk::trf(tk::tr("{0} sent a voice message"), {sender});
+        return sent(tk::N_("{0} sent a voice message"), tk::N_("You sent a voice message"));
     }
     if (kind == "sticker")
     {
-        return tk::trf(tk::tr("{0} sent a sticker"), {sender});
+        return sent(tk::N_("{0} sent a sticker"), tk::N_("You sent a sticker"));
     }
     if (kind == "gallery")
     {
-        return tk::trf(tk::tr("{0} sent a gallery"), {sender});
+        return sent(tk::N_("{0} sent a gallery"), tk::N_("You sent a gallery"));
     }
     if (kind == "poll")
     {
-        return tk::trf(tk::tr("{0} started a poll"), {sender});
+        return sent(tk::N_("{0} started a poll"), tk::N_("You started a poll"));
     }
     return {};
 }

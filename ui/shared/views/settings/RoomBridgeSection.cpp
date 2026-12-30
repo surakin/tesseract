@@ -17,8 +17,8 @@ RoomBridgeSection::RoomBridgeSection()
     auto explanation = tk::create_widget<tk::Label>(
         this,
         tk::tr("Tesseract flagged this room as bridged to another chat "
-               "network because it found a bridge indicator (MSC2346) "
-               "published by a bridge bot in the room. That indicator isn't "
+               "network because a bridge bot in the room says so. That "
+               "isn't "
                "always published correctly, so if this room isn't actually "
                "bridged, turn the override on below to stop treating it as "
                "one."),

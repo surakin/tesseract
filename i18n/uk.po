@@ -3154,9 +3154,9 @@ msgid "Yesterday"
 msgstr "Учора"
 
 #: ui/shared/views/MessageListView.cpp:1254
-#, c++-format
+#, no-c++-format
 msgid "{0} withdrew {1} request to join"
-msgstr "Запит {1} на приєднання відкликано користувачем {0}"
+msgstr "Запит на приєднання відкликано користувачем {0}"
 
 #: ui/shared/views/MessageListView.cpp:1261
 #, c++-format
@@ -3283,12 +3283,12 @@ msgstr[1] "{0}: запрошення відхилено"
 msgstr[2] "{0}: запрошення відхилено"
 
 #: ui/shared/views/MessageListView.cpp:1363
-#, c++-format
+#, no-c++-format
 msgid "{0} had {1} invitation revoked"
 msgid_plural "{0} had {1} invitations revoked"
-msgstr[0] "{0} відкликано {1} запрошення"
-msgstr[1] "{0} відкликано {1} запрошення"
-msgstr[2] "{0} відкликано {1} запрошень"
+msgstr[0] "Запрошення для {0} відкликано"
+msgstr[1] "Запрошення для {0} відкликано"
+msgstr[2] "Запрошення для {0} відкликано"
 
 #: ui/shared/views/MessageListView.cpp:1369
 #, c++-format
@@ -3299,12 +3299,12 @@ msgstr[1] "Запити {0} на приєднання схвалено"
 msgstr[2] "Запити {0} на приєднання схвалено"
 
 #: ui/shared/views/MessageListView.cpp:1373
-#, c++-format
+#, no-c++-format
 msgid "{0} cancelled {1} request to join"
 msgid_plural "{0} cancelled {1} requests to join"
-msgstr[0] "Запит на приєднання ({1}) скасовано користувачем {0}"
-msgstr[1] "Запити на приєднання ({1}) скасовано користувачем {0}"
-msgstr[2] "Запити на приєднання ({1}) скасовано користувачем {0}"
+msgstr[0] "Запит на приєднання скасовано користувачем {0}"
+msgstr[1] "Запити на приєднання скасовано користувачем {0}"
+msgstr[2] "Запити на приєднання скасовано користувачем {0}"
 
 #: ui/shared/views/MessageListView.cpp:1377
 #, c++-format
@@ -8429,6 +8429,7 @@ msgid "Click to show"
 msgstr "Натисніть, щоб показати"
 
 msgid "Failed to send the sticker: {0}"
+msgstr "Не вдалося надіслати стікер: {0}"
 
 msgid "Mentioned"
 msgstr "Вас згадали"
@@ -8499,6 +8500,584 @@ msgstr[1] "і ще {0} особи"
 msgstr[2] "і ще {0} осіб"
 
 #: ui/shared/views
+msgid "{0} job"
+msgid_plural "{0} jobs"
+msgstr[0] "{0} завдання"
+msgstr[1] "{0} завдання"
+msgstr[2] "{0} завдань"
+
+#: ui/shared/views
+msgid "{0} running"
+msgstr "Виконується: {0}"
+
+#: ui/shared/views
+msgid "{0} with errors"
+msgstr "З помилками: {0}"
+
+#: ui/shared/views
+msgid "{0} message — now at {1}"
+msgid_plural "{0} messages — now at {1}"
+msgstr[0] "{0} повідомлення — зараз {1}"
+msgstr[1] "{0} повідомлення — зараз {1}"
+msgstr[2] "{0} повідомлень — зараз {1}"
+
+#: ui/shared/views
+msgid "{0} message exported"
+msgid_plural "{0} messages exported"
+msgstr[0] "Експортовано {0} повідомлення"
+msgstr[1] "Експортовано {0} повідомлення"
+msgstr[2] "Експортовано {0} повідомлень"
+
+#: ui/shared/views
+msgid "Powered by {0}"
+msgstr "Працює на {0}"
+
+#: ui/shared/views
+msgid "© {0} contributors"
+msgstr "© учасники {0}"
+
+#: ui/shared/views
+msgid "Your homeserver is where your account lives — similar to choosing an email provider. Any server works with anyone on Matrix."
+msgstr "Домашній сервер — це місце, де живе ваш обліковий запис, як постачальник пошти. Будь-який сервер працює з усіма в Matrix."
+
+#: ui/shared/views
+msgid "Reacted with {0}"
+msgstr "Реакція {0}"
+
+#: ui/shared/views
+msgid "Reacted with {0}:"
+msgstr "Реакція {0}:"
+
+#: ui/shared/views
+msgid "{0} · {1}"
+msgstr "{0} · {1}"
+
+#: ui/shared/views
+msgid "Table, {0}, {1}: {2}"
+msgstr "Таблиця, {0}, {1}: {2}"
+
+#: ui/shared/views
+msgid "{0} row"
+msgid_plural "{0} rows"
+msgstr[0] "{0} рядок"
+msgstr[1] "{0} рядки"
+msgstr[2] "{0} рядків"
+
+#: ui/shared/views
+msgid "{0} column"
+msgid_plural "{0} columns"
+msgstr[0] "{0} стовпець"
+msgstr[1] "{0} стовпці"
+msgstr[2] "{0} стовпців"
+
+#: ui/shared/views
+msgid "FILE"
+msgstr "ФАЙЛ"
+
+#: ui/shared/views
+msgid "1.5"
+msgstr "1,5"
+
+#: ui/shared/views
+msgid "1,000"
+msgstr "1 000"
+
+#: ui/shared/views
+msgid "{0} message"
+msgid_plural "{0} messages"
+msgstr[0] "{0} повідомлення"
+msgstr[1] "{0} повідомлення"
+msgstr[2] "{0} повідомлень"
+
+#: ui/shared/views
+msgid "{0} across {1} · {2}"
+msgstr "{0} у {1} · {2}"
+
+#: ui/shared/views
+msgid "You sent an image"
+msgstr "Ви надіслали зображення"
+
+#: ui/shared/views
+msgid "You sent a video"
+msgstr "Ви надіслали відео"
+
+#: ui/shared/views
+msgid "You sent a GIF"
+msgstr "Ви надіслали GIF"
+
+#: ui/shared/views
+msgid "You sent a file"
+msgstr "Ви надіслали файл"
+
+#: ui/shared/views
+msgid "You sent a voice message"
+msgstr "Ви надіслали голосове повідомлення"
+
+#: ui/shared/views
+msgid "You sent a sticker"
+msgstr "Ви надіслали стікер"
+
+#: ui/shared/views
+msgid "You sent a gallery"
+msgstr "Ви надіслали галерею"
+
+#: ui/shared/views
+msgid "You started a poll"
+msgstr "Ви розпочали опитування"
+
+#: ui/shared/views
+msgid "Tesseract flagged this room as bridged to another chat network because a bridge bot in the room says so. That isn't always published correctly, so if this room isn't actually bridged, turn the override on below to stop treating it as one."
+msgstr "Tesseract позначив цю кімнату як з’єднану з іншою мережею, бо так повідомляє бот-міст у кімнаті. Це не завжди правильно: якщо кімната не з’єднана, увімкніть виняток нижче."
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Dog"
+msgstr "Пес"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cat"
+msgstr "Кіт"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Lion"
+msgstr "Лев"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Horse"
+msgstr "Кінь"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Unicorn"
+msgstr "Єдиноріг"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pig"
+msgstr "Свиня"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Elephant"
+msgstr "Слон"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rabbit"
+msgstr "Кріль"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Panda"
+msgstr "Панда"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rooster"
+msgstr "Когут"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Penguin"
+msgstr "Пінгвін"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Turtle"
+msgstr "Черепаха"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Fish"
+msgstr "Риба"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Octopus"
+msgstr "Восьминіг"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Butterfly"
+msgstr "Метелик"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Flower"
+msgstr "Квітка"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Tree"
+msgstr "Дерево"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cactus"
+msgstr "Кактус"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Mushroom"
+msgstr "Гриб"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Globe"
+msgstr "Глобус"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Moon"
+msgstr "Місяць"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cloud"
+msgstr "Хмара"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Fire"
+msgstr "Вогонь"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Banana"
+msgstr "Банан"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Apple"
+msgstr "Яблуко"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Strawberry"
+msgstr "Полуниця"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Corn"
+msgstr "Кукурудза"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pizza"
+msgstr "Піца"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cake"
+msgstr "Пиріг"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Heart"
+msgstr "Серце"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Smiley"
+msgstr "Посмішка"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Robot"
+msgstr "Робот"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hat"
+msgstr "Капелюх"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Glasses"
+msgstr "Окуляри"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Spanner"
+msgstr "Гайковий ключ"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Santa"
+msgstr "Санта Клаус"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Thumbs Up"
+msgstr "Великий палець вгору"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Umbrella"
+msgstr "Парасолька"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hourglass"
+msgstr "Пісковий годинник"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Clock"
+msgstr "Годинник"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Gift"
+msgstr "Подарунок"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Light Bulb"
+msgstr "Лампочка"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Book"
+msgstr "Книга"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pencil"
+msgstr "Олівець"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Paperclip"
+msgstr "Спиначка"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Scissors"
+msgstr "Ножиці"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Lock"
+msgstr "Замок"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Key"
+msgstr "Ключ"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hammer"
+msgstr "Молоток"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Telephone"
+msgstr "Телефон"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Flag"
+msgstr "Прапор"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Train"
+msgstr "Потяг"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Bicycle"
+msgstr "Велосипед"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Aeroplane"
+msgstr "Літак"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rocket"
+msgstr "Ракета"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Trophy"
+msgstr "Приз"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Ball"
+msgstr "М'яч"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Guitar"
+msgstr "Гітара"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Trumpet"
+msgstr "Труба"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Bell"
+msgstr "Дзвін"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Anchor"
+msgstr "Якір"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Headphones"
+msgstr "Навушники"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Folder"
+msgstr "Тека"
+
+#: ui/shared/views
+msgid "Support older image packs"
+msgstr "Підтримувати старі набори зображень"
+
+#: ui/shared/views
+msgid "Also reads image packs saved in the older format, and enables your personal image pack. Turn off to use only the current format."
+msgstr "Також читає набори зображень у старому форматі та вмикає ваш особистий набір. Вимкніть, щоб використовувати лише поточний формат."
+
+#: ui/shared/views
+msgid "Signing in…"
+msgstr "Вхід…"
+
+#: ui/shared/views
+msgid "{0} (unread)"
+msgstr "{0} (непрочитане)"
+
+#: ui/shared/views
+msgid "{0} (following)"
+msgstr "{0} (стежу)"
+
+#: ui/shared/views
+msgid "Image packs"
+msgstr "Набори зображень"
+
+#: ui/shared/views
+msgid "Avatar"
+msgstr "Аватар"
+
+#: ui/shared/views
+msgid "Guest access"
+msgstr "Гостьовий доступ"
+
+#: ui/shared/views
+msgid "History visibility"
+msgstr "Видимість історії"
+
+#: ui/shared/views
+msgid "Couldn't save your room layout: {0}"
+msgstr "Не вдалося зберегти розташування кімнат: {0}"
+
+#: ui/shared/views
+msgid "The reset was cancelled."
+msgstr "Скидання скасовано."
+
+#: ui/shared/views
+msgid "Couldn't load GIF"
+msgstr "Не вдалося завантажити GIF"
+
+#: ui/shared/views
+msgid "Enter your recovery key or passphrase."
+msgstr "Введіть ключ або фразу відновлення."
+
+#: ui/shared/views
+msgid "No recovery key is set up for this account."
+msgstr "Для цього облікового запису не налаштовано ключ відновлення."
+
+#: ui/shared/views
+msgid "The passphrase must not be empty."
+msgstr "Парольна фраза не може бути порожньою."
+
+#: ui/shared/views
+msgid "Your homeserver took too long to respond"
+msgstr "Ваш домашній сервер надто довго не відповідав"
+
+#: ui/shared/views
+msgid "{0} took too long to respond"
+msgstr "{0} надто довго не відповідав"
+
+#: ui/shared/views
+msgid "Invalid server name: {0}"
+msgstr "Неприпустима назва сервера: {0}"
+
+#: ui/shared/views
+msgid "Room not found"
+msgstr "Кімнату не знайдено"
+
+#: ui/shared/views
+msgid "Space not found"
+msgstr "Простір не знайдено"
+
+#: ui/shared/views
+msgid "Invalid user ID"
+msgstr "Неприпустимий ідентифікатор користувача"
+
+#: ui/shared/views
+msgid "Invalid room ID or alias"
+msgstr "Неприпустимий ідентифікатор або псевдонім кімнати"
+
+#: ui/shared/views
+msgid "Couldn't find a server to route this room through"
+msgstr "Не знайдено сервер для доступу до цієї кімнати"
+
+#: ui/shared/views
+msgid "Network error: {0}"
+msgstr "Помилка мережі: {0}"
+
+#: ui/shared/views
+msgid "Server error: {0}"
+msgstr "Помилка сервера: {0}"
+
+#: ui/shared/views
+msgid "Couldn't download the image"
+msgstr "Не вдалося завантажити зображення"
+
+#: ui/shared/views
+msgid "Not a valid web address"
+msgstr "Неприпустима веб-адреса"
+
+#: ui/shared/views
+msgid "Couldn't find your membership in this room"
+msgstr "Не знайдено ваше членство в цій кімнаті"
+
+#: ui/shared/views
+msgid "The encrypted sticker is too large to save"
+msgstr "Зашифрований стікер завеликий для збереження"
+
+#: ui/shared/views
+msgid "Couldn't download the encrypted sticker: {0}"
+msgstr "Не вдалося завантажити зашифрований стікер: {0}"
+
+#: ui/shared/views
+msgid "Downloading the encrypted sticker timed out"
+msgstr "Час завантаження зашифрованого стікера вичерпано"
+
+#: ui/shared/views
+msgid "The encrypted sticker is not an image"
+msgstr "Зашифрований стікер не є зображенням"
+
+#: ui/shared/views
+msgid "Couldn't upload the sticker: {0}"
+msgstr "Не вдалося вивантажити стікер: {0}"
+
+#: ui/shared/views
+msgid "Save the sticker before adding it to favourites"
+msgstr "Збережіть стікер, перш ніж додати його в обране"
+
+#: ui/shared/views
+msgid "That shortcode does not exist"
+msgstr "Такого короткого коду не існує"
+
+#: ui/shared/views
+msgid "Couldn't read the room's packs; nothing was changed"
+msgstr "Не вдалося прочитати набори кімнати; нічого не змінено"
+
+#: ui/shared/views
+msgid "Couldn't save the image pack: {0}"
+msgstr "Не вдалося зберегти набір зображень: {0}"
+
+#: ui/shared/views
+msgid "Signing in the other device failed"
+msgstr "Не вдалося увійти на іншому пристрої"
+
+#: ui/shared/views
+msgid "This message could not be decrypted, so it can't be forwarded"
+msgstr "Це повідомлення не вдалося розшифрувати, тому його не можна переслати"
+
+#: ui/shared/views
+msgid "{0} events can't be forwarded"
+msgstr "Події {0} не можна пересилати"
+
+#: ui/shared/views
+msgid "This message has nothing that can be forwarded"
+msgstr "У цьому повідомленні нема чого пересилати"
+
+#: ui/shared/views
+msgid "This message is too large to forward"
+msgstr "Це повідомлення завелике для пересилання"
+
+#: ui/shared/views
+msgid "Sign-in was interrupted; start again"
+msgstr "Вхід перервано; почніть знову"
+
+#: ui/shared/views
+msgid "The sign-in in the browser was not completed in time; start again"
+msgstr "Вхід у браузері не завершено вчасно; почніть знову"
+
+#: ui/shared/views
+msgid "Another export is already running"
+msgstr "Інший експорт уже триває"
+
+#: ui/shared/views
+msgid "The export stopped making progress"
+msgstr "Експорт перестав просуватися"
+
+#: ui/shared/views
+msgid "Export failed: {0}"
+msgstr "Помилка експорту: {0}"
+
+#: ui/shared/views
+msgid "Messages: {0}"
+msgstr "Повідомлень: {0}"
+
+#: ui/shared/views
+msgid "Messages: {0} (export incomplete)"
+msgstr "Повідомлень: {0} (експорт неповний)"
+
+#: ui/shared/views
 msgid "Add a room"
 msgstr "Додати кімнату"
 
@@ -8526,3 +9105,6 @@ msgstr "{0} · {1} · {2}"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} збережено: не вдається прочитати збережені дані входу. Розблокуйте сховище ключів і повторіть спробу."
+
+msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
+msgstr "Ваш особистий набір стікерів вимкнено. Увімкніть «Підтримувати старі набори зображень» у розділі Налаштування → Емодзі й стікери."

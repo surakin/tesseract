@@ -3182,7 +3182,7 @@ msgstr "Ontem"
 
 #: ui/shared/views/MessageListView.cpp:1539
 msgid "{0} withdrew {1} request to join"
-msgstr "{0} retirou {1} pedido para participar"
+msgstr "{0} retirou o pedido para participar"
 
 #: ui/shared/views/MessageListView.cpp:1544
 msgid "{0} changed their avatar"
@@ -3358,8 +3358,8 @@ msgstr[1] "{0} recusaram seus convites"
 #: ui/shared/views/MessageListView.cpp:1761
 msgid "{0} had {1} invitation revoked"
 msgid_plural "{0} had {1} invitations revoked"
-msgstr[0] "{0} teve {1} convite revogado"
-msgstr[1] "{0} teve {1} convites revogados"
+msgstr[0] "O convite de {0} foi revogado"
+msgstr[1] "Os convites de {0} foram revogados"
 
 #: ui/shared/views/MessageListView.cpp:1766
 msgid "{0}'s request to join was approved"
@@ -3370,8 +3370,8 @@ msgstr[1] "Os pedidos de {0} para participar foram aprovados"
 #: ui/shared/views/MessageListView.cpp:1771
 msgid "{0} cancelled {1} request to join"
 msgid_plural "{0} cancelled {1} requests to join"
-msgstr[0] "{0} cancelou {1} pedido para participar"
-msgstr[1] "{0} cancelou {1} pedidos para participar"
+msgstr[0] "{0} cancelou o pedido para participar"
+msgstr[1] "{0} cancelaram os pedidos para participar"
 
 #: ui/shared/views/MessageListView.cpp:1775
 msgid "{0}'s request to join was denied"
@@ -8048,6 +8048,578 @@ msgstr[0] "e mais {0}"
 msgstr[1] "e mais {0}"
 
 #: ui/shared/views
+msgid "{0} job"
+msgid_plural "{0} jobs"
+msgstr[0] "{0} tarefa"
+msgstr[1] "{0} tarefas"
+
+#: ui/shared/views
+msgid "{0} running"
+msgstr "{0} em execução"
+
+#: ui/shared/views
+msgid "{0} with errors"
+msgstr "{0} com erros"
+
+#: ui/shared/views
+msgid "{0} message — now at {1}"
+msgid_plural "{0} messages — now at {1}"
+msgstr[0] "{0} mensagem — agora em {1}"
+msgstr[1] "{0} mensagens — agora em {1}"
+
+#: ui/shared/views
+msgid "{0} message exported"
+msgid_plural "{0} messages exported"
+msgstr[0] "{0} mensagem exportada"
+msgstr[1] "{0} mensagens exportadas"
+
+#: ui/shared/views
+msgid "Powered by {0}"
+msgstr "Com tecnologia {0}"
+
+#: ui/shared/views
+msgid "© {0} contributors"
+msgstr "© colaboradores do {0}"
+
+#: ui/shared/views
+msgid "Your homeserver is where your account lives — similar to choosing an email provider. Any server works with anyone on Matrix."
+msgstr "Seu servidor é onde sua conta fica, como escolher um provedor de e-mail. Qualquer servidor funciona com qualquer pessoa no Matrix."
+
+#: ui/shared/views
+msgid "Reacted with {0}"
+msgstr "Reagiram com {0}"
+
+#: ui/shared/views
+msgid "Reacted with {0}:"
+msgstr "Reagiram com {0}:"
+
+#: ui/shared/views
+msgid "{0} · {1}"
+msgstr "{0} · {1}"
+
+#: ui/shared/views
+msgid "Table, {0}, {1}: {2}"
+msgstr "Tabela, {0}, {1}: {2}"
+
+#: ui/shared/views
+msgid "{0} row"
+msgid_plural "{0} rows"
+msgstr[0] "{0} linha"
+msgstr[1] "{0} linhas"
+
+#: ui/shared/views
+msgid "{0} column"
+msgid_plural "{0} columns"
+msgstr[0] "{0} coluna"
+msgstr[1] "{0} colunas"
+
+#: ui/shared/views
+msgid "FILE"
+msgstr "ARQ"
+
+#: ui/shared/views
+msgid "1.5"
+msgstr "1,5"
+
+#: ui/shared/views
+msgid "1,000"
+msgstr "1.000"
+
+#: ui/shared/views
+msgid "{0} message"
+msgid_plural "{0} messages"
+msgstr[0] "{0} mensagem"
+msgstr[1] "{0} mensagens"
+
+#: ui/shared/views
+msgid "{0} across {1} · {2}"
+msgstr "{0} em {1} · {2}"
+
+#: ui/shared/views
+msgid "You sent an image"
+msgstr "Você enviou uma imagem"
+
+#: ui/shared/views
+msgid "You sent a video"
+msgstr "Você enviou um vídeo"
+
+#: ui/shared/views
+msgid "You sent a GIF"
+msgstr "Você enviou um GIF"
+
+#: ui/shared/views
+msgid "You sent a file"
+msgstr "Você enviou um arquivo"
+
+#: ui/shared/views
+msgid "You sent a voice message"
+msgstr "Você enviou uma mensagem de voz"
+
+#: ui/shared/views
+msgid "You sent a sticker"
+msgstr "Você enviou uma figurinha"
+
+#: ui/shared/views
+msgid "You sent a gallery"
+msgstr "Você enviou uma galeria"
+
+#: ui/shared/views
+msgid "You started a poll"
+msgstr "Você iniciou uma enquete"
+
+#: ui/shared/views
+msgid "Tesseract flagged this room as bridged to another chat network because a bridge bot in the room says so. That isn't always published correctly, so if this room isn't actually bridged, turn the override on below to stop treating it as one."
+msgstr "O Tesseract marcou esta sala como conectada a outra rede de bate-papo porque um bot de ponte na sala indica isso. Nem sempre está correto: se a sala não estiver conectada, ative a exceção abaixo."
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Dog"
+msgstr "Cachorro"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cat"
+msgstr "Gato"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Lion"
+msgstr "Leão"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Horse"
+msgstr "Cavalo"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Unicorn"
+msgstr "Unicórnio"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pig"
+msgstr "Porco"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Elephant"
+msgstr "Elefante"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rabbit"
+msgstr "Coelho"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Panda"
+msgstr "Panda"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rooster"
+msgstr "Galo"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Penguin"
+msgstr "Pinguim"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Turtle"
+msgstr "Tartaruga"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Fish"
+msgstr "Peixe"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Octopus"
+msgstr "Polvo"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Butterfly"
+msgstr "Borboleta"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Flower"
+msgstr "Flor"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Tree"
+msgstr "Árvore"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cactus"
+msgstr "Cacto"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Mushroom"
+msgstr "Cogumelo"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Globe"
+msgstr "Globo"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Moon"
+msgstr "Lua"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cloud"
+msgstr "Nuvem"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Fire"
+msgstr "Fogo"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Banana"
+msgstr "Banana"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Apple"
+msgstr "Maçã"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Strawberry"
+msgstr "Morango"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Corn"
+msgstr "Milho"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pizza"
+msgstr "Pizza"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cake"
+msgstr "Bolo"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Heart"
+msgstr "Coração"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Smiley"
+msgstr "Sorriso"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Robot"
+msgstr "Robô"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hat"
+msgstr "Chapéu"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Glasses"
+msgstr "Óculos"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Spanner"
+msgstr "Chave inglesa"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Santa"
+msgstr "Papai-noel"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Thumbs Up"
+msgstr "Joinha"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Umbrella"
+msgstr "Guarda-chuva"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hourglass"
+msgstr "Ampulheta"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Clock"
+msgstr "Relógio"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Gift"
+msgstr "Presente"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Light Bulb"
+msgstr "Lâmpada"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Book"
+msgstr "Livro"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pencil"
+msgstr "Lápis"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Paperclip"
+msgstr "Clipe de papel"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Scissors"
+msgstr "Tesoura"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Lock"
+msgstr "Cadeado"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Key"
+msgstr "Chave"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hammer"
+msgstr "Martelo"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Telephone"
+msgstr "Telefone"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Flag"
+msgstr "Bandeira"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Train"
+msgstr "Trem"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Bicycle"
+msgstr "Bicicleta"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Aeroplane"
+msgstr "Avião"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rocket"
+msgstr "Foguete"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Trophy"
+msgstr "Troféu"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Ball"
+msgstr "Bola"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Guitar"
+msgstr "Guitarra"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Trumpet"
+msgstr "Trombeta"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Bell"
+msgstr "Sino"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Anchor"
+msgstr "Âncora"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Headphones"
+msgstr "Fones de ouvido"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Folder"
+msgstr "Pasta"
+
+#: ui/shared/views
+msgid "Support older image packs"
+msgstr "Suportar pacotes de imagens antigos"
+
+#: ui/shared/views
+msgid "Also reads image packs saved in the older format, and enables your personal image pack. Turn off to use only the current format."
+msgstr "Também lê pacotes de imagens salvos no formato antigo e ativa seu pacote pessoal. Desative para usar apenas o formato atual."
+
+#: ui/shared/views
+msgid "Signing in…"
+msgstr "Entrando…"
+
+#: ui/shared/views
+msgid "{0} (unread)"
+msgstr "{0} (não lido)"
+
+#: ui/shared/views
+msgid "{0} (following)"
+msgstr "{0} (seguindo)"
+
+#: ui/shared/views
+msgid "Image packs"
+msgstr "Pacotes de imagens"
+
+#: ui/shared/views
+msgid "Avatar"
+msgstr "Avatar"
+
+#: ui/shared/views
+msgid "Guest access"
+msgstr "Acesso de convidados"
+
+#: ui/shared/views
+msgid "History visibility"
+msgstr "Visibilidade do histórico"
+
+#: ui/shared/views
+msgid "Couldn't save your room layout: {0}"
+msgstr "Não foi possível salvar a disposição das salas: {0}"
+
+#: ui/shared/views
+msgid "The reset was cancelled."
+msgstr "A reposição foi cancelada."
+
+#: ui/shared/views
+msgid "Couldn't load GIF"
+msgstr "Não foi possível carregar o GIF"
+
+#: ui/shared/views
+msgid "Enter your recovery key or passphrase."
+msgstr "Digite sua chave ou frase de recuperação."
+
+#: ui/shared/views
+msgid "No recovery key is set up for this account."
+msgstr "Esta conta não tem uma chave de recuperação."
+
+#: ui/shared/views
+msgid "The passphrase must not be empty."
+msgstr "A frase secreta não pode estar vazia."
+
+#: ui/shared/views
+msgid "Your homeserver took too long to respond"
+msgstr "Seu servidor demorou muito para responder"
+
+#: ui/shared/views
+msgid "{0} took too long to respond"
+msgstr "{0} demorou muito para responder"
+
+#: ui/shared/views
+msgid "Invalid server name: {0}"
+msgstr "Nome de servidor inválido: {0}"
+
+#: ui/shared/views
+msgid "Room not found"
+msgstr "Sala não encontrada"
+
+#: ui/shared/views
+msgid "Space not found"
+msgstr "Espaço não encontrado"
+
+#: ui/shared/views
+msgid "Invalid user ID"
+msgstr "ID de usuário inválido"
+
+#: ui/shared/views
+msgid "Invalid room ID or alias"
+msgstr "ID ou alias de sala inválido"
+
+#: ui/shared/views
+msgid "Couldn't find a server to route this room through"
+msgstr "Não foi encontrado um servidor para chegar a esta sala"
+
+#: ui/shared/views
+msgid "Network error: {0}"
+msgstr "Erro de rede: {0}"
+
+#: ui/shared/views
+msgid "Server error: {0}"
+msgstr "Erro do servidor: {0}"
+
+#: ui/shared/views
+msgid "Couldn't download the image"
+msgstr "Não foi possível baixar a imagem"
+
+#: ui/shared/views
+msgid "Not a valid web address"
+msgstr "Não é um endereço web válido"
+
+#: ui/shared/views
+msgid "Couldn't find your membership in this room"
+msgstr "Não foi encontrada a sua participação nesta sala"
+
+#: ui/shared/views
+msgid "The encrypted sticker is too large to save"
+msgstr "A figurinha criptografada é grande demais para salvar"
+
+#: ui/shared/views
+msgid "Couldn't download the encrypted sticker: {0}"
+msgstr "Não foi possível baixar a figurinha criptografada: {0}"
+
+#: ui/shared/views
+msgid "Downloading the encrypted sticker timed out"
+msgstr "O download da figurinha criptografada excedeu o tempo limite"
+
+#: ui/shared/views
+msgid "The encrypted sticker is not an image"
+msgstr "A figurinha criptografada não é uma imagem"
+
+#: ui/shared/views
+msgid "Couldn't upload the sticker: {0}"
+msgstr "Não foi possível enviar a figurinha: {0}"
+
+#: ui/shared/views
+msgid "Save the sticker before adding it to favourites"
+msgstr "Salve a figurinha antes de adicioná-la aos favoritos"
+
+#: ui/shared/views
+msgid "That shortcode does not exist"
+msgstr "Esse código curto não existe"
+
+#: ui/shared/views
+msgid "Couldn't read the room's packs; nothing was changed"
+msgstr "Não foi possível ler os pacotes da sala; nada foi alterado"
+
+#: ui/shared/views
+msgid "Couldn't save the image pack: {0}"
+msgstr "Não foi possível salvar o pacote de imagens: {0}"
+
+#: ui/shared/views
+msgid "Signing in the other device failed"
+msgstr "Falha no login do outro dispositivo"
+
+#: ui/shared/views
+msgid "This message could not be decrypted, so it can't be forwarded"
+msgstr "Não foi possível descriptografar esta mensagem, por isso ela não pode ser encaminhada"
+
+#: ui/shared/views
+msgid "{0} events can't be forwarded"
+msgstr "Eventos {0} não podem ser encaminhados"
+
+#: ui/shared/views
+msgid "This message has nothing that can be forwarded"
+msgstr "Esta mensagem não tem nada que possa ser encaminhado"
+
+#: ui/shared/views
+msgid "This message is too large to forward"
+msgstr "Esta mensagem é grande demais para encaminhar"
+
+#: ui/shared/views
+msgid "Sign-in was interrupted; start again"
+msgstr "O login foi interrompido; comece novamente"
+
+#: ui/shared/views
+msgid "The sign-in in the browser was not completed in time; start again"
+msgstr "O login no navegador não foi concluído a tempo; comece novamente"
+
+#: ui/shared/views
+msgid "Another export is already running"
+msgstr "Já há outra exportação em curso"
+
+#: ui/shared/views
+msgid "The export stopped making progress"
+msgstr "A exportação deixou de avançar"
+
+#: ui/shared/views
+msgid "Export failed: {0}"
+msgstr "Falha na exportação: {0}"
+
+#: ui/shared/views
+msgid "Messages: {0}"
+msgstr "Mensagens: {0}"
+
+#: ui/shared/views
+msgid "Messages: {0} (export incomplete)"
+msgstr "Mensagens: {0} (exportação incompleta)"
+
+#: ui/shared/views
 msgid "Add a room"
 msgstr "Adicionar uma sala"
 
@@ -8075,3 +8647,6 @@ msgstr "{0} · {1} · {2}"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} foi mantida: não é possível ler o login salvo. Desbloqueie o chaveiro e tente novamente."
+
+msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
+msgstr "Seu pacote de figurinhas pessoal está desativado. Ative “Suportar pacotes de imagens antigos” em Configurações → Emojis e stickers."

@@ -8385,6 +8385,578 @@ msgstr[0] "[àñd {0} öthérxxx]"
 msgstr[1] "[àñd {0} öthérsxxx]"
 
 #: ui/shared/views
+msgid "{0} job"
+msgid_plural "{0} jobs"
+msgstr[0] "[{0} jöbxxx]"
+msgstr[1] "[{0} jöbsxxx]"
+
+#: ui/shared/views
+msgid "{0} running"
+msgstr "[{0} rünnîngxxx]"
+
+#: ui/shared/views
+msgid "{0} with errors"
+msgstr "[{0} wîth érrörsxxx]"
+
+#: ui/shared/views
+msgid "{0} message — now at {1}"
+msgid_plural "{0} messages — now at {1}"
+msgstr[0] "[{0} méssàgé — nöw àt {1}xxx]"
+msgstr[1] "[{0} méssàgés — nöw àt {1}xxx]"
+
+#: ui/shared/views
+msgid "{0} message exported"
+msgid_plural "{0} messages exported"
+msgstr[0] "[{0} méssàgé éxpörtédxxx]"
+msgstr[1] "[{0} méssàgés éxpörtédxxx]"
+
+#: ui/shared/views
+msgid "Powered by {0}"
+msgstr "[Pöwéréd bý {0}xxx]"
+
+#: ui/shared/views
+msgid "© {0} contributors"
+msgstr "[© {0} cöntrîbütörsxxx]"
+
+#: ui/shared/views
+msgid "Your homeserver is where your account lives — similar to choosing an email provider. Any server works with anyone on Matrix."
+msgstr "[Ýöür hömésérvér îs whéré ýöür àccöünt lîvés — sîmîlàr tö chöösîng àn émàîl prövîdér. Àný sérvér wörks wîth ànýöné ön Màtrîx.xxx]"
+
+#: ui/shared/views
+msgid "Reacted with {0}"
+msgstr "[Réàctéd wîth {0}xxx]"
+
+#: ui/shared/views
+msgid "Reacted with {0}:"
+msgstr "[Réàctéd wîth {0}:xxx]"
+
+#: ui/shared/views
+msgid "{0} · {1}"
+msgstr "[{0} · {1}xxx]"
+
+#: ui/shared/views
+msgid "Table, {0}, {1}: {2}"
+msgstr "[Tàblé, {0}, {1}: {2}xxx]"
+
+#: ui/shared/views
+msgid "{0} row"
+msgid_plural "{0} rows"
+msgstr[0] "[{0} röwxxx]"
+msgstr[1] "[{0} röwsxxx]"
+
+#: ui/shared/views
+msgid "{0} column"
+msgid_plural "{0} columns"
+msgstr[0] "[{0} cölümnxxx]"
+msgstr[1] "[{0} cölümnsxxx]"
+
+#: ui/shared/views
+msgid "FILE"
+msgstr "[FÎLÉxxx]"
+
+#: ui/shared/views
+msgid "1.5"
+msgstr "1.5"
+
+#: ui/shared/views
+msgid "1,000"
+msgstr "1,000"
+
+#: ui/shared/views
+msgid "{0} message"
+msgid_plural "{0} messages"
+msgstr[0] "[{0} méssàgéxxx]"
+msgstr[1] "[{0} méssàgésxxx]"
+
+#: ui/shared/views
+msgid "{0} across {1} · {2}"
+msgstr "[{0} àcröss {1} · {2}xxx]"
+
+#: ui/shared/views
+msgid "You sent an image"
+msgstr "[Ýöü sént àn îmàgéxxx]"
+
+#: ui/shared/views
+msgid "You sent a video"
+msgstr "[Ýöü sént à vîdéöxxx]"
+
+#: ui/shared/views
+msgid "You sent a GIF"
+msgstr "[Ýöü sént à GÎFxxx]"
+
+#: ui/shared/views
+msgid "You sent a file"
+msgstr "[Ýöü sént à fîléxxx]"
+
+#: ui/shared/views
+msgid "You sent a voice message"
+msgstr "[Ýöü sént à vöîcé méssàgéxxx]"
+
+#: ui/shared/views
+msgid "You sent a sticker"
+msgstr "[Ýöü sént à stîckérxxx]"
+
+#: ui/shared/views
+msgid "You sent a gallery"
+msgstr "[Ýöü sént à gàllérýxxx]"
+
+#: ui/shared/views
+msgid "You started a poll"
+msgstr "[Ýöü stàrtéd à pöllxxx]"
+
+#: ui/shared/views
+msgid "Tesseract flagged this room as bridged to another chat network because a bridge bot in the room says so. That isn't always published correctly, so if this room isn't actually bridged, turn the override on below to stop treating it as one."
+msgstr "[Tésséràct flàggéd thîs rööm às brîdgéd tö ànöthér chàt nétwörk bécàüsé à brîdgé böt în thé rööm sàýs sö. Thàt îsn't àlwàýs püblîshéd cörréctlý, sö îf thîs rööm îsn't àctüàllý brîdgéd, türn thé övérrîdé ön bélöw tö stöp tréàtîng ît às öné.xxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Dog"
+msgstr "[Dögxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cat"
+msgstr "[Càtxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Lion"
+msgstr "[Lîönxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Horse"
+msgstr "[Hörséxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Unicorn"
+msgstr "[Ünîcörnxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pig"
+msgstr "[Pîgxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Elephant"
+msgstr "[Éléphàntxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rabbit"
+msgstr "[Ràbbîtxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Panda"
+msgstr "[Pàndàxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rooster"
+msgstr "[Rööstérxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Penguin"
+msgstr "[Péngüînxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Turtle"
+msgstr "[Türtléxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Fish"
+msgstr "[Fîshxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Octopus"
+msgstr "[Öctöpüsxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Butterfly"
+msgstr "[Büttérflýxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Flower"
+msgstr "[Flöwérxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Tree"
+msgstr "[Trééxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cactus"
+msgstr "[Càctüsxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Mushroom"
+msgstr "[Müshröömxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Globe"
+msgstr "[Glöbéxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Moon"
+msgstr "[Möönxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cloud"
+msgstr "[Clöüdxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Fire"
+msgstr "[Fîréxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Banana"
+msgstr "[Bànànàxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Apple"
+msgstr "[Àppléxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Strawberry"
+msgstr "[Stràwbérrýxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Corn"
+msgstr "[Cörnxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pizza"
+msgstr "[Pîzzàxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cake"
+msgstr "[Càkéxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Heart"
+msgstr "[Héàrtxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Smiley"
+msgstr "[Smîléýxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Robot"
+msgstr "[Röbötxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hat"
+msgstr "[Hàtxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Glasses"
+msgstr "[Glàssésxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Spanner"
+msgstr "[Spànnérxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Santa"
+msgstr "[Sàntàxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Thumbs Up"
+msgstr "[Thümbs Üpxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Umbrella"
+msgstr "[Ümbréllàxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hourglass"
+msgstr "[Höürglàssxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Clock"
+msgstr "[Clöckxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Gift"
+msgstr "[Gîftxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Light Bulb"
+msgstr "[Lîght Bülbxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Book"
+msgstr "[Böökxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pencil"
+msgstr "[Péncîlxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Paperclip"
+msgstr "[Pàpérclîpxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Scissors"
+msgstr "[Scîssörsxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Lock"
+msgstr "[Löckxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Key"
+msgstr "[Kéýxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hammer"
+msgstr "[Hàmmérxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Telephone"
+msgstr "[Téléphönéxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Flag"
+msgstr "[Flàgxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Train"
+msgstr "[Tràînxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Bicycle"
+msgstr "[Bîcýcléxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Aeroplane"
+msgstr "[Àéröplànéxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rocket"
+msgstr "[Röckétxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Trophy"
+msgstr "[Tröphýxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Ball"
+msgstr "[Bàllxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Guitar"
+msgstr "[Güîtàrxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Trumpet"
+msgstr "[Trümpétxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Bell"
+msgstr "[Béllxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Anchor"
+msgstr "[Ànchörxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Headphones"
+msgstr "[Héàdphönésxxx]"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Folder"
+msgstr "[Földérxxx]"
+
+#: ui/shared/views
+msgid "Support older image packs"
+msgstr "[Süppört öldér îmàgé pàcksxxx]"
+
+#: ui/shared/views
+msgid "Also reads image packs saved in the older format, and enables your personal image pack. Turn off to use only the current format."
+msgstr "[Àlsö réàds îmàgé pàcks sàvéd în thé öldér förmàt, ànd énàblés ýöür pérsönàl îmàgé pàck. Türn öff tö üsé önlý thé cürrént förmàt.xxx]"
+
+#: ui/shared/views
+msgid "Signing in…"
+msgstr "[Sîgnîng în…xxx]"
+
+#: ui/shared/views
+msgid "{0} (unread)"
+msgstr "[{0} (ünréàd)xxx]"
+
+#: ui/shared/views
+msgid "{0} (following)"
+msgstr "[{0} (föllöwîng)xxx]"
+
+#: ui/shared/views
+msgid "Image packs"
+msgstr "[Îmàgé pàcksxxx]"
+
+#: ui/shared/views
+msgid "Avatar"
+msgstr "[Àvàtàrxxx]"
+
+#: ui/shared/views
+msgid "Guest access"
+msgstr "[Güést àccéssxxx]"
+
+#: ui/shared/views
+msgid "History visibility"
+msgstr "[Hîstörý vîsîbîlîtýxxx]"
+
+#: ui/shared/views
+msgid "Couldn't save your room layout: {0}"
+msgstr "[Cöüldn't sàvé ýöür rööm làýöüt: {0}xxx]"
+
+#: ui/shared/views
+msgid "The reset was cancelled."
+msgstr "[Thé rését wàs càncélléd.xxx]"
+
+#: ui/shared/views
+msgid "Couldn't load GIF"
+msgstr "[Cöüldn't löàd GÎFxxx]"
+
+#: ui/shared/views
+msgid "Enter your recovery key or passphrase."
+msgstr "[Éntér ýöür récövérý kéý ör pàssphràsé.xxx]"
+
+#: ui/shared/views
+msgid "No recovery key is set up for this account."
+msgstr "[Nö récövérý kéý îs sét üp för thîs àccöünt.xxx]"
+
+#: ui/shared/views
+msgid "The passphrase must not be empty."
+msgstr "[Thé pàssphràsé müst nöt bé émptý.xxx]"
+
+#: ui/shared/views
+msgid "Your homeserver took too long to respond"
+msgstr "[Ýöür hömésérvér töök töö löng tö réspöndxxx]"
+
+#: ui/shared/views
+msgid "{0} took too long to respond"
+msgstr "[{0} töök töö löng tö réspöndxxx]"
+
+#: ui/shared/views
+msgid "Invalid server name: {0}"
+msgstr "[Învàlîd sérvér nàmé: {0}xxx]"
+
+#: ui/shared/views
+msgid "Room not found"
+msgstr "[Rööm nöt föündxxx]"
+
+#: ui/shared/views
+msgid "Space not found"
+msgstr "[Spàcé nöt föündxxx]"
+
+#: ui/shared/views
+msgid "Invalid user ID"
+msgstr "[Învàlîd üsér ÎDxxx]"
+
+#: ui/shared/views
+msgid "Invalid room ID or alias"
+msgstr "[Învàlîd rööm ÎD ör àlîàsxxx]"
+
+#: ui/shared/views
+msgid "Couldn't find a server to route this room through"
+msgstr "[Cöüldn't fînd à sérvér tö röüté thîs rööm thröüghxxx]"
+
+#: ui/shared/views
+msgid "Network error: {0}"
+msgstr "[Nétwörk érrör: {0}xxx]"
+
+#: ui/shared/views
+msgid "Server error: {0}"
+msgstr "[Sérvér érrör: {0}xxx]"
+
+#: ui/shared/views
+msgid "Couldn't download the image"
+msgstr "[Cöüldn't döwnlöàd thé îmàgéxxx]"
+
+#: ui/shared/views
+msgid "Not a valid web address"
+msgstr "[Nöt à vàlîd wéb àddréssxxx]"
+
+#: ui/shared/views
+msgid "Couldn't find your membership in this room"
+msgstr "[Cöüldn't fînd ýöür mémbérshîp în thîs röömxxx]"
+
+#: ui/shared/views
+msgid "The encrypted sticker is too large to save"
+msgstr "[Thé éncrýptéd stîckér îs töö làrgé tö sàvéxxx]"
+
+#: ui/shared/views
+msgid "Couldn't download the encrypted sticker: {0}"
+msgstr "[Cöüldn't döwnlöàd thé éncrýptéd stîckér: {0}xxx]"
+
+#: ui/shared/views
+msgid "Downloading the encrypted sticker timed out"
+msgstr "[Döwnlöàdîng thé éncrýptéd stîckér tîméd öütxxx]"
+
+#: ui/shared/views
+msgid "The encrypted sticker is not an image"
+msgstr "[Thé éncrýptéd stîckér îs nöt àn îmàgéxxx]"
+
+#: ui/shared/views
+msgid "Couldn't upload the sticker: {0}"
+msgstr "[Cöüldn't üplöàd thé stîckér: {0}xxx]"
+
+#: ui/shared/views
+msgid "Save the sticker before adding it to favourites"
+msgstr "[Sàvé thé stîckér béföré àddîng ît tö fàvöürîtésxxx]"
+
+#: ui/shared/views
+msgid "That shortcode does not exist"
+msgstr "[Thàt shörtcödé döés nöt éxîstxxx]"
+
+#: ui/shared/views
+msgid "Couldn't read the room's packs; nothing was changed"
+msgstr "[Cöüldn't réàd thé rööm's pàcks; nöthîng wàs chàngédxxx]"
+
+#: ui/shared/views
+msgid "Couldn't save the image pack: {0}"
+msgstr "[Cöüldn't sàvé thé îmàgé pàck: {0}xxx]"
+
+#: ui/shared/views
+msgid "Signing in the other device failed"
+msgstr "[Sîgnîng în thé öthér dévîcé fàîlédxxx]"
+
+#: ui/shared/views
+msgid "This message could not be decrypted, so it can't be forwarded"
+msgstr "[Thîs méssàgé cöüld nöt bé décrýptéd, sö ît càn't bé förwàrdédxxx]"
+
+#: ui/shared/views
+msgid "{0} events can't be forwarded"
+msgstr "[{0} événts càn't bé förwàrdédxxx]"
+
+#: ui/shared/views
+msgid "This message has nothing that can be forwarded"
+msgstr "[Thîs méssàgé hàs nöthîng thàt càn bé förwàrdédxxx]"
+
+#: ui/shared/views
+msgid "This message is too large to forward"
+msgstr "[Thîs méssàgé îs töö làrgé tö förwàrdxxx]"
+
+#: ui/shared/views
+msgid "Sign-in was interrupted; start again"
+msgstr "[Sîgn-în wàs întérrüptéd; stàrt àgàînxxx]"
+
+#: ui/shared/views
+msgid "The sign-in in the browser was not completed in time; start again"
+msgstr "[Thé sîgn-în în thé bröwsér wàs nöt cömplétéd în tîmé; stàrt àgàînxxx]"
+
+#: ui/shared/views
+msgid "Another export is already running"
+msgstr "[Ànöthér éxpört îs àlréàdý rünnîngxxx]"
+
+#: ui/shared/views
+msgid "The export stopped making progress"
+msgstr "[Thé éxpört stöppéd màkîng prögréssxxx]"
+
+#: ui/shared/views
+msgid "Export failed: {0}"
+msgstr "[Éxpört fàîléd: {0}xxx]"
+
+#: ui/shared/views
+msgid "Messages: {0}"
+msgstr "[Méssàgés: {0}xxx]"
+
+#: ui/shared/views
+msgid "Messages: {0} (export incomplete)"
+msgstr "[Méssàgés: {0} (éxpört încömplété)xxx]"
+
+#: ui/shared/views
 msgid "Add a room"
 msgstr "[Àdd à röömxxx]"
 
@@ -8412,3 +8984,6 @@ msgstr "[{0} · {1} · {2}x]"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "[Ķéƥţ {0}: îţš šåṽéđ šîĝñ-îñ çåñ'ţ ƀé ŕéåđ. Ûñļöçķ ţĥé ķéŷŕîñĝ, ţĥéñ ţŕŷ åĝåîñ.]"
+
+msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
+msgstr "[Yöùr pérsöñàl stïçkér pàçk ïs tùrñéd öff. Tùrñ öñ “Sùppört öldér ïmàgé pàçks” ïñ Séttïñgs → Émöjïs & Stïçkérs.xxxxxxxxxxxxxxxxxxxxxx]"

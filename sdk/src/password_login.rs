@@ -8,7 +8,6 @@
 //! credential is sent over the wire.
 #![cfg(feature = "legacy_login")]
 
-use anyhow::Context as _;
 use matrix_sdk::Client;
 
 /// Log in to `homeserver` with a Matrix user ID (`@user:server`) or bare
@@ -32,7 +31,7 @@ pub async fn login(
         .request_refresh_token()
         .send()
         .await
-        .context("invalid credentials or unsupported login flow")?;
+        .map_err(|e| anyhow::anyhow!(crate::client::text_code_arg("login_failed", e)))?;
 
     Ok(client)
 }

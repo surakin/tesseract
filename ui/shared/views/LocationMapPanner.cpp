@@ -130,7 +130,8 @@ void LocationMapPanner::paint(const MessageRowData& m, tk::PaintCtx& ctx, tk::Re
         tk::TextStyle st{};
         st.role = tk::FontRole::Small;
         st.wrap = false;
-        auto lo = ctx.factory.build_text("\xC2\xA9 OpenStreetMap contributors", st);
+        auto lo = ctx.factory.build_text(
+            tk::trf(tk::tr("\xC2\xA9 {0} contributors"), {"OpenStreetMap"}), st);
         if (lo)
         {
             tk::Size sz = lo->measure();

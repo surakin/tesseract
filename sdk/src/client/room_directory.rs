@@ -111,9 +111,9 @@ fn deliver_failed(handler: &Option<Arc<Mutex<SendHandler>>>, request_id: u64, me
 #[cfg(not(test))]
 fn timeout_message(server_input: &str) -> String {
     if server_input.is_empty() {
-        "Your homeserver took too long to respond".to_string()
+        crate::client::text_code("dir_timeout")
     } else {
-        format!("{server_input} took too long to respond")
+        crate::client::text_code_arg("dir_timeout_server", server_input)
     }
 }
 
@@ -165,7 +165,11 @@ impl ClientFfi {
                 match <&ServerName>::try_from(server_input.as_str()) {
                     Ok(s) => Some(s.to_owned()),
                     Err(e) => {
-                        deliver_failed(&handler, request_id, &format!("invalid server name: {e}"));
+                        deliver_failed(
+                            &handler,
+                            request_id,
+                            &crate::client::text_code_arg("dir_bad_server", e),
+                        );
                         return;
                     }
                 }

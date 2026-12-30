@@ -500,7 +500,8 @@ void ExportHistoryDialog::show_progress(const tesseract::RoomExportProgress& pro
         // far, unaffected by that transient inflation.
         progress_bar_->set_label(
             last_progress_.events_written != 0
-                ? tk::trf(tk::tr("{0} messages — now at {1}"),
+                ? tk::trf(tk::trn("{0} message — now at {1}", "{0} messages — now at {1}",
+                                  static_cast<long>(last_progress_.events_written)),
                           {std::to_string(last_progress_.events_written),
                            format_short_date(select_progress_display_ts(last_progress_))})
                 : tk::trf(tk::tr("Reading messages — now at {0}"),
@@ -508,7 +509,8 @@ void ExportHistoryDialog::show_progress(const tesseract::RoomExportProgress& pro
     }
     else
     {
-        progress_bar_->set_label(tk::trf(tk::tr("{0} messages exported"),
+        progress_bar_->set_label(tk::trf(tk::trn("{0} message exported", "{0} messages exported",
+                                                 static_cast<long>(last_progress_.events_written)),
                                          {std::to_string(last_progress_.events_written)}));
     }
 

@@ -98,12 +98,15 @@ pub(super) enum ExportLabel {
     /// "{0} via {1}" — {0} = per-message profile name (MSC4144), {1} = the
     /// real sender's display name.
     PerMessageProfile = 33,
+    /// "Messages: {0}" — the footer of a complete export.
+    Footer = 34,
+    /// "Messages: {0} (export incomplete)".
+    FooterIncomplete = 35,
     /// "Some replies in a thread couldn't be loaded" — no args.
     ThreadRepliesMissing = 36,
 }
 
 impl ExportLabel {
-    pub(super) const COUNT: usize = 34;
     pub(super) const COUNT: usize = 37;
 }
 

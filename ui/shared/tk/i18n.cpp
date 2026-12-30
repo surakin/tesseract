@@ -722,6 +722,16 @@ std::string weekday_initials(int wday)
     return tr(kWeekdayInitials[clamp_index(wday, 7)]);
 }
 
+// "4.3", with the locale's decimal mark. Truncated, like the whole KB below.
+static std::string one_decimal(std::uint64_t bytes, std::uint64_t unit)
+{
+    const std::uint64_t tenths = bytes / (unit / 16) * 10 / 16;
+    // TRANSLATORS: only the mark between the digits is used.
+    const std::string sample = tr("1.5");
+    return std::to_string(tenths / 10) + sample.substr(1, sample.size() - 2) +
+           std::to_string(tenths % 10);
+}
+
 std::string format_size(std::uint64_t bytes)
 {
     if (bytes < 1024)
@@ -734,9 +744,9 @@ std::string format_size(std::uint64_t bytes)
     }
     if (bytes < 1024ull * 1024 * 1024)
     {
-        return trf(tr("{0} MB"), {std::to_string(bytes / (1024 * 1024))});
+        return trf(tr("{0} MB"), {one_decimal(bytes, 1024 * 1024)});
     }
-    return trf(tr("{0} GB"), {std::to_string(bytes / (1024ull * 1024 * 1024))});
+    return trf(tr("{0} GB"), {one_decimal(bytes, 1024ull * 1024 * 1024)});
 }
 
 std::string trf(const std::string& fmt, std::initializer_list<std::string> args)

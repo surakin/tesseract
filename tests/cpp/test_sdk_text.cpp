@@ -29,3 +29,19 @@ TEST_CASE("sdk_text shows an unknown code by its name", "[sdk_text]")
     CHECK(localize("\x01"
                    "from_the_future") == "from_the_future");
 }
+
+TEST_CASE("SDK error codes become sentences", "[sdk_text]")
+{
+    using tesseract::views::sdk_text::localize;
+    CHECK(localize("\x01room_not_found") == "Room not found");
+    CHECK(localize("\x01network_error\x01timed out") == "Network error: timed out");
+    CHECK(localize("\x01qr_failed\x01internal detail") == "Signing in the other device failed");
+    CHECK(localize("plain server text") == "plain server text");
+}
+
+TEST_CASE("a switched-off personal sticker pack is reported in words", "[sdk_text]")
+{
+    const std::string text = tesseract::views::sdk_text::localize("\x01"
+                                                                  "personal_pack_disabled");
+    CHECK(text.find("sticker pack is turned off") != std::string::npos);
+}

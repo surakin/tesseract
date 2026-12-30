@@ -1,5 +1,7 @@
 #include "views/MentionEngine.h"
 
+#include "tk/text_util.h"
+
 #include <algorithm>
 #include <cctype>
 #include <utility>
@@ -17,34 +19,25 @@ bool is_mention_char(char c)
     return std::isalnum(u) || c == '_' || c == '-' || c == '.' || u >= 0x80;
 }
 
-bool icontains(std::string_view hay, std::string_view needle)
+// Lower-cased code points, so non-ASCII names match whatever their case.
+std::u32string folded(std::string_view in)
 {
-    if (needle.empty())
+    std::u32string out;
+    out.reserve(in.size());
+    for (std::size_t i = 0; i < in.size();)
     {
-        return true;
-    }
-    if (hay.size() < needle.size())
-    {
-        return false;
-    }
-    for (std::size_t i = 0; i + needle.size() <= hay.size(); ++i)
-    {
-        bool ok = true;
-        for (std::size_t k = 0; k < needle.size(); ++k)
+        const auto lead = static_cast<unsigned char>(in[i]);
+        const int extra = lead >= 0xF0 ? 3 : lead >= 0xE0 ? 2 : lead >= 0xC0 ? 1 : 0;
+        char32_t c = extra ? lead & (0x3F >> extra) : lead;
+        std::size_t k = i + 1;
+        for (int n = 0; n < extra && k < in.size(); ++n, ++k)
         {
-            if (std::tolower(static_cast<unsigned char>(hay[i + k])) !=
-                std::tolower(static_cast<unsigned char>(needle[k])))
-            {
-                ok = false;
-                break;
-            }
+            c = (c << 6) | (static_cast<unsigned char>(in[k]) & 0x3F);
         }
-        if (ok)
-        {
-            return true;
-        }
+        out.push_back(tk::fold_case(c));
+        i = k;
     }
-    return false;
+    return out;
 }
 
 // Rank: 0 = exact, 1 = starts-with, 2 = substring, 3 = no match.
@@ -54,20 +47,17 @@ int match_rank(std::string_view hay, std::string_view needle)
     {
         return 2;
     }
-    auto ieq = [](char a, char b)
-    {
-        return std::tolower(static_cast<unsigned char>(a)) ==
-               std::tolower(static_cast<unsigned char>(b));
-    };
-    if (hay.size() == needle.size() && std::equal(hay.begin(), hay.end(), needle.begin(), ieq))
+    const std::u32string h = folded(hay);
+    const std::u32string n = folded(needle);
+    if (h == n)
     {
         return 0;
     }
-    if (hay.size() >= needle.size() && std::equal(needle.begin(), needle.end(), hay.begin(), ieq))
+    if (h.starts_with(n))
     {
         return 1;
     }
-    return icontains(hay, needle) ? 2 : 3;
+    return h.find(n) != std::u32string::npos ? 2 : 3;
 }
 
 // Localpart of a Matrix user id: "@name:server" -> "name".

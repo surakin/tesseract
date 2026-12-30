@@ -32,25 +32,6 @@ constexpr float kStorageLabelGap = 8.0f;
 // Caps the Storage group so it doesn't stretch to fill the page.
 constexpr float kNaturalW = kStorageLabelW + kStorageLabelGap + 140.0f;
 
-std::string format_bytes(uint64_t n)
-{
-    if (n < 1024ULL)
-    {
-        return tk::trf(tk::tr("{0} B"), {std::to_string(n)});
-    }
-    if (n < 1024ULL * 1024)
-    {
-        return tk::trf(tk::tr("{0} KB"), {std::to_string(n / 1024)});
-    }
-    if (n < 1024ULL * 1024 * 1024)
-    {
-        return tk::trf(tk::tr("{0} MB"), {std::to_string(n / (1024 * 1024))});
-    }
-    char buf[32];
-    std::snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(n) / (1024.0 * 1024.0 * 1024.0));
-    return tk::trf(tk::tr("{0} GB"), {buf});
-}
-
 std::string format_hit_miss(uint64_t hits, uint64_t misses)
 {
     const uint64_t total = hits + misses;
@@ -374,17 +355,17 @@ StorageGroup::StorageGroup() : SettingsGroup(tk::tr("Storage"))
 
 void StorageGroup::set_memory_cache_size(uint64_t bytes)
 {
-    memory_row_->set_value(format_bytes(bytes));
+    memory_row_->set_value(tk::format_size(bytes));
 }
 
 void StorageGroup::set_local_cache_size(uint64_t bytes)
 {
-    local_row_->set_value(format_bytes(bytes));
+    local_row_->set_value(tk::format_size(bytes));
 }
 
 void StorageGroup::set_sdk_store_size(uint64_t bytes)
 {
-    sdk_row_->set_value(format_bytes(bytes));
+    sdk_row_->set_value(tk::format_size(bytes));
 }
 
 void StorageGroup::set_memory_cache_stats(uint64_t hits, uint64_t misses)

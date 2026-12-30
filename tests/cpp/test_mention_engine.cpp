@@ -199,3 +199,19 @@ TEST_CASE("mention engine: @room only for a prefix of \"room\", after matching n
     CHECK(r[1].is_room);
     CHECK(e.lookup("", members, 8, true).front().is_room);
 }
+
+TEST_CASE("mention engine: non-ASCII names match whatever their case", "[mention][engine]")
+{
+    std::vector<tesseract::RoomMember> members(2);
+    members[0].user_id = "@a:example.org";
+    members[0].display_name = "\xD0\x98\xD0\xB2\xD0\xB0\xD0\xBD"; // Иван
+    members[1].user_id = "@b:example.org";
+    members[1].display_name = "\xC3\x84rger"; // Ärger
+
+    const auto cyrillic = MentionEngine::lookup("\xD0\xB8\xD0\xB2", members, 8, false); // ив
+    REQUIRE(cyrillic.size() == 1);
+    CHECK(cyrillic[0].user_id == "@a:example.org");
+    const auto umlaut = MentionEngine::lookup("\xC3\xA4r", members, 8, false); // är
+    REQUIRE(umlaut.size() == 1);
+    CHECK(umlaut[0].user_id == "@b:example.org");
+}

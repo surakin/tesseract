@@ -815,7 +815,7 @@ TEST_CASE("ImagePacksSection: the MSC2545 checkbox stays visible when compat is 
 {
     tesseract::views::SettingBinder binder;
     tesseract::views::ImagePacksSection section(binder);
-    auto* compat_cb = find_check_by_label(section, "MSC2545");
+    auto* compat_cb = find_check_by_label(section, "older image packs");
     REQUIRE(compat_cb);
     auto* editor = section.user_pack_editor();
     REQUIRE(editor);

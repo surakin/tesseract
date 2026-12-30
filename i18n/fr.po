@@ -7180,11 +7180,11 @@ msgstr "{0} a transféré : {1}"
 
 #: ui/shared/views/SlashCommands.cpp
 msgid "Search for a sticker to send"
-msgstr "Rechercher un sticker à envoyer"
+msgstr "Rechercher un autocollant à envoyer"
 
 #: ui/shared/views/StickerController.cpp
 msgid "No stickers found"
-msgstr "Aucun sticker trouvé"
+msgstr "Aucun autocollant trouvé"
 
 msgid "Copy image"
 msgstr "Copier l'image"
@@ -7831,6 +7831,7 @@ msgid "Click to show"
 msgstr "Cliquer pour afficher"
 
 msgid "Failed to send the sticker: {0}"
+msgstr "Échec de l'envoi de l'autocollant : {0}"
 
 msgid "Mentioned"
 msgstr "Mentionné"
@@ -7900,6 +7901,578 @@ msgstr[0] "et {0} autre"
 msgstr[1] "et {0} autres"
 
 #: ui/shared/views
+msgid "{0} job"
+msgid_plural "{0} jobs"
+msgstr[0] "{0} tâche"
+msgstr[1] "{0} tâches"
+
+#: ui/shared/views
+msgid "{0} running"
+msgstr "{0} en cours"
+
+#: ui/shared/views
+msgid "{0} with errors"
+msgstr "{0} avec erreurs"
+
+#: ui/shared/views
+msgid "{0} message — now at {1}"
+msgid_plural "{0} messages — now at {1}"
+msgstr[0] "{0} message – actuellement au {1}"
+msgstr[1] "{0} messages – actuellement au {1}"
+
+#: ui/shared/views
+msgid "{0} message exported"
+msgid_plural "{0} messages exported"
+msgstr[0] "{0} message exporté"
+msgstr[1] "{0} messages exportés"
+
+#: ui/shared/views
+msgid "Powered by {0}"
+msgstr "Propulsé par {0}"
+
+#: ui/shared/views
+msgid "© {0} contributors"
+msgstr "© les contributeurs d’{0}"
+
+#: ui/shared/views
+msgid "Your homeserver is where your account lives — similar to choosing an email provider. Any server works with anyone on Matrix."
+msgstr "Votre serveur d’accueil héberge votre compte, comme un fournisseur de messagerie. N’importe quel serveur permet de parler à tout le monde sur Matrix."
+
+#: ui/shared/views
+msgid "Reacted with {0}"
+msgstr "Ont réagi avec {0}"
+
+#: ui/shared/views
+msgid "Reacted with {0}:"
+msgstr "Ont réagi avec {0} :"
+
+#: ui/shared/views
+msgid "{0} · {1}"
+msgstr "{0} · {1}"
+
+#: ui/shared/views
+msgid "Table, {0}, {1}: {2}"
+msgstr "Tableau, {0}, {1} : {2}"
+
+#: ui/shared/views
+msgid "{0} row"
+msgid_plural "{0} rows"
+msgstr[0] "{0} ligne"
+msgstr[1] "{0} lignes"
+
+#: ui/shared/views
+msgid "{0} column"
+msgid_plural "{0} columns"
+msgstr[0] "{0} colonne"
+msgstr[1] "{0} colonnes"
+
+#: ui/shared/views
+msgid "FILE"
+msgstr "DOC"
+
+#: ui/shared/views
+msgid "1.5"
+msgstr "1,5"
+
+#: ui/shared/views
+msgid "1,000"
+msgstr "1 000"
+
+#: ui/shared/views
+msgid "{0} message"
+msgid_plural "{0} messages"
+msgstr[0] "{0} message"
+msgstr[1] "{0} messages"
+
+#: ui/shared/views
+msgid "{0} across {1} · {2}"
+msgstr "{0} dans {1} · {2}"
+
+#: ui/shared/views
+msgid "You sent an image"
+msgstr "Vous avez envoyé une image"
+
+#: ui/shared/views
+msgid "You sent a video"
+msgstr "Vous avez envoyé une vidéo"
+
+#: ui/shared/views
+msgid "You sent a GIF"
+msgstr "Vous avez envoyé un GIF"
+
+#: ui/shared/views
+msgid "You sent a file"
+msgstr "Vous avez envoyé un fichier"
+
+#: ui/shared/views
+msgid "You sent a voice message"
+msgstr "Vous avez envoyé un message vocal"
+
+#: ui/shared/views
+msgid "You sent a sticker"
+msgstr "Vous avez envoyé un autocollant"
+
+#: ui/shared/views
+msgid "You sent a gallery"
+msgstr "Vous avez envoyé une galerie"
+
+#: ui/shared/views
+msgid "You started a poll"
+msgstr "Vous avez lancé un sondage"
+
+#: ui/shared/views
+msgid "Tesseract flagged this room as bridged to another chat network because a bridge bot in the room says so. That isn't always published correctly, so if this room isn't actually bridged, turn the override on below to stop treating it as one."
+msgstr "Tesseract a signalé ce salon comme relié à un autre réseau de discussion parce qu’un bot passerelle du salon l’indique. Ce n’est pas toujours exact : si le salon n’est pas relié, activez l’exception ci-dessous."
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Dog"
+msgstr "Chien"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cat"
+msgstr "Chat"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Lion"
+msgstr "Lion"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Horse"
+msgstr "Cheval"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Unicorn"
+msgstr "Licorne"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pig"
+msgstr "Cochon"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Elephant"
+msgstr "Éléphant"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rabbit"
+msgstr "Lapin"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Panda"
+msgstr "Panda"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rooster"
+msgstr "Coq"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Penguin"
+msgstr "Manchot"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Turtle"
+msgstr "Tortue"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Fish"
+msgstr "Poisson"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Octopus"
+msgstr "Poulpe"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Butterfly"
+msgstr "Papillon"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Flower"
+msgstr "Fleur"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Tree"
+msgstr "Arbre"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cactus"
+msgstr "Cactus"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Mushroom"
+msgstr "Champignon"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Globe"
+msgstr "Globe"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Moon"
+msgstr "Lune"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cloud"
+msgstr "Nuage"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Fire"
+msgstr "Feu"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Banana"
+msgstr "Banane"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Apple"
+msgstr "Pomme"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Strawberry"
+msgstr "Fraise"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Corn"
+msgstr "Maïs"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pizza"
+msgstr "Pizza"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cake"
+msgstr "Gâteau"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Heart"
+msgstr "Cœur"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Smiley"
+msgstr "Sourire"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Robot"
+msgstr "Robot"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hat"
+msgstr "Chapeau"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Glasses"
+msgstr "Lunettes"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Spanner"
+msgstr "Clé à molette"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Santa"
+msgstr "Père Noël"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Thumbs Up"
+msgstr "Pouce en l’air"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Umbrella"
+msgstr "Parapluie"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hourglass"
+msgstr "Sablier"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Clock"
+msgstr "Réveil"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Gift"
+msgstr "Cadeau"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Light Bulb"
+msgstr "Ampoule"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Book"
+msgstr "Livre"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pencil"
+msgstr "Crayon"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Paperclip"
+msgstr "Trombone"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Scissors"
+msgstr "Ciseaux"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Lock"
+msgstr "Cadenas"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Key"
+msgstr "Clé"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hammer"
+msgstr "Marteau"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Telephone"
+msgstr "Téléphone"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Flag"
+msgstr "Drapeau"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Train"
+msgstr "Train"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Bicycle"
+msgstr "Vélo"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Aeroplane"
+msgstr "Avion"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rocket"
+msgstr "Fusée"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Trophy"
+msgstr "Trophée"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Ball"
+msgstr "Ballon"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Guitar"
+msgstr "Guitare"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Trumpet"
+msgstr "Trompette"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Bell"
+msgstr "Cloche"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Anchor"
+msgstr "Ancre"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Headphones"
+msgstr "Casque audio"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Folder"
+msgstr "Dossier"
+
+#: ui/shared/views
+msgid "Support older image packs"
+msgstr "Prendre en charge les anciens packs d’images"
+
+#: ui/shared/views
+msgid "Also reads image packs saved in the older format, and enables your personal image pack. Turn off to use only the current format."
+msgstr "Lit aussi les packs d’images enregistrés dans l’ancien format et active votre pack personnel. Désactivez pour n’utiliser que le format actuel."
+
+#: ui/shared/views
+msgid "Signing in…"
+msgstr "Connexion en cours…"
+
+#: ui/shared/views
+msgid "{0} (unread)"
+msgstr "{0} (non lu)"
+
+#: ui/shared/views
+msgid "{0} (following)"
+msgstr "{0} (suivi)"
+
+#: ui/shared/views
+msgid "Image packs"
+msgstr "Packs d’images"
+
+#: ui/shared/views
+msgid "Avatar"
+msgstr "Avatar"
+
+#: ui/shared/views
+msgid "Guest access"
+msgstr "Accès des invités"
+
+#: ui/shared/views
+msgid "History visibility"
+msgstr "Visibilité de l’historique"
+
+#: ui/shared/views
+msgid "Couldn't save your room layout: {0}"
+msgstr "Impossible d’enregistrer la disposition des salons : {0}"
+
+#: ui/shared/views
+msgid "The reset was cancelled."
+msgstr "La réinitialisation a été annulée."
+
+#: ui/shared/views
+msgid "Couldn't load GIF"
+msgstr "Impossible de charger le GIF"
+
+#: ui/shared/views
+msgid "Enter your recovery key or passphrase."
+msgstr "Saisissez votre clé ou phrase de récupération."
+
+#: ui/shared/views
+msgid "No recovery key is set up for this account."
+msgstr "Aucune clé de récupération n’est configurée pour ce compte."
+
+#: ui/shared/views
+msgid "The passphrase must not be empty."
+msgstr "La phrase secrète ne doit pas être vide."
+
+#: ui/shared/views
+msgid "Your homeserver took too long to respond"
+msgstr "Votre serveur d’accueil a mis trop de temps à répondre"
+
+#: ui/shared/views
+msgid "{0} took too long to respond"
+msgstr "{0} a mis trop de temps à répondre"
+
+#: ui/shared/views
+msgid "Invalid server name: {0}"
+msgstr "Nom de serveur non valide : {0}"
+
+#: ui/shared/views
+msgid "Room not found"
+msgstr "Salon introuvable"
+
+#: ui/shared/views
+msgid "Space not found"
+msgstr "Espace introuvable"
+
+#: ui/shared/views
+msgid "Invalid user ID"
+msgstr "Identifiant d’utilisateur non valide"
+
+#: ui/shared/views
+msgid "Invalid room ID or alias"
+msgstr "Identifiant ou alias de salon non valide"
+
+#: ui/shared/views
+msgid "Couldn't find a server to route this room through"
+msgstr "Aucun serveur trouvé pour acheminer ce salon"
+
+#: ui/shared/views
+msgid "Network error: {0}"
+msgstr "Erreur réseau : {0}"
+
+#: ui/shared/views
+msgid "Server error: {0}"
+msgstr "Erreur du serveur : {0}"
+
+#: ui/shared/views
+msgid "Couldn't download the image"
+msgstr "Impossible de télécharger l’image"
+
+#: ui/shared/views
+msgid "Not a valid web address"
+msgstr "Adresse web non valide"
+
+#: ui/shared/views
+msgid "Couldn't find your membership in this room"
+msgstr "Votre adhésion à ce salon est introuvable"
+
+#: ui/shared/views
+msgid "The encrypted sticker is too large to save"
+msgstr "L’autocollant chiffré est trop volumineux pour être enregistré"
+
+#: ui/shared/views
+msgid "Couldn't download the encrypted sticker: {0}"
+msgstr "Impossible de télécharger l’autocollant chiffré : {0}"
+
+#: ui/shared/views
+msgid "Downloading the encrypted sticker timed out"
+msgstr "Le téléchargement de l’autocollant chiffré a expiré"
+
+#: ui/shared/views
+msgid "The encrypted sticker is not an image"
+msgstr "L’autocollant chiffré n’est pas une image"
+
+#: ui/shared/views
+msgid "Couldn't upload the sticker: {0}"
+msgstr "Impossible de téléverser l’autocollant : {0}"
+
+#: ui/shared/views
+msgid "Save the sticker before adding it to favourites"
+msgstr "Enregistrez l’autocollant avant de l’ajouter aux favoris"
+
+#: ui/shared/views
+msgid "That shortcode does not exist"
+msgstr "Ce raccourci n’existe pas"
+
+#: ui/shared/views
+msgid "Couldn't read the room's packs; nothing was changed"
+msgstr "Impossible de lire les packs du salon ; rien n’a été modifié"
+
+#: ui/shared/views
+msgid "Couldn't save the image pack: {0}"
+msgstr "Impossible d’enregistrer le pack d’images : {0}"
+
+#: ui/shared/views
+msgid "Signing in the other device failed"
+msgstr "La connexion de l’autre appareil a échoué"
+
+#: ui/shared/views
+msgid "This message could not be decrypted, so it can't be forwarded"
+msgstr "Ce message n’a pas pu être déchiffré et ne peut donc pas être transféré"
+
+#: ui/shared/views
+msgid "{0} events can't be forwarded"
+msgstr "Les évènements {0} ne peuvent pas être transférés"
+
+#: ui/shared/views
+msgid "This message has nothing that can be forwarded"
+msgstr "Ce message ne contient rien qui puisse être transféré"
+
+#: ui/shared/views
+msgid "This message is too large to forward"
+msgstr "Ce message est trop volumineux pour être transféré"
+
+#: ui/shared/views
+msgid "Sign-in was interrupted; start again"
+msgstr "La connexion a été interrompue ; recommencez"
+
+#: ui/shared/views
+msgid "The sign-in in the browser was not completed in time; start again"
+msgstr "La connexion dans le navigateur n’a pas été terminée à temps ; recommencez"
+
+#: ui/shared/views
+msgid "Another export is already running"
+msgstr "Une autre exportation est déjà en cours"
+
+#: ui/shared/views
+msgid "The export stopped making progress"
+msgstr "L’exportation n’avance plus"
+
+#: ui/shared/views
+msgid "Export failed: {0}"
+msgstr "Échec de l’exportation : {0}"
+
+#: ui/shared/views
+msgid "Messages: {0}"
+msgstr "Messages : {0}"
+
+#: ui/shared/views
+msgid "Messages: {0} (export incomplete)"
+msgstr "Messages : {0} (exportation incomplète)"
+
+#: ui/shared/views
 msgid "Add a room"
 msgstr "Ajouter un salon"
 
@@ -7927,3 +8500,6 @@ msgstr "{0} · {1} · {2}"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} a été conservé : impossible de lire sa connexion enregistrée. Déverrouillez le trousseau, puis réessayez."
+
+msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
+msgstr "Votre jeu d'autocollants personnel est désactivé. Activez « Prendre en charge les anciens packs d’images » dans Paramètres → Émojis et autocollants."

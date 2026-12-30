@@ -564,7 +564,7 @@ impl ClientFfi {
                     if let Some(h) = handler_for_guard.as_ref() {
                         h.lock().on_error(
                             "save_prefs",
-                            &format!("Couldn't save your room layout: {msg}"),
+                            &crate::client::text_code_arg("save_layout_failed", &msg),
                             false,
                         );
                     }

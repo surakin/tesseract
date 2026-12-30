@@ -1527,15 +1527,14 @@ void ComposeBar::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
         if (pa.kind == PendingAttachment::Kind::File)
         {
             std::string key = pa.filename + "|" + std::to_string(pa.bytes.size());
-            rebuild_chip_layouts_(ctx, key,
-                                  format_size(static_cast<std::uint64_t>(pa.bytes.size())));
+            rebuild_chip_layouts_(ctx, key, tk::format_size(pa.bytes.size()));
         }
 
         // Video chip: filename + size (no thumbnail yet) or thumbnail (no chip).
         if (pa.kind == PendingAttachment::Kind::Video && !pa.preview)
         {
             std::string key = pa.filename + "|" + std::to_string(pa.bytes.size());
-            std::string size_str = format_size(static_cast<std::uint64_t>(pa.bytes.size()));
+            std::string size_str = tk::format_size(pa.bytes.size());
             rebuild_chip_layouts_(ctx, key, pa.loading ? "…" : size_str);
         }
 

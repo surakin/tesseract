@@ -6,6 +6,9 @@ import re
 
 ACCENT_TABLE = str.maketrans('aeiouAEIOUcCnN', 'àéïöùÀÉÏÖÙçÇñÑ')
 
+# Number samples the code reads the locale's separators from: copied as is.
+VERBATIM = {'1,000', '1.5'}
+
 
 def pseudoize(s):
     """Apply accent substitution, add brackets and padding.
@@ -15,6 +18,8 @@ def pseudoize(s):
     rejects the file otherwise), and wrapping one inside '[...]' broke that
     for any msgid starting or ending with '\\n'.
     """
+    if s in VERBATIM:
+        return s
     leading = ''
     while s.startswith('\n'):
         leading += '\n'

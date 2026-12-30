@@ -276,6 +276,14 @@ TEST_CASE("tk::format_date takes the pattern and names from the catalog", "[i18n
     CHECK(tk::format_size(512) == "512 B"); // untranslated unit falls back
 }
 
+TEST_CASE("tk::format_size keeps one decimal above KB", "[i18n]")
+{
+    tk::set_locale(tmp_dir(), "C");
+    CHECK(tk::format_size(4 * 1024 * 1024 + 300 * 1024) == "4.2 MB");
+    CHECK(tk::format_size((19ull << 30) / 10) == "1.8 GB"); // truncated, not rounded
+    CHECK(tk::format_size(12 * 1024) == "12 KB");
+}
+
 TEST_CASE("tk::N_ marks a literal without translating it", "[i18n]")
 {
     static constexpr const char* kLabel = tk::N_("Timezone");

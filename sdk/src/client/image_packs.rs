@@ -184,10 +184,9 @@ impl ClientFfi {
             .msc2545_legacy_compat
             .load(std::sync::atomic::Ordering::Relaxed)
         {
-            return err(
-                "personal image pack is disabled (Settings → Emojis & Stickers → \
-                 Use historical MSC2545 compatibility)",
-            );
+            return err(&crate::client::text_code::text_code(
+                "personal_pack_disabled",
+            ));
         }
 
         if image_url.is_empty() {
@@ -227,6 +226,7 @@ impl ClientFfi {
                         .ok()
                         .and_then(|v| v.get("size")?.as_u64());
                     if declared.is_some_and(|n| n > super::media::MAX_MEDIA_BYTES as u64) {
+                        return err(crate::client::text_code("sticker_too_large"));
                     }
                     encrypted_media_id = Some(
                         file.url
@@ -259,6 +259,13 @@ impl ClientFfi {
                     let bytes = match download {
                         Some(Ok(Some(Ok(b)))) => b,
                         Some(Ok(Some(Err(e)))) => {
+                            return err(crate::client::text_code_arg("sticker_download_failed", e))
+                        }
+                        Some(Ok(None)) => {
+                            return err(crate::client::text_code("sticker_too_large"))
+                        }
+                        Some(Err(_)) => {
+                            return err(crate::client::text_code("sticker_download_timeout"))
                         }
                         None => return err("shutting down"),
                     };
@@ -266,17 +273,17 @@ impl ClientFfi {
                     // what they are, rather than trusting the sender's mimetype.
                     // A cached copy skips the download's own cap.
                     if bytes.len() > super::media::MAX_MEDIA_BYTES {
-                        return err("encrypted sticker is too large to save");
+                        return err(crate::client::text_code("sticker_too_large"));
                     }
                     let sniffed = match infer::get(&bytes) {
                         Some(kind) if kind.mime_type().starts_with("image/") => {
                             kind.mime_type().to_owned()
                         }
-                        _ => return err("encrypted sticker is not an image"),
+                        _ => return err(crate::client::text_code("sticker_not_image")),
                     };
                     let mime: mime::Mime = match sniffed.parse() {
                         Ok(m) => m,
-                        Err(_) => return err("encrypted sticker is not an image"),
+                        Err(_) => return err(crate::client::text_code("sticker_not_image")),
                     };
 
                     republished_info = Some(crate::image_packs::republished_sticker_info(
@@ -291,6 +298,9 @@ impl ClientFfi {
                     });
                     let response = match upload {
                         Some(Ok(r)) => r,
+                        Some(Err(e)) => {
+                            return err(crate::client::text_code_arg("sticker_upload_failed", e))
+                        }
                         None => return err("shutting down"),
                     };
                     image_url_owned = response.content_uri.to_string();
@@ -318,6 +328,7 @@ impl ClientFfi {
         )) {
             Ok(Some(v)) => v,
             Ok(None) => Value::Object(serde_json::Map::new()),
+            Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
         };
 
         // Compute final shortcode (collision-free) against the existing
@@ -378,7 +389,7 @@ impl ClientFfi {
 
         let raw = match Raw::new(&new_content) {
             Ok(r) => r.cast_unchecked(),
-            Err(e) => return err(format!("serialize user pack: {e}")),
+            Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
         };
 
         let client_for_write = client.clone();
@@ -485,10 +496,9 @@ impl ClientFfi {
             .msc2545_legacy_compat
             .load(std::sync::atomic::Ordering::Relaxed)
         {
-            return err(
-                "personal image pack is disabled (Settings → Emojis & Stickers → \
-                 Use historical MSC2545 compatibility)",
-            );
+            return err(&crate::client::text_code::text_code(
+                "personal_pack_disabled",
+            ));
         }
         if image_url.is_empty() {
             return err("image_url is empty");
@@ -509,12 +519,13 @@ impl ClientFfi {
             self.rt.block_on(async move { l.lock_owned().await })
         };
 
-            Ok(None) => return err("sticker is not saved; add it before favoriting"),
         let current: Value = match self.rt.block_on(account_data_for_edit(
             &client,
             crate::image_packs::TYPE_USER_PACK,
         )) {
             Ok(Some(v)) => v,
+            Ok(None) => return err(crate::client::text_code("sticker_not_saved")),
+            Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
         };
 
         let (new_content, _new_state) =
@@ -522,7 +533,7 @@ impl ClientFfi {
 
         let raw = match Raw::new(&new_content) {
             Ok(r) => r.cast_unchecked(),
-            Err(e) => return err(format!("serialize user pack: {e}")),
+            Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
         };
         let client_for_write = client.clone();
         let ev_type_for_write =
@@ -568,6 +579,9 @@ impl ClientFfi {
             .msc2545_legacy_compat
             .load(std::sync::atomic::Ordering::Relaxed)
         {
+            return err(&crate::client::text_code::text_code(
+                "personal_pack_disabled",
+            ));
         }
         let _guard = super::InFlightGuard::new(
             &self.in_flight,
@@ -586,6 +600,7 @@ impl ClientFfi {
             crate::image_packs::TYPE_USER_PACK,
         )) {
             Ok(v) => v,
+            Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
         };
         let images: Vec<crate::image_packs::PackImageEdit> = images
             .into_iter()
@@ -600,6 +615,7 @@ impl ClientFfi {
             crate::image_packs::build_user_pack_content(current, &images, &removed_urls);
         let raw = match Raw::new(&new_content) {
             Ok(r) => r.cast_unchecked(),
+            Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
         };
         let client_for_write = client.clone();
         let ev_type = GlobalAccountDataEventType::from(crate::image_packs::TYPE_USER_PACK);
@@ -644,10 +660,9 @@ impl ClientFfi {
             .msc2545_legacy_compat
             .load(std::sync::atomic::Ordering::Relaxed)
         {
-            return err(
-                "personal image pack is disabled (Settings → Emojis & Stickers → \
-                 Use historical MSC2545 compatibility)",
-            );
+            return err(&crate::client::text_code::text_code(
+                "personal_pack_disabled",
+            ));
         }
         let _guard = super::InFlightGuard::new(
             &self.in_flight,
@@ -669,13 +684,14 @@ impl ClientFfi {
         )) {
             Ok(Some(v)) => v,
             Ok(None) => return ok(""),
+            Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
         };
 
         let new_content = crate::image_packs::remove_image_from_user_pack(current, shortcode);
 
         let raw = match Raw::new(&new_content) {
             Ok(r) => r.cast_unchecked(),
-            Err(e) => return err(format!("serialize user pack: {e}")),
+            Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
         };
         let client_for_write = client.clone();
         let ev_type_for_write =
@@ -721,10 +737,9 @@ impl ClientFfi {
             .msc2545_legacy_compat
             .load(std::sync::atomic::Ordering::Relaxed)
         {
-            return err(
-                "personal image pack is disabled (Settings → Emojis & Stickers → \
-                 Use historical MSC2545 compatibility)",
-            );
+            return err(&crate::client::text_code::text_code(
+                "personal_pack_disabled",
+            ));
         }
         let _guard = super::InFlightGuard::new(
             &self.in_flight,
@@ -740,23 +755,24 @@ impl ClientFfi {
             self.rt.block_on(async move { l.lock_owned().await })
         };
 
-            Ok(None) => return err("shortcode does not exist"),
         let current: Value = match self.rt.block_on(account_data_for_edit(
             &client,
             crate::image_packs::TYPE_USER_PACK,
         )) {
             Ok(Some(v)) => v,
+            Ok(None) => return err(crate::client::text_code("shortcode_missing")),
+            Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
         };
 
         let (new_content, applied_shortcode) =
             crate::image_packs::rename_image_in_user_pack(current, old_shortcode, new_shortcode);
         if applied_shortcode == old_shortcode && old_shortcode != new_shortcode {
-            return err("shortcode does not exist");
+            return err(crate::client::text_code("shortcode_missing"));
         }
 
         let raw = match Raw::new(&new_content) {
             Ok(r) => r.cast_unchecked(),
-            Err(e) => return err(format!("serialize user pack: {e}")),
+            Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
         };
         let client_for_write = client.clone();
         let ev_type_for_write =
@@ -846,7 +862,7 @@ impl ClientFfi {
 
             let raw = match Raw::new(&new_content) {
                 Ok(r) => r.cast_unchecked(),
-                Err(e) => return err(format!("serialize {ev_type_str}: {e}")),
+                Err(e) => return err(crate::client::text_code_arg("pack_save_failed", e)),
             };
             let client_for_write = client.clone();
             let ev_type_for_write = ev_type.clone();
@@ -857,7 +873,7 @@ impl ClientFfi {
                     .await
             });
             if let Err(e) = write_result {
-                return err(format!("write {ev_type_str}: {e}"));
+                return err(crate::client::text_code_arg("pack_save_failed", e));
             }
         }
 
@@ -896,7 +912,7 @@ impl ClientFfi {
             Err(e) => return err(format!("invalid room id: {e}")),
         };
         if client.get_room(&rid).is_none() {
-            return err("room not found");
+            return err(crate::client::text_code("room_not_found"));
         }
         let _guard = super::InFlightGuard::new(
             &self.in_flight,
@@ -917,7 +933,7 @@ impl ClientFfi {
                 &rid,
                 legacy_compat,
             )) else {
-                return err("couldn't read the room's packs; nothing was changed");
+                return err(crate::client::text_code("packs_unreadable"));
             };
             let key = crate::image_packs::loop_suffixed_state_key(&existing_keys, display_name);
             // legacy_compat ON (default) dual-writes both event types for a
@@ -935,7 +951,7 @@ impl ClientFfi {
                 state_key,
                 legacy_compat,
             )) else {
-                return err("couldn't read the room's packs; nothing was changed");
+                return err(crate::client::text_code("packs_unreadable"));
             };
             let types = if types.is_empty() {
                 vec![crate::image_packs::TYPE_ROOM_PACK_STABLE]
@@ -962,6 +978,7 @@ impl ClientFfi {
                 &rid,
                 legacy_compat,
             )) else {
+                return err(crate::client::text_code("packs_unreadable"));
             };
             packs
                 .into_iter()
@@ -988,7 +1005,7 @@ impl ClientFfi {
             let client_for_write = client.clone();
             let room_for_write = match client_for_write.get_room(&rid) {
                 Some(r) => r,
-                None => return err("room not found"),
+                None => return err(crate::client::text_code("room_not_found")),
             };
             let key_for_write = final_state_key.clone();
             let content_for_write = content.clone();
@@ -1052,7 +1069,7 @@ impl ClientFfi {
             state_key,
             legacy_compat,
         )) else {
-            return err("couldn't read the room's packs; nothing was changed");
+            return err(crate::client::text_code("packs_unreadable"));
         };
         if types.is_empty() {
             // Nothing to remove — no-op success, mirrors remove_user_pack_image's
@@ -1065,7 +1082,7 @@ impl ClientFfi {
         for ev_type in &types {
             let room_for_write = match client.get_room(&rid) {
                 Some(r) => r,
-                None => return err("room not found"),
+                None => return err(crate::client::text_code("room_not_found")),
             };
             let key_for_write = state_key.to_owned();
             let content_for_write = content.clone();

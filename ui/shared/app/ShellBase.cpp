@@ -1,3 +1,5 @@
+#include "tesseract/sdk_localizer.h"
+#include "views/sdk_text.h"
 #include "app/ShellBase.h"
 #include "app/shell_helpers.h"
 #include "tk/caret_blink.h"
@@ -450,6 +452,7 @@ void ShellBase::remove_save_failure_window_()
 
 ShellBase::ShellBase(AccountManager& account_manager) : account_manager_(account_manager)
 {
+    set_sdk_text_localizer(&views::sdk_text::localize);
     alive_poster_.emplace(ui_poster(std::function<void(std::function<void()>)>(
         [this](std::function<void()> fn)
         {

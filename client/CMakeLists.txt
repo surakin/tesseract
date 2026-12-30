@@ -6,6 +6,7 @@ cmake_minimum_required(VERSION 3.30)
 add_library(tesseract_client STATIC
     src/client.cpp
     src/media_source.cpp
+    src/sdk_localizer.cpp
     src/markdown.cpp
     src/webp_anim.cpp
     src/jxl.cpp

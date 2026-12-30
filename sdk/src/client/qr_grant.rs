@@ -98,9 +98,17 @@ impl ClientFfi {
     /// One slice of waiting for the QR bitmap.
     pub fn qr_grant_wait_bitmap(&self) -> QrGrantBitmap {
         let Some(h) = self.qr_grant.as_ref() else {
+            return bitmap_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "no QR grant flow in progress; call qr_grant_start first",
+            ));
         };
         let mut slot = h.bitmap_rx.lock().unwrap();
         if slot.is_none() {
+            return bitmap_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "the QR bitmap was already delivered",
+            ));
         }
         match wait_slice(&self.rt, &mut slot) {
             None => QrGrantBitmap {
@@ -117,6 +125,19 @@ impl ClientFfi {
                 side,
                 pending: false,
             },
+            // The flow ended first; its reason is waiting on the done channel.
+            Some(Err(_)) => {
+                let why = h
+                    .done_rx
+                    .lock()
+                    .unwrap()
+                    .as_mut()
+                    .and_then(|rx| rx.try_recv().ok())
+                    .and_then(Result::err);
+                bitmap_err(&why.unwrap_or_else(|| {
+                    let why = "QR grant flow failed before producing a bitmap";
+                    crate::client::text_code_arg("qr_failed", why)
+                }))
             }
         }
     }
@@ -129,41 +150,67 @@ impl ClientFfi {
     /// One slice of waiting for the scan. See `QR_WAIT_SLICE`.
     pub fn qr_grant_wait_scanned(&self) -> QrWaitStep {
         let Some(h) = self.qr_grant.as_ref() else {
-            return wait_err("no QR grant flow in progress; call qr_grant_start first");
+            return wait_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "no QR grant flow in progress; call qr_grant_start first",
+            ));
         };
         let mut slot = h.scanned_rx.lock().unwrap();
         if slot.is_none() {
-            return wait_err("qr_grant_await_scanned already called");
+            return wait_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "qr_grant_await_scanned already called",
+            ));
         }
         match wait_slice(&self.rt, &mut slot) {
             None => wait_pending(),
             Some(Ok(())) => wait_from(ok("")),
-            Some(Err(_)) => wait_err("QR grant flow ended before the QR code was scanned"),
+            Some(Err(_)) => wait_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "QR grant flow ended before the QR code was scanned",
+            )),
         }
     }
 
     pub fn qr_grant_submit_check_code(&self, code: u8) -> OpResult {
         let Some(h) = self.qr_grant.as_ref() else {
-            return err("no QR grant flow in progress; call qr_grant_start first");
+            return err(&crate::client::text_code_arg(
+                "qr_failed",
+                "no QR grant flow in progress; call qr_grant_start first",
+            ));
         };
         let tx = match h.check_code_tx.lock().unwrap().take() {
             Some(tx) => tx,
-            None => return err("check code already submitted"),
+            None => {
+                return err(&crate::client::text_code_arg(
+                    "qr_failed",
+                    "check code already submitted",
+                ))
+            }
         };
         match tx.send(code) {
             Ok(()) => ok(""),
-            Err(_) => err("QR grant flow has already ended; check code could not be sent"),
+            Err(_) => err(&crate::client::text_code_arg(
+                "qr_failed",
+                "QR grant flow has already ended; check code could not be sent",
+            )),
         }
     }
 
     /// One slice of waiting for the flow to reach `WaitingForAuth`.
     pub fn qr_grant_wait_auth(&self) -> QrWaitStep {
         let Some(h) = self.qr_grant.as_ref() else {
-            return wait_err("no QR grant flow in progress; call qr_grant_start first");
+            return wait_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "no QR grant flow in progress; call qr_grant_start first",
+            ));
         };
         let mut slot = h.auth_rx.lock().unwrap();
         if slot.is_none() {
-            return wait_err("qr_grant_await_auth already called");
+            return wait_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "qr_grant_await_auth already called",
+            ));
         }
         match wait_slice(&self.rt, &mut slot) {
             None => wait_pending(),
@@ -173,24 +220,36 @@ impl ClientFfi {
                 message: String::new(),
                 verification_uri: uri,
             },
-            Some(Err(_)) => wait_err("QR grant flow ended before reaching WaitingForAuth"),
+            Some(Err(_)) => wait_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "QR grant flow ended before reaching WaitingForAuth",
+            )),
         }
     }
 
     /// One slice of waiting for the grant flow to finish.
     pub fn qr_grant_wait_complete(&self) -> QrWaitStep {
         let Some(h) = self.qr_grant.as_ref() else {
-            return wait_err("no QR grant flow in progress; call qr_grant_start first");
+            return wait_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "no QR grant flow in progress; call qr_grant_start first",
+            ));
         };
         let mut slot = h.done_rx.lock().unwrap();
         if slot.is_none() {
-            return wait_err("qr_grant_await_complete already called");
+            return wait_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "qr_grant_await_complete already called",
+            ));
         }
         match wait_slice(&self.rt, &mut slot) {
             None => wait_pending(),
             Some(Ok(Ok(()))) => wait_from(ok("")),
             Some(Ok(Err(msg))) => wait_from(err(msg)),
-            Some(Err(_)) => wait_err("QR grant flow task panicked or was cancelled"),
+            Some(Err(_)) => wait_err(&crate::client::text_code_arg(
+                "qr_failed",
+                "QR grant flow task panicked or was cancelled",
+            )),
         }
     }
 
@@ -287,7 +346,7 @@ async fn run_grant_flow(
                             }
                             None => {
                                 if let Some(tx) = done_tx.take() {
-                                    let _ = tx.send(Err("failed to render QR code".into()));
+                                    let _ = tx.send(Err(crate::client::text_code_arg("qr_failed", "failed to render QR code")));
                                 }
                                 return;
                             }

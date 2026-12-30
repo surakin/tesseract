@@ -727,7 +727,7 @@ impl ClientFfi {
             for uid in &opts.invite {
                 invite.push(
                     OwnedUserId::try_from(uid.as_str())
-                        .map_err(|_| format!("invalid user id: {uid}"))?,
+                        .map_err(|_| crate::client::text_code("invalid_user"))?,
                 );
             }
         }
@@ -868,12 +868,15 @@ impl ClientFfi {
             .json(&body)
             .send()
             .await
-            .map_err(|e| format!("network error: {e}"))?;
+            .map_err(|e| crate::client::text_code_arg("network_error", e))?;
 
         if !resp.status().is_success() {
             let status = resp.status();
             let text = resp.text().await.unwrap_or_default();
-            return Err(format!("server error {status}: {text}"));
+            return Err(crate::client::text_code_arg(
+                "server_error",
+                format!("{status}: {text}"),
+            ));
         }
 
         let resp_json: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
@@ -1164,7 +1167,7 @@ impl ClientFfi {
                 "room_list/accept_invite".to_string(),
             );
             let Some(room) = client.get_room(&room_id_parsed) else {
-                deliver(false, "", "room not found");
+                deliver(false, "", &crate::client::text_code("room_not_found"));
                 return;
             };
             let was_direct = room.is_direct().await.unwrap_or(false);
@@ -1208,6 +1211,7 @@ impl ClientFfi {
             );
             let result = match client.get_room(&room_id_parsed) {
                 Some(room) => room.leave().await.map_err(|e| e.to_string()),
+                None => Err(crate::client::text_code("room_not_found")),
             };
             deliver_room_action(&handler, request_id, result);
         });
@@ -1244,6 +1248,7 @@ impl ClientFfi {
             );
             let left = match client.get_room(&room_id_parsed) {
                 Some(room) => room.leave().await.map_err(|e| e.to_string()),
+                None => Err(crate::client::text_code("room_not_found")),
             };
             // Ignore the sender even when leaving failed.
             let ignored = client
@@ -1292,7 +1297,7 @@ impl ClientFfi {
             }
         };
         let Ok(uid) = matrix_sdk::ruma::UserId::parse(user_id) else {
-            deliver(false, "", "invalid user id");
+            deliver(false, "", &crate::client::text_code("invalid_user"));
             return;
         };
 
@@ -1310,7 +1315,7 @@ impl ClientFfi {
                 "room_list/accept_knock".to_string(),
             );
             let Some(room) = client.get_room(&room_id_parsed) else {
-                deliver(false, "", "room not found");
+                deliver(false, "", &crate::client::text_code("room_not_found"));
                 return;
             };
             match room.invite_user_by_id(&uid).await {
@@ -1365,6 +1370,7 @@ impl ClientFfi {
                     .kick_user(&uid, reason_owned.as_deref())
                     .await
                     .map_err(|e| e.to_string()),
+                None => Err(crate::client::text_code("room_not_found")),
             };
             deliver_room_action(&handler, request_id, result);
         });
@@ -1422,6 +1428,7 @@ impl ClientFfi {
                     .ban_user(&uid, reason_owned.as_deref())
                     .await
                     .map_err(|e| e.to_string()),
+                None => Err(crate::client::text_code("room_not_found")),
             };
             deliver_room_action(&handler, request_id, result);
         });
@@ -1461,7 +1468,7 @@ impl ClientFfi {
         let id: OwnedRoomOrAliasId = match id_str.as_str().try_into() {
             Ok(id) => id,
             Err(_) => {
-                deliver(false, "", "invalid room id or alias");
+                deliver(false, "", &crate::client::text_code("invalid_room"));
                 return;
             }
         };
@@ -1542,7 +1549,7 @@ impl ClientFfi {
         let id: OwnedRoomOrAliasId = match id_str.as_str().try_into() {
             Ok(id) => id,
             Err(_) => {
-                deliver(false, "", "invalid room id or alias");
+                deliver(false, "", &crate::client::text_code("invalid_room"));
                 return;
             }
         };
@@ -1631,7 +1638,7 @@ impl ClientFfi {
                 "room_list/leave".to_string(),
             );
             let Some(room) = client.get_room(&room_id_parsed) else {
-                deliver(false, "room not found");
+                deliver(false, &crate::client::text_code("room_not_found"));
                 return;
             };
             match room.leave().await {
@@ -1729,7 +1736,7 @@ impl ClientFfi {
             }
         };
         let Some(space_room) = client.get_room(&space_room_id) else {
-            deliver(false, "space not found");
+            deliver(false, &crate::client::text_code("space_not_found"));
             return;
         };
 
@@ -1758,10 +1765,7 @@ impl ClientFfi {
             // An m.space.child with an empty `via` is a removal; never send one
             // as an "add" (the server accepts it silently).
             if resolved_via.is_empty() {
-                deliver(
-                    false,
-                    "couldn't determine a server to route this room through",
-                );
+                deliver(false, &crate::client::text_code("no_route_server"));
                 return;
             }
             let content = SpaceChildEventContent::new(resolved_via);
@@ -1826,7 +1830,7 @@ impl ClientFfi {
             }
         };
         let Some(space_room) = client.get_room(&space_room_id) else {
-            deliver(false, "space not found");
+            deliver(false, &crate::client::text_code("space_not_found"));
             return;
         };
 
@@ -1885,8 +1889,8 @@ impl ClientFfi {
         };
         let uid = match UserId::parse(user_id) {
             Ok(uid) => uid,
-            Err(e) => {
-                deliver(false, &format!("invalid user id: {e}"));
+            Err(_) => {
+                deliver(false, &crate::client::text_code("invalid_user"));
                 return;
             }
         };
@@ -1905,7 +1909,7 @@ impl ClientFfi {
                 "room_list/invite_user".to_string(),
             );
             let Some(room) = client.get_room(&room_id_parsed) else {
-                deliver(false, "room not found");
+                deliver(false, &crate::client::text_code("room_not_found"));
                 return;
             };
             let result = if reason.is_empty() {
@@ -2001,8 +2005,8 @@ impl ClientFfi {
         };
         let uid = match UserId::parse(user_id) {
             Ok(uid) => uid,
-            Err(e) => {
-                deliver(false, &format!("invalid user id: {e}"));
+            Err(_) => {
+                deliver(false, &crate::client::text_code("invalid_user"));
                 return;
             }
         };
@@ -2026,7 +2030,7 @@ impl ClientFfi {
                 .to_string(),
             );
             let Some(room) = client.get_room(&room_id_parsed) else {
-                deliver(false, "room not found");
+                deliver(false, &crate::client::text_code("room_not_found"));
                 return;
             };
             let reason = reason_owned.as_deref();
@@ -2078,8 +2082,8 @@ impl ClientFfi {
         };
         let uid = match UserId::parse(user_id) {
             Ok(uid) => uid,
-            Err(e) => {
-                deliver(false, &format!("invalid user id: {e}"));
+            Err(_) => {
+                deliver(false, &crate::client::text_code("invalid_user"));
                 return;
             }
         };
@@ -2101,7 +2105,7 @@ impl ClientFfi {
                 "room_list/set_user_power_level".to_string(),
             );
             let Some(room) = client.get_room(&room_id_parsed) else {
-                deliver(false, "room not found");
+                deliver(false, &crate::client::text_code("room_not_found"));
                 return;
             };
             // Edit the server's copy: the cached one can lag another admin's
@@ -2895,6 +2899,7 @@ impl ClientFfi {
         // member list could fail, and a blank event would drop the rest.
         let member = match self.rt.block_on(room.get_member_no_sync(user_id)) {
             Ok(Some(m)) => m,
+            Ok(None) => return err(crate::client::text_code("membership_missing")),
             Err(e) => return err(e.to_string()),
         };
         let mut content = match member.event().as_sync() {
@@ -2985,6 +2990,7 @@ impl ClientFfi {
         // member list could fail, and a blank event would drop the rest.
         let member = match self.rt.block_on(room.get_member_no_sync(user_id)) {
             Ok(Some(m)) => m,
+            Ok(None) => return err(crate::client::text_code("membership_missing")),
             Err(e) => return err(e.to_string()),
         };
         let mut content = match member.event().as_sync() {
@@ -3031,7 +3037,7 @@ impl ClientFfi {
         };
         let parsed = match url::Url::parse(url) {
             Ok(u) if matches!(u.scheme(), "http" | "https") => u,
-            _ => return err("not a valid http(s) URL"),
+            _ => return err(crate::client::text_code("bad_url")),
         };
         let Some(http) = guarded_client(AVATAR_FETCH_TIMEOUT) else {
             return err("could not create HTTP client");
@@ -3052,7 +3058,7 @@ impl ClientFfi {
             });
             let bytes = match fetched {
                 None => return err("cancelled"),
-                Some(None) => return err("could not download the image"),
+                Some(None) => return err(crate::client::text_code("image_download_failed")),
                 Some(Some(b)) => b,
             };
             let (data, mime_str) =

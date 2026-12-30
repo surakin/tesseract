@@ -128,9 +128,14 @@ void LoginView::rebuild_tree()
             {
                 host()->show_tooltip(
                     hs_help_btn_,
-                    tk::tr("Your homeserver is where your account lives — similar to "
-                           "choosing an email provider. Not sure? Use \"Find a server\" "
-                           "to browse some. Any server works with anyone on Matrix."),
+                    // "Find a server" is hidden in some builds and setups.
+                    find_server_btn_ && find_server_btn_->visible()
+                        ? tk::tr("Your homeserver is where your account lives — similar to "
+                                 "choosing an email provider. Not sure? Use \"Find a server\" "
+                                 "to browse some. Any server works with anyone on Matrix.")
+                        : tk::tr("Your homeserver is where your account lives — similar to "
+                                 "choosing an email provider. Any server works with anyone on "
+                                 "Matrix."),
                     hs_help_btn_->bounds());
             }
         });
@@ -1833,7 +1838,7 @@ void LoginView::submit_password_()
         hs = default_homeserver_; // empty field shows the placeholder default
     }
 
-    set_status("");
+    set_status(tk::tr("Signing in\xE2\x80\xA6"));
     hs_field_->set_enabled(false);
     username_field_->set_enabled(false);
     password_field_->set_enabled(false);

@@ -15,33 +15,18 @@ namespace tesseract::views
 
 namespace
 {
-// Group an integer with thousands separators ("12431" -> "12,431").
+// Group an integer with the locale's thousands separator ("12431" -> "12,431").
 std::string group_thousands(std::uint64_t n)
 {
     std::string s = std::to_string(n);
+    // TRANSLATORS: only what stands between the 1 and the zeros is used.
+    const std::string sample = tk::tr("1,000");
+    const std::string separator = sample.substr(1, sample.size() - 4);
     for (int i = static_cast<int>(s.size()) - 3; i > 0; i -= 3)
     {
-        s.insert(static_cast<std::size_t>(i), ",");
+        s.insert(static_cast<std::size_t>(i), separator);
     }
     return s;
-}
-
-// "~1.2 MB" / "~456 KB" from a byte count; empty when 0.
-std::string privacy_format_bytes(std::uint64_t bytes)
-{
-    if (bytes == 0)
-    {
-        return {};
-    }
-    if (bytes >= 1'000'000u)
-    {
-        double mb = static_cast<double>(bytes) / 1'000'000.0;
-        char buf[32];
-        std::snprintf(buf, sizeof(buf), "%.1f", mb);
-        return "~" + tk::trf(tk::tr("{0} MB"), {buf});
-    }
-    std::uint64_t kb = (bytes + 999u) / 1000u;
-    return "~" + tk::trf(tk::tr("{0} KB"), {std::to_string(kb)});
 }
 
 // "March 2024" from a Unix-ms timestamp; empty when 0.
@@ -316,10 +301,15 @@ void MessagesSection::set_search_index_stats(const tesseract::SearchIndexStats& 
     else
     {
         const std::string status = stats.backfill_done ? tk::tr("up to date") : tk::tr("indexing…");
-        std::string line = tk::trf(
-            tk::tr("{0} messages across {1} rooms · {2}"),
-            {group_thousands(stats.message_count), group_thousands(stats.room_count), status});
-        const std::string sz = privacy_format_bytes(stats.index_bytes);
+        const std::string messages =
+            tk::trf(tk::trn("{0} message", "{0} messages", static_cast<long>(stats.message_count)),
+                    {group_thousands(stats.message_count)});
+        const std::string rooms =
+            tk::trf(tk::trn("{0} room", "{0} rooms", static_cast<long>(stats.room_count)),
+                    {group_thousands(stats.room_count)});
+        std::string line = tk::trf(tk::tr("{0} across {1} · {2}"), {messages, rooms, status});
+        const std::string sz =
+            stats.index_bytes ? "~" + tk::format_size(stats.index_bytes) : std::string();
         if (!sz.empty())
         {
             line += " · " + sz;

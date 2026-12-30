@@ -325,9 +325,11 @@ void RoomPreviewView::paint_before_children(tk::PaintCtx& ctx)
         meta_style.role = tk::FontRole::SidebarPreview;
         meta_style.trim = tk::TextTrim::Ellipsis;
         meta_style.max_width = text_w;
-        const std::string meta =
-            tk::trf(tk::tr("{0} members \xc2\xb7 {1}"),
-                    {std::to_string(s.num_joined_members), join_rule_label_()});
+        const std::string meta = tk::trf(
+            tk::tr("{0} \xc2\xb7 {1}"),
+            {tk::trf(tk::trn("{0} member", "{0} members", static_cast<long>(s.num_joined_members)),
+                     {std::to_string(s.num_joined_members)}),
+             join_rule_label_()});
         meta_layout_ = ctx.factory.build_text(meta, meta_style);
 
         if (!s.canonical_alias.empty())

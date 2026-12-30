@@ -6263,6 +6263,578 @@ msgstr[0] "og {0} annen"
 msgstr[1] "og {0} andre"
 
 #: ui/shared/views
+msgid "{0} job"
+msgid_plural "{0} jobs"
+msgstr[0] "{0} jobb"
+msgstr[1] "{0} jobber"
+
+#: ui/shared/views
+msgid "{0} running"
+msgstr "{0} kjører"
+
+#: ui/shared/views
+msgid "{0} with errors"
+msgstr "{0} med feil"
+
+#: ui/shared/views
+msgid "{0} message — now at {1}"
+msgid_plural "{0} messages — now at {1}"
+msgstr[0] "{0} melding – nå ved {1}"
+msgstr[1] "{0} meldinger – nå ved {1}"
+
+#: ui/shared/views
+msgid "{0} message exported"
+msgid_plural "{0} messages exported"
+msgstr[0] "{0} melding eksportert"
+msgstr[1] "{0} meldinger eksportert"
+
+#: ui/shared/views
+msgid "Powered by {0}"
+msgstr "Drevet av {0}"
+
+#: ui/shared/views
+msgid "© {0} contributors"
+msgstr "© {0}-bidragsytere"
+
+#: ui/shared/views
+msgid "Your homeserver is where your account lives — similar to choosing an email provider. Any server works with anyone on Matrix."
+msgstr "Hjemmetjeneren er der kontoen din ligger – som å velge en e-postleverandør. Alle tjenere virker med alle på Matrix."
+
+#: ui/shared/views
+msgid "Reacted with {0}"
+msgstr "Reagerte med {0}"
+
+#: ui/shared/views
+msgid "Reacted with {0}:"
+msgstr "Reagerte med {0}:"
+
+#: ui/shared/views
+msgid "{0} · {1}"
+msgstr "{0} · {1}"
+
+#: ui/shared/views
+msgid "Table, {0}, {1}: {2}"
+msgstr "Tabell, {0}, {1}: {2}"
+
+#: ui/shared/views
+msgid "{0} row"
+msgid_plural "{0} rows"
+msgstr[0] "{0} rad"
+msgstr[1] "{0} rader"
+
+#: ui/shared/views
+msgid "{0} column"
+msgid_plural "{0} columns"
+msgstr[0] "{0} kolonne"
+msgstr[1] "{0} kolonner"
+
+#: ui/shared/views
+msgid "FILE"
+msgstr "FIL"
+
+#: ui/shared/views
+msgid "1.5"
+msgstr "1,5"
+
+#: ui/shared/views
+msgid "1,000"
+msgstr "1 000"
+
+#: ui/shared/views
+msgid "{0} message"
+msgid_plural "{0} messages"
+msgstr[0] "{0} melding"
+msgstr[1] "{0} meldinger"
+
+#: ui/shared/views
+msgid "{0} across {1} · {2}"
+msgstr "{0} i {1} · {2}"
+
+#: ui/shared/views
+msgid "You sent an image"
+msgstr "Du sendte et bilde"
+
+#: ui/shared/views
+msgid "You sent a video"
+msgstr "Du sendte en video"
+
+#: ui/shared/views
+msgid "You sent a GIF"
+msgstr "Du sendte en GIF"
+
+#: ui/shared/views
+msgid "You sent a file"
+msgstr "Du sendte en fil"
+
+#: ui/shared/views
+msgid "You sent a voice message"
+msgstr "Du sendte en talemelding"
+
+#: ui/shared/views
+msgid "You sent a sticker"
+msgstr "Du sendte et klistremerke"
+
+#: ui/shared/views
+msgid "You sent a gallery"
+msgstr "Du sendte et galleri"
+
+#: ui/shared/views
+msgid "You started a poll"
+msgstr "Du startet en avstemning"
+
+#: ui/shared/views
+msgid "Tesseract flagged this room as bridged to another chat network because a bridge bot in the room says so. That isn't always published correctly, so if this room isn't actually bridged, turn the override on below to stop treating it as one."
+msgstr "Tesseract har merket dette rommet som koblet til et annet nettverk fordi en brorobot i rommet sier det. Det stemmer ikke alltid: Hvis rommet ikke er koblet, slå på overstyringen nedenfor."
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Dog"
+msgstr "Hund"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cat"
+msgstr "Katt"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Lion"
+msgstr "Løve"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Horse"
+msgstr "Hest"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Unicorn"
+msgstr "Enhjørning"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pig"
+msgstr "Gris"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Elephant"
+msgstr "Elefant"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rabbit"
+msgstr "Kanin"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Panda"
+msgstr "Panda"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rooster"
+msgstr "Hane"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Penguin"
+msgstr "Pingvin"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Turtle"
+msgstr "Skilpadde"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Fish"
+msgstr "Fisk"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Octopus"
+msgstr "Blekksprut"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Butterfly"
+msgstr "Sommerfugl"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Flower"
+msgstr "Blomst"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Tree"
+msgstr "Tre"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cactus"
+msgstr "Kaktus"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Mushroom"
+msgstr "Sopp"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Globe"
+msgstr "Globus"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Moon"
+msgstr "Måne"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cloud"
+msgstr "Sky"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Fire"
+msgstr "Flamme"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Banana"
+msgstr "Banan"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Apple"
+msgstr "Eple"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Strawberry"
+msgstr "Jordbær"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Corn"
+msgstr "Mais"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pizza"
+msgstr "Pizza"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Cake"
+msgstr "Kake"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Heart"
+msgstr "Hjerte"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Smiley"
+msgstr "Smilefjes"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Robot"
+msgstr "Robot"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hat"
+msgstr "Hatt"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Glasses"
+msgstr "Briller"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Spanner"
+msgstr "Fastnøkkel"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Santa"
+msgstr "Julenisse"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Thumbs Up"
+msgstr "Tommel Opp"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Umbrella"
+msgstr "Paraply"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hourglass"
+msgstr "Timeglass"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Clock"
+msgstr "Klokke"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Gift"
+msgstr "Gave"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Light Bulb"
+msgstr "Lyspære"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Book"
+msgstr "Bok"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Pencil"
+msgstr "Blyant"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Paperclip"
+msgstr "BInders"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Scissors"
+msgstr "Saks"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Lock"
+msgstr "Lås"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Key"
+msgstr "Nøkkel"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Hammer"
+msgstr "Hammer"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Telephone"
+msgstr "Telefon"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Flag"
+msgstr "Flagg"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Train"
+msgstr "Tog"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Bicycle"
+msgstr "Sykkel"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Aeroplane"
+msgstr "Fly"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Rocket"
+msgstr "Rakett"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Trophy"
+msgstr "Pokal"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Ball"
+msgstr "Ball"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Guitar"
+msgstr "Gitar"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Trumpet"
+msgstr "Trompet"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Bell"
+msgstr "Bjelle"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Anchor"
+msgstr "Anker"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Headphones"
+msgstr "Hodetelefoner"
+
+#: ui/shared/views/sas_emoji_tiles.cpp
+msgid "Folder"
+msgstr "Mappe"
+
+#: ui/shared/views
+msgid "Support older image packs"
+msgstr "Støtt eldre bildepakker"
+
+#: ui/shared/views
+msgid "Also reads image packs saved in the older format, and enables your personal image pack. Turn off to use only the current format."
+msgstr "Leser også bildepakker lagret i det eldre formatet og slår på din personlige bildepakke. Slå av for å bare bruke gjeldende format."
+
+#: ui/shared/views
+msgid "Signing in…"
+msgstr "Logger på …"
+
+#: ui/shared/views
+msgid "{0} (unread)"
+msgstr "{0} (ulest)"
+
+#: ui/shared/views
+msgid "{0} (following)"
+msgstr "{0} (følger)"
+
+#: ui/shared/views
+msgid "Image packs"
+msgstr "Bildepakker"
+
+#: ui/shared/views
+msgid "Avatar"
+msgstr "Avatar"
+
+#: ui/shared/views
+msgid "Guest access"
+msgstr "Gjestetilgang"
+
+#: ui/shared/views
+msgid "History visibility"
+msgstr "Synlighet for historikk"
+
+#: ui/shared/views
+msgid "Couldn't save your room layout: {0}"
+msgstr "Kunne ikke lagre romoppsettet: {0}"
+
+#: ui/shared/views
+msgid "The reset was cancelled."
+msgstr "Tilbakestillingen ble avbrutt."
+
+#: ui/shared/views
+msgid "Couldn't load GIF"
+msgstr "Kunne ikke laste GIF-en"
+
+#: ui/shared/views
+msgid "Enter your recovery key or passphrase."
+msgstr "Skriv inn gjenopprettingsnøkkelen eller passfrasen."
+
+#: ui/shared/views
+msgid "No recovery key is set up for this account."
+msgstr "Denne kontoen har ingen gjenopprettingsnøkkel."
+
+#: ui/shared/views
+msgid "The passphrase must not be empty."
+msgstr "Passfrasen kan ikke være tom."
+
+#: ui/shared/views
+msgid "Your homeserver took too long to respond"
+msgstr "Hjemmetjeneren brukte for lang tid på å svare"
+
+#: ui/shared/views
+msgid "{0} took too long to respond"
+msgstr "{0} brukte for lang tid på å svare"
+
+#: ui/shared/views
+msgid "Invalid server name: {0}"
+msgstr "Ugyldig tjenernavn: {0}"
+
+#: ui/shared/views
+msgid "Room not found"
+msgstr "Fant ikke rommet"
+
+#: ui/shared/views
+msgid "Space not found"
+msgstr "Fant ikke området"
+
+#: ui/shared/views
+msgid "Invalid user ID"
+msgstr "Ugyldig bruker-ID"
+
+#: ui/shared/views
+msgid "Invalid room ID or alias"
+msgstr "Ugyldig rom-ID eller alias"
+
+#: ui/shared/views
+msgid "Couldn't find a server to route this room through"
+msgstr "Fant ingen tjener å nå dette rommet gjennom"
+
+#: ui/shared/views
+msgid "Network error: {0}"
+msgstr "Nettverksfeil: {0}"
+
+#: ui/shared/views
+msgid "Server error: {0}"
+msgstr "Tjenerfeil: {0}"
+
+#: ui/shared/views
+msgid "Couldn't download the image"
+msgstr "Kunne ikke laste ned bildet"
+
+#: ui/shared/views
+msgid "Not a valid web address"
+msgstr "Ikke en gyldig nettadresse"
+
+#: ui/shared/views
+msgid "Couldn't find your membership in this room"
+msgstr "Fant ikke medlemskapet ditt i dette rommet"
+
+#: ui/shared/views
+msgid "The encrypted sticker is too large to save"
+msgstr "Det krypterte klistremerket er for stort til å lagres"
+
+#: ui/shared/views
+msgid "Couldn't download the encrypted sticker: {0}"
+msgstr "Kunne ikke laste ned det krypterte klistremerket: {0}"
+
+#: ui/shared/views
+msgid "Downloading the encrypted sticker timed out"
+msgstr "Nedlastingen av det krypterte klistremerket tok for lang tid"
+
+#: ui/shared/views
+msgid "The encrypted sticker is not an image"
+msgstr "Det krypterte klistremerket er ikke et bilde"
+
+#: ui/shared/views
+msgid "Couldn't upload the sticker: {0}"
+msgstr "Kunne ikke laste opp klistremerket: {0}"
+
+#: ui/shared/views
+msgid "Save the sticker before adding it to favourites"
+msgstr "Lagre klistremerket før du legger det til i favoritter"
+
+#: ui/shared/views
+msgid "That shortcode does not exist"
+msgstr "Den kortkoden finnes ikke"
+
+#: ui/shared/views
+msgid "Couldn't read the room's packs; nothing was changed"
+msgstr "Kunne ikke lese rommets pakker; ingenting ble endret"
+
+#: ui/shared/views
+msgid "Couldn't save the image pack: {0}"
+msgstr "Kunne ikke lagre bildepakken: {0}"
+
+#: ui/shared/views
+msgid "Signing in the other device failed"
+msgstr "Innloggingen på den andre enheten mislyktes"
+
+#: ui/shared/views
+msgid "This message could not be decrypted, so it can't be forwarded"
+msgstr "Meldingen kunne ikke dekrypteres og kan derfor ikke videresendes"
+
+#: ui/shared/views
+msgid "{0} events can't be forwarded"
+msgstr "{0}-hendelser kan ikke videresendes"
+
+#: ui/shared/views
+msgid "This message has nothing that can be forwarded"
+msgstr "Meldingen har ingenting som kan videresendes"
+
+#: ui/shared/views
+msgid "This message is too large to forward"
+msgstr "Meldingen er for stor til å videresendes"
+
+#: ui/shared/views
+msgid "Sign-in was interrupted; start again"
+msgstr "Innloggingen ble avbrutt; start på nytt"
+
+#: ui/shared/views
+msgid "The sign-in in the browser was not completed in time; start again"
+msgstr "Innloggingen i nettleseren ble ikke fullført i tide; start på nytt"
+
+#: ui/shared/views
+msgid "Another export is already running"
+msgstr "En annen eksport kjører allerede"
+
+#: ui/shared/views
+msgid "The export stopped making progress"
+msgstr "Eksporten sto stille"
+
+#: ui/shared/views
+msgid "Export failed: {0}"
+msgstr "Eksporten mislyktes: {0}"
+
+#: ui/shared/views
+msgid "Messages: {0}"
+msgstr "Meldinger: {0}"
+
+#: ui/shared/views
+msgid "Messages: {0} (export incomplete)"
+msgstr "Meldinger: {0} (eksporten er ufullstendig)"
+
+#: ui/shared/views
 msgid "Add a room"
 msgstr "Legg til et rom"
 
@@ -6290,3 +6862,6 @@ msgstr "{0} · {1} · {2}"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} ble beholdt: den lagrede påloggingen kan ikke leses. Lås opp nøkkelringen og prøv igjen."
+
+msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
+msgstr "Din personlige klistremerkepakke er slått av. Slå på «Støtt eldre bildepakker» under Innstillinger → Emojier og klistremerker."

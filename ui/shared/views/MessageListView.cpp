@@ -1478,14 +1478,23 @@ FileIconInfo file_icon_info(std::string_view filename)
         }
     }
 
-    std::string label = ext.empty() ? "FILE" : ext;
+    std::string label = ext.empty() ? tk::tr("FILE") : ext;
     for (auto& c : label)
     {
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
-    if (label.size() > 4)
+    // Cut between code points, not inside one.
+    std::size_t cut = 0;
+    for (int chars = 0; chars < 4 && cut < label.size(); ++chars)
     {
-        label.resize(4);
+        do
+        {
+            ++cut;
+        } while (cut < label.size() && (static_cast<unsigned char>(label[cut]) & 0xC0) == 0x80);
+    }
+    if (!ext.empty())
+    {
+        label.resize(cut);
     }
 
     static const std::unordered_map<std::string, tk::Color> map = {
@@ -2368,8 +2377,13 @@ std::string message_access_body(const MessageRowData& m, bool hide_spoilers)
                     }
                     cells += (r ? tk::tr("; ") : std::string()) + line;
                 }
-                piece = tk::trf(tk::tr("Table, {0} rows, {1} columns: {2}"),
-                                {std::to_string(rows.size()), std::to_string(cols), cells});
+                piece =
+                    tk::trf(tk::tr("Table, {0}, {1}: {2}"),
+                            {tk::trf(tk::trn("{0} row", "{0} rows", static_cast<long>(rows.size())),
+                                     {std::to_string(rows.size())}),
+                             tk::trf(tk::trn("{0} column", "{0} columns", static_cast<long>(cols)),
+                                     {std::to_string(cols)}),
+                             cells});
             }
             else
             {
@@ -15015,9 +15029,7 @@ void MessageListView::paint(tk::PaintCtx& ctx)
             {
                 // Shortcode already supplies its trailing ':' so we don't
                 // append the extra punctuation colon the Unicode branch uses.
-                header = tk::tr("Reacted with :");
-                header += sc;
-                header += ':';
+                header = tk::trf(tk::tr("Reacted with {0}"), {":" + sc + ":"});
             }
         }
         if (header.empty())
@@ -15028,9 +15040,7 @@ void MessageListView::paint(tk::PaintCtx& ctx)
             }
             else
             {
-                header = tk::tr("Reacted with ");
-                header += r.key;
-                header += ':';
+                header = tk::trf(tk::tr("Reacted with {0}:"), {r.key});
             }
         }
         lines.push_back(std::move(header));

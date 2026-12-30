@@ -1,4 +1,5 @@
 #pragma once
+#include "tesseract/sdk_localizer.h"
 #include "tesseract/client.h"
 #include "tesseract/image_pack.h"
 #include "tesseract_sdk_bridge_cxx/bridge.h"
@@ -15,24 +16,25 @@ namespace tesseract
 
 inline Result from_ffi(const tesseract_ffi::OpResult& r)
 {
-    return {r.ok, std::string(r.message)};
+    return {r.ok, tesseract::localize_sdk_message(std::string(r.message))};
 }
 
 inline RtcStartResult from_ffi(const tesseract_ffi::RtcStartResult& r)
 {
-    return {r.ok, std::string(r.message), r.session_id};
+    return {r.ok, tesseract::localize_sdk_message(std::string(r.message)), r.session_id};
 }
 
 inline PaginateResult from_ffi(const tesseract_ffi::PaginateResult& r)
 {
-    return {r.ok, std::string(r.message), r.reached_start, r.reached_end};
+    return {r.ok, tesseract::localize_sdk_message(std::string(r.message)), r.reached_start,
+            r.reached_end};
 }
 
 inline Client::QrGrantBitmap from_ffi(const tesseract_ffi::QrGrantBitmap& r)
 {
     return {
         .ok = r.ok,
-        .message = std::string(r.message),
+        .message = tesseract::localize_sdk_message(std::string(r.message)),
         .pixels = std::vector<uint8_t>(r.pixels.begin(), r.pixels.end()),
         .side = r.side,
     };
@@ -42,7 +44,7 @@ inline Client::QrGrantAuth from_ffi(const tesseract_ffi::QrGrantAuth& r)
 {
     return {
         .ok = r.ok,
-        .message = std::string(r.message),
+        .message = tesseract::localize_sdk_message(std::string(r.message)),
         .verification_uri = std::string(r.verification_uri),
     };
 }

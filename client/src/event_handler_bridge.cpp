@@ -1,3 +1,4 @@
+#include "tesseract/sdk_localizer.h"
 #include "tesseract/event_handler_bridge.h"
 #include "ffi_convert.h"
 #include "session_persist_queue.h"
@@ -359,7 +360,8 @@ void EventHandlerBridge::on_error(rust::Str context, rust::Str message, bool sof
     with_handler("on_error", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_sync_error(std::string(context), std::string(message),
+                     handler_->on_sync_error(std::string(context),
+                                             tesseract::localize_sdk_message(std::string(message)),
                                              soft_logout);
                  });
 }
@@ -430,7 +432,8 @@ void EventHandlerBridge::on_crypto_reset_result(bool ok, rust::Str message) cons
     with_handler("on_crypto_reset_result", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_crypto_reset_result(ok, std::string(message));
+                     handler_->on_crypto_reset_result(
+                         ok, tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 
@@ -574,7 +577,8 @@ void EventHandlerBridge::on_gif_search_failed(std::uint64_t request_id, rust::St
     with_handler("on_gif_search_failed", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_gif_search_failed(request_id, std::string(message));
+                     handler_->on_gif_search_failed(
+                         request_id, tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 
@@ -592,7 +596,8 @@ void EventHandlerBridge::on_forward_failed(std::uint64_t request_id, rust::Str m
     with_handler("on_forward_failed", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_forward_failed(request_id, std::string(message));
+                     handler_->on_forward_failed(
+                         request_id, tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 
@@ -676,7 +681,8 @@ void EventHandlerBridge::on_search_failed(std::uint64_t request_id, rust::Str me
     with_handler("on_search_failed", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_search_failed(request_id, std::string(message));
+                     handler_->on_search_failed(
+                         request_id, tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 
@@ -713,7 +719,8 @@ void EventHandlerBridge::on_room_directory_search_failed(std::uint64_t request_i
     with_handler("on_room_directory_search_failed", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_room_directory_search_failed(request_id, std::string(message));
+                     handler_->on_room_directory_search_failed(
+                         request_id, tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 
@@ -723,8 +730,9 @@ void EventHandlerBridge::on_paginate_result(std::uint64_t request_id, bool ok, b
     with_handler("on_paginate_result", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_paginate_result(request_id, ok, reached_start, reached_end,
-                                                  std::string(message));
+                     handler_->on_paginate_result(
+                         request_id, ok, reached_start, reached_end,
+                         tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 
@@ -736,8 +744,9 @@ void EventHandlerBridge::on_media_view_paginate_result(std::uint64_t request_id,
     with_handler("on_media_view_paginate_result", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_media_view_paginate_result(request_id, ok, reached_start,
-                                                             media_count, std::string(message));
+                     handler_->on_media_view_paginate_result(
+                         request_id, ok, reached_start, media_count,
+                         tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 
@@ -801,9 +810,10 @@ void EventHandlerBridge::on_room_export_complete(std::uint64_t request_id, bool 
     with_handler("on_room_export_complete", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_room_export_complete(request_id, ok, cancelled, reached_start,
-                                                       std::string(out_path), events_written,
-                                                       bytes_written, std::string(message));
+                     handler_->on_room_export_complete(
+                         request_id, ok, cancelled, reached_start, std::string(out_path),
+                         events_written, bytes_written,
+                         tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 
@@ -813,8 +823,9 @@ void EventHandlerBridge::on_room_action_complete(std::uint64_t request_id, bool 
     with_handler("on_room_action_complete", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_room_action_complete(request_id, ok, std::string(joined_room_id),
-                                                       std::string(message));
+                     handler_->on_room_action_complete(
+                         request_id, ok, std::string(joined_room_id),
+                         tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 
@@ -824,7 +835,8 @@ void EventHandlerBridge::on_upload_complete(std::uint64_t request_id, bool ok,
     with_handler("on_upload_complete", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_upload_complete(request_id, ok, std::string(message));
+                     handler_->on_upload_complete(
+                         request_id, ok, tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 
@@ -844,8 +856,9 @@ void EventHandlerBridge::on_profile_field_result(std::uint64_t request_id, rust:
     with_handler("on_profile_field_result", slot_,
                  [&](tesseract::IEventHandler* handler_)
                  {
-                     handler_->on_profile_field_result(request_id, std::string(key), ok,
-                                                       std::string(message));
+                     handler_->on_profile_field_result(
+                         request_id, std::string(key), ok,
+                         tesseract::localize_sdk_message(std::string(message)));
                  });
 }
 

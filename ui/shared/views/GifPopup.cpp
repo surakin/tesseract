@@ -47,7 +47,7 @@ void GifPopup::paint_footer(tk::PaintCtx& ctx)
     st.role = tk::FontRole::Small;
     st.halign = tk::TextHAlign::Leading;
     st.valign = tk::TextVAlign::Top;
-    if (auto tl = ctx.factory.build_text("Powered by KLIPY", st))
+    if (auto tl = ctx.factory.build_text(tk::trf(tk::tr("Powered by {0}"), {"KLIPY"}), st))
     {
         tk::Size tsz = tl->measure();
         float lx = bounds_.x + bounds_.w - kPad - tsz.w;
