@@ -3412,6 +3412,71 @@ void MainWindow::repaint_inflight_spinner_()
     }
 }
 
+namespace
+{
+// BGRA → JPEG bytes via WIC; empty on failure. COM must already be initialised.
+std::vector<std::uint8_t> jpeg_from_video_frame(const tk::VideoFrame& frame)
+{
+    std::vector<std::uint8_t> jpeg;
+    IWICImagingFactory* wic = nullptr;
+    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_PPV_ARGS(&wic))))
+    {
+        IStream* out = nullptr;
+        CreateStreamOnHGlobal(nullptr, TRUE, &out);
+        IWICBitmapEncoder* enc = nullptr;
+        if (SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatJpeg, nullptr, &enc)) && out)
+        {
+            enc->Initialize(out, WICBitmapEncoderNoCache);
+            IWICBitmapFrameEncode* wf = nullptr;
+            if (SUCCEEDED(enc->CreateNewFrame(&wf, nullptr)))
+            {
+                wf->Initialize(nullptr);
+                wf->SetSize(static_cast<UINT>(frame.w), static_cast<UINT>(frame.h));
+                IWICBitmap* src_bmp = nullptr;
+                wic->CreateBitmapFromMemory(static_cast<UINT>(frame.w), static_cast<UINT>(frame.h),
+                                            GUID_WICPixelFormat32bppBGRA,
+                                            static_cast<UINT>(frame.w) * 4u,
+                                            static_cast<UINT>(frame.bgra.size()),
+                                            const_cast<std::uint8_t*>(frame.bgra.data()), &src_bmp);
+                if (src_bmp)
+                {
+                    IWICFormatConverter* conv = nullptr;
+                    if (SUCCEEDED(wic->CreateFormatConverter(&conv)))
+                    {
+                        conv->Initialize(src_bmp, GUID_WICPixelFormat24bppBGR,
+                                         WICBitmapDitherTypeNone, nullptr, 0.0,
+                                         WICBitmapPaletteTypeCustom);
+                        WICPixelFormatGUID fmt = GUID_WICPixelFormat24bppBGR;
+                        wf->SetPixelFormat(&fmt);
+                        wf->WriteSource(conv, nullptr);
+                        conv->Release();
+                    }
+                    src_bmp->Release();
+                }
+                wf->Commit();
+                wf->Release();
+            }
+            enc->Commit();
+            enc->Release();
+            LARGE_INTEGER seek{};
+            out->Seek(seek, STREAM_SEEK_SET, nullptr);
+            STATSTG stat{};
+            out->Stat(&stat, STATFLAG_NONAME);
+            jpeg.resize(static_cast<std::size_t>(stat.cbSize.QuadPart));
+            ULONG nread = 0;
+            out->Read(jpeg.data(), static_cast<ULONG>(jpeg.size()), &nread);
+        }
+        if (out)
+        {
+            out->Release();
+        }
+        wic->Release();
+    }
+    return jpeg;
+}
+} // namespace
+
 void MainWindow::probe_drop_video_(std::uint32_t pending_gen, std::vector<std::uint8_t> bytes,
                                    tesseract::views::ComposeBar* target,
                                    std::shared_ptr<bool> target_alive)
@@ -3446,134 +3511,26 @@ void MainWindow::probe_drop_video_(std::uint32_t pending_gen, std::vector<std::u
                         }
                         PropVariantClear(&pv);
 
-                        // Request RGB32 output for the first video frame
-                        IMFMediaType* out_type = nullptr;
-                        if (SUCCEEDED(MFCreateMediaType(&out_type)))
-                        {
-                            out_type->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-                            out_type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
-                            reader->SetCurrentMediaType(
-                                static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM), nullptr,
-                                out_type);
-                            out_type->Release();
-                        }
-
-                        DWORD stream_index = 0, flags = 0;
-                        LONGLONG timestamp = 0;
-                        IMFSample* sample = nullptr;
-                        reader->ReadSample(static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM),
-                                           0, &stream_index, &flags, &timestamp, &sample);
-
-                        if (sample)
-                        {
-                            IMFMediaBuffer* buf = nullptr;
-                            sample->ConvertToContiguousBuffer(&buf);
-                            if (buf)
-                            {
-                                IMFMediaType* cur_type = nullptr;
-                                UINT32 vw = 0, vh = 0;
-                                if (SUCCEEDED(reader->GetCurrentMediaType(
-                                        static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM),
-                                        &cur_type)))
-                                {
-                                    MFGetAttributeSize(cur_type, MF_MT_FRAME_SIZE, &vw, &vh);
-                                }
-                                info.video_w = vw;
-                                info.video_h = vh;
-
-                                BYTE* data = nullptr;
-                                DWORD len = 0;
-                                buf->Lock(&data, nullptr, &len);
-
-                                if (data && len && vw > 0 && vh > 0)
-                                {
-                                    // MF may produce bottom-up (negative stride) RGB32;
-                                    // flip rows to top-down before handing to WIC.
-                                    LONG stride_val = static_cast<LONG>(vw) * 4;
-                                    if (cur_type)
-                                    {
-                                        cur_type->GetUINT32(MF_MT_DEFAULT_STRIDE,
-                                                            reinterpret_cast<UINT32*>(&stride_val));
-                                    }
-                                    UINT abs_stride = stride_val < 0
-                                                          ? static_cast<UINT>(-stride_val)
-                                                          : static_cast<UINT>(stride_val);
-                                    std::vector<BYTE> flipped;
-                                    BYTE* pixel_data = data;
-                                    if (stride_val < 0)
-                                    {
-                                        flipped.resize(vh * abs_stride);
-                                        for (UINT row = 0; row < vh; ++row)
-                                        {
-                                            memcpy(flipped.data() + row * abs_stride,
-                                                   data + (vh - 1 - row) * abs_stride, abs_stride);
-                                        }
-                                        pixel_data = flipped.data();
-                                    }
-
-                                    IWICImagingFactory* wic = nullptr;
-                                    if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr,
-                                                                   CLSCTX_INPROC_SERVER,
-                                                                   IID_PPV_ARGS(&wic))))
-                                    {
-                                        IStream* out = nullptr;
-                                        CreateStreamOnHGlobal(nullptr, TRUE, &out);
-                                        IWICBitmapEncoder* enc = nullptr;
-                                        if (SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatJpeg,
-                                                                         nullptr, &enc)) &&
-                                            out)
-                                        {
-                                            enc->Initialize(out, WICBitmapEncoderNoCache);
-                                            IWICBitmapFrameEncode* frame = nullptr;
-                                            if (SUCCEEDED(enc->CreateNewFrame(&frame, nullptr)))
-                                            {
-                                                frame->Initialize(nullptr);
-                                                frame->SetSize(vw, vh);
-                                                WICPixelFormatGUID fmt =
-                                                    GUID_WICPixelFormat32bppBGR;
-                                                frame->SetPixelFormat(&fmt);
-                                                frame->WritePixels(vh, abs_stride, vh * abs_stride,
-                                                                   pixel_data);
-                                                frame->Commit();
-                                                frame->Release();
-                                            }
-                                            enc->Commit();
-                                            enc->Release();
-                                            // Read JPEG bytes from stream
-                                            LARGE_INTEGER seek{};
-                                            out->Seek(seek, STREAM_SEEK_SET, nullptr);
-                                            STATSTG stat{};
-                                            out->Stat(&stat, STATFLAG_NONAME);
-                                            std::vector<std::uint8_t> jpeg(
-                                                static_cast<std::size_t>(stat.cbSize.QuadPart));
-                                            ULONG nread = 0;
-                                            out->Read(jpeg.data(), static_cast<ULONG>(jpeg.size()),
-                                                      &nread);
-                                            info.thumb_bytes = std::move(jpeg);
-                                            info.thumb_w = vw;
-                                            info.thumb_h = vh;
-                                        }
-                                        if (out)
-                                        {
-                                            out->Release();
-                                        }
-                                        wic->Release();
-                                    }
-                                }
-                                if (cur_type)
-                                {
-                                    cur_type->Release();
-                                }
-                                buf->Unlock();
-                                buf->Release();
-                            }
-                            sample->Release();
-                        }
                         reader->Release();
                     }
                     mf_stream->Release();
                 }
                 com_stream->Release();
+            }
+
+            const tk::DecodedVideoFrames dvf =
+                tk::decode_video_frames(bytes.data(), bytes.size(), 0, 0, /*max_frames=*/1);
+            if (!dvf.frames.empty())
+            {
+                const tk::VideoFrame& frame = dvf.frames.front();
+                info.video_w = static_cast<std::uint32_t>(frame.w);
+                info.video_h = static_cast<std::uint32_t>(frame.h);
+                info.thumb_bytes = jpeg_from_video_frame(frame);
+                if (!info.thumb_bytes.empty())
+                {
+                    info.thumb_w = info.video_w;
+                    info.thumb_h = info.video_h;
+                }
             }
 
             CoUninitialize();
@@ -3646,8 +3603,7 @@ void MainWindow::decode_video_first_frame_(std::vector<std::uint8_t> bytes,
                 return;
             }
             const tk::VideoFrame& frame = dvf.frames.front();
-            // BGRA → JPEG bytes via WIC (same recipe used by the
-            // selfie-capture path). This runs on a worker thread, so —
+            // This runs on a worker thread, so —
             // as with tk::d2d::decode_image — create a per-call COM
             // apartment here rather than assuming the UI thread's.
             const HRESULT coinit_hr = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -3662,62 +3618,7 @@ void MainWindow::decode_video_first_frame_(std::vector<std::uint8_t> bytes,
                     }
                 }
             } com_guard{coinit_hr == S_OK};
-            std::vector<std::uint8_t> jpeg;
-            IWICImagingFactory* wic = nullptr;
-            if (SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                           IID_PPV_ARGS(&wic))))
-            {
-                IStream* out = nullptr;
-                CreateStreamOnHGlobal(nullptr, TRUE, &out);
-                IWICBitmapEncoder* enc = nullptr;
-                if (SUCCEEDED(wic->CreateEncoder(GUID_ContainerFormatJpeg, nullptr, &enc)) && out)
-                {
-                    enc->Initialize(out, WICBitmapEncoderNoCache);
-                    IWICBitmapFrameEncode* wf = nullptr;
-                    if (SUCCEEDED(enc->CreateNewFrame(&wf, nullptr)))
-                    {
-                        wf->Initialize(nullptr);
-                        wf->SetSize(static_cast<UINT>(frame.w), static_cast<UINT>(frame.h));
-                        IWICBitmap* src_bmp = nullptr;
-                        wic->CreateBitmapFromMemory(
-                            static_cast<UINT>(frame.w), static_cast<UINT>(frame.h),
-                            GUID_WICPixelFormat32bppBGRA, static_cast<UINT>(frame.w) * 4u,
-                            static_cast<UINT>(frame.bgra.size()),
-                            const_cast<std::uint8_t*>(frame.bgra.data()), &src_bmp);
-                        if (src_bmp)
-                        {
-                            IWICFormatConverter* conv = nullptr;
-                            if (SUCCEEDED(wic->CreateFormatConverter(&conv)))
-                            {
-                                conv->Initialize(src_bmp, GUID_WICPixelFormat24bppBGR,
-                                                 WICBitmapDitherTypeNone, nullptr, 0.0,
-                                                 WICBitmapPaletteTypeCustom);
-                                WICPixelFormatGUID fmt = GUID_WICPixelFormat24bppBGR;
-                                wf->SetPixelFormat(&fmt);
-                                wf->WriteSource(conv, nullptr);
-                                conv->Release();
-                            }
-                            src_bmp->Release();
-                        }
-                        wf->Commit();
-                        wf->Release();
-                    }
-                    enc->Commit();
-                    enc->Release();
-                    LARGE_INTEGER seek{};
-                    out->Seek(seek, STREAM_SEEK_SET, nullptr);
-                    STATSTG stat{};
-                    out->Stat(&stat, STATFLAG_NONAME);
-                    jpeg.resize(static_cast<std::size_t>(stat.cbSize.QuadPart));
-                    ULONG nread = 0;
-                    out->Read(jpeg.data(), static_cast<ULONG>(jpeg.size()), &nread);
-                }
-                if (out)
-                {
-                    out->Release();
-                }
-                wic->Release();
-            }
+            std::vector<std::uint8_t> jpeg = jpeg_from_video_frame(frame);
             done(std::move(jpeg));
         });
 }

@@ -270,6 +270,17 @@ public:
             report_error_(FAILED(hr) ? classify_hr(hr) : Error::Failed);
             return S_OK;
         }
+        if (running_.load() && (stream_flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED))
+        {
+            // The device changed format mid-stream: the frame size is stale.
+            IMFMediaType* changed = nullptr;
+            if (reader_ && SUCCEEDED(reader_->GetCurrentMediaType(kFirstVideoStream, &changed)) &&
+                changed)
+            {
+                MFGetAttributeSize(changed, MF_MT_FRAME_SIZE, &frame_w_, &frame_h_);
+                changed->Release();
+            }
+        }
         if (!running_.load() || !sample)
         {
             if (reader_ && running_.load())
@@ -292,7 +303,7 @@ public:
                 }
                 else
                 {
-                    deliver_i420_(reinterpret_cast<std::uint8_t*>(data));
+                    deliver_i420_(reinterpret_cast<std::uint8_t*>(data), cur_len);
                 }
                 buf->Unlock();
             }
@@ -414,7 +425,7 @@ public:
                 MFSetAttributeSize(type, MF_MT_FRAME_SIZE, width, height);
             }
             type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_ARGB32);
-            reader_->SetCurrentMediaType(kFirstVideoStream, nullptr, type);
+            hr = reader_->SetCurrentMediaType(kFirstVideoStream, nullptr, type);
         }
         else
         {
@@ -422,25 +433,30 @@ public:
             MFSetAttributeSize(type, MF_MT_FRAME_SIZE, width, height);
             MFSetAttributeRatio(type, MF_MT_FRAME_RATE, 30, 1);
             type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_I420);
-            if (FAILED(reader_->SetCurrentMediaType(kFirstVideoStream, nullptr, type)))
+            use_nv12_ = false;
+            hr = reader_->SetCurrentMediaType(kFirstVideoStream, nullptr, type);
+            if (FAILED(hr))
             {
                 type->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
-                reader_->SetCurrentMediaType(kFirstVideoStream, nullptr, type);
+                hr = reader_->SetCurrentMediaType(kFirstVideoStream, nullptr, type);
                 use_nv12_ = true;
             }
         }
         type->Release();
+        if (FAILED(hr))
+        {
+            // Reading on would hand whatever the device sends to code that
+            // expects the format asked for.
+            report_error_(classify_hr(hr));
+            return;
+        }
 
-        // Record actual frame geometry and negotiated subtype.
+        // Record the actual frame geometry.
         IMFMediaType* actual = nullptr;
         reader_->GetCurrentMediaType(kFirstVideoStream, &actual);
         if (actual)
         {
             MFGetAttributeSize(actual, MF_MT_FRAME_SIZE, &frame_w_, &frame_h_);
-            GUID subtype = GUID_NULL;
-            actual->GetGUID(MF_MT_SUBTYPE, &subtype);
-            // If the reader couldn't deliver ARGB32, detect common 2-byte
-            // packed YUV formats and convert in software in deliver_bgra_.
             actual->Release();
         }
 
@@ -511,12 +527,18 @@ private:
         bgra_cb(raw, w, h);
     }
 
-    void deliver_i420_(const std::uint8_t* raw)
+    void deliver_i420_(const std::uint8_t* raw, DWORD len)
     {
         const std::uint32_t w = frame_w_;
         const std::uint32_t h = frame_h_;
         const std::uint32_t h_uv = (h + 1) / 2;
         const std::uint32_t w_uv = (w + 1) / 2;
+        // I420 and NV12 hold the same amount: a full luma plane and two
+        // quarter-size chroma planes.
+        if (len < static_cast<std::uint64_t>(w) * h + 2ull * w_uv * h_uv)
+        {
+            return;
+        }
 
         tk::VideoCapture::FrameCallback cb;
         {

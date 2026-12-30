@@ -3903,8 +3903,9 @@ static std::unique_ptr<Image> decode_wic_frame_at(Backend::Impl& impl, IWICBitma
 }
 
 // Read the GIF logical screen descriptor's canvas size, falling back to
-// frame 0's own bitmap size if the metadata is absent. Returns false (and
-// leaves out_w/out_h at 0) if neither source yields a usable size.
+// frame 0's own bitmap size if the metadata is absent. Returns false if neither
+// source yields a size, or if the size is over the decode budget: the screen
+// descriptor is what gets allocated, whatever size the frames are.
 static bool read_gif_canvas_size(IWICBitmapDecoder* decoder, UINT& out_w, UINT& out_h)
 {
     out_w = out_h = 0;
@@ -3943,7 +3944,7 @@ static bool read_gif_canvas_size(IWICBitmapDecoder* decoder, UINT& out_w, UINT& 
         }
         f0->GetSize(&out_w, &out_h);
     }
-    return out_w != 0 && out_h != 0;
+    return tk::decode_dims_allowed(out_w, out_h, /*animated=*/true);
 }
 
 static std::vector<AnimatedFrame>
@@ -4070,6 +4071,23 @@ decode_animation(Backend& b, std::span<const std::uint8_t> bytes, int max_w, int
     // both the GIF compositor below and the WebP/other-format loop further
     // down, since both read this same variable.
     frame_count = std::min<UINT>(frame_count, tk::kAnimDecodeMaxFrames);
+
+    // Decode smaller when all the frames would not fit in memory.
+    {
+        UINT canvas_w = 0, canvas_h = 0;
+        ComPtr<IWICBitmapFrameDecode> first;
+        const bool sized = container == GUID_ContainerFormatGif
+                               ? read_gif_canvas_size(decoder.Get(), canvas_w, canvas_h)
+                               : SUCCEEDED(decoder->GetFrame(0, first.GetAddressOf())) &&
+                                     SUCCEEDED(first->GetSize(&canvas_w, &canvas_h));
+        if (sized)
+        {
+            const auto box = tk::anim_budget_box(
+                static_cast<int>(canvas_w), static_cast<int>(canvas_h), frame_count, max_w, max_h);
+            max_w = box.max_w;
+            max_h = box.max_h;
+        }
+    }
 
     // GIF: delta frames require full compositing — delegate to the
     // dedicated compositor that handles offsets and disposal methods.

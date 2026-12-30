@@ -234,7 +234,7 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
         }
     }
 
-    const UINT dst_stride = frame_w * 4u;
+    UINT dst_stride = frame_w * 4u;
 
     // Read frames synchronously, up to frame_cap.
     while (static_cast<int>(result.frames.size()) < frame_cap)
@@ -252,6 +252,24 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
         if (flags & MF_SOURCE_READERF_ENDOFSTREAM)
         {
             break;
+        }
+        if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)
+        {
+            // The stream changed resolution: the sizes read above are stale.
+            Microsoft::WRL::ComPtr<IMFMediaType> changed;
+            if (FAILED(reader->GetCurrentMediaType(
+                    static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM),
+                    changed.GetAddressOf())) ||
+                FAILED(MFGetAttributeSize(changed.Get(), MF_MT_FRAME_SIZE, &frame_w, &frame_h)) ||
+                frame_w == 0 || frame_h == 0)
+            {
+                break;
+            }
+            UINT32 s32 = 0;
+            src_stride = SUCCEEDED(changed->GetUINT32(MF_MT_DEFAULT_STRIDE, &s32))
+                             ? static_cast<LONG>(static_cast<INT32>(s32))
+                             : static_cast<LONG>(frame_w) * 4;
+            dst_stride = frame_w * 4u;
         }
         if (!sample)
         {
@@ -273,7 +291,12 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
                 Microsoft::WRL::ComPtr<IMF2DBuffer> d2d;
                 if (SUCCEEDED(direct->QueryInterface(d2d.GetAddressOf())))
                 {
-                    if (SUCCEEDED(d2d->Lock2D(&src_ptr, &pitch)))
+                    // Lock2D reports no length, so check the buffer holds a
+                    // whole frame before reading one out of it.
+                    DWORD held = 0;
+                    if (SUCCEEDED(d2d->GetContiguousLength(&held)) &&
+                        held >= static_cast<std::uint64_t>(dst_stride) * frame_h &&
+                        SUCCEEDED(d2d->Lock2D(&src_ptr, &pitch)))
                     {
                         buf = std::move(direct);
                         buf2d = std::move(d2d);
@@ -345,8 +368,11 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
         f.delay_ms = frame_delay_ms;
         f.bgra.resize(static_cast<std::size_t>(dst_stride) * frame_h);
 
-        const BYTE* src_base =
-            (pitch < 0) ? src_ptr + static_cast<std::size_t>(abs_pitch) * (frame_h - 1) : src_ptr;
+        // Lock2D already returns the top row, whatever the sign of the pitch.
+        // A flat bottom-up buffer starts with the last row instead.
+        const BYTE* src_base = (!locked_2d && pitch < 0)
+                                   ? src_ptr + static_cast<std::size_t>(abs_pitch) * (frame_h - 1)
+                                   : src_ptr;
         for (UINT y = 0; y < frame_h; ++y)
         {
             const BYTE* src_row = src_base + static_cast<ptrdiff_t>(y) * pitch;

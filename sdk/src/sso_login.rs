@@ -69,7 +69,11 @@ pub async fn fetch_icon(homeserver: &str, mxc: &str) -> anyhow::Result<Vec<u8>> 
     // The SDK picks the authenticated media endpoint on v1.11+ servers, which
     // needs a token we do not have before login. Fall back to the legacy
     // unauthenticated endpoint, which servers keep serving for IdP icons.
-    match client.media().get_media_content(&request, false).await {
+    let cap = crate::client::media::MAX_MEDIA_BYTES;
+    let download = crate::client::media::get_media_capped(&client, &request, false, cap)
+        .await
+        .context("login icon is too large")?;
+    match download {
         Ok(bytes) => Ok(bytes),
         Err(sdk_err) => {
             #[allow(deprecated)]

@@ -26,6 +26,25 @@ LineMetrics role_line_metrics(CanvasFactory& factory, FontRole role)
     return m;
 }
 
+namespace
+{
+// A label can be any text a sender typed and a pill never wraps, so keep the
+// first 64 characters of a longer one.
+std::string capped_label(const std::string& text)
+{
+    constexpr std::size_t kMaxChars = 64;
+    std::size_t chars = 0;
+    for (std::size_t i = 0; i < text.size(); ++i)
+    {
+        if ((static_cast<unsigned char>(text[i]) & 0xC0) != 0x80 && ++chars > kMaxChars)
+        {
+            return text.substr(0, i) + "\xE2\x80\xA6";
+        }
+    }
+    return text;
+}
+} // namespace
+
 PillMetrics measure_pill(CanvasFactory& factory, const PillSpec& spec, float line_ascent,
                          float line_descent)
 {
@@ -35,7 +54,8 @@ PillMetrics measure_pill(CanvasFactory& factory, const PillSpec& spec, float lin
     m.image_side =
         has_leading_visual(spec) ? std::max(0.0f, m.height - kPillImageEdgePad * 2.0f) : 0.0f;
 
-    if (auto layout = factory.build_text(spec.text, TextStyle{.role = spec.text_role}))
+    if (auto layout =
+            factory.build_text(capped_label(spec.text), TextStyle{.role = spec.text_role}))
     {
         m.text_width = layout->measure().w;
     }
@@ -130,7 +150,8 @@ std::unique_ptr<Image> render_pill_bitmap(CanvasFactory& factory, const PillSpec
         text_x = visual.x + visual.w + kPillImageGap;
     }
 
-    if (auto layout = factory.build_text(spec.text, TextStyle{.role = spec.text_role}))
+    if (auto layout =
+            factory.build_text(capped_label(spec.text), TextStyle{.role = spec.text_role}))
     {
         const float text_y = (m.height - layout->ascent()) * 0.5f;
         canvas.draw_text(*layout, {text_x, text_y}, spec.fg);

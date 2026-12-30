@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "tk/anim_decode_session.h"
 #include "tk/image_sniff.h"
 
 #include <cstdint>
@@ -404,4 +405,24 @@ TEST_CASE("sniff_image_mime: anything else is refused, not labelled", "[image-sn
     CHECK(tk::sniff_image_mime(bytes_of("\xFF\x0A\x00\x00"s)).empty());
     CHECK(tk::sniff_image_mime(bytes_of("\x89PN")).empty()); // truncated signature
     CHECK(tk::sniff_image_mime({}).empty());
+}
+
+TEST_CASE("a large animation is decoded smaller so its frames fit the budget", "[anim]")
+{
+    // Small ones are left alone.
+    const auto small = tk::anim_budget_box(320, 240, 200, 0, 0);
+    CHECK(small.max_w == 0);
+    CHECK(small.max_h == 0);
+
+    const auto huge = tk::anim_budget_box(4096, 4096, 200, 4096, 4096);
+    const auto bytes = std::uint64_t(huge.max_w) * huge.max_h * 4 * 200;
+    CHECK(bytes <= tk::kAnimDecodeMaxBytes);
+    CHECK(bytes > tk::kAnimDecodeMaxBytes / 2);
+    CHECK(huge.max_w == huge.max_h);
+
+    // The caller's own box still applies, and frames past the cap don't count.
+    const auto boxed = tk::anim_budget_box(1920, 1080, 10, 320, 200);
+    CHECK(boxed.max_w == 320);
+    CHECK(boxed.max_h == 200);
+    CHECK(tk::anim_budget_box(4096, 4096, 100000, 0, 0).max_w == huge.max_w);
 }

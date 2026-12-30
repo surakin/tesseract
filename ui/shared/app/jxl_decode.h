@@ -32,8 +32,9 @@ using MakeImage = std::function<std::unique_ptr<tk::Image>(const std::uint8_t* r
 // Whole-image decode: a still fills `still`; an animation (>= 2 frames) fills
 // `frames` / `delays_ms` (capped at tk::kAnimDecodeMaxFrames, delays
 // normalised). Empty for non-JXL, invalid, or over-budget input.
+// `first_frame_only` puts an animation's first frame in `still` and stops.
 DecodedImage decode_image(std::span<const std::uint8_t> bytes, int max_w, int max_h,
-                          const MakeImage& make_image);
+                          const MakeImage& make_image, bool first_frame_only = false);
 
 // Streaming decode matching ShellBase::decode_image_streamed_: false for
 // non-JXL / invalid / single-frame input (the caller then takes its still

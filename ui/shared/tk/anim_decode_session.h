@@ -2,7 +2,10 @@
 
 #include "canvas.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <memory>
 
@@ -17,6 +20,41 @@ namespace tk
 // Hard cap on frames decoded for any single animation, windowed or not —
 // guards against runaway/never-ending encodes blowing memory.
 inline constexpr int kAnimDecodeMaxFrames = 200;
+
+// Ceiling on what one whole-batch decode may hold: the per-canvas and frame
+// count caps alone multiply out to about 13 GB.
+inline constexpr std::uint64_t kAnimDecodeMaxBytes = 512ull << 20;
+
+struct AnimBox
+{
+    int max_w = 0; // 0/0 = unbounded
+    int max_h = 0;
+};
+
+// The box to decode a w x h animation of `frames` frames into: the caller's
+// own, shrunk (keeping the aspect ratio) if all the frames would not fit the
+// budget at that size.
+inline AnimBox anim_budget_box(int w, int h, std::size_t frames, int max_w, int max_h)
+{
+    const AnimBox asked{max_w, max_h};
+    if (w <= 0 || h <= 0 || frames == 0)
+    {
+        return asked;
+    }
+    const auto n = std::min(frames, static_cast<std::size_t>(kAnimDecodeMaxFrames));
+    double scale = 1.0;
+    if (max_w > 0 && max_h > 0)
+    {
+        scale = std::min({1.0, static_cast<double>(max_w) / w, static_cast<double>(max_h) / h});
+    }
+    const double bytes = (w * scale) * (h * scale) * 4.0 * static_cast<double>(n);
+    if (bytes <= static_cast<double>(kAnimDecodeMaxBytes))
+    {
+        return asked;
+    }
+    scale *= std::sqrt(static_cast<double>(kAnimDecodeMaxBytes) / bytes);
+    return {std::max(1, static_cast<int>(w * scale)), std::max(1, static_cast<int>(h * scale))};
+}
 
 // Animations with more than this many frames get a windowed decode session
 // instead of being decoded whole up front. GTK4's gdk-pixbuf exposes no

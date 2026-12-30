@@ -95,6 +95,7 @@ fn strip_iso(b: &[u8]) -> Option<Vec<u8>> {
 const EBML_SEGMENT: u32 = 0x1853_8067;
 const EBML_INFO: u32 = 0x1549_A966;
 const EBML_TITLE: u32 = 0x7BA9;
+const EBML_CLUSTER: u32 = 0x1F43_B675;
 const EBML_VOID: u8 = 0xEC;
 /// Tags, Chapters, Attachments (cover art and fonts can carry anything).
 const EBML_DROP: [u32; 3] = [0x1254_C367, 0x1043_A770, 0x1941_A469];
@@ -154,8 +155,9 @@ fn ebml_void(out: &mut [u8], start: usize, end: usize) -> Option<()> {
 }
 
 /// Walks the children of `[start, end)`, voiding what `drop` selects and
-/// calling `descend` for elements to look inside. Stops quietly at an
-/// unknown-size element (live-stream clusters), which holds only media.
+/// calling `descend` for elements to look inside. A live-stream Cluster of
+/// unknown size is walked child by child, so that what follows it is still
+/// seen; any other unknown size is refused.
 fn ebml_walk(
     out: &mut [u8],
     start: usize,
@@ -167,8 +169,14 @@ fn ebml_walk(
     while pos < end {
         let (id, il) = ebml_id(out, pos)?;
         let (size, sl) = ebml_size(out, pos + il)?;
-        let Some(size) = size else { return Some(()) };
         let payload = pos + il + sl;
+        let Some(size) = size else {
+            if id != EBML_CLUSTER {
+                return None;
+            }
+            pos = payload;
+            continue;
+        };
         let elem_end = payload.checked_add(usize::try_from(size).ok()?)?;
         if elem_end > end {
             return None;
@@ -238,6 +246,11 @@ fn strip_riff(b: &[u8]) -> Option<Vec<u8>> {
     }
     let riff_end = (u32::from_le_bytes(b[4..8].try_into().ok()?) as usize).checked_add(8)?;
     if riff_end > b.len() || riff_end < 12 {
+        return None;
+    }
+    // OpenDML continues a large AVI in further RIFF chunks: cutting there
+    // would send half the video.
+    if b[riff_end..].starts_with(b"RIFF") {
         return None;
     }
     // Data after the declared end is dropped, like appended image data.
@@ -584,6 +597,29 @@ mod tests {
         assert_eq!(out.len(), file.len());
         assert!(!has(&out, b"IART"));
         assert!(has(&out, b"PCMPCM"));
+    }
+
+    #[test]
+    fn tags_after_an_unknown_size_cluster_are_voided() {
+        let mut cluster = vec![0x1F, 0x43, 0xB6, 0x75, 0xFF]; // size unknown
+        cluster.extend(ebml_elem(&[0xA3], b"FRAMES"));
+        let tags = ebml_elem(&[0x12, 0x54, 0xC3, 0x67], b"GPSTAG");
+        let segment = ebml_elem(&[0x18, 0x53, 0x80, 0x67], &[cluster, tags].concat());
+        let file = [ebml_elem(&[0x1A, 0x45, 0xDF, 0xA3], b"webm"), segment].concat();
+        let out = strip_av_for_upload(&file).unwrap();
+        assert!(!has(&out, b"GPSTAG"));
+        assert!(has(&out, b"FRAMES"));
+    }
+
+    #[test]
+    fn avi_continuing_in_a_second_riff_is_refused() {
+        let riff = |form: &[u8]| {
+            let mut v = b"RIFF\x04\0\0\0".to_vec();
+            v.extend_from_slice(form);
+            v
+        };
+        let file = [riff(b"AVI "), riff(b"AVIX")].concat();
+        assert!(strip_av_for_upload(&file).is_none());
     }
 
     #[test]

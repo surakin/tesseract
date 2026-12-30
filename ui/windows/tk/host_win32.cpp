@@ -3808,7 +3808,8 @@ public:
     EncodedImage encode_for_send(const std::uint8_t* data, std::size_t len, bool compress) override
     {
         EncodedImage out{};
-        if (!data || len == 0)
+        // Huge dimensions would allocate gigabytes on decode.
+        if (!data || len == 0 || !tk::decode_size_allowed({data, len}, /*animated=*/false))
         {
             return out;
         }

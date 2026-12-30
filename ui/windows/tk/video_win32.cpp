@@ -1255,6 +1255,25 @@ private:
                 }
                 break;
             }
+            if (flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED)
+            {
+                // The stream changed resolution: the sizes read above are stale.
+                Microsoft::WRL::ComPtr<IMFMediaType> changed;
+                if (FAILED(reader->GetCurrentMediaType(
+                        static_cast<DWORD>(MF_SOURCE_READER_FIRST_VIDEO_STREAM),
+                        changed.GetAddressOf())) ||
+                    FAILED(
+                        MFGetAttributeSize(changed.Get(), MF_MT_FRAME_SIZE, &frame_w, &frame_h)) ||
+                    frame_w == 0 || frame_h == 0)
+                {
+                    fire_error();
+                    break;
+                }
+                UINT32 s32 = 0;
+                src_stride = SUCCEEDED(changed->GetUINT32(MF_MT_DEFAULT_STRIDE, &s32))
+                                 ? static_cast<LONG>(static_cast<INT32>(s32))
+                                 : static_cast<LONG>(frame_w) * 4;
+            }
             if (!sample)
             {
                 continue;
@@ -1291,7 +1310,12 @@ private:
                     if (SUCCEEDED(direct->QueryInterface(d2d.GetAddressOf())))
                     {
                         LONG pitch = 0;
-                        if (SUCCEEDED(d2d->Lock2D(&src_ptr, &pitch)))
+                        // Lock2D reports no length, so check the buffer holds
+                        // a whole frame before reading one out of it.
+                        DWORD held = 0;
+                        if (SUCCEEDED(d2d->GetContiguousLength(&held)) &&
+                            held >= static_cast<uint64_t>(frame_w) * 4u * frame_h &&
+                            SUCCEEDED(d2d->Lock2D(&src_ptr, &pitch)))
                         {
                             buf = std::move(direct);
                             buf2d = std::move(d2d);

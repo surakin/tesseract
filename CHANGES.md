@@ -16,6 +16,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(security): nothing is uploaded unencrypted, or previewed by the server, while encryption is unknown. ctest, cargo test, CI build
 - fix(privacy): sign-out, cache clearing and search opt-out now remove the cached content they should. ctest, cargo test, CI build
 - fix(privacy): account data and search indexes are now readable only by you. ctest, cargo test, CI build
+- fix(security): crafted messages, images and files can no longer crash the app or exhaust memory. ctest, cargo test, CI build
 - fix(verification): emoji verification works when the other device starts it first. ctest, cargo test, CI build
 - feat(settings): camera settings now have a live preview and resolution and pixel-format selectors. Linux release build, ctest 4159/4159
 - feat(calls): the call lobby can change camera settings without leaving it. Linux release build, ctest 4159/4159

@@ -2091,3 +2091,39 @@ TEST_CASE("html_to_blocks makes a top-level <hr> a rule block", "[html][blocks]"
     REQUIRE(quoted.size() == 1);
     CHECK(quoted[0].kind == BodyBlock::Kind::Blockquote);
 }
+
+TEST_CASE("splitting a long message doesn't keep a full copy in every piece", "[html_spans]")
+{
+    std::string body;
+    for (int i = 0; i < 2000; ++i)
+    {
+        body += "@room http://a.io ";
+    }
+    const auto spans = tesseract::views::html_to_spans(body, false);
+    std::size_t held = 0;
+    for (const auto& sp : spans)
+    {
+        held += sp.text.capacity();
+    }
+    CHECK(held < 4 * body.size());
+}
+
+TEST_CASE("a message has a bounded number of spans and spoiler reason", "[html_spans]")
+{
+    std::string html = "<span data-mx-spoiler=\"" + std::string(5000, 'r') + "\">";
+    for (int i = 0; i < 3000; ++i)
+    {
+        html += "<b>a</b>b";
+    }
+    html += "</span>";
+    const auto spans = tesseract::views::html_to_spans(html, false);
+    REQUIRE(spans.size() <= 1000);
+    std::size_t text = 0;
+    for (const auto& sp : spans)
+    {
+        text += sp.text.size();
+        CHECK(sp.spoiler); // folding the tail must not reveal it
+        CHECK(sp.spoiler_reason.size() <= 256);
+    }
+    CHECK(text == 6000);
+}

@@ -85,7 +85,7 @@ bool allowed(std::span<const std::uint8_t> bytes, bool animated)
 } // namespace
 
 DecodedImage decode_image(std::span<const std::uint8_t> bytes, int max_w, int max_h,
-                          const MakeImage& make_image)
+                          const MakeImage& make_image, bool first_frame_only)
 {
     DecodedImage out;
     if (!allowed(bytes, /*animated=*/false) || max_w <= 0 || max_h <= 0)
@@ -99,7 +99,7 @@ DecodedImage decode_image(std::span<const std::uint8_t> bytes, int max_w, int ma
     }
     const auto w = static_cast<int>(dec.width());
     const auto h = static_cast<int>(dec.height());
-    const bool animated = dec.frame_count() > 1;
+    const bool animated = dec.frame_count() > 1 && !first_frame_only;
     int delay = 0;
     while (static_cast<int>(out.frames.size()) < tk::kAnimDecodeMaxFrames || !animated)
     {
@@ -242,21 +242,14 @@ bool decode_streamed_windowed(
 std::unique_ptr<tk::Image> decode_still(tk::CanvasFactory& factory,
                                         std::span<const std::uint8_t> bytes)
 {
-    auto d = decode_image(bytes, static_cast<int>(tk::kMaxDecodeSide),
-                          static_cast<int>(tk::kMaxDecodeSide),
-                          [&factory](const std::uint8_t* px, int w, int h)
-                          {
-                              return factory.create_image_rgba(px, w, h);
-                          });
-    if (d.still)
-    {
-        return std::move(d.still);
-    }
-    if (!d.frames.empty())
-    {
-        return std::move(d.frames.front());
-    }
-    return nullptr;
+    auto d = decode_image(
+        bytes, static_cast<int>(tk::kMaxDecodeSide), static_cast<int>(tk::kMaxDecodeSide),
+        [&factory](const std::uint8_t* px, int w, int h)
+        {
+            return factory.create_image_rgba(px, w, h);
+        },
+        /*first_frame_only=*/true);
+    return std::move(d.still);
 }
 
 std::unique_ptr<tk::AnimatedImage> decode_animated(tk::CanvasFactory& factory,

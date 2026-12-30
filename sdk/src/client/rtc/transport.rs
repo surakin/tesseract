@@ -234,7 +234,9 @@ pub async fn fetch_livekit_jwt(
             let status = sfu_resp.status();
             return Err(anyhow!("POST {sfu_url} → {status}"));
         }
-        let tok: GetTokenResponse = sfu_resp.json().await.context("parse sfu/get response")?;
+        let tok: GetTokenResponse = read_token_json(sfu_resp)
+            .await
+            .context("parse sfu/get response")?;
         return Ok(LiveKitTransport {
             server_url: tok.url,
             jwt: tok.jwt,
@@ -265,7 +267,9 @@ pub async fn fetch_livekit_jwt(
         return Err(anyhow!("POST {token_url} → {status}"));
     }
 
-    let tok: GetTokenResponse = resp.json().await.context("parse livekit jwt response")?;
+    let tok: GetTokenResponse = read_token_json(resp)
+        .await
+        .context("parse livekit jwt response")?;
     Ok(LiveKitTransport {
         server_url: tok.url,
         jwt: tok.jwt,
@@ -297,6 +301,24 @@ pub fn decode_jwt_sub(jwt: &str) -> Option<String> {
     claims.get("sub")?.as_str().map(|s| s.to_owned())
 }
 
+/// The most of a token service's reply that is read.
+const MAX_TOKEN_REPLY_BYTES: usize = 64 * 1024;
+
+/// Parse a JSON reply without buffering more than the cap: the service can be
+/// one another call member chose.
+async fn read_token_json<T: serde::de::DeserializeOwned>(
+    mut resp: reqwest::Response,
+) -> anyhow::Result<T> {
+    let mut body = Vec::new();
+    while let Some(chunk) = resp.chunk().await? {
+        if body.len() + chunk.len() > MAX_TOKEN_REPLY_BYTES {
+            return Err(anyhow!("token reply too large"));
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(serde_json::from_slice(&body)?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -325,6 +347,49 @@ mod tests {
         assert_eq!(livekit_service_url(&[]), None);
         let t = transports(serde_json::json!([{"type": "something.else"}]));
         assert_eq!(livekit_service_url(&t), None);
+    }
+
+    /// Serve one fixed HTTP response on a local port.
+    async fn serve_once(response: String) -> reqwest::Response {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let _ = sock.read(&mut [0u8; 1024]).await;
+            let _ = sock.write_all(response.as_bytes()).await;
+        });
+        reqwest::Client::builder()
+            .no_proxy()
+            .build()
+            .unwrap()
+            .get(url)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_token_reply_is_read_only_up_to_a_cap() {
+        let ok = serve_once(
+            "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n{\"url\":\"wss://a\",\"jwt\":\"j\"}"
+                .to_owned(),
+        )
+        .await;
+        let tok: GetTokenResponse = read_token_json(ok).await.unwrap();
+        assert_eq!(tok.jwt, "j");
+
+        // No declared length: only counting what arrives bounds it.
+        let huge = serve_once(format!(
+            "HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n{{\"url\":\"{}\",\"jwt\":\"j\"}}",
+            "a".repeat(MAX_TOKEN_REPLY_BYTES)
+        ))
+        .await;
+        let err = read_token_json::<GetTokenResponse>(huge)
+            .await
+            .err()
+            .unwrap();
+        assert!(err.to_string().contains("too large"), "{err}");
     }
 
     #[test]

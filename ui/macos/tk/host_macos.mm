@@ -3578,7 +3578,8 @@ std::unique_ptr<tk::AudioPlayback> Host::make_audio_playback()
 EncodedImage Host::encode_for_send(const std::uint8_t* data, std::size_t len, bool compress)
 {
     EncodedImage out{};
-    if (!data || len == 0)
+    // Huge dimensions would allocate gigabytes on decode.
+    if (!data || len == 0 || !tk::decode_size_allowed({data, len}, /*animated=*/false))
     {
         return out;
     }

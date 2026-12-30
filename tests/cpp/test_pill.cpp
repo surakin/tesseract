@@ -355,3 +355,13 @@ TEST_CASE("clicking anywhere across a mention pill's width hits its link, "
         CHECK(layout->link_at(p) == pill_part.url);
     }
 }
+
+TEST_CASE("tk::measure_pill caps a very long label", "[tk][pill]")
+{
+    auto surface = TestSurface::create(200, 60);
+    auto longish = make_spec(std::string(200, 'x'));
+    auto huge = make_spec(std::string(20000, 'x'));
+    const auto a = tk::measure_pill(surface->factory(), longish, 14.0f, 4.0f);
+    const auto b = tk::measure_pill(surface->factory(), huge, 14.0f, 4.0f);
+    CHECK(a.width == b.width);
+}

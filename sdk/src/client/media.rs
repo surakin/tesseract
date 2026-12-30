@@ -21,10 +21,9 @@ use std::sync::Arc;
 
 /// Hard upper bound on a single media download (64 MiB). A malicious or
 /// buggy homeserver can serve an arbitrarily large payload for any `mxc://`
-/// URI; matrix-sdk buffers the whole body into memory, so without a cap a
-/// single fetch can OOM the process. Oversized content is dropped (returns
-/// empty) rather than propagated into image decoders.
-pub(super) const MAX_MEDIA_BYTES: usize = 64 * 1024 * 1024;
+/// URI, and matrix-sdk buffers the whole body into memory, so downloads go
+/// through [`get_media_capped`], which cancels one that passes its limit.
+pub(crate) const MAX_MEDIA_BYTES: usize = 64 * 1024 * 1024;
 
 /// Cap for `fetch_source_prefix_bytes`/`_async` — keeps a misbehaving caller
 /// from turning a "just enough to find the moov atom" prefix fetch into
@@ -166,6 +165,51 @@ impl MediaFetchedCache {
     }
 }
 
+/// Runs `download`, dropping it as soon as its progress shows more than `cap`
+/// bytes, declared or received. `None` means it was dropped for that.
+pub(crate) async fn within_size_cap<T>(
+    download: impl std::future::Future<Output = T>,
+    mut progress: eyeball::Subscriber<matrix_sdk::TransmissionProgress>,
+    cap: usize,
+) -> Option<T> {
+    tokio::pin!(download);
+    let mut watching = true;
+    loop {
+        tokio::select! {
+            biased;
+            next = progress.next(), if watching => match next {
+                Some(p) if p.current > cap || p.total > cap => return None,
+                Some(_) => {}
+                None => watching = false,
+            },
+            out = &mut download => return Some(out),
+        }
+    }
+}
+
+/// `Media::get_media_content`, cancelled once it passes `cap` bytes (`None`).
+#[cfg(not(test))]
+pub(crate) async fn get_media_capped(
+    client: &matrix_sdk::Client,
+    request: &matrix_sdk::media::MediaRequestParameters,
+    use_cache: bool,
+    cap: usize,
+) -> Option<matrix_sdk::Result<Vec<u8>>> {
+    let media = client.media();
+    let mut download = media.get_media_content(request, use_cache);
+    let progress = download.subscribe_to_recv_progress();
+    let out = within_size_cap(
+        std::future::IntoFuture::into_future(download),
+        progress,
+        cap,
+    )
+    .await;
+    if out.is_none() {
+        tracing::warn!("media download passed the {cap} byte cap; cancelled");
+    }
+    out
+}
+
 pub(super) fn cap_media_bytes(bytes: Vec<u8>) -> Vec<u8> {
     if bytes.len() > MAX_MEDIA_BYTES {
         #[cfg(not(test))]
@@ -219,6 +263,8 @@ pub(super) async fn fetch_notification_image(
     let request = MediaRequestParameters { source, format };
     match client.media().get_media_content(&request, true).await {
         Ok(b) if b.len() <= NOTIF_IMAGE_CAP => b,
+    let fetch = get_media_capped(client, &request, true, NOTIF_IMAGE_CAP);
+        Ok(Some(Ok(b))) if b.len() <= NOTIF_IMAGE_CAP => b,
         _ => Vec::new(),
     }
 }
@@ -290,6 +336,8 @@ pub(super) async fn emit_notification(
         };
         match client.media().get_media_content(&req, true).await {
             Ok(b) if b.len() <= NOTIF_IMAGE_CAP => b,
+        let fetch = get_media_capped(client, &req, true, NOTIF_IMAGE_CAP);
+            Ok(Some(Ok(b))) if b.len() <= NOTIF_IMAGE_CAP => b,
             _ => Vec::new(),
         }
     } else {
@@ -371,6 +419,13 @@ pub(super) async fn download_media_outcome(
         }
     }
 
+    async fn fetch_checked(client: &Client, request: &MediaRequestParameters) -> MediaFetchOutcome {
+        match get_media_capped(client, request, true, MAX_MEDIA_BYTES).await {
+            Some(bytes) => check_size(bytes.unwrap_or_default()),
+            None => MediaFetchOutcome::TooLarge,
+        }
+    }
+
     match kind {
         MEDIA_KIND_ROOM_AVATAR => {
             let Ok(room_id) = source.parse::<OwnedRoomId>() else {
@@ -387,11 +442,8 @@ pub(super) async fn download_media_outcome(
                 .ok()
                 .flatten()
                 .unwrap_or_default();
-            if bytes.is_empty() {
-                Failed
-            } else {
-                FetchOk(bytes)
-            }
+            // `Room::avatar` reports no progress, so this is checked after.
+            check_size(bytes)
         }
         MEDIA_KIND_MXC_THUMB => {
             let uri = OwnedMxcUri::from(source);
@@ -404,13 +456,7 @@ pub(super) async fn download_media_outcome(
                 source: MediaSource::Plain(uri),
                 format: MediaFormat::Thumbnail(settings),
             };
-            check_size(
-                client
-                    .media()
-                    .get_media_content(&request, true)
-                    .await
-                    .unwrap_or_default(),
-            )
+            fetch_checked(client, &request).await
         }
         MEDIA_KIND_SOURCE_THUMB => {
             if source.is_empty() {
@@ -434,13 +480,7 @@ pub(super) async fn download_media_outcome(
                 source: media_source,
                 format,
             };
-            check_size(
-                client
-                    .media()
-                    .get_media_content(&request, true)
-                    .await
-                    .unwrap_or_default(),
-            )
+            fetch_checked(client, &request).await
         }
         // MEDIA_KIND_SOURCE_FULL (and any unknown kind) → full file.
         _ => {
@@ -463,13 +503,7 @@ pub(super) async fn download_media_outcome(
                 source: media_source,
                 format: MediaFormat::File,
             };
-            check_size(
-                client
-                    .media()
-                    .get_media_content(&request, true)
-                    .await
-                    .unwrap_or_default(),
-            )
+            fetch_checked(client, &request).await
         }
     }
 }
@@ -902,10 +936,9 @@ impl ClientFfi {
                 #[cfg(debug_assertions)]
                 format!("media/source/{}", source_label),
             );
-            let media = client.media();
             tokio::select! {
-                result = media.get_media_content(&request, true) =>
-                    cap_media_bytes(result.unwrap_or_default()),
+                result = get_media_capped(&client, &request, true, MAX_MEDIA_BYTES) =>
+                    cap_media_bytes(result.and_then(Result::ok).unwrap_or_default()),
                 _ = tokio::time::sleep(FULL_MEDIA_FETCH_TIMEOUT) => Vec::new(),
                 _ = stop_fut(stop_rx) => Vec::new(),
             }
@@ -966,10 +999,9 @@ impl ClientFfi {
                 #[cfg(debug_assertions)]
                 format!("media/source/{}", source_label),
             );
-            let media = client.media();
             let bytes = tokio::select! {
-                result = media.get_media_content(&request, true) =>
-                    cap_media_bytes(result.unwrap_or_default()),
+                result = get_media_capped(&client, &request, true, MAX_MEDIA_BYTES) =>
+                    cap_media_bytes(result.and_then(Result::ok).unwrap_or_default()),
                 _ = tokio::time::sleep(FULL_MEDIA_FETCH_TIMEOUT) => Vec::new(),
                 _ = stop_fut(stop_rx) => Vec::new(),
             };
@@ -1637,6 +1669,46 @@ mod tests {
         cap_media_bytes, classify_iso_bmff, MediaFetchedCache, CONTAINER_FAST_START,
         CONTAINER_INDETERMINATE, CONTAINER_NOT_FAST_START, MAX_MEDIA_BYTES, NOTIF_IMAGE_CAP,
     };
+
+    #[tokio::test]
+    async fn a_download_is_cancelled_once_it_passes_the_cap() {
+        use matrix_sdk::TransmissionProgress;
+        for (current, total) in [(101, 0), (0, 101)] {
+            let progress = eyeball::SharedObservable::<TransmissionProgress>::default();
+            let subscriber = progress.subscribe();
+            // Reports one step past the cap, then never finishes.
+            let download = async move {
+                progress.set(TransmissionProgress { current, total });
+                std::future::pending::<u8>().await
+            };
+            assert_eq!(
+                super::within_size_cap(download, subscriber, 100).await,
+                None
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_download_within_the_cap_completes() {
+        use matrix_sdk::TransmissionProgress;
+        let progress = eyeball::SharedObservable::<TransmissionProgress>::default();
+        let subscriber = progress.subscribe();
+        let download = async move {
+            progress.set(TransmissionProgress {
+                current: 100,
+                total: 100,
+            });
+            tokio::task::yield_now().await;
+            // The observer goes away while the download is still finishing.
+            drop(progress);
+            tokio::task::yield_now().await;
+            7u8
+        };
+        assert_eq!(
+            super::within_size_cap(download, subscriber, 100).await,
+            Some(7)
+        );
+    }
 
     // Builds a minimal ISO-BMFF box: [4-byte BE size][4-byte type][payload].
     fn iso_box(box_type: &[u8; 4], payload: &[u8]) -> Vec<u8> {

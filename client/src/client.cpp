@@ -475,7 +475,7 @@ bool Client::open_in_browser(const std::string& url)
 
 Client::MatrixLink Client::parse_matrix_link(const std::string& uri)
 {
-    auto r = tesseract_ffi::parse_matrix_link(uri);
+    auto r = tesseract_ffi::parse_matrix_link(rust::Str(utf8_lossy(uri)));
     std::vector<std::string> via;
     via.reserve(r.via.size());
     for (const auto& s : r.via)

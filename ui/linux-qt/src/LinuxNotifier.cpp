@@ -7,12 +7,15 @@
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QBuffer>
 #include <QImage>
+#include <QImageReader>
 #include <QMetaType>
 #include <QStandardPaths>
 #include <QTemporaryFile>
 #include "platform/linux/linux_portal.h"
 #include "tk/i18n.h"
+#include "tk/image_sniff.h"
 
 namespace
 {
@@ -39,12 +42,27 @@ QString write_image_path(const std::vector<uint8_t>& pic)
     {
         return {};
     }
-    QImage img;
-    if (!img.loadFromData(reinterpret_cast<const uchar*>(pic.data()), static_cast<int>(pic.size())))
+    // Peer-chosen bytes, decoded on the UI thread: refuse huge dimensions and
+    // let the reader scale while it decodes.
+    if (!tk::decode_size_allowed(pic, /*animated=*/false))
     {
         return {};
     }
-    img = img.scaled(64, 64, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    QByteArray raw = QByteArray::fromRawData(reinterpret_cast<const char*>(pic.data()),
+                                             static_cast<qsizetype>(pic.size()));
+    QBuffer buf(&raw);
+    buf.open(QIODevice::ReadOnly);
+    QImageReader reader(&buf);
+    reader.setAutoTransform(true);
+    if (const QSize native = reader.size(); native.isValid())
+    {
+        reader.setScaledSize(native.scaled(64, 64, Qt::KeepAspectRatio));
+    }
+    QImage img = reader.read();
+    if (img.isNull())
+    {
+        return {};
+    }
 
     // A fixed, world-visible path in the shared temp dir let another local
     // user pre-create a symlink there (clobbering a file) and read the image.

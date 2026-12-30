@@ -404,6 +404,9 @@ fn map_bundled_url_previews(
 
     let preview_spans = crate::text_utils::find_preview_url_spans(body);
 
+    // One card per URL and only a few: the list is the sender's, and each card
+    // costs layout on every frame and a fetch.
+    let mut seen = std::collections::HashSet::new();
     previews
         .iter()
         .filter_map(|p| {
@@ -444,7 +447,25 @@ fn map_bundled_url_previews(
                 image_height,
             })
         })
+        .filter(|p| seen.insert(p.matched_url.clone()))
+        .take(MAX_BUNDLED_PREVIEWS)
         .collect()
+}
+
+const MAX_BUNDLED_PREVIEWS: usize = 5;
+
+/// HTML parsing is quadratic in nesting depth and repeated on every
+/// conversion, so a body with more tags than this isn't parsed again.
+const MAX_REPARSED_TAGS: usize = 3000;
+
+fn worth_reparsing(raw_json: &str) -> bool {
+    might_have_formatted_body(raw_json)
+        && raw_json
+            .bytes()
+            .zip(raw_json.bytes().skip(1))
+            .filter(|&(a, b)| a == b'<' && b != b'/')
+            .count()
+            <= MAX_REPARSED_TAGS
 }
 
 /// Recover `content.formatted_body` from the raw (pre-sanitization) event
@@ -469,7 +490,7 @@ pub(super) fn resanitized_formatted_body(
     let Some(raw) = event_item.latest_json() else {
         return fallback;
     };
-    if !might_have_formatted_body(raw.json().get()) {
+    if !worth_reparsing(raw.json().get()) {
         return fallback;
     }
     let Ok(json) = serde_json::from_str::<serde_json::Value>(raw.json().get()) else {
@@ -3190,6 +3211,13 @@ mod resanitized_formatted_body_tests {
     use super::{might_have_formatted_body, resanitized_formatted_body_from_json};
 
     #[test]
+    fn a_body_with_thousands_of_tags_is_not_parsed_again() {
+        let raw = |html: String| format!(r#"{{"content":{{"formatted_body":"{html}"}}}}"#);
+        assert!(super::worth_reparsing(&raw("<b>x</b>".repeat(3000))));
+        assert!(!super::worth_reparsing(&raw("<div>".repeat(13000))));
+    }
+
+    #[test]
     fn plain_text_event_skips_the_json_parse() {
         let plain = r#"{"type":"m.room.message","content":{"msgtype":"m.text","body":"hi"}}"#;
         assert!(!might_have_formatted_body(plain));
@@ -3308,6 +3336,31 @@ mod resanitized_formatted_body_tests {
 #[cfg(test)]
 mod bundled_url_preview_tests {
     use super::map_bundled_url_previews;
+
+    #[test]
+    fn repeated_and_surplus_bundled_previews_are_dropped() {
+        let urls: Vec<String> = (0..8).map(|i| format!("https://example.org/{i}")).collect();
+        let content = serde_json::json!({
+            "msgtype": "m.text",
+            "body": urls.join(" "),
+            "com.beeper.linkpreviews": urls
+                .iter()
+                .flat_map(|u| [u, u])
+                .map(|u| serde_json::json!({"matched_url": u, "og:title": "t"}))
+                .collect::<Vec<_>>(),
+        });
+        let content: matrix_sdk::ruma::events::room::message::RoomMessageEventContent =
+            serde_json::from_value(content).unwrap();
+        let matrix_sdk::ruma::events::room::message::MessageType::Text(t) = &content.msgtype else {
+            panic!("not text");
+        };
+        let got = map_bundled_url_previews(t.url_previews.as_deref().unwrap(), &t.body);
+        let got: Vec<_> = got.iter().map(|p| p.matched_url.as_str()).collect();
+        assert_eq!(
+            got,
+            urls[..5].iter().map(String::as_str).collect::<Vec<_>>()
+        );
+    }
     use matrix_sdk::ruma::events::room::message::{TextMessageEventContent, UrlPreview};
 
     fn previews_from(json: serde_json::Value) -> Vec<UrlPreview> {

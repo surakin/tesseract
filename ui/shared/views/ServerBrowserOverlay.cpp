@@ -1,4 +1,5 @@
 #include "ServerBrowserOverlay.h"
+#include "tk/image_sniff.h"
 
 #ifdef TESSERACT_SERVER_BROWSER_ENABLED
 #include "media_utils.h" // rect_contains
@@ -585,7 +586,12 @@ void ServerBrowserOverlay::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
     // Favicons that arrived since the last layout (see pending_icons_).
     for (auto& [domain, bytes] : pending_icons_)
     {
-        auto img = lc.factory.decode_image(std::span<const std::uint8_t>(bytes));
+        // Drawn at kIconSize, so an icon with huge dimensions is not worth
+        // the decode on this thread.
+        const auto dims = tk::probe_image_dimensions(bytes);
+        const bool oversized = dims && (dims->width > 512 || dims->height > 512);
+        auto img =
+            oversized ? nullptr : lc.factory.decode_image(std::span<const std::uint8_t>(bytes));
         show_icon_(domain, img.get());
         icon_images_[domain] = std::move(img);
     }

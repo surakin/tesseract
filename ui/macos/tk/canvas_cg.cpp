@@ -2177,27 +2177,6 @@ void try_frame_delay(CFDictionaryRef props, CFStringRef format_dict_key, CFStrin
     }
 }
 
-// Native pixel dimension (the larger of width/height) reported by ImageIO's
-// own per-frame properties, or 0 if unavailable.
-CFIndex frame_native_dim(CFDictionaryRef props)
-{
-    CFIndex w = 0, h = 0;
-    if (props)
-    {
-        if (auto* wv =
-                static_cast<CFNumberRef>(CFDictionaryGetValue(props, kCGImagePropertyPixelWidth)))
-        {
-            CFNumberGetValue(wv, kCFNumberCFIndexType, &w);
-        }
-        if (auto* hv =
-                static_cast<CFNumberRef>(CFDictionaryGetValue(props, kCGImagePropertyPixelHeight)))
-        {
-            CFNumberGetValue(hv, kCFNumberCFIndexType, &h);
-        }
-    }
-    return std::max(w, h);
-}
-
 // Decode one frame via CGImageSourceCreateThumbnailAtIndex rather than
 // CGImageSourceCreateImageAtIndex, requesting a max pixel size equal to the
 // frame's own native dimension (from `native_dim`, or a generous fallback
@@ -2340,6 +2319,30 @@ decode_image_bytes(std::span<const std::uint8_t> bytes, int max_w, int max_h,
 
     if (count > 1)
     {
+        // Decode smaller when all the frames would not fit in memory.
+        {
+            CFRetained<CFDictionaryRef> props{
+                CGImageSourceCopyPropertiesAtIndex(src.get(), 0, nullptr)};
+            CFIndex w = 0, h = 0;
+            if (props.get())
+            {
+                if (auto* wv = static_cast<CFNumberRef>(
+                        CFDictionaryGetValue(props.get(), kCGImagePropertyPixelWidth)))
+                {
+                    CFNumberGetValue(wv, kCFNumberCFIndexType, &w);
+                }
+                if (auto* hv = static_cast<CFNumberRef>(
+                        CFDictionaryGetValue(props.get(), kCGImagePropertyPixelHeight)))
+                {
+                    CFNumberGetValue(hv, kCFNumberCFIndexType, &h);
+                }
+            }
+            const auto box =
+                tk::anim_budget_box(static_cast<int>(w), static_cast<int>(h), count, max_w, max_h);
+            max_w = box.max_w;
+            max_h = box.max_h;
+        }
+
         // Animated WebP decodes via libwebp instead — see
         // canvas_cg_webp.cpp's file-level doc comment for why ImageIO's
         // CGImageSourceCreateImageAtIndex/CreateThumbnailAtIndex can't

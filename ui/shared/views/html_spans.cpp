@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <cstring>
 #include <optional>
+#include <utility>
 #include <string>
 #include <string_view>
 
@@ -561,6 +562,14 @@ Tag parse_tag(const char*& p, const char* end)
         if (v.has_value())
         {
             t.has_spoiler = true;
+            // Every span under the spoiler carries a copy of the reason.
+            constexpr std::size_t kMaxReason = 256;
+            std::size_t n = std::min(v->size(), kMaxReason);
+            while (n > 0 && n < v->size() && (static_cast<unsigned char>((*v)[n]) & 0xC0) == 0x80)
+            {
+                --n; // don't cut a UTF-8 character in half
+            }
+            v->resize(n);
             t.spoiler_reason = std::move(*v);
         }
     }
@@ -745,10 +754,13 @@ static std::vector<tk::TextSpan> linkify_bare_urls(std::vector<tk::TextSpan> spa
             out.push_back(std::move(sp));
             continue;
         }
+        // Taken out of the span so copying it below doesn't give every piece a
+        // buffer the size of the whole text.
+        const std::string text = std::exchange(sp.text, std::string{});
         auto piece = [&](std::size_t from, std::size_t to, const std::string& url)
         {
             tk::TextSpan n = sp;
-            n.text = sp.text.substr(from, to - from);
+            n.text = text.substr(from, to - from);
             n.url = url;
             out.push_back(std::move(n));
         };
@@ -762,12 +774,39 @@ static std::vector<tk::TextSpan> linkify_bare_urls(std::vector<tk::TextSpan> spa
             piece(us.start, us.end, us.url);
             pos = us.end;
         }
-        if (pos < sp.text.size())
+        if (pos < text.size())
         {
-            piece(pos, sp.text.size(), {});
+            piece(pos, text.size(), {});
         }
     }
     return pillify_matrix_links(std::move(out), dark);
+}
+
+// Each span costs layout work, so everything past the limit becomes one plain
+// run. It stays hidden if any of it was a spoiler.
+static void cap_spans(std::vector<tk::TextSpan>& spans)
+{
+    constexpr std::size_t kMaxSpans = 1000;
+    if (spans.size() <= kMaxSpans)
+    {
+        return;
+    }
+    tk::TextSpan tail;
+    for (std::size_t i = kMaxSpans - 1; i < spans.size(); ++i)
+    {
+        const tk::TextSpan& sp = spans[i];
+        tail.spoiler |= sp.spoiler;
+        if (!sp.is_image)
+        {
+            tail.text += sp.text;
+        }
+        else if (!sp.image_alt.empty())
+        {
+            tail.text += sp.image_alt;
+        }
+    }
+    spans.resize(kMaxSpans - 1);
+    spans.push_back(std::move(tail));
 }
 
 // Split plain (non-link, non-code) spans on a word-bounded literal "@room"
@@ -793,7 +832,7 @@ std::vector<tk::TextSpan> split_room_mentions(std::vector<tk::TextSpan> spans, b
             out.push_back(std::move(sp));
             continue;
         }
-        const std::string t = sp.text;
+        const std::string t = std::exchange(sp.text, std::string{}); // as above
         std::size_t i = 0;
         std::size_t emitted = 0;
         while (true)
@@ -851,6 +890,7 @@ std::vector<tk::TextSpan> split_room_mentions(std::vector<tk::TextSpan> spans, b
             out.push_back(std::move(rest));
         }
     }
+    cap_spans(out);
     return out;
 }
 

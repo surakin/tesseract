@@ -143,7 +143,7 @@ pub fn parse_server_list(json: &str) -> Vec<crate::ffi::ServerListEntryFfi> {
 }
 
 async fn fetch_server_list(http: &reqwest::Client, url: &str, version: &str) -> Option<String> {
-    let response = http
+    let mut response = http
         .get(url)
         .header("User-Agent", format!("Tesseract/{}", version))
         .timeout(Duration::from_secs(10))
@@ -159,11 +159,15 @@ async fn fetch_server_list(http: &reqwest::Client, url: &str, version: &str) -> 
     {
         return None;
     }
-    let bytes = response.bytes().await.ok()?;
-    if bytes.len() > MAX_BODY_BYTES {
-        return None;
+    // Read in pieces: without a Content-Length the body has no known end.
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.ok()? {
+        if body.len() + chunk.len() > MAX_BODY_BYTES {
+            return None;
+        }
+        body.extend_from_slice(&chunk);
     }
-    String::from_utf8(bytes.to_vec()).ok()
+    String::from_utf8(body).ok()
 }
 
 fn read_cache(path: &Path) -> Option<(String, bool)> {

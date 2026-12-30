@@ -195,6 +195,10 @@ pub(crate) fn make_square_avatar(
     let mut reader = image::ImageReader::with_format(Cursor::new(bytes), fmt);
     reader.limits(limits());
     let mut decoder = reader.into_decoder().map_err(decode_err)?;
+    // into_decoder() checks dimensions only; the allocation cap is ours to apply.
+    limits()
+        .reserve(decoder.total_bytes())
+        .map_err(decode_err)?;
     let orientation = decoder.orientation().map_err(decode_err)?;
     let mut img = DynamicImage::from_decoder(decoder).map_err(decode_err)?;
     img.apply_orientation(orientation);

@@ -39,7 +39,7 @@ mod image_packs;
 mod knock;
 pub(crate) mod legacy_login_ffi;
 mod maps;
-mod media;
+pub(crate) mod media;
 mod media_gate;
 mod media_gate_registry;
 mod media_origin;

@@ -427,7 +427,10 @@ mod net {
                     source: MediaSource::Plain(mxc),
                     format: MediaFormat::File,
                 };
-                if let Ok(bytes) = client.media().get_media_content(&request, true).await {
+                let cap = MAX_PREVIEW_IMAGE_BYTES;
+                if let Some(Ok(bytes)) =
+                    crate::client::media::get_media_capped(client, &request, true, cap).await
+                {
                     if !bytes.is_empty() && bytes.len() <= MAX_PREVIEW_IMAGE_BYTES {
                         let mime = hs
                             .image_type

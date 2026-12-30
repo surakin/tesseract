@@ -1414,6 +1414,10 @@ std::unique_ptr<tk::Image> MainWindow::decode_avatar_(const std::vector<std::uin
 {
     // QImage/QImageReader are safe on a worker, and make_image wraps a QImage
     // (not a QPixmap). First frame only, scaled to the avatar cache size.
+    if (!tk::decode_size_allowed(bytes, /*animated=*/false))
+    {
+        return nullptr;
+    }
     QByteArray qb(reinterpret_cast<const char*>(bytes.data()), static_cast<int>(bytes.size()));
     QBuffer buf(&qb);
     buf.open(QIODevice::ReadOnly);

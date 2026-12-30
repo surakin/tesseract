@@ -1227,9 +1227,19 @@ private:
         const int frame_limit = std::min(count, kMaxFrames);
 
         const QSize native = reader.size();
-        if (max_px > 0 && native.isValid() && (native.width() > max_px || native.height() > max_px))
+        // The box shrinks further when all the frames would not fit in memory.
+        QSize box(max_px, max_px);
+        if (native.isValid())
         {
-            reader.setScaledSize(native.scaled(max_px, max_px, Qt::KeepAspectRatio));
+            const auto budget =
+                tk::anim_budget_box(native.width(), native.height(),
+                                    static_cast<std::size_t>(frame_limit), max_px, max_px);
+            box = QSize(budget.max_w, budget.max_h);
+        }
+        if (box.width() > 0 && native.isValid() &&
+            (native.width() > box.width() || native.height() > box.height()))
+        {
+            reader.setScaledSize(native.scaled(box, Qt::KeepAspectRatio));
         }
 
         int produced = 0;
@@ -1252,9 +1262,9 @@ private:
 
             // Safety clamp — a no-op when setScaledSize already handled it
             // (some format plugins ignore setScaledSize on later frames).
-            if (max_px > 0 && (img.width() > max_px || img.height() > max_px))
+            if (box.width() > 0 && (img.width() > box.width() || img.height() > box.height()))
             {
-                img = img.scaled(max_px, max_px, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+                img = img.scaled(box, Qt::KeepAspectRatio, Qt::SmoothTransformation);
             }
 
             deliver_frame(produced++, std::make_unique<QtImage>(std::move(img)), delay);

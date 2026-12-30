@@ -240,16 +240,25 @@ impl ClientFfi {
                                     source: serde_json::from_str(image_url).unwrap(),
                                     format: MediaFormat::File,
                                 },
+                            super::media::get_media_capped(
+                                &client_dl,
+                                &request,
                                 true,
                             )
                             .await
+                                super::media::MAX_MEDIA_BYTES,
+                            ),
                     });
                     let bytes = match bytes {
                         Ok(b) => b,
                         Err(e) => return err(format!("download encrypted sticker: {e}")),
+                        Some(Ok(Some(Ok(b)))) => b,
+                        Some(Ok(Some(Err(e)))) => {
+                        }
                     };
                     // The bytes are re-uploaded in plaintext, so cap them and check
                     // what they are, rather than trusting the sender's mimetype.
+                    // A cached copy skips the download's own cap.
                     if bytes.len() > super::media::MAX_MEDIA_BYTES {
                         return err("encrypted sticker is too large to save");
                     }

@@ -356,3 +356,10 @@ TEST_CASE("parse_launch_args: quote break-out after -- stays positional")
     auto args = tesseract::parse_launch_args({"--", "matrix:r/x:example.org", "--logoutall", ""});
     CHECK_FALSE(args.logout_all);
 }
+
+TEST_CASE("parse_launch_args: an argument that is not UTF-8 is ignored")
+{
+    auto args = tesseract::parse_launch_args({"\xff", "--autostart"});
+    CHECK(args.autostart);
+    CHECK_FALSE(args.matrix_uri.has_value());
+}

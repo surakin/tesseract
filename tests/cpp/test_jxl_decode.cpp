@@ -231,3 +231,19 @@ TEST_CASE("jxl::decode_streamed: delivers every frame", "[jxl]")
     CHECK(firsts == 1);
     CHECK(rest == 2);
 }
+
+TEST_CASE("jxl::decode_image: a first-frame request decodes one frame", "[jxl]")
+{
+    int made = 0;
+    auto d = tesseract::jxl::decode_image(
+        read_fixture("anim3.jxl"), 4096, 4096,
+        [&](const std::uint8_t* px, int w, int h)
+        {
+            ++made;
+            return kMake(px, w, h);
+        },
+        /*first_frame_only=*/true);
+    CHECK(made == 1);
+    CHECK(d.still != nullptr);
+    CHECK(d.frames.empty());
+}
