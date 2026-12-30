@@ -7,213 +7,18 @@ on:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # Windows — NSIS installer (.exe) + Store MSIX, from one build
+  # Windows — NSIS installer (.exe) + Store MSIX, from one build (windows.yml)
   # ---------------------------------------------------------------------------
   windows:
-    name: Windows (NSIS + Store MSIX)
-    runs-on: windows-latest
-    # Holds CERTUM_EMAIL / CERTUM_OTP (and any required-reviewer gate).
-    environment: signing
+    name: Windows
+    uses: ./.github/workflows/windows.yml
     permissions:
       contents: read
       actions: write
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - name: Install Rust (stable)
-        uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
-
-      - name: Cache Rust build artifacts
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: . -> build/windows-release/cargo/build
-
-      # resvg-py 0.3.2 only ships wheels up to cp312, so pin Python 3.12.
-      # The id lets us hand the exact interpreter to CMake below — otherwise
-      # find_package(Python3) picks the newest interpreter on the runner
-      # (3.14 in the hosted toolcache), which has no resvg_py installed.
-      - name: Set up Python (icon generation)
-        id: python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-        with:
-          python-version: '3.12'
-
-      # Pillow composites the non-square MSIX assets (wide tile, splash
-      # screen) — see ui/icons/generate_msix_assets.py.
-      - name: Install resvg-py and Pillow (icon generation)
-        run: pip install resvg-py pillow
-
-      - name: Install NSIS
-        run: choco install nsis --no-progress -y
-
-      # msgfmt compiles i18n/*.po into the .mo catalogs the installer ships;
-      # without it CMake configures fine but packages no translations. Same
-      # binaries as `winget install mlocati.GetText` (winget isn't on the
-      # runner image), pinned by version and checksum. The zip is cached by
-      # that checksum so most runs never touch the release URL, and the
-      # download retries because GitHub release downloads intermittently 500.
-      - name: Cache gettext download
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ${{ runner.temp }}\gettext.zip
-          key: gettext-2b999bc37b56fa052ff98578e9cb188152009f634e3a66aa8ff263a016e9c466
-
-      - name: Install gettext (msgfmt)
-        shell: pwsh
-        run: |
-          $zip = "$env:RUNNER_TEMP\gettext.zip"
-          if (-not (Test-Path $zip)) {
-            Invoke-WebRequest -Uri "https://github.com/mlocati/gettext-iconv-windows/releases/download/v1.0-v1.19/gettext1.0-iconv1.19-static-64.zip" -OutFile $zip -MaximumRetryCount 5 -RetryIntervalSec 15
-          }
-          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne "2b999bc37b56fa052ff98578e9cb188152009f634e3a66aa8ff263a016e9c466") { throw "gettext download checksum mismatch" }
-          Expand-Archive $zip -DestinationPath "$env:RUNNER_TEMP\gettext"
-          "$env:RUNNER_TEMP\gettext\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
-
-      # The Ninja generator does not auto-activate MSVC like the Visual Studio
-      # generator does. Without vcvars on PATH, CMake's compiler probe can't
-      # find cl.exe and silently falls back to the runner's bundled MinGW gcc.
-      # This step runs vcvars and exports INCLUDE/LIB/PATH so Ninja picks MSVC.
-      - name: Set up MSVC environment
-        uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
-
-      # opus is required by matrix-sdk-ui (MSC3245 voice messages).
-      # Build from source so the CRT (/MD) and generator (Ninja+MSVC) match
-      # the rest of the project exactly — avoids vcpkg triplet and GITHUB_ENV
-      # encoding issues.
-      - name: Build opus from source
-        run: |
-          git clone --depth 1 --branch v1.5.2 https://github.com/xiph/opus.git opus-src
-          cmake -S opus-src -B opus-build -G Ninja `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL `
-            -DOPUS_BUILD_SHARED_LIBRARY=OFF `
-            -DOPUS_BUILD_PROGRAMS=OFF `
-            -DOPUS_BUILD_TESTING=OFF
-          cmake --build opus-build
-          $lib = (Resolve-Path opus-build).Path
-          $inc = (Resolve-Path opus-src/include).Path
-          "OPUS_LIB_DIR=$lib" >> $env:GITHUB_ENV
-          "OPUS_INCLUDE_DIR=$inc" >> $env:GITHUB_ENV
-          "OPUS_STATIC=1" >> $env:GITHUB_ENV
-
-      # Release builds are always signed with the Certum SimplySign cloud
-      # certificate via ssign (https://github.com/Le-Syl21/ssign): plain HTTPS
-      # to Certum, no PFX or SimplySign Desktop. Missing secrets abort here,
-      # before the long build. The `secrets` context can't be read in an
-      # `if:`, so presence is checked via env.
-      - name: Check Certum signing secrets
-        shell: pwsh
-        env:
-          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
-          CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
-        run: |
-          if (-not $env:CERTUM_EMAIL -or -not $env:CERTUM_OTP) {
-            Write-Output "::error::CERTUM_EMAIL / CERTUM_OTP are missing from the 'signing' environment"
-            exit 1
-          }
-
-      - name: Cache ssign
-        id: ssign_cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        with:
-          path: ~\.cargo\bin\ssign.exe
-          key: ssign-0.1.8-${{ runner.os }}
-
-      - name: Install ssign
-        if: steps.ssign_cache.outputs.cache-hit != 'true'
-        run: cargo install --locked ssign --version 0.1.8
-
-      # cmake, ninja, Go, and Strawberry Perl are pre-installed on
-      # windows-latest; Go and Perl satisfy the aws-lc-sys CMake builder.
-      - name: Configure (Release)
-        # Force CMake to use the same Python interpreter we installed
-        # resvg-py into; otherwise FindPython3 picks the newest version
-        # available on the runner (3.14) regardless of PATH.
-        # The TESSERACT_MSIX_* repo variables (not secret — they're baked
-        # into every shipped AppxManifest.xml anyway) give the Store MSIX its
-        # Partner Center identity. The same exe keeps TESSERACT_GITHUB_REPO:
-        # a packaged install turns the update check off at runtime.
-        run: |
-          cmake --preset windows-release `
-            "-DPython3_EXECUTABLE=${{ steps.python.outputs.python-path }}" `
-            -DTESSERACT_BUILD_TESTS=OFF `
-            "-DTESSERACT_GITHUB_REPO=${{ github.repository }}" `
-            "-DTESSERACT_MSIX_STORE_IDENTITY_NAME=${{ vars.TESSERACT_MSIX_STORE_IDENTITY_NAME }}" `
-            "-DTESSERACT_MSIX_STORE_PUBLISHER=${{ vars.TESSERACT_MSIX_STORE_PUBLISHER }}" `
-            "-DTESSERACT_MSIX_PUBLISHER_DISPLAY_NAME=${{ vars.TESSERACT_MSIX_PUBLISHER_DISPLAY_NAME }}"
-
-      - name: Build
-        run: cmake --build build/windows-release
-
-      # Signed in place before packaging so CPack (and the MSIX stage below)
-      # pick up the signed exe. The OTP seed goes via env only, never -O.
-      - name: Sign Tesseract.exe
-        env:
-          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
-          CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
-        run: ssign build/windows-release/ui/windows/Tesseract.exe
-
-      - name: Package (CPack → NSIS)
-        run: cmake --build build/windows-release --target package
-
-      - name: Sign installer
-        shell: pwsh
-        env:
-          CERTUM_EMAIL: ${{ secrets.CERTUM_EMAIL }}
-          CERTUM_OTP: ${{ secrets.CERTUM_OTP }}
-        run: |
-          $installers = @(Get-ChildItem build/windows-release/Tesseract-*.exe)
-          if ($installers.Count -eq 0) { throw "no installer found to sign" }
-          ssign $installers.FullName
-          if ($LASTEXITCODE -ne 0) { throw "ssign failed" }
-
-      - name: Verify signatures
-        shell: pwsh
-        run: |
-          $files = @(Get-Item build/windows-release/ui/windows/Tesseract.exe) +
-                   @(Get-ChildItem build/windows-release/Tesseract-*.exe)
-          $bad = $false
-          foreach ($f in $files) {
-            $sig = Get-AuthenticodeSignature $f.FullName
-            Write-Output "$($f.Name): $($sig.Status) | $($sig.SignerCertificate.Subject) | timestamp: $($sig.TimeStamperCertificate.Subject)"
-            if ($sig.Status -ne 'Valid') { $bad = $true }
-          }
-          if ($bad) { throw "signature verification failed" }
-
-      - name: Upload installer artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: tesseract-windows
-          path: build/windows-release/Tesseract-*.exe
-          if-no-files-found: error
-
-      # Repackages the exe built above — no second compile.
-      - name: Stage, pack and validate MSIX
-        run: cmake --build build/windows-release --target msix-stage msix-pack msix-validate
-
-      # A workflow artifact, not a release asset: it's unsigned (Partner
-      # Center signs it on ingestion). publish-release.yml submits this exact
-      # file to the Store once the release is marked as released. 90 days is
-      # the maximum retention — it has to outlive the time the pre-release
-      # spends being tested.
-      - name: Upload Store MSIX artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: tesseract-msix-store
-          path: build/windows-release/msix/Tesseract-store-x64.msix
-          if-no-files-found: error
-          retention-days: 90
-
-      # The build jobs run in parallel with no `needs` between them, so a
-      # failure here wouldn't otherwise stop the others mid-flight — cancel
-      # the whole run so a broken build doesn't burn runner minutes on the
-      # rest. Same step is duplicated in every other build job below.
-      - name: Cancel workflow run on failure
-        if: failure()
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh run cancel ${{ github.run_id }} --repo ${{ github.repository }}
+    secrets: inherit
+    with:
+      sign: true
+      msix: true
 
   # ---------------------------------------------------------------------------
   # macOS arm64 (Apple Silicon) — DragNDrop DMG
@@ -1087,7 +892,7 @@ jobs:
           curl -sSfL --retry 5 --retry-all-errors --retry-delay 10 \
             -o /tmp/flatpak-cargo-generator.py \
             https://raw.githubusercontent.com/flatpak/flatpak-builder-tools/1fc32195e3e60fe5c97f0af646dec7a99df5962b/cargo/flatpak-cargo-generator.py
-          pip install aiohttp tomlkit
+          pip install --require-hashes -r .github/requirements/flatpak.txt
           python3 /tmp/flatpak-cargo-generator.py Cargo.lock -o packaging/flatpak/cargo-sources.json
 
       - name: Regenerate the manifest for this tag's version

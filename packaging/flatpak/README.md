@@ -40,16 +40,17 @@ Pages at `https://surakin.github.io/tesseract/flatpak-repo/`.
 2. Marking that release as released (unticking "Set as a pre-release")
    triggers the `flatpak-repo` job in
    [`.github/workflows/publish-release.yml`](../../.github/workflows/publish-release.yml),
-   which imports that same bundle into a GPG-signed OSTree repo (static
-   deltas, pruned) and publishes it to the `gh-pages` branch. Its `docs`
-   job publishes this repo's `docs/` (the marketing site) to the same
-   branch first.
+   which adds that same bundle to the GPG-signed OSTree repo published on the
+   `gh-pages` branch (see
+   [`scripts/ci/flatpak-repo-add.sh`](../../scripts/ci/flatpak-repo-add.sh)).
+   Its `docs` job publishes this repo's `docs/` (the marketing site) to the
+   same branch first.
 
-Neither deploy wipes the other's or a previous release's content — both
-use `keep_files: true`, so the OSTree repo's own update/rollback history
-keeps accumulating across releases the way Flatpak expects. See "One-time
-setup" below for the prerequisites this depends on (a GPG key, two static
-files, and the Pages branch itself).
+The repo keeps the newest ten releases, which gives users an update history
+to roll back through while staying within GitHub Pages' size limit. The
+Flatpak deploy replaces `flatpak-repo/` and leaves the rest of the branch
+alone. See "One-time setup" below for the prerequisites this depends on (a
+GPG key, two static files, and the Pages branch itself).
 
 To re-publish an existing release (e.g. after a failed `flatpak-repo` run),
 run `publish-release.yml` manually from the Actions tab with its tag and

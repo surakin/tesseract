@@ -111,21 +111,6 @@ if(APPLE)
     endif()
     set(CPACK_PACKAGE_FILE_NAME "Tesseract-${PROJECT_VERSION}-${_arch_tag}")
 
-    # Vendored subprojects (Corrosion's CMake helper scripts, for one) install
-    # unconditionally into the staging prefix's include/, lib/, and share/
-    # trees, with no install-disable option. Nothing the app itself ships lives
-    # in those three directories, so deleting them right before CPack archives
-    # the prefix keeps those dev artifacts out of the DMG without touching
-    # vendored code. This install(CODE) is appended after every other
-    # install() in the build (ui/macos's included last, via add_subdirectory
-    # above), so it runs last during `cmake --install`.
-    install(CODE "
-        file(REMOVE_RECURSE
-            \"\${CMAKE_INSTALL_PREFIX}/include\"
-            \"\${CMAKE_INSTALL_PREFIX}/lib\"
-            \"\${CMAKE_INSTALL_PREFIX}/share\")
-    ")
-    
     # Mac App Store .pkg (appstore-pkg target); no-op unless TESSERACT_MAC_APP_STORE.
     include(${CMAKE_CURRENT_LIST_DIR}/AppStore.cmake)
 
@@ -171,14 +156,19 @@ if(UNIX AND NOT APPLE)
         set(_cpack_pkg       "tesseract-matrix-gtk")
         set(_cpack_conflicts "tesseract-matrix")
         set(_cpack_summary   "Matrix chat client (GTK4)")
+        set(_cpack_deb_deps  "libgtk-4-1, libopus0 (>= 1.1), libsecret-1-0, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, fonts-noto-color-emoji")
+        set(_cpack_rpm_deps  "gtk4 >= 4.0, opus >= 1.1, libsecret, gstreamer1 >= 1.0, gstreamer1-plugins-base, gstreamer1-plugins-good, google-noto-color-emoji-fonts")
     else()
         set(_cpack_pkg       "tesseract-matrix")
         set(_cpack_conflicts "tesseract-matrix-gtk")
         set(_cpack_summary   "Matrix chat client (Qt6)")
         set(_cpack_deb_deps
-            "libqt6core6 (>= 6.2), libqt6gui6 (>= 6.2), libqt6widgets6 (>= 6.2), \
-libqt6multimedia6 (>= 6.2), libqt6dbus6 (>= 6.2), libqt6network6 (>= 6.2), \
-libqt6concurrent6 (>= 6.2), \
+            "libqt6core6 (>= 6.4), libqt6gui6 (>= 6.4), libqt6widgets6 (>= 6.4), \
+libqt6multimedia6 (>= 6.4), libqt6dbus6 (>= 6.4), libqt6network6 (>= 6.4), \
+libqt6concurrent6 (>= 6.4), \
+qt6-image-formats-plugins, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, \
+libopus0 (>= 1.1), libsecret-1-0, fonts-noto-color-emoji")
+        set(_cpack_rpm_deps  "qt6-qtbase >= 6.4, qt6-qtmultimedia >= 6.4, qt6-qtimageformats, gstreamer1-plugins-base, gstreamer1-plugins-good, opus >= 1.1, libsecret, google-noto-color-emoji-fonts")
     endif()
     set(_cpack_description
 "Tesseract is a cross-platform Matrix chat client with end-to-end encryption, \
@@ -189,11 +179,13 @@ threads, spaces, and sticker support. This package provides the ${_cpack_summary
     set(CPACK_DEBIAN_PACKAGE_NAME        "${_cpack_pkg}")
     set(CPACK_DEBIAN_PACKAGE_CONFLICTS   "${_cpack_conflicts}")
     set(CPACK_DEBIAN_PACKAGE_DESCRIPTION "${_cpack_description}")
-    set(CPACK_DEBIAN_PACKAGE_MAINTAINER  "Tesseract <https://github.com/<TBD>>")
+    set(CPACK_DEBIAN_PACKAGE_MAINTAINER  "Tesseract <tesseract-matrix@proton.me>")
     set(CPACK_DEBIAN_PACKAGE_SECTION     "net")
     set(CPACK_DEBIAN_PACKAGE_PRIORITY    "optional")
     set(CPACK_DEBIAN_PACKAGE_DEPENDS     "${_cpack_deb_deps}")
-    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS   OFF)  # we list deps explicitly above
+    # Linked libraries (with their glibc/libstdc++ floors) are worked out from
+    # the binary; the list above adds what is loaded at run time.
+    set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS   ON)
 
     # RPM (Fedora / RHEL / openSUSE)
     set(CPACK_RPM_PACKAGE_NAME           "${_cpack_pkg}")
@@ -203,7 +195,7 @@ threads, spaces, and sticker support. This package provides the ${_cpack_summary
     set(CPACK_RPM_PACKAGE_GROUP          "Applications/Internet")
     set(CPACK_RPM_PACKAGE_LICENSE        "GPLv3")
     set(CPACK_RPM_PACKAGE_REQUIRES       "${_cpack_rpm_deps}")
-    set(CPACK_RPM_PACKAGE_AUTOREQ        OFF)   # we list requires explicitly above
+    set(CPACK_RPM_PACKAGE_AUTOREQ        ON)    # linked libraries; run-time ones above
 endif()
 
 include(CPack)

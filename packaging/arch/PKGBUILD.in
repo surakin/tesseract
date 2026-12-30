@@ -32,6 +32,7 @@ depends=(
     'emoji-font'         # emoji glyph rendering (provided by noto-fonts-emoji)
 )
 makedepends=(
+    'clang'              # webrtc-sys requires clang++
     'cmake'
     'ninja'
     'rust'

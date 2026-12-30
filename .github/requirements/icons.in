@@ -1,0 +1,3 @@
+# resvg-py 0.3.2 is the last release with cp312 wheels.
+resvg-py==0.3.2
+pillow

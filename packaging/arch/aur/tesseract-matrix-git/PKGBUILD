@@ -38,6 +38,7 @@ depends=(
 )
 makedepends=(
     'git'
+    'clang'              # webrtc-sys requires clang++
     'cmake'
     'ninja'
     'rust'

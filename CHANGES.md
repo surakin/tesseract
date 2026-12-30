@@ -50,6 +50,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(ui): long text, large fonts and small windows no longer break layouts. ctest, cargo test, CI build
 - fix(a11y): screen readers can reach and announce more of the app, without the crashes. ctest, cargo test, CI build
 - fix(linux): single instance, quitting, start at login and push notifications work reliably. ctest, cargo test, CI build
+- fix(linux): DEB, RPM and AppImage builds use the system keyring and include translations. Linux build, ctest
 - fix(linux): location, portals, copy and paste and keyboard shortcuts have fewer rough edges. Linux build, ctest
 - fix(gtk): video, animations, voice messages and images play and draw correctly. Linux build, ctest
 - fix(gtk): tray, keyboard, emoji and window handling faults are fixed. Linux build, ctest
@@ -57,6 +58,8 @@ Tagged releases summarize all changes since the previous tag.
 - fix(windows): video, call audio, camera and screen sharing no longer freeze or misbehave. Windows CI build
 - fix(windows): menus, popups, taskbar and window sizing behave correctly. Windows CI build
 - fix(proxy): maps, GIFs, avatars and calls work behind local or named proxies. ctest, cargo test, CI build
+- fix(packaging): Linux packages declare their dependencies, and macOS install no longer deletes folders. CMake configure
+- ci(release): signing and the Flatpak repository are safer. YAML parse
 - feat(settings): camera settings now have a live preview and resolution and pixel-format selectors. Linux release build, ctest 4159/4159
 - feat(calls): the call lobby can change camera settings without leaving it. Linux release build, ctest 4159/4159
 - fix(calls): your mic and camera choice now carries over between calls until the app closes. Linux release build, ctest 4159/4159

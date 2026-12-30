@@ -299,6 +299,7 @@ sudo apt install debhelper cmake ninja-build \
                  qt6-base-dev qt6-multimedia-dev qt6-base-private-dev \
                  libwayland-dev \
                  libgtk-4-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+                 libopus-dev libsecret-1-dev libxcb-composite0-dev libxcb-xfixes0-dev gettext rustup
 ```
 
 ### Build

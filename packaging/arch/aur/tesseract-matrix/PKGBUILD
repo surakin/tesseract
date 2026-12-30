@@ -35,6 +35,7 @@ depends=(
     'libsecret'
 )
 makedepends=(
+    'clang'              # webrtc-sys requires clang++
     'cmake'
     'ninja'
     'rust'

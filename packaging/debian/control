@@ -9,6 +9,8 @@ Build-Depends:
  qt6-base-dev,
  qt6-multimedia-dev,
  libsecret-1-dev,
+ libxcb-composite0-dev,
+ libxcb-xfixes0-dev,
  gettext,
  rustup
 Rules-Requires-Root: no
