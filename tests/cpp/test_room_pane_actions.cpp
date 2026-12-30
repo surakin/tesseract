@@ -11,6 +11,9 @@
 #include "app/StartLimiter.h"
 #include "app/ShellBase.h"
 #include "app/UploadDraft.h"
+#include "access_test_util.h"
+#include "tk/access_tree.h"
+#include "tk_test_surface.h"
 #include "settings_guard.h"
 #include "shell_test_double.h"
 #include "views/ComposeBar.h"
@@ -835,6 +838,31 @@ TEST_CASE("a pop-out of another account does not start a call", "[roompane][call
     f.s.pump();
     REQUIRE_FALSE(f.s.statuses.empty());
     CHECK(f.s.statuses.back().find("Switch to this account") != std::string::npos);
+}
+
+TEST_CASE("a pop-out hides media when previews are off", "[roompane][media]")
+{
+    RpFx f;
+    tesseract::Settings::instance().media_previews = tesseract::Settings::MediaPreviews::Off;
+    tesseract::views::MessageRowData row;
+    row.kind = tesseract::views::MessageRowData::Kind::Image;
+    row.event_id = "$pic";
+    row.sender_name = "Bob";
+    row.body = "pic.png";
+    row.source = tesseract::MediaSource::plain("mxc://x/pic");
+    row.media_w = 64;
+    row.media_h = 64;
+    f.view->message_list()->set_messages({row});
+
+    auto surface = TestSurface::create(600, 400);
+    tk::LayoutCtx lc{surface->factory(), tk::Theme::light()};
+    f.view->measure(lc, {600.0f, 400.0f});
+    f.view->arrange(lc, {0.0f, 0.0f, 600.0f, 400.0f});
+    tk::PaintCtx pc{surface->canvas(), surface->factory(), tk::Theme::light()};
+    f.view->paint(pc);
+
+    auto tree = tk::build_access_tree(f.view.get());
+    CHECK(access_test::find_named(tree, "Show hidden media") != nullptr);
 }
 
 TEST_CASE("the start limiter runs a few jobs at a time, in order", "[roompane][limiter]")

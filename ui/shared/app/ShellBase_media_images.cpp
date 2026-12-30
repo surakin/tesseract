@@ -1734,7 +1734,7 @@ void ShellBase::ensure_row_media_(const views::MessageRowData& row, bool fetch_a
     // pane passes its own room, the main window falls back to the current one.
     const std::string& preview_room = room_id.empty() ? current_room_id_ : room_id;
 
-    const std::uint64_t media_group = media_group_for_room_(current_room_id_);
+    const std::uint64_t media_group = media_group_for_room_(preview_room);
 
     if (fetch_avatars)
     {
@@ -1750,7 +1750,7 @@ void ShellBase::ensure_row_media_(const views::MessageRowData& row, bool fetch_a
         ensure_user_avatar_(row.membership_target_avatar_url, media_group);
     }
 
-    const bool preview = media_allowed_(current_room_id_, !my_user_id_.empty() && row.is_own) ||
+    const bool preview = media_allowed_(preview_room, !my_user_id_.empty() && row.is_own) ||
                          revealed_events_.contains(row.event_id);
 
     if (row.kind == Kind::Image)
@@ -1989,6 +1989,10 @@ ShellBase::effective_preview_mode_(const std::string& room_id, std::string& join
 {
     tesseract::Settings::MediaPreviews mode = tesseract::Settings::instance().media_previews;
     join_rule_out.clear();
+    if (media_preview_config_pending_)
+    {
+        return tesseract::Settings::MediaPreviews::Off;
+    }
 
     auto it = room_preview_overrides_.find(room_id);
     if (it != room_preview_overrides_.end())
@@ -2142,12 +2146,12 @@ void ShellBase::handle_room_security_state_ready_ui_(std::uint64_t request_id,
     request_relayout_();
 }
 
-void ShellBase::reveal_media_fetch_(const views::MessageRowData& row)
+void ShellBase::reveal_media_fetch_(const views::MessageRowData& row, const std::string& room_id)
 {
     using K = views::MessageRowData::Kind;
-    // Reveal is always for the active room's rows → group under it so a switch
-    // cancels any still-loading revealed media.
-    const std::uint64_t media_group = media_group_for_room_(current_room_id_);
+    // Grouped under the row's room, so leaving it cancels what is still loading.
+    const std::uint64_t media_group =
+        media_group_for_room_(room_id.empty() ? current_room_id_ : room_id);
     if (row.kind == K::Image)
     {
         if (row.thumbnail)
@@ -2376,9 +2380,14 @@ void ShellBase::handle_media_preview_config_updated_ui_(std::string user_id, std
     client_->media_preview_config_async(next_request_id_++);
 }
 
-void ShellBase::handle_media_preview_config_fetched_ui_(std::uint64_t /*request_id*/,
+void ShellBase::handle_media_preview_config_fetched_ui_(std::uint64_t request_id,
                                                         std::string config_json)
 {
+    if (request_id < media_preview_min_request_)
+    {
+        return; // asked for by the account switched away from
+    }
+    media_preview_config_pending_ = false;
     auto cfg = tesseract::MediaPreviewConfig::from_json(config_json);
     auto& s = tesseract::Settings::instance();
     s.media_previews = shell_helpers::mode_to_settings(cfg.media_previews);

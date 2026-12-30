@@ -149,3 +149,112 @@ TEST_CASE("RoomMediaView::estimated_capacity reflects the real grid size once "
     CHECK(view.estimated_capacity() < 20);
     CHECK(view.estimated_capacity() > 0);
 }
+
+TEST_CASE("RoomMediaView doesn't load hidden pictures until they are revealed",
+          "[tk][roommediaview]")
+{
+    TkRoomMediaViewStage st;
+    RoomMediaView view;
+    std::vector<std::string> asked;
+    view.set_image_provider(
+        [&](const std::string& key) -> const tk::Image*
+        {
+            asked.push_back(key);
+            return nullptr;
+        });
+    view.set_hidden_predicate(
+        [](const std::string& event_id, bool is_own)
+        {
+            return !is_own && event_id != "$shown";
+        });
+    std::vector<std::string> revealed;
+    view.on_reveal = [&](const std::string& id)
+    {
+        revealed.push_back(id);
+    };
+    int opened = 0;
+    view.on_image_clicked = [&](const auto&)
+    {
+        ++opened;
+    };
+
+    auto row = [](const std::string& id)
+    {
+        auto r = make_image_row(id);
+        r.thumbnail = tesseract::MediaSource::plain("mxc://x/" + id.substr(1));
+        return r;
+    };
+    view.open("!r:x", "Room");
+    view.set_media({row("$hidden"), row("$shown")});
+    auto lc = st.layout_ctx();
+    view.arrange(lc, {0, 0, 800, 600});
+    auto pc = st.paint_ctx();
+    view.paint(pc);
+    CHECK(asked == std::vector<std::string>{"mxc://x/shown"});
+    CHECK(view.collect_prefetchable_media_keys().size() == 1);
+    REQUIRE(view.show_all_button());
+    CHECK(view.show_all_button()->visible());
+
+    // Activating a hidden cell reveals it rather than opening it.
+    view.activate_event("$hidden");
+    CHECK(revealed == std::vector<std::string>{"$hidden"});
+    CHECK(opened == 0);
+
+    asked.clear();
+    view.reveal_all();
+    view.arrange(lc, {0, 0, 800, 600});
+    view.paint(pc);
+    CHECK(asked.size() == 2);
+    CHECK_FALSE(view.show_all_button()->visible());
+
+    // "Show all" lasts only until the view is closed.
+    view.close();
+    view.open("!r:x", "Room");
+    view.set_media({row("$hidden")});
+    view.arrange(lc, {0, 0, 800, 600});
+    CHECK(view.show_all_button()->visible());
+}
+
+TEST_CASE("RoomMediaView shows each picture of a gallery message", "[tk][roommediaview]")
+{
+    TkRoomMediaViewStage st;
+    RoomMediaView view;
+    std::vector<std::string> hidden_asked;
+    view.set_hidden_predicate(
+        [&](const std::string& event_id, bool)
+        {
+            hidden_asked.push_back(event_id);
+            return false;
+        });
+    std::vector<std::string> opened;
+    view.on_image_clicked = [&](const auto& hit)
+    {
+        opened.push_back(hit.event_id);
+    };
+
+    MessageRowData gallery;
+    gallery.kind = MessageRowData::Kind::Gallery;
+    gallery.event_id = "$g";
+    for (auto kind :
+         {MessageRowData::GalleryItemRow::Kind::Image, MessageRowData::GalleryItemRow::Kind::File,
+          MessageRowData::GalleryItemRow::Kind::Image})
+    {
+        MessageRowData::GalleryItemRow item;
+        item.kind = kind;
+        item.source = tesseract::MediaSource::plain("mxc://x/a");
+        gallery.gallery_items.push_back(std::move(item));
+    }
+
+    view.open("!r:x", "Room");
+    view.set_media({gallery});
+    CHECK(view.item_count() == 2);
+    // The same event arriving again (index and timeline) adds nothing.
+    view.prepend_media({gallery});
+    view.append_live_media(gallery);
+    CHECK(view.item_count() == 2);
+
+    // Everything outside the grid sees the event's own id.
+    view.activate_event("$g#002");
+    CHECK(opened == std::vector<std::string>{"$g"});
+    CHECK(hidden_asked.back() == "$g");
+}

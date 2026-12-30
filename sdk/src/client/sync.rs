@@ -361,11 +361,34 @@ impl ClientFfi {
                         ),
                     );
                     std::future::ready(())
+                },
+            ));
+        }
+
+        // A redacted message must not keep its cached pin preview, or stay in
+        // a room's media gallery. Timeline diffs only cover subscribed rooms.
         {
             use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
+            let db = Arc::clone(&self.app_cache_db);
             self.event_handler_handles.push(client.add_event_handler(
+                move |ev: SyncRoomRedactionEvent, room: Room| {
+                    let redacted = ev.as_original().and_then(|o| {
+                        o.redacts
+                            .as_ref()
+                            .or(o.content.redacts.as_ref())
+                            .map(ToString::to_string)
+                    });
+                    if let Some(id) = redacted {
+                        super::pinned_cache::invalidate(&id);
+                        if let Some(conn) = db.lock().as_ref() {
+                            super::room_media_store::delete_event(
+                                conn,
+                                room.room_id().as_str(),
+                                &id,
+                            );
                         }
                     }
+                    std::future::ready(())
                 },
             ));
         }

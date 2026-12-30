@@ -15,6 +15,7 @@
 #include "views/RoomMediaView.h"
 #include "views/RoomView.h"
 
+#include <tesseract/open_media.h>
 #include <tesseract/account_session.h>
 #include <tesseract/client.h>
 #include <tesseract/media_source.h>
@@ -102,12 +103,14 @@ struct RwShell : tesseract::test::TestShellBase
     using ShellBase::active_account_;
     using ShellBase::client_;
     using ShellBase::current_room_id_;
+    using ShellBase::handle_media_chunk_ui_;
     using ShellBase::handle_media_ready_ui_;
     using ShellBase::main_room_pane_;
     using ShellBase::mark_room_index_dirty_;
     using ShellBase::my_user_id_;
     using ShellBase::next_request_id_;
     using ShellBase::pending_media_;
+    using ShellBase::pending_media_streams_;
     using ShellBase::handle_presence_changed_ui_;
     using ShellBase::user_presence_;
     using ShellBase::rooms_;
@@ -461,9 +464,46 @@ TEST_CASE("a saved attachment is written to the chosen file and the outcome is r
     CHECK(f.s.statuses.back() == "Couldn't save the file.");
     CHECK_FALSE(fs::exists(missing));
 
-    // An empty download is reported too, rather than writing an empty file.
-    save(good, {});
+    // The one-shot fetch gives nothing for a file over its size cap: the file
+    // is then streamed.
+    tesseract::purge_open_media_dir();
+    auto staged_bytes = []
+    {
+        std::uintmax_t total = 0;
+        std::error_code e;
+        for (const auto& entry : fs::recursive_directory_iterator(tesseract::open_media_dir(), e))
+        {
+            total += entry.is_regular_file() ? entry.file_size() : 0;
+        }
+        return total;
+    };
+    auto stream = [&](const std::string& dest, std::uint8_t status)
+    {
+        save(dest, {});
+        REQUIRE(f.s.pending_media_streams_.size() == 1);
+        const auto id = f.s.pending_media_streams_.begin()->first;
+        f.s.handle_media_chunk_ui_(id, {'b', 'i'}, 0, 3);
+        // A large file goes to disk as it arrives, not into memory, and the
+        // chosen path is left alone until all of it is there.
+        CHECK(staged_bytes() == 2);
+        CHECK_FALSE(fs::exists(dest));
+        f.s.handle_media_chunk_ui_(id, {'g'}, 0, 3);
+        f.s.handle_media_chunk_ui_(id, {}, status, 3);
+        f.s.pump();
+    };
+    const std::string large = (dir / "large.bin").string();
+    stream(large, 1);
+    CHECK(f.s.statuses.back() == "Saved to " + large);
+    std::ifstream big(large, std::ios::binary);
+    CHECK(std::string((std::istreambuf_iterator<char>(big)), {}) == "big");
+    big.close();
+
+    // A stream that fails part-way is reported, and nothing is written.
+    const std::string broken = (dir / "broken.bin").string();
+    stream(broken, 2);
     CHECK(f.s.statuses.back() == "Couldn't save the file.");
+    CHECK_FALSE(fs::exists(broken));
+    CHECK(staged_bytes() == 0);
 
     // A file that can't be opened for writing is reported and left untouched.
     const auto writable = fs::status(good).permissions();

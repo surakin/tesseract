@@ -7017,7 +7017,12 @@ private:
             const auto* look = m.in_reply_to_image_source.get();
             const std::string fetch_key = look ? look->fetch_token() : std::string{};
             const tk::Image* img = nullptr;
-            if (owner_.image_provider_ && !fetch_key.empty())
+            // MSC4278: a quote must not show what its original hides.
+            const auto* quoted = owner_.row_for_event_id(m.in_reply_to_id);
+            const bool quote_hidden =
+                owner_.media_hidden_ &&
+                owner_.media_hidden_(m.in_reply_to_id, quoted && quoted->is_own);
+            if (owner_.image_provider_ && !fetch_key.empty() && !quote_hidden)
             {
                 // Reply-quote thumbnail: no hover surface, always play.
                 img = owner_.image_provider_(fetch_key, /*hovered=*/true);
@@ -9591,6 +9596,12 @@ MessageListView::MessageListView() : adapter_(std::make_unique<Adapter>(*this))
             return image_provider_ ? image_provider_(k, true) : nullptr;
         });
 
+    previews_.set_row_hidden_predicate(
+        [this](const MessageRowData& m)
+        {
+            return media_hidden_ && !m.event_id.empty() && media_hidden_(m.event_id, m.is_own);
+        });
+
     // Wire the room-switch gate keeper through indirection so RoomView's
     // later assignment of the providers / repaint / post_delayed callbacks is
     // always reflected. The keeper owns the gate state machine; this view
@@ -10668,6 +10679,11 @@ bool MessageListView::media_is_hidden_by_eid_(const std::string& event_id) const
 std::string MessageListView::row_image_key_(const MessageRowData& m) const
 {
     using Kind = MessageRowData::Kind;
+    // Hidden media has no image to wait for or to ask for.
+    if (media_hidden_ && !m.event_id.empty() && media_hidden_(m.event_id, m.is_own))
+    {
+        return {};
+    }
     switch (m.kind)
     {
     case Kind::Image:

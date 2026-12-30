@@ -120,6 +120,24 @@ public:
     using ImageProvider = std::function<const tk::Image*(const std::string& mxc_or_url)>;
     void set_image_provider(ImageProvider p);
 
+    // MSC4278: cells the media preview setting hides show a placeholder and
+    // are not fetched. Activating one fires `on_reveal`; the shell records it
+    // so that the predicate returns false from then on.
+    using HiddenPredicate = std::function<bool(const std::string& event_id, bool is_own)>;
+    void set_hidden_predicate(HiddenPredicate p)
+    {
+        hidden_ = std::move(p);
+    }
+    std::function<void(const std::string& event_id)> on_reveal;
+    // Show everything until the view is closed ("Show all").
+    void reveal_all();
+    // As clicking that item's cell.
+    void activate_event(const std::string& event_id);
+    tk::Button* show_all_button() const
+    {
+        return show_all_btn_;
+    }
+
     // Fires (at most once per approach to the top) when more history should
     // be requested. The shell's retry/accumulate loop may call
     // prepend_media() several times per firing before the next one arrives.
@@ -176,7 +194,8 @@ private:
     void rebuild_rows_();
     void paint_grid_row_(std::size_t index, tk::PaintCtx& ctx, tk::Rect bounds, bool hovered);
     void paint_cell_(tk::PaintCtx& ctx, tk::Rect cell, const MessageRowData& item);
-    void activate_item_(const MessageRowData& item) const;
+    void activate_item_(const MessageRowData& item);
+    bool item_hidden_(const MessageRowData& item) const;
     // Called by MediaGridList when a press/release lands on the same row;
     // resolves the column from `world` and activates that cell.
     void handle_cell_pointer_up_(std::size_t row_idx, tk::Point world);
@@ -196,6 +215,10 @@ private:
     int cols_ = 1; // recomputed in arrange() from the available width
 
     ImageProvider image_provider_;
+    HiddenPredicate hidden_;
+    bool show_all_ = false;
+    tk::Button* show_all_btn_ = nullptr;
+    tk::CachedTextLayout hidden_label_;
 
     std::unique_ptr<Adapter> adapter_;
     tk::ListView* list_ = nullptr; // actually a MediaGridList — see above

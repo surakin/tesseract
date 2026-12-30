@@ -573,6 +573,8 @@ protected:
     // (0 = not in flight, restored at once). On a failure the composer content
     // goes back (see restore_failed_upload_); on success it is dropped.
     std::unordered_map<std::uint64_t, std::shared_ptr<UploadDraft>> upload_drafts_;
+    // Deletes the "open in external app" files unless another window is open.
+    void purge_open_media_if_only_window_();
     void add_save_failure_window_();
     void remove_save_failure_window_();
     // Each shell's destructor calls this: the share picker's thumbnail thread
@@ -1309,6 +1311,11 @@ protected:
     // by ensure_room_preview_override_ (async) on room switch. Absent → use the
     // global Settings value with an unknown (public-treated) join rule.
     std::unordered_map<std::string, tesseract::MediaPreviewOverride> room_preview_overrides_;
+    // Set by an account switch until the incoming account's media-preview
+    // config has been read: nothing of others' is shown under the old one.
+    // Replies to requests older than the switch are dropped.
+    bool media_preview_config_pending_ = false;
+    std::uint64_t media_preview_min_request_ = 0;
     std::unordered_set<std::string> room_preview_override_in_flight_;
     // request_id → room_id for in-flight room_media_preview_override_async calls.
     std::unordered_map<std::uint64_t, std::string> pending_preview_overrides_;
@@ -5829,7 +5836,8 @@ protected:
     void ensure_room_preview_override_(const std::string& room_id);
     // Kick the media fetch for one revealed row (mirrors ensure_row_media_'s
     // image/sticker/video branch). Called from the message list's reveal click.
-    void reveal_media_fetch_(const views::MessageRowData& row);
+    // `room_id` is the row's room; empty means the main window's current one.
+    void reveal_media_fetch_(const views::MessageRowData& row, const std::string& room_id = {});
     // Wire the message list's MSC4278 hidden-media predicate + reveal callback.
     // Each shell calls this once after creating room_view_ (and pop-out windows
     // call it on their own list).

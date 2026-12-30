@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <atomic>
 #include <tesseract/notifier.h>
+#include <tesseract/open_media.h>
 #include <tesseract/up_connector.h>
 #include <catch2/catch_test_macros.hpp>
 
@@ -188,6 +189,8 @@ struct AsShell : tesseract::test::TestShellBase
     using ShellBase::current_room_knock_requests_;
     using ShellBase::knock_requests_panel_room_id_;
     using ShellBase::current_knock_status_room_id_;
+    using ShellBase::revealed_events_;
+    using ShellBase::room_preview_overrides_;
 };
 
 std::shared_ptr<tesseract::AccountSession> as_acct(const std::string& uid)
@@ -1315,6 +1318,21 @@ TEST_CASE("finishing a restore adds the accounts and picks the hinted active one
     CHECK(r3.active_uid.empty());
 }
 
+TEST_CASE("switching accounts forgets the previous account's media-preview choices",
+          "[shell][account_switch]")
+{
+    AsShell s;
+    s.account_manager_.add_account(as_acct("@a:x"));
+    s.account_manager_.add_account(as_acct("@b:x"));
+    REQUIRE(s.switch_active_account_impl_("@a:x"));
+    s.room_preview_overrides_["!shared:x"] = {};
+    s.revealed_events_.insert("$seen");
+
+    REQUIRE(s.switch_active_account_impl_("@b:x"));
+    CHECK(s.room_preview_overrides_.empty());
+    CHECK(s.revealed_events_.empty());
+}
+
 TEST_CASE("the encryption setup prompt is remembered per account", "[shell][account_switch]")
 {
     AsShell s;
@@ -1354,6 +1372,26 @@ TEST_CASE("shared sync stops only when the last window closes", "[shell][account
     a.account_manager_.unregister_window(&a);
     CHECK(b.stop_shared_sync_on_close_());
     a.account_manager_.unregister_window(&b);
+}
+
+TEST_CASE("files opened externally outlive one of several windows", "[shell][open_media]")
+{
+    tesseract::AccountManager shared;
+    auto first = std::make_unique<tesseract::test::TestShellBase>(shared);
+    auto second = std::make_unique<tesseract::test::TestShellBase>(shared);
+    shared.register_window(first.get());
+    shared.register_window(second.get());
+
+    const auto file = tesseract::write_open_media_file("doc.txt", {1, 2, 3});
+    REQUIRE(file);
+
+    shared.unregister_window(second.get());
+    second.reset();
+    CHECK(std::filesystem::exists(*file));
+
+    shared.unregister_window(first.get());
+    first.reset();
+    CHECK_FALSE(std::filesystem::exists(*file));
 }
 
 TEST_CASE("signing out destroys the notifier on the UI thread", "[shell][account_switch][logout]")

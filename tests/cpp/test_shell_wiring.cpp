@@ -4583,3 +4583,21 @@ TEST_CASE("main app: creation adopts the widget tree and room view", "[shell][wi
     CHECK(s.main_app_ == owner.get());
     CHECK(s.room_view_ == owner->room_view());
 }
+
+TEST_CASE("notifications: no picture while media previews are off", "[shell][notify]")
+{
+    struct Unlocked : tesseract::IScreenLock
+    {
+        bool is_locked() const override
+        {
+            return false;
+        }
+    };
+    NotifyFixture f;
+    f.s.set_screen_lock_(std::make_unique<Unlocked>());
+    tesseract::Settings::instance().media_previews = tesseract::Settings::MediaPreviews::Off;
+    f.s.notify_with_media("@a:x", "!other:x");
+    REQUIRE(f.s.delivered.size() == 1);
+    CHECK(f.s.last_notification.image_bytes.empty());
+    CHECK(f.s.last_notification.avatar_bytes == std::vector<std::uint8_t>{1, 2});
+}

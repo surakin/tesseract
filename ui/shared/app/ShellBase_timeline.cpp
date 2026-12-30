@@ -1048,7 +1048,8 @@ void ShellBase::handle_messages_prepended_ui_(std::string room_id, EventList eve
         for (auto& ev : events)
         {
             if (!ev || (ev->type != tesseract::EventType::Image &&
-                        ev->type != tesseract::EventType::Video))
+                        ev->type != tesseract::EventType::Video &&
+                        ev->type != tesseract::EventType::Gallery))
             {
                 continue;
             }

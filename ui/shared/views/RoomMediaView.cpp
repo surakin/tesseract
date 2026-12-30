@@ -25,6 +25,59 @@ bool is_media_row(const MessageRowData& r)
     return r.kind == MessageRowData::Kind::Image || r.kind == MessageRowData::Kind::Video;
 }
 
+// Grid cells are single pictures and videos: a gallery message becomes one row
+// per such item, with the id "event_id#NNN" (as the media index stores them).
+std::vector<MessageRowData> expand_galleries(std::vector<MessageRowData> rows)
+{
+    std::vector<MessageRowData> out;
+    out.reserve(rows.size());
+    for (auto& r : rows)
+    {
+        if (r.kind != MessageRowData::Kind::Gallery)
+        {
+            out.push_back(std::move(r));
+            continue;
+        }
+        for (std::size_t i = 0; i < r.gallery_items.size(); ++i)
+        {
+            const auto& item = r.gallery_items[i];
+            using Kind = MessageRowData::GalleryItemRow::Kind;
+            if (item.kind != Kind::Image && item.kind != Kind::Video)
+            {
+                continue;
+            }
+            MessageRowData cell;
+            cell.kind = item.kind == Kind::Image ? MessageRowData::Kind::Image
+                                                 : MessageRowData::Kind::Video;
+            char suffix[16];
+            std::snprintf(suffix, sizeof(suffix), "#%03zu", i);
+            cell.event_id = r.event_id + suffix;
+            cell.sender = r.sender;
+            cell.sender_name = r.sender_name;
+            cell.sender_avatar_url = r.sender_avatar_url;
+            cell.is_own = r.is_own;
+            cell.timestamp_ms = r.timestamp_ms;
+            cell.body = item.body;
+            cell.source = item.source;
+            cell.thumbnail = item.thumbnail;
+            cell.media_w = item.media_w;
+            cell.media_h = item.media_h;
+            cell.video_mime = item.mime_type;
+            cell.duration_ms = item.duration_ms;
+            cell.blurhash = item.blurhash;
+            cell.image_animated = item.animated;
+            out.push_back(std::move(cell));
+        }
+    }
+    return out;
+}
+
+// The id of the event a cell belongs to.
+std::string event_of(const std::string& cell_id)
+{
+    return cell_id.substr(0, cell_id.find('#'));
+}
+
 struct MonthKey
 {
     std::string key;   // "2026-03" — sortable/comparable, locale-independent
@@ -367,6 +420,46 @@ RoomMediaView::RoomMediaView() : adapter_(std::make_unique<Adapter>(*this))
         {
             close();
         });
+
+    auto show_all = tk::create_widget<tk::Button>(this, tk::tr("Show all"), std::function<void()>{},
+                                                  tk::Button::Variant::Subtle);
+    show_all_btn_ = add_child(std::move(show_all));
+    show_all_btn_->set_visible(false);
+    show_all_btn_->set_on_click(
+        [this]
+        {
+            reveal_all();
+        });
+}
+
+bool RoomMediaView::item_hidden_(const MessageRowData& item) const
+{
+    return !show_all_ && hidden_ && hidden_(event_of(item.event_id), item.is_own);
+}
+
+void RoomMediaView::reveal_all()
+{
+    show_all_ = true;
+    if (show_all_btn_)
+    {
+        show_all_btn_->set_visible(false);
+    }
+    if (auto* h = host())
+    {
+        h->request_repaint();
+    }
+}
+
+void RoomMediaView::activate_event(const std::string& event_id)
+{
+    for (const auto& item : items_)
+    {
+        if (item.event_id == event_id)
+        {
+            activate_item_(item);
+            return;
+        }
+    }
 }
 
 RoomMediaView::~RoomMediaView() = default;
@@ -379,6 +472,7 @@ void RoomMediaView::open(std::string room_id, std::string room_name)
     items_.clear();
     rows_.clear();
     reached_start_ = false;
+    show_all_ = false;
     is_open_ = true;
     set_visible(true);
     if (list_)
@@ -411,6 +505,7 @@ void RoomMediaView::close()
 
 void RoomMediaView::set_media(std::vector<MessageRowData> rows)
 {
+    rows = expand_galleries(std::move(rows));
     items_.clear();
     items_.reserve(rows.size());
     // The gallery is fed from several sources now (persistent media index +
@@ -443,6 +538,7 @@ void RoomMediaView::set_media(std::vector<MessageRowData> rows)
 
 void RoomMediaView::prepend_media(std::vector<MessageRowData> rows)
 {
+    rows = expand_galleries(std::move(rows));
     if (rows.empty())
     {
         return;
@@ -489,6 +585,14 @@ void RoomMediaView::prepend_media(std::vector<MessageRowData> rows)
 
 void RoomMediaView::append_live_media(MessageRowData row)
 {
+    if (row.kind == MessageRowData::Kind::Gallery)
+    {
+        for (auto& cell : expand_galleries({std::move(row)}))
+        {
+            append_live_media(std::move(cell));
+        }
+        return;
+    }
     if (!is_media_row(row))
     {
         return;
@@ -555,7 +659,7 @@ std::vector<tk::MediaPrefetchKey> RoomMediaView::collect_prefetchable_media_keys
             std::string key = item.thumbnail
                                   ? item.thumbnail->fetch_token()
                                   : (item.source ? item.source->fetch_token() : std::string{});
-            if (!key.empty())
+            if (!key.empty() && !item_hidden_(item))
             {
                 keys.push_back({tk::CacheKey::thumbnail(key, static_cast<int>(kCellSize),
                                                         static_cast<int>(kCellSize)),
@@ -676,8 +780,20 @@ void RoomMediaView::handle_cell_pointer_up_(std::size_t row_idx, tk::Point world
     activate_item_(row.items[col]);
 }
 
-void RoomMediaView::activate_item_(const MessageRowData& item) const
+void RoomMediaView::activate_item_(const MessageRowData& item)
 {
+    if (item_hidden_(item))
+    {
+        if (on_reveal)
+        {
+            on_reveal(event_of(item.event_id));
+        }
+        if (auto* h = host())
+        {
+            h->request_repaint();
+        }
+        return;
+    }
     if (item.kind == MessageRowData::Kind::Video)
     {
         if (!on_video_clicked)
@@ -685,7 +801,7 @@ void RoomMediaView::activate_item_(const MessageRowData& item) const
             return;
         }
         MessageListView::VideoHit hit;
-        hit.event_id = item.event_id;
+        hit.event_id = event_of(item.event_id);
         hit.source = item.source;
         hit.thumbnail = item.thumbnail;
         hit.mime_type = item.video_mime;
@@ -706,7 +822,7 @@ void RoomMediaView::activate_item_(const MessageRowData& item) const
             return;
         }
         MessageListView::ImageHit hit;
-        hit.event_id = item.event_id;
+        hit.event_id = event_of(item.event_id);
         hit.source = item.source;
         hit.thumbnail = item.thumbnail;
         hit.body = item.body;
@@ -732,6 +848,17 @@ void RoomMediaView::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
         const float cx = bounds.x + bounds.w - kCloseSz - kCloseInset;
         const float cy = bounds.y + (kHeaderH - kCloseSz) * 0.5f;
         close_btn_->arrange(lc, {cx, cy, kCloseSz, kCloseSz});
+    }
+    if (show_all_btn_)
+    {
+        show_all_btn_->set_visible(std::any_of(items_.begin(), items_.end(),
+                                               [this](const MessageRowData& item)
+                                               {
+                                                   return item_hidden_(item);
+                                               }));
+        const tk::Size sz = show_all_btn_->measure(lc, {bounds.w, kCloseSz});
+        show_all_btn_->arrange(lc, {bounds.x + bounds.w - kCloseSz - kCloseInset * 2.0f - sz.w,
+                                    bounds.y + (kHeaderH - sz.h) * 0.5f, sz.w, sz.h});
     }
 
     const int new_cols =
@@ -793,7 +920,6 @@ void RoomMediaView::paint(tk::PaintCtx& ctx)
         tk::TextStyle st{};
         st.role = tk::FontRole::Title;
         st.trim = tk::TextTrim::Ellipsis;
-        st.max_width = std::max(0.0f, bounds_.w - kPadX * 2.0f - kCloseSz - kCloseInset);
         title_layout_ =
             ctx.factory.build_text(tk::trf(tk::tr("Media \xE2\x80\x94 {0}"), {room_name_}), st);
     }
@@ -826,6 +952,11 @@ void RoomMediaView::paint(tk::PaintCtx& ctx)
         list_->paint(ctx);
     }
 
+    if (show_all_btn_ && show_all_btn_->visible())
+    {
+        show_all_btn_->paint(ctx);
+    }
+
     // Close button — painted last so it always reads above the grid. Now
     // self-contained (Button::set_icon), no manual glyph draw needed.
     if (close_btn_ && close_btn_->visible())
@@ -840,6 +971,7 @@ void RoomMediaView::on_theme_changed(const tk::Theme& t)
     // Button-default text_primary/text_muted), so it needs an explicit
     // override — set here (once per theme apply) rather than every paint,
     // since it's a fixed color, not state-dependent.
+    hidden_label_.reset();
     if (close_btn_)
     {
         close_btn_->set_icon_color_override(t.palette.text_secondary);
@@ -899,6 +1031,26 @@ void RoomMediaView::paint_cell_(tk::PaintCtx& ctx, tk::Rect cell, const MessageR
 
     tk::ClipScope clip(cv, cell);
     cv.fill_rect(cell, pal.subtle_hover);
+
+    if (item_hidden_(item))
+    {
+        if (!hidden_label_)
+        {
+            tk::TextStyle st{};
+            st.role = tk::FontRole::Small;
+            st.halign = tk::TextHAlign::Center;
+            st.wrap = true;
+            st.max_width = cell.w - 8.0f;
+            hidden_label_ = ctx.factory.build_text(tk::tr("Click to show"), st);
+        }
+        if (hidden_label_)
+        {
+            cv.draw_text(*hidden_label_,
+                         {cell.x + 4.0f, cell.y + (cell.h - hidden_label_->measure().h) * 0.5f},
+                         pal.text_muted);
+        }
+        return;
+    }
 
     const std::string key = item.thumbnail
                                 ? item.thumbnail->fetch_token()

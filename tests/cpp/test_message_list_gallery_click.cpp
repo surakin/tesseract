@@ -263,3 +263,48 @@ TEST_CASE("a hidden gallery row offers Show hidden media instead",
     CHECK(show->activate());
     CHECK(revealed == "$g5");
 }
+
+TEST_CASE("hidden media stays hidden in reply quotes and link preview cards",
+          "[message_list][media_preview]")
+{
+    GalStage st;
+    MessageListView view;
+    std::vector<std::string> asked;
+    view.set_image_provider(
+        [&](const std::string& key, bool) -> const Image*
+        {
+            asked.push_back(key);
+            return nullptr;
+        });
+    view.set_media_hidden_predicate(
+        [](const std::string&, bool)
+        {
+            return true;
+        });
+
+    MessageRowData reply;
+    reply.kind = MessageRowData::Kind::Text;
+    reply.event_id = "$reply";
+    reply.sender_name = "Bob";
+    reply.body = "nice";
+    reply.in_reply_to_id = "$img";
+    reply.in_reply_to_image_source = tesseract::MediaSource::plain("mxc://x/quoted");
+
+    MessageRowData link = reply;
+    link.event_id = "$link";
+    link.in_reply_to_id.clear();
+    link.in_reply_to_image_source.reset();
+    tesseract::views::UrlPreviewData card;
+    card.title = "A page";
+    card.matched_url = "https://example.org";
+    card.image_source = tesseract::MediaSource::plain("mxc://x/card");
+    link.bundled_previews = {card};
+    link.bundled_previews_present = true;
+
+    view.set_messages({reply, link});
+    st.run(view);
+    st.run(view);
+
+    CHECK(std::find(asked.begin(), asked.end(), "mxc://x/quoted") == asked.end());
+    CHECK(std::find(asked.begin(), asked.end(), "mxc://x/card") == asked.end());
+}

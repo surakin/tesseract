@@ -7812,6 +7812,12 @@ msgstr "{0} est connecté à cet appel sans l'avoir rejoint dans le salon. Votre
 msgid "Stay"
 msgstr "Rester"
 
+msgid "Show all"
+msgstr "Tout afficher"
+
+msgid "Click to show"
+msgstr "Cliquer pour afficher"
+
 msgid "Save sticker?"
 msgstr "Enregistrer l’autocollant ?"
 

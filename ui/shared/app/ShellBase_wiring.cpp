@@ -575,7 +575,7 @@ void ShellBase::create_main_room_pane_()
 void ShellBase::wire_main_app_widget_(views::MainAppWidget* app)
 {
     // Leftovers from a previous session's "open in default app" temp files.
-    tesseract::purge_open_media_dir();
+    purge_open_media_if_only_window_();
 
     auto avatar_lookup = [this](const std::string& mxc) -> const tk::Image*
     {

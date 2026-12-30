@@ -6174,6 +6174,12 @@ msgstr "{0} er koblet til samtalen, men har ikke blitt med i den i rommet. Mikro
 msgid "Stay"
 msgstr "Bli"
 
+msgid "Show all"
+msgstr "Vis alle"
+
+msgid "Click to show"
+msgstr "Klikk for å vise"
+
 msgid "Save sticker?"
 msgstr "Lagre klistremerket?"
 

@@ -459,6 +459,18 @@ ShellBase::ShellBase(AccountManager& account_manager) : account_manager_(account
     add_save_failure_window_();
 }
 
+void ShellBase::purge_open_media_if_only_window_()
+{
+    for (ShellBase* window : account_manager_.all_windows())
+    {
+        if (window != this)
+        {
+            return; // an external editor may still hold one of its files
+        }
+    }
+    tesseract::purge_open_media_dir();
+}
+
 void ShellBase::join_screen_thumb_worker_()
 {
     if (screen_thumb_worker_.joinable())
@@ -517,7 +529,7 @@ ShellBase::~ShellBase()
     }
 
     // Decrypted attachments handed to external apps don't outlive the session.
-    tesseract::purge_open_media_dir();
+    purge_open_media_if_only_window_();
 
     // Land the last token refreshes before the process can exit. Writes are
     // queued off the SDK thread, so this is the one place that waits for them.

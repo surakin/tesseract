@@ -105,8 +105,8 @@ struct GateInner {
     /// Held slots: permit id → the instant it was granted. A permit older than
     /// `STALL_DEADLINE` is "stale" and excluded from the `limit` count.
     active: HashMap<u64, Instant>,
-    /// Parked waiters; payload is the one-shot that delivers the granted id.
-    queue: MediaQueue<oneshot::Sender<u64>>,
+    /// Parked waiters; payload is the one-shot that delivers the granted permit.
+    queue: MediaQueue<oneshot::Sender<GatePermit>>,
     /// True while a single gate-owned recheck task is running. A held slot
     /// crossing `STALL_DEADLINE` fires no event, so reclamation needs a timer —
     /// but one per gate (driving `dispatch` for all parked waiters), not one per
@@ -153,14 +153,20 @@ impl GateInner {
     }
 
     /// Grant slots to the highest-priority waiters while capacity allows.
-    fn dispatch(&mut self, now: Instant) {
+    fn dispatch(&mut self, gate: &Arc<PriorityGate>, now: Instant) {
         while self.can_grant(now) {
             match self.queue.pop_highest() {
                 Some(entry) => {
                     let id = self.admit(now);
-                    // A dead receiver means the waiter was aborted; take its slot
-                    // back and try the next entry.
-                    if entry.payload.send(id).is_err() {
+                    // The permit itself travels, so a waiter aborted before it
+                    // reads the channel drops it and frees the slot. A dead
+                    // receiver already: take the slot back and try the next.
+                    let permit = GatePermit {
+                        gate: Some(gate.clone()),
+                        id,
+                    };
+                    if let Err(mut unsent) = entry.payload.send(permit) {
+                        unsent.gate = None; // its drop must not re-lock
                         self.active.remove(&id);
                     }
                 }
@@ -177,7 +183,7 @@ pub(crate) struct PriorityGate {
 /// RAII handle for a held download slot. Returning the slot on drop (including
 /// when a downloading task is aborted) lets the gate grant the next waiter.
 pub(super) struct GatePermit {
-    gate: Arc<PriorityGate>,
+    gate: Option<Arc<PriorityGate>>,
     id: u64,
 }
 
@@ -219,7 +225,7 @@ impl PriorityGate {
             if inner.queue.is_empty() && inner.can_grant(now) {
                 let id = inner.admit(now);
                 return Some(GatePermit {
-                    gate: self.clone(),
+                    gate: Some(self.clone()),
                     id,
                 });
             }
@@ -236,14 +242,8 @@ impl PriorityGate {
             }
             rx
         };
-        // Park until granted (rx delivers our slot id) or cancelled (rx errors).
-        match rx.await {
-            Ok(id) => Some(GatePermit {
-                gate: self.clone(),
-                id,
-            }),
-            Err(_) => None,
-        }
+        // Park until granted (rx delivers our permit) or cancelled (rx errors).
+        rx.await.ok()
     }
 
     /// Spawn the single recheck task that periodically re-runs `dispatch` so a
@@ -262,7 +262,7 @@ impl PriorityGate {
                     crate::client::activity::JobKind::Periodic,
                 );
                 let mut inner = gate.inner.lock();
-                inner.dispatch(Instant::now());
+                inner.dispatch(&gate, Instant::now());
                 if inner.queue.is_empty() {
                     inner.recheck_running = false;
                     return;
@@ -316,7 +316,7 @@ impl PriorityGate {
     ///   `dynamic_limit` (down to `min_limit`). Backs off quickly when the
     ///   homeserver is struggling.
     /// - **Hold**: stalls present but ≤ 50 % → leave `dynamic_limit` unchanged.
-    fn release(&self, id: u64) {
+    fn release(self: &Arc<Self>, id: u64) {
         let mut inner = self.inner.lock();
         inner.active.remove(&id);
         let now = Instant::now();
@@ -330,13 +330,15 @@ impl PriorityGate {
             inner.dynamic_limit = (inner.dynamic_limit / 2).max(inner.min_limit);
         }
         // else: minority of stalls — hold steady.
-        inner.dispatch(now);
+        inner.dispatch(self, now);
     }
 }
 
 impl Drop for GatePermit {
     fn drop(&mut self) {
-        self.gate.release(self.id);
+        if let Some(gate) = &self.gate {
+            gate.release(self.id);
+        }
     }
 }
 
@@ -347,6 +349,17 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
     use std::sync::Arc;
     use std::time::Duration;
+
+    #[tokio::test]
+    async fn a_waiter_aborted_after_the_grant_frees_its_slot() {
+        let gate = PriorityGate::new(1, 1);
+        let held = gate.acquire(PRIO_NORMAL, 1, 0).await.unwrap();
+        let mut waiting = Box::pin(gate.acquire(PRIO_NORMAL, 2, 0));
+        assert!(futures_util::poll!(&mut waiting).is_pending());
+        drop(held); // grants the waiter, which never gets to run
+        drop(waiting);
+        assert_eq!(gate.active_len(), 0);
+    }
 
     #[tokio::test]
     async fn release_grants_highest_priority_waiter_first() {

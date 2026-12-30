@@ -436,30 +436,30 @@ fn filter_visibility(
 // Used by paginate_media_view_back_async to report an authoritative media
 // count synchronously with pagination completion, decoupled from that
 // separate, much slower streaming task.
-// NOTE: deliberately does not match `MessageType::Gallery` (MSC4274). This
-// counts one timeline item as one media item for the "Media (N)"
-// RoomMediaView browsing overlay; a gallery event contains N items, so
-// counting it as a single hit would undercount and the overlay has no code
-// to unpack `gallery_items` into separate grid cells yet. Extending
-// RoomMediaView for galleries is a separate, not-yet-scoped follow-up.
+// The count is of media items: a gallery (MSC4274) event holds several.
 #[cfg(not(test))]
-fn timeline_item_is_media(item: &Arc<TimelineItem>) -> bool {
-    use matrix_sdk::ruma::events::room::message::MessageType;
+fn timeline_item_media_count(item: &Arc<TimelineItem>) -> u64 {
+    use matrix_sdk::ruma::events::room::message::{GalleryItemType, MessageType};
     use matrix_sdk_ui::timeline::{MsgLikeKind, TimelineItemContent};
 
     let Some(ev) = item.as_event() else {
-        return false;
+        return 0;
     };
     let TimelineItemContent::MsgLike(msg_like) = ev.content() else {
-        return false;
+        return 0;
     };
     let MsgLikeKind::Message(message) = &msg_like.kind else {
-        return false;
+        return 0;
     };
-    matches!(
-        message.msgtype(),
-        MessageType::Image(_) | MessageType::Video(_)
-    )
+    match message.msgtype() {
+        MessageType::Image(_) | MessageType::Video(_) => 1,
+        MessageType::Gallery(g) => g
+            .itemtypes
+            .iter()
+            .filter(|i| matches!(i, GalleryItemType::Image(_) | GalleryItemType::Video(_)))
+            .count() as u64,
+        _ => 0,
+    }
 }
 
 /// Process one VectorDiff, mutating `visible`/`visible_ids` in place and
@@ -1692,8 +1692,8 @@ impl ClientFfi {
                         .items()
                         .await
                         .iter()
-                        .filter(|item| timeline_item_is_media(item))
-                        .count() as u64;
+                        .map(timeline_item_media_count)
+                        .sum::<u64>();
                     deliver(true, reached_start, media_count, "");
                 }
                 Ok(None) => deliver(false, false, 0, "shutdown in progress"),

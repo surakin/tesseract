@@ -74,6 +74,12 @@ public:
         image_provider_ = std::move(p);
     }
 
+    // Rows whose pictures must not be requested or drawn (MSC4278).
+    void set_row_hidden_predicate(std::function<bool(const MessageRowData&)> p)
+    {
+        row_hidden_ = std::move(p);
+    }
+
     bool has_provider() const
     {
         return static_cast<bool>(provider_);
@@ -151,6 +157,13 @@ private:
 
     PreviewProvider provider_;
     ImageProvider image_provider_;
+    std::function<bool(const MessageRowData&)> row_hidden_;
+    // Whether the row being measured or painted is hidden.
+    mutable bool images_hidden_ = false;
+    const tk::Image* card_image_(const std::string& key) const
+    {
+        return images_hidden_ ? nullptr : image_provider_(key);
+    }
     mutable std::vector<PreviewCardHit> card_geom_;
 };
 

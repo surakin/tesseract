@@ -1599,6 +1599,18 @@ bool ShellBase::switch_active_account_impl_(const std::string& user_id)
     // replaced.
     show_connected_status_();
 
+    // MSC4278: the config and per-room choices are per account.
+    room_preview_overrides_.clear();
+    room_preview_override_in_flight_.clear();
+    pending_preview_overrides_.clear();
+    revealed_events_.clear();
+    if (client_)
+    {
+        media_preview_config_pending_ = true;
+        media_preview_min_request_ = next_request_id_;
+        client_->media_preview_config_async(next_request_id_++);
+    }
+
     return true;
 }
 

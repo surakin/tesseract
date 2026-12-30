@@ -83,6 +83,7 @@ std::vector<const UrlPreviewData*> UrlPreviewCardDisplay::cards_for(const Messag
 float UrlPreviewCardDisplay::stack_height(const MessageRowData& row, tk::CanvasFactory& factory,
                                           float col_w) const
 {
+    images_hidden_ = row_hidden_ && row_hidden_(row);
     auto cards = cards_for(row);
     if (cards.empty())
     {
@@ -122,6 +123,7 @@ float UrlPreviewCardDisplay::stack_width(const MessageRowData& row, float col_w)
 void UrlPreviewCardDisplay::paint_cards(const MessageRowData& row, tk::PaintCtx& ctx, float x,
                                         float y, float col_w)
 {
+    images_hidden_ = row_hidden_ && row_hidden_(row);
     float cy = y;
     for (const auto* p : cards_for(row))
     {
@@ -151,7 +153,7 @@ float UrlPreviewCardDisplay::paint_one_legacy_(const std::string& target_url,
     const std::string img_key = p.image_source ? p.image_source->fetch_token() : std::string{};
     if (!img_key.empty() && image_provider_)
     {
-        const tk::Image* img = image_provider_(img_key);
+        const tk::Image* img = card_image_(img_key);
         float tx = x + kPreviewCardPad;
         float ty = y + (kUrlPreviewCardH - kPreviewThumbSide) * 0.5f;
         tk::Rect thumb{tx, ty, kPreviewThumbSide, kPreviewThumbSide};
@@ -283,7 +285,7 @@ tk::Size UrlPreviewCardDisplay::bundled_card_size_(const UrlPreviewData& p,
     const bool has_image = !img_key.empty() && image_provider_;
     if (has_image)
     {
-        const tk::Image* img = image_provider_(img_key);
+        const tk::Image* img = card_image_(img_key);
         tk::Size fitted =
             img ? fit_media(static_cast<float>(img->width()), static_cast<float>(img->height()),
                             max_w, kBundledImageMaxH)
@@ -330,7 +332,7 @@ float UrlPreviewCardDisplay::paint_one_bundled_(const std::string& target_url,
     const std::string img_key = p.image_source ? p.image_source->fetch_token() : std::string{};
     if (!img_key.empty() && image_provider_)
     {
-        const tk::Image* img = image_provider_(img_key);
+        const tk::Image* img = card_image_(img_key);
         tk::Size fitted =
             img ? fit_media(static_cast<float>(img->width()), static_cast<float>(img->height()),
                             max_w, kBundledImageMaxH)

@@ -7808,6 +7808,12 @@ msgstr "{0} ist mit diesem Anruf verbunden, aber ihm im Raum nicht beigetreten. 
 msgid "Stay"
 msgstr "Bleiben"
 
+msgid "Show all"
+msgstr "Alle anzeigen"
+
+msgid "Click to show"
+msgstr "Zum Anzeigen klicken"
+
 msgid "Save sticker?"
 msgstr "Sticker speichern?"
 

@@ -762,6 +762,24 @@ public:
     MediaSavePathPicker save_picker_;
     // Set while open_media_externally_ falls back to the in-app viewer.
     bool force_in_app_viewer_ = false;
+    // A downloaded attachment: in memory, or for one too large for that, in a
+    // private staging file (see new_open_media_path).
+    struct FetchedSource
+    {
+        std::vector<std::uint8_t> bytes;
+        std::filesystem::path file;
+        bool empty() const
+        {
+            return bytes.empty() && file.empty();
+        }
+    };
+    // Fetches a whole file for saving or opening: the normal one-shot fetch,
+    // then, when that yields nothing (it gives up above its 64 MiB cap), the
+    // streaming one. `on_ready` runs on the UI thread, with nothing on failure,
+    // and must not rely on the pane still existing.
+    static void fetch_whole_source_(ShellBase* shell, std::shared_ptr<AccountSession> session,
+                                    const std::string& src,
+                                    std::function<void(FetchedSource)> on_ready);
     // Fetch source_json bytes and hand them to on_ready.
     void fetch_source_bytes_(const std::string& src,
                              std::function<void(std::vector<std::uint8_t>)> on_ready);

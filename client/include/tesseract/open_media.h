@@ -12,6 +12,11 @@ namespace tesseract
 /// `<cache_dir()>/open-media`. Not created by this call.
 std::filesystem::path open_media_dir();
 
+/// A fresh path `<open_media_dir()>/<random>/<filename>` in a new private
+/// directory, for a caller that writes the file itself. `filename` is checked
+/// and fitted as for write_open_media_file.
+std::optional<std::filesystem::path> new_open_media_path(const std::string& filename);
+
 /// Writes `bytes` to `<open_media_dir()>/<random>/<filename>` (a fresh
 /// subdirectory per call so the sender's exact file name survives without
 /// collisions) and returns the path. The directories are created 0700 and the

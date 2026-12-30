@@ -8296,6 +8296,12 @@ msgstr "[{0} îš çöññéçtéd tö thîš çàll bût hàšñ't jöîñéd �
 msgid "Stay"
 msgstr "[Štàý]"
 
+msgid "Show all"
+msgstr "[Šhöw àll]"
+
+msgid "Click to show"
+msgstr "[Çlîçk tö šhöw]"
+
 msgid "Save sticker?"
 msgstr "[Šàvé šţîckér?]"
 

@@ -729,6 +729,11 @@ void ShellBase::handle_notification_ui_(std::string user_id, std::string room_id
         return;
     }
     apply_notification_redaction_(sender, room_name, body, avatar_bytes, image_bytes);
+    // MSC4278: no unsolicited picture where previews are off.
+    if (!media_allowed_(room_id, /*is_own=*/false))
+    {
+        image_bytes.clear();
+    }
 
     const bool focused = is_main_window_focused_();
     // Already watching this exact room: say nothing.

@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS room_media (
     PRIMARY KEY (room_id, event_id)
 );
 CREATE INDEX IF NOT EXISTS idx_room_media_room_ts ON room_media (room_id, ts_ms);
-CREATE TABLE IF NOT EXISTS room_media_seeded (
+-- v2: rooms seeded before galleries were indexed are seeded again.
+CREATE TABLE IF NOT EXISTS room_media_seeded_v2 (
     room_id        TEXT    NOT NULL PRIMARY KEY,
     seeded_at_secs INTEGER NOT NULL
 );";
@@ -152,7 +153,8 @@ pub(crate) fn upsert_many(conn: &mut Connection, room_id: &str, rows: &[RoomMedi
 
 pub(crate) fn delete_event(conn: &Connection, room_id: &str, event_id: &str) {
     let _ = conn.execute(
-        "DELETE FROM room_media WHERE room_id = ?1 AND event_id = ?2",
+        "DELETE FROM room_media WHERE room_id = ?1 \
+         AND (event_id = ?2 OR substr(event_id, 1, length(?2) + 1) = ?2 || '#')",
         params![room_id, event_id],
     );
 }
@@ -221,7 +223,7 @@ pub(crate) fn count_for_room(conn: &Connection, room_id: &str) -> i64 {
 
 pub(crate) fn is_seeded(conn: &Connection, room_id: &str) -> bool {
     conn.query_row(
-        "SELECT 1 FROM room_media_seeded WHERE room_id = ?1",
+        "SELECT 1 FROM room_media_seeded_v2 WHERE room_id = ?1",
         params![room_id],
         |_| Ok(()),
     )
@@ -230,13 +232,62 @@ pub(crate) fn is_seeded(conn: &Connection, room_id: &str) -> bool {
 
 pub(crate) fn mark_seeded(conn: &Connection, room_id: &str) {
     let _ = conn.execute(
-        "INSERT OR REPLACE INTO room_media_seeded (room_id, seeded_at_secs) \
+        "INSERT OR REPLACE INTO room_media_seeded_v2 (room_id, seeded_at_secs) \
          VALUES (?1, strftime('%s','now'))",
         params![room_id],
     );
 }
 
 // ── conversion from the already-converted FFI event (incremental path) ────────
+
+/// One row per image/video `ev` carries: one for a plain media message, one
+/// per such item of a gallery (MSC4274), keyed `event_id#NNN`.
+pub(crate) fn rows_from_ffi(ev: &crate::ffi::TimelineEvent) -> Vec<RoomMediaRow> {
+    if ev.msg_type != "m.gallery" {
+        return row_from_ffi(ev).into_iter().collect();
+    }
+    let base = RoomMediaRow {
+        event_id: ev.event_id.clone(),
+        ts_ms: ev.timestamp as i64,
+        sender: ev.sender.clone(),
+        sender_name: ev.sender_name.clone(),
+        sender_avatar_mxc: ev.sender_avatar_url.clone(),
+        ..Default::default()
+    };
+    gallery_rows(&base, &ev.gallery_items)
+}
+
+/// `base` carries what every item of the gallery event shares.
+fn gallery_rows(base: &RoomMediaRow, items: &[crate::ffi::GalleryItemFfi]) -> Vec<RoomMediaRow> {
+    items
+        .iter()
+        .enumerate()
+        .filter_map(|(i, item)| {
+            let kind = match item.itemtype.as_str() {
+                "m.image" => KIND_IMAGE,
+                "m.video" => KIND_VIDEO,
+                _ => return None,
+            };
+            Some(RoomMediaRow {
+                event_id: format!("{}#{i:03}", base.event_id),
+                kind,
+                src_mxc: item.source_url.clone(),
+                src_encrypted: !item.source_encrypted_json.is_empty(),
+                src_json: item.source_encrypted_json.clone(),
+                thumb_mxc: item.thumbnail_url.clone(),
+                thumb_encrypted: !item.thumbnail_encrypted_json.is_empty(),
+                thumb_json: item.thumbnail_encrypted_json.clone(),
+                media_w: item.width as i64,
+                media_h: item.height as i64,
+                blurhash: item.blurhash.clone(),
+                duration_ms: item.duration_ms as i64,
+                video_mime: item.mime.clone(),
+                image_animated: item.animated,
+                ..base.clone()
+            })
+        })
+        .collect()
+}
 
 /// `Some` iff `ev` is an `m.image` / `m.video` message. Field mapping mirrors
 /// `timeline_convert.rs`'s per-msgtype arms.
@@ -301,136 +352,146 @@ mod live {
     use matrix_sdk_base::event_cache::store::EventCacheStoreLockState;
     use std::collections::HashMap;
 
-    use super::super::timeline_convert::{split_source, split_source_opt};
+    use super::super::timeline_convert::{
+        gallery_item_ffi_from_type, split_source, split_source_opt,
+    };
     use crate::client::ClientFfi;
 
     /// Convert one raw persisted event (from `EventCacheStore::get_room_events`)
-    /// into a row. `sender_name` / avatar are left blank here — the caller fills
+    /// into rows. `sender_name` / avatar are left blank here — the caller fills
     /// them from the room's member cache, and the incremental path refreshes
     /// them whenever the event next flows through a timeline diff.
-    pub(crate) fn row_from_raw(
+    pub(crate) fn rows_from_raw(
         raw: &matrix_sdk::ruma::serde::Raw<AnySyncTimelineEvent>,
-    ) -> Option<RoomMediaRow> {
-        let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(ev)) =
-            raw.deserialize().ok()?
-        else {
-            return None;
-        };
-        let orig = ev.as_original()?;
-        // An edit (`m.replace`) event is a distinct `m.room.message` whose
-        // top-level msgtype is only a fallback; matrix-sdk-ui folds it into
-        // the original for the live path, so the seed must skip it too rather
-        // than index a bogus row keyed by the edit's own event id.
-        if matches!(
-            orig.content.relates_to,
-            Some(matrix_sdk::ruma::events::room::message::Relation::Replacement(_))
-        ) {
-            return None;
-        }
-        let event_id = orig.event_id.to_string();
-        let ts_ms: i64 = u64::from(orig.origin_server_ts.get()) as i64;
-        let sender = orig.sender.to_string();
+    ) -> Vec<RoomMediaRow> {
+        let parse = || -> Option<Vec<RoomMediaRow>> {
+            let AnySyncTimelineEvent::MessageLike(AnySyncMessageLikeEvent::RoomMessage(ev)) =
+                raw.deserialize().ok()?
+            else {
+                return None;
+            };
+            let orig = ev.as_original()?;
+            // An edit (`m.replace`) event is a distinct `m.room.message` whose
+            // top-level msgtype is only a fallback; matrix-sdk-ui folds it into
+            // the original for the live path, so the seed must skip it too rather
+            // than index a bogus row keyed by the edit's own event id.
+            if matches!(
+                orig.content.relates_to,
+                Some(matrix_sdk::ruma::events::room::message::Relation::Replacement(_))
+            ) {
+                return None;
+            }
+            let event_id = orig.event_id.to_string();
+            let ts_ms: i64 = u64::from(orig.origin_server_ts.get()) as i64;
+            let sender = orig.sender.to_string();
 
-        let mau = |key: &str| -> bool {
-            serde_json::from_str::<serde_json::Value>(raw.json().get())
-                .ok()
-                .and_then(|v| v.pointer(&format!("/content/info/{key}"))?.as_bool())
-                .unwrap_or(false)
-        };
+            let mau = |key: &str| -> bool {
+                serde_json::from_str::<serde_json::Value>(raw.json().get())
+                    .ok()
+                    .and_then(|v| v.pointer(&format!("/content/info/{key}"))?.as_bool())
+                    .unwrap_or(false)
+            };
 
-        let mut row = RoomMediaRow {
-            event_id,
-            ts_ms,
-            sender,
-            ..Default::default()
-        };
+            let mut row = RoomMediaRow {
+                event_id,
+                ts_ms,
+                sender,
+                ..Default::default()
+            };
 
-        match &orig.content.msgtype {
-            MessageType::Image(i) => {
-                let (src_mxc, src_json) = split_source(&i.source);
-                let (thumb_mxc, thumb_json) = split_source_opt(
-                    i.info
+            match &orig.content.msgtype {
+                MessageType::Image(i) => {
+                    let (src_mxc, src_json) = split_source(&i.source);
+                    let (thumb_mxc, thumb_json) = split_source_opt(
+                        i.info
+                            .as_ref()
+                            .and_then(|info| info.thumbnail_source.as_ref()),
+                    );
+                    let (w, h) = i
+                        .info
                         .as_ref()
-                        .and_then(|info| info.thumbnail_source.as_ref()),
-                );
-                let (w, h) = i
-                    .info
-                    .as_ref()
-                    .map(|info| {
-                        (
-                            info.width.map(u64::from).unwrap_or(0) as i64,
-                            info.height.map(u64::from).unwrap_or(0) as i64,
-                        )
-                    })
-                    .unwrap_or((0, 0));
-                row.kind = KIND_IMAGE;
-                row.caption = if i.filename.is_some() {
-                    i.body.clone()
-                } else {
-                    String::new()
-                };
-                row.src_mxc = src_mxc;
-                row.src_encrypted = !src_json.is_empty();
-                row.src_json = src_json;
-                row.thumb_mxc = thumb_mxc;
-                row.thumb_encrypted = !thumb_json.is_empty();
-                row.thumb_json = thumb_json;
-                row.media_w = w;
-                row.media_h = h;
-                row.blurhash = i
-                    .info
-                    .as_ref()
-                    .and_then(|info| info.blurhash.clone())
-                    .unwrap_or_default();
-                row.image_animated = i
-                    .info
-                    .as_ref()
-                    .and_then(|info| info.is_animated)
-                    .unwrap_or(false);
+                        .map(|info| {
+                            (
+                                info.width.map(u64::from).unwrap_or(0) as i64,
+                                info.height.map(u64::from).unwrap_or(0) as i64,
+                            )
+                        })
+                        .unwrap_or((0, 0));
+                    row.kind = KIND_IMAGE;
+                    row.caption = if i.filename.is_some() {
+                        i.body.clone()
+                    } else {
+                        String::new()
+                    };
+                    row.src_mxc = src_mxc;
+                    row.src_encrypted = !src_json.is_empty();
+                    row.src_json = src_json;
+                    row.thumb_mxc = thumb_mxc;
+                    row.thumb_encrypted = !thumb_json.is_empty();
+                    row.thumb_json = thumb_json;
+                    row.media_w = w;
+                    row.media_h = h;
+                    row.blurhash = i
+                        .info
+                        .as_ref()
+                        .and_then(|info| info.blurhash.clone())
+                        .unwrap_or_default();
+                    row.image_animated = i
+                        .info
+                        .as_ref()
+                        .and_then(|info| info.is_animated)
+                        .unwrap_or(false);
+                }
+                MessageType::Video(v) => {
+                    let (src_mxc, src_json) = split_source(&v.source);
+                    let (w, h, dur_ms, mime, thumb_mxc, thumb_json) = v
+                        .info
+                        .as_ref()
+                        .map(|info| {
+                            let (tu, te) = split_source_opt(info.thumbnail_source.as_ref());
+                            (
+                                info.width.map(u64::from).unwrap_or(0) as i64,
+                                info.height.map(u64::from).unwrap_or(0) as i64,
+                                info.duration.map(|d| d.as_millis() as i64).unwrap_or(0),
+                                info.mimetype.clone().unwrap_or_default(),
+                                tu,
+                                te,
+                            )
+                        })
+                        .unwrap_or_default();
+                    let gif = mau("fi.mau.gif");
+                    row.kind = KIND_VIDEO;
+                    row.src_mxc = src_mxc;
+                    row.src_encrypted = !src_json.is_empty();
+                    row.src_json = src_json;
+                    row.thumb_mxc = thumb_mxc;
+                    row.thumb_encrypted = !thumb_json.is_empty();
+                    row.thumb_json = thumb_json;
+                    row.media_w = w;
+                    row.media_h = h;
+                    row.duration_ms = dur_ms;
+                    row.video_mime = mime;
+                    row.video_gif = gif;
+                    row.video_autoplay = mau("fi.mau.autoplay") || gif;
+                    row.video_loop = mau("fi.mau.loop") || gif;
+                    row.video_no_audio = mau("fi.mau.no_audio") || gif;
+                    row.video_hide_controls = mau("fi.mau.hide_controls") || gif;
+                    row.blurhash = v
+                        .info
+                        .as_ref()
+                        .and_then(|info| info.blurhash.clone())
+                        .unwrap_or_default();
+                }
+                MessageType::Gallery(g) => {
+                    let items: Vec<_> =
+                        g.itemtypes.iter().map(gallery_item_ffi_from_type).collect();
+                    return Some(gallery_rows(&row, &items));
+                }
+                _ => return None,
             }
-            MessageType::Video(v) => {
-                let (src_mxc, src_json) = split_source(&v.source);
-                let (w, h, dur_ms, mime, thumb_mxc, thumb_json) = v
-                    .info
-                    .as_ref()
-                    .map(|info| {
-                        let (tu, te) = split_source_opt(info.thumbnail_source.as_ref());
-                        (
-                            info.width.map(u64::from).unwrap_or(0) as i64,
-                            info.height.map(u64::from).unwrap_or(0) as i64,
-                            info.duration.map(|d| d.as_millis() as i64).unwrap_or(0),
-                            info.mimetype.clone().unwrap_or_default(),
-                            tu,
-                            te,
-                        )
-                    })
-                    .unwrap_or_default();
-                let gif = mau("fi.mau.gif");
-                row.kind = KIND_VIDEO;
-                row.src_mxc = src_mxc;
-                row.src_encrypted = !src_json.is_empty();
-                row.src_json = src_json;
-                row.thumb_mxc = thumb_mxc;
-                row.thumb_encrypted = !thumb_json.is_empty();
-                row.thumb_json = thumb_json;
-                row.media_w = w;
-                row.media_h = h;
-                row.duration_ms = dur_ms;
-                row.video_mime = mime;
-                row.video_gif = gif;
-                row.video_autoplay = mau("fi.mau.autoplay") || gif;
-                row.video_loop = mau("fi.mau.loop") || gif;
-                row.video_no_audio = mau("fi.mau.no_audio") || gif;
-                row.video_hide_controls = mau("fi.mau.hide_controls") || gif;
-                row.blurhash = v
-                    .info
-                    .as_ref()
-                    .and_then(|info| info.blurhash.clone())
-                    .unwrap_or_default();
-            }
-            _ => return None,
-        }
-        Some(row)
+            Some(vec![row])
+        };
+        parse().unwrap_or_default()
     }
 
     pub(crate) fn to_ffi(row: &RoomMediaRow) -> crate::ffi::MediaIndexRowFfi {
@@ -475,8 +536,15 @@ mod live {
         pub(crate) fn note_event(&self, ev: &crate::ffi::TimelineEvent) {
             let guard = self.db.lock();
             let Some(conn) = guard.as_ref() else { return };
-            if let Some(row) = row_from_ffi(ev) {
-                upsert(conn, &ev.room_id, &row);
+            let rows = rows_from_ffi(ev);
+            if !rows.is_empty() {
+                // An edit may have dropped items from a gallery.
+                if ev.msg_type == "m.gallery" {
+                    delete_event(conn, &ev.room_id, &ev.event_id);
+                }
+                for row in &rows {
+                    upsert(conn, &ev.room_id, row);
+                }
             } else if !ev.event_id.is_empty()
                 && (ev.msg_type == "m.redacted" || ev.msg_type == "m.utd")
             {
@@ -526,9 +594,7 @@ mod live {
 
         let mut rows: Vec<RoomMediaRow> = Vec::new();
         for ev in &events {
-            if let Some(row) = row_from_raw(ev.raw()) {
-                rows.push(row);
-            }
+            rows.extend(rows_from_raw(ev.raw()));
         }
 
         // Resolve each distinct sender's display name / avatar once from the
@@ -784,6 +850,50 @@ mod tests {
         assert_eq!(row.duration_ms, 4200);
         assert!(row.video_gif);
         assert!(row.thumb_mxc.is_empty());
+    }
+
+    #[test]
+    fn a_gallery_is_indexed_item_by_item_and_removed_as_one() {
+        let item = |itemtype: &str, url: &str| crate::ffi::GalleryItemFfi {
+            itemtype: itemtype.into(),
+            source_url: url.into(),
+            body: "a.png".into(),
+            width: 10,
+            ..Default::default()
+        };
+        let ev = crate::ffi::TimelineEvent {
+            event_id: "$g".into(),
+            sender: "@a:x".into(),
+            timestamp: 7,
+            msg_type: "m.gallery".into(),
+            gallery_items: vec![
+                item("m.image", "mxc://x/1"),
+                item("m.file", "mxc://x/2"),
+                item("m.video", "mxc://x/3"),
+            ],
+            ..Default::default()
+        };
+        let rows = rows_from_ffi(&ev);
+        let got: Vec<_> = rows
+            .iter()
+            .map(|r| (r.event_id.as_str(), r.kind, r.src_mxc.as_str()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("$g#000", KIND_IMAGE, "mxc://x/1"),
+                ("$g#002", KIND_VIDEO, "mxc://x/3")
+            ]
+        );
+        assert_eq!((rows[0].ts_ms, rows[0].media_w), (7, 10));
+
+        let conn = db();
+        for row in &rows {
+            upsert(&conn, "!r:x", row);
+        }
+        upsert(&conn, "!r:x", &img("$gg", 1));
+        delete_event(&conn, "!r:x", "$g");
+        assert_eq!(count_for_room(&conn, "!r:x"), 1);
     }
 
     #[test]

@@ -732,6 +732,34 @@ void RoomPane::wire_room_view_()
                                         shell_->media_group_for_room_(room_id_));
             return nullptr;
         });
+    // MSC4278, for this pane's room. (The main window's shell wiring then
+    // installs its own, equivalent, pair.)
+    rv->add_message_list_setup(
+        [this](views::MessageListView& ml)
+        {
+            ml.set_media_hidden_predicate(
+                [this](const std::string& event_id, bool is_own)
+                {
+                    return shell_->media_preview_hidden_(room_id_, event_id, is_own);
+                });
+            ml.on_reveal_media = [this, list = &ml](const std::string& event_id)
+            {
+                shell_->revealed_events_.insert(event_id);
+                for (const auto& row : list->messages())
+                {
+                    if (row.event_id == event_id)
+                    {
+                        shell_->reveal_media_fetch_(row, room_id_);
+                        break;
+                    }
+                }
+                if (deps_.relayout)
+                {
+                    deps_.relayout();
+                }
+            };
+        });
+    shell_->ensure_room_preview_override_(room_id_);
     rv->add_message_list_setup(
         [this](views::MessageListView& ml)
         {
@@ -1732,6 +1760,19 @@ void RoomPane::wire_room_view_()
         rmv->on_load_older_media = [this](std::string room_id)
         {
             on_media_view_load_older_(room_id);
+        };
+        rmv->set_hidden_predicate(
+            [this](const std::string& event_id, bool is_own)
+            {
+                return shell_->media_preview_hidden_(room_id_, event_id, is_own);
+            });
+        rmv->on_reveal = [this](const std::string& event_id)
+        {
+            shell_->revealed_events_.insert(event_id);
+            if (deps_.relayout)
+            {
+                deps_.relayout();
+            }
         };
         rmv->set_image_provider(
             [this](const std::string& key) -> const tk::Image*
@@ -3512,7 +3553,8 @@ void RoomPane::on_message_inserted(std::size_t idx, views::MessageRowData row)
     // room_id_ == media_view_room_id_ itself (always true for pop-outs) and
     // self-filters to Image/Video.
     if (row.kind == views::MessageRowData::Kind::Image ||
-        row.kind == views::MessageRowData::Kind::Video)
+        row.kind == views::MessageRowData::Kind::Video ||
+        row.kind == views::MessageRowData::Kind::Gallery)
     {
         feed_gallery_live_(room_id_, row, /*prepend=*/false);
     }
@@ -3628,7 +3670,8 @@ void RoomPane::on_message_prepended(views::MessageRowData row)
     // relative to what this pane currently displays (position 0), not the
     // SDK's raw timeline, so there's no withheld tail to translate past.
     if (row.kind == views::MessageRowData::Kind::Image ||
-        row.kind == views::MessageRowData::Kind::Video)
+        row.kind == views::MessageRowData::Kind::Video ||
+        row.kind == views::MessageRowData::Kind::Gallery)
     {
         feed_gallery_live_(room_id_, row, /*prepend=*/true);
     }
@@ -3651,7 +3694,8 @@ void RoomPane::on_message_appended(views::MessageRowData row)
     // relative to what this pane currently displays, not the SDK's raw
     // timeline, so there's no withheld tail to translate past.
     if (row.kind == views::MessageRowData::Kind::Image ||
-        row.kind == views::MessageRowData::Kind::Video)
+        row.kind == views::MessageRowData::Kind::Video ||
+        row.kind == views::MessageRowData::Kind::Gallery)
     {
         feed_gallery_live_(room_id_, row, /*prepend=*/false);
     }
@@ -5036,7 +5080,8 @@ void RoomPane::feed_gallery_prepend_batch_(const std::string& event_room_id,
     for (auto& row : rows)
     {
         if (row.kind == views::MessageRowData::Kind::Image ||
-            row.kind == views::MessageRowData::Kind::Video)
+            row.kind == views::MessageRowData::Kind::Video ||
+            row.kind == views::MessageRowData::Kind::Gallery)
         {
             media_rows.push_back(std::move(row));
         }
@@ -5957,6 +6002,39 @@ bool save_bytes_to_file_(const std::string& dest, const std::vector<std::uint8_t
     }
     return true;
 }
+// Removes a staging file together with the directory made for it.
+void discard_staged(const std::filesystem::path& staged)
+{
+    std::error_code ec;
+    std::filesystem::remove_all(staged.parent_path(), ec);
+}
+
+// Copies a staged download to the chosen file, a piece at a time.
+bool copy_to_file_(const std::string& dest, const std::filesystem::path& staged)
+{
+    namespace fs = std::filesystem;
+    const fs::path target(reinterpret_cast<const char8_t*>(dest.c_str()));
+    std::ifstream in(staged, std::ios::binary);
+    if (!in)
+    {
+        return false;
+    }
+    std::ofstream f(target, std::ios::binary | std::ios::trunc);
+    if (!f)
+    {
+        return false; // never opened: leave any existing file alone
+    }
+    f << in.rdbuf();
+    f.close();
+    if (!f)
+    {
+        std::error_code ec;
+        fs::remove(target, ec);
+        return false;
+    }
+    tesseract::mark_as_downloaded(target);
+    return true;
+}
 } // namespace
 
 void RoomPane::save_source_to_file_(std::string source_json, std::string dest_path)
@@ -5969,14 +6047,23 @@ void RoomPane::save_source_to_file_(std::string source_json, std::string dest_pa
     // completion touches only the shell, which outlives the pane, so a pane closed
     // mid-download still saves and reports.
     ShellBase* shell = shell_;
-    auto req_id = shell_->begin_media_req_(
-        0,
-        [shell, dest = std::move(dest_path)](std::vector<std::uint8_t> bytes) mutable
+    fetch_whole_source_(
+        shell, session_(), source_json,
+        [shell, dest = std::move(dest_path)](FetchedSource fetched) mutable
         {
             shell->run_async_(
-                [shell, dest = std::move(dest), bytes = std::move(bytes)]() mutable
+                [shell, dest = std::move(dest), fetched = std::move(fetched)]() mutable
                 {
-                    const bool ok = !bytes.empty() && save_bytes_to_file_(dest, bytes);
+                    bool ok = false;
+                    if (!fetched.file.empty())
+                    {
+                        ok = copy_to_file_(dest, fetched.file);
+                        discard_staged(fetched.file);
+                    }
+                    else if (!fetched.bytes.empty())
+                    {
+                        ok = save_bytes_to_file_(dest, fetched.bytes);
+                    }
                     shell->post_to_ui_(
                         [shell, dest, ok]
                         {
@@ -5992,7 +6079,70 @@ void RoomPane::save_source_to_file_(std::string source_json, std::string dest_pa
                         });
                 });
         });
-    pane_client_()->fetch_source_bytes_async(req_id, source_json);
+}
+
+void RoomPane::fetch_whole_source_(ShellBase* shell, std::shared_ptr<AccountSession> session,
+                                   const std::string& src,
+                                   std::function<void(FetchedSource)> on_ready)
+{
+    if (!session || !session->client)
+    {
+        on_ready({});
+        return;
+    }
+    auto req_id =
+        shell->begin_media_req_(0,
+                                [shell, session, src, on_ready](std::vector<std::uint8_t> bytes)
+                                {
+                                    if (!bytes.empty())
+                                    {
+                                        on_ready({std::move(bytes), {}});
+                                        return;
+                                    }
+                                    // Over the one-shot cap a file can be any size: to disk as it arrives.
+                                    const auto staged = tesseract::new_open_media_path("download");
+                                    auto out = std::make_shared<std::ofstream>();
+                                    if (staged)
+                                    {
+                                        out->open(*staged, std::ios::binary | std::ios::trunc);
+                                    }
+                                    if (!out->is_open())
+                                    {
+                                        on_ready({});
+                                        return;
+                                    }
+                                    const auto fail = [out, path = *staged, on_ready]
+                                    {
+                                        out->close();
+                                        discard_staged(path);
+                                        on_ready({});
+                                    };
+                                    const auto stream_id = shell->begin_media_stream_req_(
+                                        0,
+                                        [out](std::vector<std::uint8_t>&& chunk, std::uint64_t)
+                                        {
+                                            out->write(reinterpret_cast<const char*>(chunk.data()),
+                                                       static_cast<std::streamsize>(chunk.size()));
+                                            out->flush();
+                                        },
+                                        [out, path = *staged, on_ready, fail]
+                                        {
+                                            const bool written = out->good() && out->tellp() > 0;
+                                            out->close();
+                                            if (!written || !*out)
+                                            {
+                                                fail();
+                                                return;
+                                            }
+                                            on_ready({{}, path});
+                                        },
+                                        [fail](std::uint8_t)
+                                        {
+                                            fail();
+                                        });
+                                    session->client->fetch_source_stream_async(stream_id, src);
+                                });
+    session->client->fetch_source_bytes_async(req_id, src);
 }
 
 void RoomPane::install_media_viewer_save_(MediaSavePathPicker pick)
@@ -6042,144 +6192,177 @@ void RoomPane::open_media_externally_(const views::MediaViewerItem& item)
         }
     };
 
-    fetch_source_bytes_(
-        item.source,
-        [this, item, toast](std::vector<std::uint8_t> fetched) mutable
-        {
-            if (fetched.empty())
+    fetch_whole_source_(
+        shell_, session_(), item.source,
+        guarded(
+            [this, item, toast](FetchedSource fetched) mutable
             {
-                // Failed, or over the one-shot download cap (64 MiB): previewable
-                // media falls back to the in-app viewer, which can stream it.
-                if (item.kind != views::MediaViewerItem::Kind::File && media_viewer_)
+                if (fetched.empty())
                 {
-                    force_in_app_viewer_ = true;
-                    open_media_viewer_({item}, 0);
-                    force_in_app_viewer_ = false;
-                    return;
-                }
-                toast(tk::tr("Couldn't download the file"));
-                return;
-            }
-            auto bytes = std::make_shared<std::vector<std::uint8_t>>(std::move(fetched));
-
-            const bool had_name = !item.filename.empty();
-            const std::vector<std::uint8_t> head(
-                bytes->begin(), bytes->begin() + static_cast<std::ptrdiff_t>(
-                                                     std::min<std::size_t>(bytes->size(), 8192)));
-            const auto chk = tesseract::Client::check_media_file(
-                had_name ? item.filename : std::string("attachment"), item.mime_type, head);
-
-            // Writes the temp file under `name` and hands it to the OS.
-            const std::function<void(std::string)> launch = guarded(
-                [bytes, toast](std::string name)
-                {
-                    const auto path = tesseract::write_open_media_file(name, *bytes);
-                    if (!path || !tesseract::open_local_file(*path))
+                    // Failed: previewable media falls back to the in-app viewer.
+                    if (item.kind != views::MediaViewerItem::Kind::File && media_viewer_)
                     {
-                        toast(tk::tr("Couldn't open the file"));
+                        force_in_app_viewer_ = true;
+                        open_media_viewer_({item}, 0);
+                        force_in_app_viewer_ = false;
+                        return;
                     }
-                });
-
-            // No file name from the sender: name it after what it is, so the
-            // OS has an extension to pick a viewer by.
-            const std::string open_name = had_name ? chk.safe_filename : chk.renamed_filename;
-            if (!had_name && chk.verdict == V::ExtMimeMismatch && !chk.suggested_ext.empty())
-            {
-                // The sender gave no name, so the file is named after what it is,
-                // and that name must pass the same check; anything else falls
-                // through to the prompts below.
-                const auto renamed =
-                    tesseract::Client::check_media_file(chk.renamed_filename, item.mime_type, head);
-                if (renamed.verdict == V::Ok)
-                {
-                    launch(renamed.safe_filename);
+                    toast(tk::tr("Couldn't download the file"));
                     return;
                 }
-            }
-            if (chk.verdict == V::Ok)
-            {
-                launch(open_name);
-                return;
-            }
-            if (!room_view_)
-            {
-                return;
-            }
+                auto source = std::make_shared<FetchedSource>(std::move(fetched));
 
-            views::ConfirmDialog::Options opts;
-            if (chk.verdict == V::NotMedia || (!had_name && chk.verdict == V::ExtMimeMismatch))
-            {
-                opts.title = tk::tr("Open this file?");
-                opts.body =
-                    tk::trf(tk::tr("“{0}” isn't an image, video, audio or text file ({1}). "
-                                   "Files like this can contain macros or run code in the app "
-                                   "that opens them. Only open it if you trust the sender."),
-                            {open_name, chk.effective_mime.empty() ? tk::tr("unknown type")
-                                                                   : chk.effective_mime});
-                opts.confirm_label = tk::tr("Open");
+                const bool had_name = !item.filename.empty();
+                std::vector<std::uint8_t> head;
+                if (source->file.empty())
+                {
+                    head.assign(source->bytes.begin(),
+                                source->bytes.begin() +
+                                    static_cast<std::ptrdiff_t>(
+                                        std::min<std::size_t>(source->bytes.size(), 8192)));
+                }
+                else
+                {
+                    head.resize(8192);
+                    std::ifstream in(source->file, std::ios::binary);
+                    in.read(reinterpret_cast<char*>(head.data()),
+                            static_cast<std::streamsize>(head.size()));
+                    head.resize(static_cast<std::size_t>(in.gcount()));
+                }
+                const auto chk = tesseract::Client::check_media_file(
+                    had_name ? item.filename : std::string("attachment"), item.mime_type, head);
+
+                // Puts the temp file under `name` and hands it to the OS.
+                const std::function<void(std::string)> launch = guarded(
+                    [source, toast](std::string name)
+                    {
+                        std::optional<std::filesystem::path> path;
+                        if (source->file.empty())
+                        {
+                            path = tesseract::write_open_media_file(name, source->bytes);
+                        }
+                        else if ((path = tesseract::new_open_media_path(name)))
+                        {
+                            std::error_code ec;
+                            std::filesystem::rename(source->file, *path, ec);
+                            if (ec)
+                            {
+                                path.reset();
+                            }
+                            else
+                            {
+                                discard_staged(source->file);
+                                source->file = *path;
+                                tesseract::mark_as_downloaded(*path);
+                            }
+                        }
+                        if (!path || !tesseract::open_local_file(*path))
+                        {
+                            toast(tk::tr("Couldn't open the file"));
+                        }
+                    });
+
+                // No file name from the sender: name it after what it is, so the
+                // OS has an extension to pick a viewer by.
+                const std::string open_name = had_name ? chk.safe_filename : chk.renamed_filename;
+                if (!had_name && chk.verdict == V::ExtMimeMismatch && !chk.suggested_ext.empty())
+                {
+                    // The sender gave no name, so the file is named after what it is,
+                    // and that name must pass the same check; anything else falls
+                    // through to the prompts below.
+                    const auto renamed = tesseract::Client::check_media_file(chk.renamed_filename,
+                                                                             item.mime_type, head);
+                    if (renamed.verdict == V::Ok)
+                    {
+                        launch(renamed.safe_filename);
+                        return;
+                    }
+                }
+                if (chk.verdict == V::Ok)
+                {
+                    launch(open_name);
+                    return;
+                }
+                if (!room_view_)
+                {
+                    return;
+                }
+
+                views::ConfirmDialog::Options opts;
+                if (chk.verdict == V::NotMedia || (!had_name && chk.verdict == V::ExtMimeMismatch))
+                {
+                    opts.title = tk::tr("Open this file?");
+                    opts.body =
+                        tk::trf(tk::tr("“{0}” isn't an image, video, audio or text file ({1}). "
+                                       "Files like this can contain macros or run code in the app "
+                                       "that opens them. Only open it if you trust the sender."),
+                                {open_name, chk.effective_mime.empty() ? tk::tr("unknown type")
+                                                                       : chk.effective_mime});
+                    opts.confirm_label = tk::tr("Open");
+                    opts.destructive = true;
+                    room_view_->request_confirm(std::move(opts),
+                                                [launch, name = open_name]()
+                                                {
+                                                    launch(name);
+                                                });
+                    return;
+                }
+                if (chk.verdict == V::Executable)
+                {
+                    opts.title = tk::tr("Can't open this file");
+                    opts.body = tk::trf(tk::tr("“{0}” can run programs on your computer, so "
+                                               "Tesseract won't open it. You can save it instead."),
+                                        {chk.safe_filename});
+                    opts.confirm_label = tk::tr("Save as…");
+                    room_view_->request_confirm(std::move(opts), guarded(
+                                                                     [this, item]()
+                                                                     {
+                                                                         prompt_save_(item);
+                                                                     }));
+                    return;
+                }
+
+                opts.title = chk.verdict == V::ContentMismatch
+                                 ? tk::tr("File contents don't match")
+                                 : tk::tr("File type doesn't match its name");
+                std::string body =
+                    chk.verdict == V::ContentMismatch
+                        ? tk::trf(tk::tr("“{0}” doesn't look like what it claims to be."),
+                                  {chk.safe_filename})
+                        : tk::trf(tk::tr("“{0}” has a file extension that doesn't "
+                                         "match its type."),
+                                  {chk.safe_filename});
+                body += "\n\n";
+                if (!chk.sniffed_mime.empty())
+                {
+                    body += tk::trf(tk::tr("Detected from its contents: {0}"), {chk.sniffed_mime}) +
+                            "\n";
+                }
+                body +=
+                    tk::trf(tk::tr("Declared by the sender: {0}"),
+                            {chk.declared_mime.empty() ? tk::tr("unknown") : chk.declared_mime}) +
+                    "\n";
+                body += tk::trf(tk::tr("File name extension: {0}"),
+                                {chk.ext.empty() ? tk::tr("none") : "." + chk.ext});
+                body += "\n\n" + tk::tr("Only open it if you trust the sender.");
+                opts.body = std::move(body);
+                opts.confirm_label = tk::tr("Open anyway");
                 opts.destructive = true;
+                if (!chk.suggested_ext.empty() && chk.suggested_ext != chk.ext)
+                {
+                    opts.secondary_label =
+                        tk::trf(tk::tr("Rename to .{0} and open"), {chk.suggested_ext});
+                    opts.on_secondary = [launch, name = chk.renamed_filename]()
+                    {
+                        launch(name);
+                    };
+                }
                 room_view_->request_confirm(std::move(opts),
-                                            [launch, name = open_name]()
+                                            [launch, name = chk.safe_filename]()
                                             {
                                                 launch(name);
                                             });
-                return;
-            }
-            if (chk.verdict == V::Executable)
-            {
-                opts.title = tk::tr("Can't open this file");
-                opts.body = tk::trf(tk::tr("“{0}” can run programs on your computer, so "
-                                           "Tesseract won't open it. You can save it instead."),
-                                    {chk.safe_filename});
-                opts.confirm_label = tk::tr("Save as…");
-                room_view_->request_confirm(std::move(opts), guarded(
-                                                                 [this, item]()
-                                                                 {
-                                                                     prompt_save_(item);
-                                                                 }));
-                return;
-            }
-
-            opts.title = chk.verdict == V::ContentMismatch
-                             ? tk::tr("File contents don't match")
-                             : tk::tr("File type doesn't match its name");
-            std::string body =
-                chk.verdict == V::ContentMismatch
-                    ? tk::trf(tk::tr("“{0}” doesn't look like what it claims to be."),
-                              {chk.safe_filename})
-                    : tk::trf(tk::tr("“{0}” has a file extension that doesn't "
-                                     "match its type."),
-                              {chk.safe_filename});
-            body += "\n\n";
-            if (!chk.sniffed_mime.empty())
-            {
-                body +=
-                    tk::trf(tk::tr("Detected from its contents: {0}"), {chk.sniffed_mime}) + "\n";
-            }
-            body += tk::trf(tk::tr("Declared by the sender: {0}"),
-                            {chk.declared_mime.empty() ? tk::tr("unknown") : chk.declared_mime}) +
-                    "\n";
-            body += tk::trf(tk::tr("File name extension: {0}"),
-                            {chk.ext.empty() ? tk::tr("none") : "." + chk.ext});
-            body += "\n\n" + tk::tr("Only open it if you trust the sender.");
-            opts.body = std::move(body);
-            opts.confirm_label = tk::tr("Open anyway");
-            opts.destructive = true;
-            if (!chk.suggested_ext.empty() && chk.suggested_ext != chk.ext)
-            {
-                opts.secondary_label =
-                    tk::trf(tk::tr("Rename to .{0} and open"), {chk.suggested_ext});
-                opts.on_secondary = [launch, name = chk.renamed_filename]()
-                {
-                    launch(name);
-                };
-            }
-            room_view_->request_confirm(std::move(opts),
-                                        [launch, name = chk.safe_filename]()
-                                        {
-                                            launch(name);
-                                        });
-        });
+            }));
 }
 
 void RoomPane::fetch_source_bytes_(const std::string& src,

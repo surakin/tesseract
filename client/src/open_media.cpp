@@ -156,8 +156,7 @@ bool is_inside(const fs::path& root, const fs::path& candidate)
 
 } // namespace
 
-std::optional<fs::path> write_open_media_file(const std::string& filename,
-                                              const std::vector<std::uint8_t>& bytes)
+std::optional<fs::path> new_open_media_path(const std::string& filename)
 {
     if (filename.empty() || filename == "." || filename == ".." ||
         filename.find_first_of("/\\:") != std::string::npos) // ':' = NTFS stream
@@ -201,6 +200,19 @@ std::optional<fs::path> write_open_media_file(const std::string& filename,
     {
         return std::nullopt;
     }
+
+    return file;
+}
+
+std::optional<fs::path> write_open_media_file(const std::string& filename,
+                                              const std::vector<std::uint8_t>& bytes)
+{
+    const auto path = new_open_media_path(filename);
+    if (!path)
+    {
+        return std::nullopt;
+    }
+    const fs::path& file = *path;
 
 #if defined(_WIN32)
     std::ofstream f(file, std::ios::binary | std::ios::trunc);

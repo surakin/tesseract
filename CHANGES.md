@@ -18,6 +18,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(calls): unencrypted media is ignored in encrypted calls, and uninvited participants are flagged. ctest, cargo test, CI build
 - fix(security): nothing is uploaded unencrypted, or previewed by the server, while encryption is unknown. ctest, cargo test, CI build
 - fix(privacy): sign-out, cache clearing and search opt-out now remove the cached content they should. ctest, cargo test, CI build
+- fix(privacy): media-preview settings are honoured everywhere, per account. ctest, cargo test, CI build
 - fix(privacy): account data and search indexes are now readable only by you. ctest, cargo test, CI build
 - fix(security): crafted messages, images and files can no longer crash the app or exhaust memory. ctest, cargo test, CI build
 - fix(notifications): other programs can no longer redirect Linux push notifications. ctest, cargo test, CI build
@@ -37,6 +38,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(rooms): room settings, pins, spaces and room ordering save and update reliably. ctest, cargo test, CI build
 - fix(rooms): failed actions such as ban, decline, sticker or unpin are now reported. ctest, cargo test, CI build
 - fix(export): history export includes threads and images, and resumes without losing messages. ctest, cargo test, CI build
+- fix(media): downloads retry, galleries scroll correctly and playback controls keep their state. ctest, cargo test, CI build
 - fix(packs): sticker and emoji pack edits no longer undo or empty each other. ctest, cargo test, CI build
 - fix(composer): /gif, slash commands, shortcodes and mentions no longer mangle or misdirect text. ctest, cargo test, CI build
 - fix(presence): a status message set in another client is no longer erased. ctest, cargo test, CI build

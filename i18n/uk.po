@@ -8410,6 +8410,12 @@ msgstr "{0} під’єднано до цього дзвінка, але не п
 msgid "Stay"
 msgstr "Залишитися"
 
+msgid "Show all"
+msgstr "Показати все"
+
+msgid "Click to show"
+msgstr "Натисніть, щоб показати"
+
 msgid "Save sticker?"
 msgstr "Зберегти стікер?"
 
