@@ -338,6 +338,8 @@ mod guarded_clients_tests {
 
     #[test]
     fn one_client_is_kept_per_timeout() {
+        // Another test changes the proxy mode, which the cache is keyed on.
+        let _proxy = crate::net_proxy::TEST_LOCK.lock();
         let clients = GuardedClients::default();
         for secs in [10, 10, 60, 10] {
             assert!(clients.get(Duration::from_secs(secs)).is_some());

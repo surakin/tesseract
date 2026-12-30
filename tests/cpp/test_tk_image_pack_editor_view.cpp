@@ -945,3 +945,31 @@ TEST_CASE("ImagePackEditorView: a pack whose images never loaded is not written"
 
     CHECK(v.build_result().packs.empty());
 }
+
+TEST_CASE("ImagePackEditorView: a new image's shortcode field is scrolled into view",
+          "[image_pack][view]")
+{
+    TkImagePackEditorStage st;
+    StubHost host;
+    auto v_owner = tk::create_root_widget<ImagePackEditorView>(&host);
+    ImagePackEditorView& v = *v_owner;
+    v.open("!room:example.org");
+    v.set_field_permissions(true);
+    v.set_available_packs({make_pack("p1", "Emotes", "!room:example.org")});
+    std::vector<tesseract::ImagePackImage> many;
+    for (int i = 0; i < 60; ++i)
+    {
+        many.push_back(make_image("p1", "e" + std::to_string(i), "mxc://x/" + std::to_string(i)));
+    }
+    v.set_pack_images("p1", std::move(many));
+    const tk::Rect bounds{0.0f, 0.0f, 800.0f, 600.0f};
+    st.run(v, bounds);
+
+    v.add_pending_image_to_active({1, 2, 3}, "image/png");
+    st.run(v, bounds);
+
+    const tk::Rect field = v.shortcode_edit_rect();
+    REQUIRE_FALSE(field.empty());
+    CHECK(field.y >= kListTop);
+    CHECK(field.y + field.h <= bounds.h);
+}

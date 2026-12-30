@@ -271,3 +271,22 @@ TEST_CASE("Audio card paint, play/pause toggle and linear scrub", "[media][audio
     f.c.retry_pending_voice_play();
     CHECK(f.c.playing_event_id() == "$c");
 }
+
+TEST_CASE("scrubbing a clip drops the play still waiting for another", "[media][voice][cards]")
+{
+    TmcCardsFixture f;
+    auto row = tmc_row("$v", MessageRowData::Kind::Voice, 10000);
+    auto pc = f.pc();
+    f.c.paint_voice_card(row, pc, {10, 10, 300, 48}, f.icon);
+    const auto* g = f.c.voice_geom_at("$v");
+    REQUIRE(g != nullptr);
+
+    f.bytes.clear(); // still downloading: the click arms a pending play
+    f.c.handle_voice_play_click(tmc_row("$other", MessageRowData::Kind::Voice, 5000));
+    REQUIRE(f.c.has_pending_play());
+
+    f.bytes = {1};
+    f.c.handle_voice_scrub_at(row, g->waveform_strip.x + 5);
+    REQUIRE(f.c.playing_event_id() == "$v");
+    CHECK_FALSE(f.c.has_pending_play());
+}

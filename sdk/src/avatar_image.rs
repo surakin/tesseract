@@ -241,6 +241,24 @@ mod tests {
     use super::*;
     use image::{codecs::gif::GifEncoder, Delay, Frame, Rgba};
 
+    #[test]
+    fn a_still_image_over_the_allocation_cap_is_refused_before_decoding() {
+        // Within the dimension cap, 1 GiB decoded. Only the header is read.
+        let mut png = png_of(1, 1, 255);
+        png[16..20].copy_from_slice(&16384u32.to_be_bytes());
+        png[20..24].copy_from_slice(&16384u32.to_be_bytes());
+        let mut crc = !0u32;
+        for &b in &png[12..29] {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = (crc >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(crc & 1));
+            }
+        }
+        png[29..33].copy_from_slice(&(!crc).to_be_bytes());
+        let err = make_square_avatar(&png, 256).unwrap_err();
+        assert!(err.to_lowercase().contains("limit"), "{err}");
+    }
+
     fn png_of(w: u32, h: u32, alpha: u8) -> Vec<u8> {
         let img = RgbaImage::from_pixel(w, h, Rgba([200, 30, 30, alpha]));
         let mut out = Vec::new();

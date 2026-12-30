@@ -2702,3 +2702,21 @@ mod db_mode_tests {
         assert_eq!(cached_bridge(&conn, "!none:h", 1000000), None);
     }
 }
+
+#[cfg(test)]
+mod search_db_tests {
+    use super::open_search_db;
+
+    #[test]
+    fn deleted_rows_are_overwritten_on_the_shared_connection() {
+        let dir = std::env::temp_dir().join(format!("tess-search-db-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let conn = open_search_db(&dir).unwrap();
+        let on: i64 = conn
+            .query_row("PRAGMA secure_delete", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(on, 1);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

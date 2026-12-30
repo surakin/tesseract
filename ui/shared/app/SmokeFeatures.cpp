@@ -284,6 +284,10 @@ std::string room_mismatch(const RoomInfo& room, const nlohmann::json& expect)
         {
             m = str_check(key, want, room.last_message_body);
         }
+        else if (key == "last_message_sender_name")
+        {
+            m = str_check(key, want, room.last_message_sender_name);
+        }
         else if (key == "unread_count")
         {
             m = uint_check(key, want, room.unread_count);

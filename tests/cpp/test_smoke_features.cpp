@@ -170,3 +170,12 @@ TEST_CASE("smoke_features: manifest_features_room_id reads the top-level id")
     CHECK(manifest_features_room_id(R"({"checks":[]})").empty());
     CHECK(manifest_features_room_id("not json").empty());
 }
+
+TEST_CASE("smoke_features: room_mismatch compares the last message's sender name")
+{
+    RoomInfo room;
+    room.last_message_sender_name = "bot";
+    CHECK(room_mismatch(room, json{{"last_message_sender_name", "bot"}}) == "");
+    CHECK(room_mismatch(room, json{{"last_message_sender_name", "other"}}) ==
+          "last_message_sender_name: want other, got bot");
+}

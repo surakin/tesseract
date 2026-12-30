@@ -611,3 +611,34 @@ TEST_CASE("MediaViewerOverlay image: paint does not crash in full-screen", "[tk]
     st.run(overlay, {0, 0, 600, 400});
     SUCCEED();
 }
+
+TEST_CASE("MediaViewerOverlay image: a failed load stops asking for repaints", "[tk][imageviewer]")
+{
+    TkImageViewerStage st;
+    MediaViewerOverlay overlay;
+    bool failed = false;
+    int repaints = 0;
+    overlay.set_image_provider(
+        [](const std::string&) -> const tk::Image*
+        {
+            return nullptr;
+        });
+    overlay.set_image_failure_probe(
+        [&failed](const std::string&)
+        {
+            return failed;
+        });
+    overlay.set_repaint_requester(
+        [&repaints]
+        {
+            ++repaints;
+        });
+    open_image(overlay, "mxc://example.org/img", "", "", 320, 240);
+
+    st.run(overlay, {0, 0, 600, 400});
+    REQUIRE(repaints > 0); // the loading spinner drives itself
+    failed = true;
+    repaints = 0;
+    st.run(overlay, {0, 0, 600, 400});
+    CHECK(repaints == 0);
+}

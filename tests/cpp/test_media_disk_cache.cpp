@@ -232,6 +232,17 @@ TEST_CASE("replacing an entry does not count it twice", "[media-disk-cache]")
     CHECK(c.load(other) == payload);
 }
 
+TEST_CASE("a truncated entry is not served", "[media-disk-cache]")
+{
+    TmpDir tmp;
+    tk::MediaDiskCache c(tmp.path);
+    const auto key = tk::CacheKey::media("mxc://example.org/t");
+    c.store(key, {1, 2, 3, 4});
+    const fs::path file = only_file(tmp.path);
+    fs::resize_file(file, fs::file_size(file) - 1);
+    CHECK(c.load(key).empty());
+}
+
 TEST_CASE("load_cached_avatar finds the avatar under the key the app wrote", "[media_disk_cache]")
 {
     const auto dir = std::filesystem::temp_directory_path() / "tesseract_avatar_lookup_test";

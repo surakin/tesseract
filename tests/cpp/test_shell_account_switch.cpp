@@ -4,6 +4,7 @@
 // the small login/pending-sync helpers. All through sessionless Clients; the
 // on-disk index lives in the per-test redirected data dir.
 
+#include <tesseract/call_session.h>
 #include <thread>
 #include <future>
 #include <fstream>
@@ -44,12 +45,18 @@ struct AsShell : tesseract::test::TestShellBase
 {
     AsShell() = default;
     using TestShellBase::stop_shared_sync_on_close_;
+    using ShellBase::forget_account_;
     using ShellBase::main_app_;
     std::vector<std::string> forgotten_keys;
     void forget_stored_recovery_key_(const std::string& uid) override
     {
         forgotten_keys.push_back(uid);
     }
+    void on_account_forgotten_(const std::string& uid) override
+    {
+        forgotten.push_back(uid);
+    }
+    std::vector<std::string> forgotten;
     explicit AsShell(tesseract::AccountManager& am) : TestShellBase(am)
     {
     }
@@ -122,6 +129,7 @@ struct AsShell : tesseract::test::TestShellBase
     using ShellBase::busy_dialog_open_;
     using ShellBase::encryption_flags_pending_;
     using ShellBase::reload_clients_for_encryption_change_;
+    using ShellBase::call_session_;
     using ShellBase::active_account_;
     using ShellBase::claim_dedicated_for_active_;
     using ShellBase::client_;
@@ -1431,6 +1439,42 @@ TEST_CASE("signing out destroys the notifier on the UI thread", "[shell][account
     REQUIRE(s.account_manager_.wait_until_drained("@a:x", std::chrono::seconds(10)));
 
     CHECK(destroyed_on == std::this_thread::get_id());
+}
+
+TEST_CASE("encryption settings wait for a call in any window", "[shell][account_switch]")
+{
+    tesseract::test::SettingsGuard guard;
+    auto& st = tesseract::Settings::instance();
+    const bool was_x = st.exclude_insecure_devices;
+    tesseract::Client::set_exclude_insecure_devices(was_x);
+    tesseract::Client::set_block_sends_on_unverified_devices(st.block_sends_on_unverified_devices);
+
+    tesseract::Client call_client;
+    AsShell here;
+    AsShell there;
+    here.account_manager_.register_window(&here);
+    here.account_manager_.register_window(&there);
+    there.call_session_ =
+        std::make_unique<tesseract::CallSession>(&call_client, "!call:x", "slot", 1);
+    st.exclude_insecure_devices = !was_x;
+
+    here.reload_clients_for_encryption_change_();
+    REQUIRE(here.statuses.size() == 1);
+    CHECK(here.statuses[0].find("call ends") != std::string::npos);
+    CHECK(here.encryption_flags_pending_()); // nothing applied yet
+
+    there.call_session_.reset();
+    here.account_manager_.unregister_window(&there);
+    here.account_manager_.unregister_window(&here);
+    tesseract::Client::set_exclude_insecure_devices(was_x);
+}
+
+TEST_CASE("forgetting an account tells the shell which one", "[shell][account_switch]")
+{
+    AsShell s;
+    s.account_manager_.add_account(as_acct("@a:x"));
+    s.forget_account_("@a:x");
+    CHECK(s.forgotten == std::vector<std::string>{"@a:x"});
 }
 
 TEST_CASE("relogin: the user can remove an account whose session ended",

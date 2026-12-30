@@ -541,3 +541,24 @@ TEST_CASE("SettingsController: notifications toggle without a connector is safe"
     CHECK_NOTHROW(r.ctl->set_notifications_enabled(true));
     CHECK_NOTHROW(r.ctl->set_notifications_enabled(false));
 }
+
+TEST_CASE("SettingsController: an export prompt answered after it is gone does nothing",
+          "[settings][controller][ops]")
+{
+    ScRig r(nullptr);
+    std::function<void(std::string)> pass_cb;
+    bool asked_for_file = false;
+    r.ctl->show_passphrase_prompt = [&](std::string, std::function<void(std::string)> cb)
+    {
+        pass_cb = std::move(cb);
+    };
+    r.ctl->show_save_file_dialog = [&](std::string, std::function<void(std::string)>)
+    {
+        asked_for_file = true;
+    };
+    r.ctl->export_room_keys();
+    REQUIRE(pass_cb);
+    r.ctl.reset();
+    pass_cb("secret");
+    CHECK_FALSE(asked_for_file);
+}

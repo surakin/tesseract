@@ -212,6 +212,11 @@ class SeedRoomListTest(unittest.TestCase):
         self.assertIn("/send/", order[0])
         self.assertIn("/state/m.room.topic", order[1])
 
+    def test_the_nameless_sender_is_expected_by_localpart(self):
+        _, _, by = run_rooms()
+        expect = by["rl_nameless"]["expect"]
+        self.assertEqual(expect["last_message_sender_name"], BOT[1:].split(":", 1)[0])
+
     def test_unread_room_has_one_mention_of_the_app_user(self):
         server, _, by = run_rooms()
         room = by["rl_unread"]["room_id"]
@@ -297,6 +302,14 @@ class HistoryServer:
         return ev
 
     media = None  # {"mxc server/id": bytes}; set per test
+    media_list = None  # what the admin API lists for the app user
+    rooms = None  # {room_id: [events]} for rooms other than the main one
+
+    def in_room(self, room, sender, type="m.room.message", **content):
+        self.n += 1
+        ev = {"event_id": f"$h{self.n}", "sender": sender, "type": type, "content": content}
+        self.rooms = {**(self.rooms or {}), room: (self.rooms or {}).get(room, []) + [ev]}
+        return ev
     receipts = None  # {event_id: {"m.read": {user: {"ts": 1}}}} served in the room's /sync
     joined = None  # the app user's joined room ids
     direct = None  # the app user's m.direct content; None = no such account data
@@ -341,8 +354,14 @@ class HistoryServer:
             if token != STATE["app_token"] or room not in (self.room_state or {}):
                 raise RuntimeError(f"GET {path} -> 403: not in room")
             return self.room_state[room]
+        if path.startswith("/_synapse/admin/v1/users/") and "/media" in path:
+            if token != "admin":
+                raise RuntimeError(f"GET {path} -> 403: not an admin")
+            return {"media": self.media_list or []}
         if "/messages?" in path:
-            return {"chunk": list(reversed(self.events))}
+            room = urllib.parse.unquote(path.split("/rooms/")[1].split("/")[0])
+            events = (self.rooms or {}).get(room, self.events)
+            return {"chunk": list(reversed(events))}
         if "/relations/" in path:
             if not path.startswith("/_matrix/client/v1/"):
                 raise RuntimeError(f"GET {path} -> 404: unrecognised request")
@@ -828,6 +847,10 @@ def post_action_history(checks, drop=()):
                 body=c["body"],
                 **{"m.relates_to": {"m.in_reply_to": {"event_id": t["event_id"]}}},
             )
+        elif op == "upload" and c.get("encrypted"):
+            h.in_room(c["room_id"], APP, type="m.room.encrypted", ciphertext="x")
+            h.media_list = [{"media_id": "secret", "media_length": c["size"]}]
+            h.media = {**(h.media or {}), "localhost/secret": b"y" * c["size"]}
         elif op == "upload":
             h.add(
                 APP,
@@ -836,7 +859,7 @@ def post_action_history(checks, drop=()):
                 url="mxc://localhost/up",
                 info={"mimetype": c["mime"], "size": c["size"]},
             )
-            h.media = {"localhost/up": b"x" * c["size"]}
+            h.media = {**(h.media or {}), "localhost/up": b"x" * c["size"]}
         elif op == "dm":
             h.direct = {c["user"]: ["!dm:localhost"]}
             h.room_state = {
@@ -932,6 +955,47 @@ class WholeSeedTest(unittest.TestCase):
             h.request("GET", f"/_matrix/client/v3/rooms/{ROOM}/relations/{t['event_id']}/m.replace")
 
 
+class EncryptedUploadTest(unittest.TestCase):
+    E2EE = "!e2ee:localhost"
+
+    def setUp(self):
+        import tempfile
+
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        checks = features.seed_app_actions(ROOM, "abcd", work_dir=tmp.name, e2ee_room=self.E2EE)
+        (self.check,) = [c for c in checks if c.get("encrypted")]
+        with open(self.check["path"], "rb") as f:
+            self.plaintext = f.read()
+
+    def verify(self, stored, message_type="m.room.encrypted"):
+        h = HistoryServer([])
+        h.in_room(self.E2EE, APP, type=message_type, msgtype="m.image")
+        h.media_list = [{"media_id": "secret", "media_length": len(self.plaintext)}]
+        h.media = {"localhost/secret": stored}
+        state = dict(STATE, admin_token="admin")
+        return verify.verify_app_actions(h, state, manifest_of(self.check))
+
+    def test_ciphertext_on_the_server_passes(self):
+        self.assertEqual(self.verify(b"y" * len(self.plaintext)), "")
+
+    def test_the_plaintext_file_on_the_server_fails(self):
+        self.assertIn("unencrypted", self.verify(self.plaintext))
+
+    def test_only_the_earlier_unencrypted_upload_fails(self):
+        # The unencrypted upload has the same length, and the app has already
+        # sent an encrypted message here: neither shows this upload happened.
+        reason = self.verify(features._png_1x1())
+        self.assertIn("no encrypted copy", reason)
+
+    def test_an_unencrypted_message_fails(self):
+        reason = self.verify(b"y" * len(self.plaintext), message_type="m.room.message")
+        self.assertIn("unencrypted message", reason)
+
+    def test_it_differs_from_the_unencrypted_upload(self):
+        self.assertNotEqual(self.plaintext, features._png_1x1())
+
+
 class SeedAppActionsTest(unittest.TestCase):
     def checks(self):
         return features.seed_app_actions(ROOM, "abcd")
@@ -949,6 +1013,12 @@ class SeedAppActionsTest(unittest.TestCase):
                 data = f.read()
             self.assertEqual(data, features._png_1x1())
             self.assertEqual(up["size"], len(data))
+
+    def test_cache_is_cleared_before_a_send_and_a_room_creation(self):
+        ops = [c["op"] for c in self.checks()]
+        cleared = ops.index("clear_cache")
+        self.assertLess(cleared, ops.index("create_room"))
+        self.assertEqual(ops[cleared + 1], "send")
 
     def test_upload_and_dm_are_omitted_without_their_inputs(self):
         ops = [c["op"] for c in self.checks()]
@@ -997,7 +1067,7 @@ class SeedAppActionsTest(unittest.TestCase):
             if c["op"] == "send":
                 sent.append(c["text"])
                 continue
-            if c["op"] in ("upload", "dm", "read_receipt", "create_room"):
+            if c["op"] in ("upload", "clear_cache", "dm", "read_receipt", "create_room"):
                 continue  # act on no earlier message
             self.assertIn(c["target_body"], sent, f"{c['name']} (#{i}) has no earlier send")
 

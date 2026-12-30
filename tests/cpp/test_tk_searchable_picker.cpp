@@ -6,6 +6,7 @@
 #include "tk/widget.h"
 #include "tk_test_host.h"
 #include "tk_test_surface.h"
+#include "views/ServerPicker.h"
 
 #include <memory>
 #include <string>
@@ -412,4 +413,21 @@ TEST_CASE("SearchablePicker without a host stays a plain spacer", "[tk][searchab
     p->set_enabled(false);
     p->set_visible(false);
     CHECK(p->value() == "k-apple");
+}
+
+TEST_CASE("ServerPicker::set_servers closes an open dropdown", "[tk][searchable_picker]")
+{
+    std::unique_ptr<TestSurface> surface = TestSurface::create(400, 300);
+    PopupCapableStubHost host;
+    auto picker = create_root_widget<tesseract::views::ServerPicker>(&host);
+    LayoutCtx lc{surface->factory(), Theme::light()};
+    picker->set_servers({"one.example", "two.example", "three.example"});
+    picker->measure(lc, {300, 100});
+    picker->arrange(lc, {10, 10, 200, 28});
+    host.fields_created.at(0)->on_changed("example");
+    REQUIRE(picker->access_state().expanded);
+
+    picker->set_servers({"four.example"});
+    // Its rows index the old list: it closes.
+    CHECK_FALSE(picker->access_state().expanded);
 }

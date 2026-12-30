@@ -519,3 +519,49 @@ TEST_CASE("Toggling presence with an unchanged topic updates the line", "[room_h
     st.arrange(h, {0, 0, 800, 60});
     CHECK(h.subtitle_for_test() == "see https://example.org/x");
 }
+
+TEST_CASE("Call chosen from the overflow menu anchors to the overflow button",
+          "[room_header][overflow]")
+{
+    TkRoomHeaderStage st;
+    RoomHeader h;
+    h.set_show_threads_btn(true);
+    h.set_show_call_btn(true);
+    std::vector<tesseract::views::PopupMenu::Item> items;
+    tk::Rect menu_anchor{};
+    h.on_overflow_requested = [&](std::vector<tesseract::views::PopupMenu::Item> i, tk::Rect a)
+    {
+        items = std::move(i);
+        menu_anchor = a;
+    };
+    tk::Rect call_anchor{};
+    h.on_call_requested = [&](tk::Rect a)
+    {
+        call_anchor = a;
+    };
+
+    // Narrow until the call button itself has to collapse, then open the menu.
+    const tk::Rect bounds{0, 0, 260, 60};
+    st.arrange(h, bounds);
+    st.paint(h);
+    for (int x = static_cast<int>(bounds.w) - 4; x > 0 && items.empty(); x -= 8)
+    {
+        const tk::Point p{static_cast<float>(x), bounds.h / 2};
+        if (tk::Widget* w = h.dispatch_pointer_down(p))
+        {
+            w->on_pointer_up(w->world_to_local(p), true);
+        }
+    }
+    bool chose_call = false;
+    for (const auto& item : items)
+    {
+        if (item.label == "Call" && item.on_selected)
+        {
+            item.on_selected();
+            chose_call = true;
+        }
+    }
+    REQUIRE(chose_call);
+    CHECK(call_anchor.w > 0.0f);
+    CHECK(call_anchor.x == menu_anchor.x);
+}

@@ -1,6 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "view_test_util.h"
+
 #include "views/RoomSettingsView.h"
+#include "views/settings/RoomMediaSection.h"
 #include "tk/controls.h"
 #include "tk_test_host.h"
 #include "tk_test_surface.h"
@@ -1121,4 +1124,101 @@ TEST_CASE("RoomSettingsView: a same-room update keeps the user's edit and follow
 
     CHECK(v.name_field()->text() == "Mine");
     CHECK(v.topic_field()->text() == "Server topic");
+}
+
+namespace
+{
+tesseract::views::RoomMediaSection* find_media_section(const tk::Widget& w)
+{
+    for (const auto& child : w.children())
+    {
+        if (auto* m = dynamic_cast<tesseract::views::RoomMediaSection*>(child.get()))
+        {
+            return m;
+        }
+        if (auto* m = find_media_section(*child))
+        {
+            return m;
+        }
+    }
+    return nullptr;
+}
+} // namespace
+
+TEST_CASE("RoomSettingsView: a late media override keeps the user's choice",
+          "[room_settings][view]")
+{
+    using Mode = tesseract::MediaPreviewConfig::Mode;
+    auto v_owner = tk::create_root_widget<RoomSettingsView>(nullptr);
+    RoomSettingsView& v = *v_owner;
+    v.open(make_room_info());
+    auto* media = find_media_section(v);
+    REQUIRE(media != nullptr);
+
+    media->override_combo()->on_changed("off"); // the user picks Never
+    media->override_combo()->set_selected_value("off");
+    v.set_media_override(true, Mode::On); // the server's value arrives late
+    CHECK(media->override_combo()->selected_value() == "off");
+}
+
+namespace
+{
+// Reports its height from set_text, as the Qt and GTK areas do: only when it
+// changes, and at once.
+struct RsGrowingArea : StubTextArea
+{
+    void set_text(std::string t) override
+    {
+        text_ = std::move(t);
+        const float h =
+            20.0f * (1.0f + static_cast<float>(std::count(text_.begin(), text_.end(), '\n')));
+        if (h != last_)
+        {
+            last_ = h;
+            if (on_height_changed)
+            {
+                on_height_changed(h);
+            }
+        }
+    }
+    float last_ = 0.0f;
+};
+struct RsGrowingHost : StubHost
+{
+    std::unique_ptr<tk::NativeTextArea> make_text_area() override
+    {
+        return std::make_unique<RsGrowingArea>();
+    }
+};
+} // namespace
+
+TEST_CASE("RoomSettingsView: a multi-line topic gets a taller editor", "[room-settings]")
+{
+    auto surface = TestSurface::create(800, 900);
+    RsGrowingHost host;
+    auto view =
+        tk::create_root_widget<tesseract::views::RoomSettingsView>(static_cast<tk::Host*>(&host));
+    tesseract::RoomInfo info;
+    info.id = "!r:x";
+    const auto topic_height = [&](const std::string& topic)
+    {
+        info.topic = topic;
+        view->open(info);
+        view->set_field_permissions(true, true, true);
+        tk::LayoutCtx lc{surface->factory(), tk::Theme::light()};
+        view->measure(lc, {800, 900});
+        view->arrange(lc, {0, 0, 800, 900});
+        std::vector<tk::TextArea*> areas;
+        vt::collect<tk::TextArea>(*view, areas);
+        for (auto* a : areas)
+        {
+            if (a->text() == topic)
+            {
+                return a->bounds().h;
+            }
+        }
+        return -1.0f;
+    };
+    topic_height("short"); // the native editor now exists
+    CHECK(topic_height("one\ntwo\nthree") > 40.0f);
 }

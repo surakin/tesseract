@@ -236,3 +236,20 @@ TEST_CASE("Compose-bar reply send still routes to on_send_reply with the "
     CHECK(room_reply_body == "regular reply");
     CHECK(thread_reply_id.empty());
 }
+
+TEST_CASE("a reaction picker opened from the thread locks the thread list",
+          "[tk][view][room][thread]")
+{
+    auto view_owner = tk::create_root_widget<RoomView>(nullptr);
+    RoomView& view = *view_owner;
+    open_room_and_thread(view);
+    TkRoomViewThreadCallbacksStage st;
+    st.run(view, {0, 0, 800, 600});
+
+    auto* thread_list = view.thread_view()->message_list();
+    REQUIRE(thread_list->on_add_reaction_requested);
+    thread_list->on_add_reaction_requested("$evt:example.org", {10, 10, 24, 24});
+
+    CHECK(thread_list->hover_locked_for_test());
+    CHECK_FALSE(view.message_list()->hover_locked_for_test());
+}

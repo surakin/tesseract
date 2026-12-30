@@ -1146,3 +1146,20 @@ TEST_CASE("Settings: only a changed GIF key is saved, and empty turns it off", "
     reset_settings();
     fs::remove_all(dir);
 }
+
+TEST_CASE("Settings keep a window's maximized flag", "[settings]")
+{
+    reset_settings();
+    auto dir = make_tmp_dir("maximized");
+
+    auto& s = tesseract::Settings::instance();
+    s.main_window_geometry = {10, 20, 800, 600, 96, true, true};
+    s.save_to_disk(dir);
+    s.main_window_geometry = {};
+    s.load_from_disk(dir);
+    CHECK(s.main_window_geometry.maximized);
+    CHECK(s.main_window_geometry.w == 800);
+    s.main_window_geometry = {};
+
+    fs::remove_all(dir);
+}

@@ -501,3 +501,29 @@ TEST_CASE("message list column: toggling the setting re-measures an open list",
     st.run(v, 1600);
     CHECK(v.content_height() < at_50);
 }
+
+TEST_CASE("message list IRC layout: the sender name can be clicked", "[message_list]")
+{
+    ColumnStage st;
+    Settings::instance().message_layout = Settings::MessageLayout::Irc;
+    MessageListView v;
+    v.set_messages({long_text("$a")}, false);
+    std::string clicked;
+    v.on_sender_clicked = [&](const std::string& uid, const std::string&, const std::string&)
+    {
+        clicked = uid;
+    };
+    st.run(v, 1600);
+
+    // The name is somewhere on the first line; sweep it.
+    const tk::Rect row = v.row_world_rect(0);
+    for (float x = row.x + 4.0f; x < row.x + 400.0f && clicked.empty(); x += 8.0f)
+    {
+        const tk::Point p{x, row.y + 10.0f};
+        if (v.on_pointer_down(p))
+        {
+            v.on_pointer_up(p, true);
+        }
+    }
+    CHECK(clicked == "@alice:x");
+}

@@ -31,6 +31,10 @@ pub(crate) enum ProxyMode {
 /// and never resolves, so every connection through it fails.
 const BLOCKED_PROXY: &str = "http://proxy.invalid:9";
 
+/// Held by tests that change the proxy mode or depend on it staying put.
+#[cfg(test)]
+pub(crate) static TEST_LOCK: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
 static PROXY: RwLock<ProxyMode> = RwLock::new(ProxyMode::System);
 
 /// The proxy environment as it was before [`set_proxy`] rewrote it for a
@@ -348,6 +352,7 @@ mod tests {
 
     #[test]
     fn live_updates_setting_but_not_environment() {
+        let _proxy = super::TEST_LOCK.lock();
         let before: Vec<_> = ENV_VARS.iter().map(|v| std::env::var(v).ok()).collect();
         assert!(set_proxy_live(2, "http://u:p@h:3128"));
         assert_eq!(current(), ProxyMode::Manual("http://u:p@h:3128".into()));

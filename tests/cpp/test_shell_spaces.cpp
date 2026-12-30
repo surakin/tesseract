@@ -2,6 +2,8 @@
 // the unjoined-child summary fetch/backoff state machine, optimistic
 // add/remove of space children and server-info ingestion.
 
+#include "views/RoomView.h"
+#include "tk_test_host.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/ShellBase.h"
@@ -27,6 +29,7 @@ namespace
 
 struct SpacesShell : tesseract::test::TestShellBase
 {
+    using ShellBase::close_quick_switch_;
     ~SpacesShell() override
     {
         pool_.drain();
@@ -660,4 +663,30 @@ TEST_CASE("server info from another account is dropped", "[shell][spaces]")
     info.homeserver_url = "https://a.invalid";
     s.handle_server_info_async_ready_ui_(1, info);
     CHECK(s.server_info_.homeserver_url.empty());
+}
+
+TEST_CASE("closing the quick switcher gives focus back to the composer", "[shell][focus]")
+{
+    tesseract::Client client;
+    SpacesShell s;
+    s.client_ = &client;
+    auto surface = TestSurface::create(1000, 700);
+    StubHost host;
+    auto app = tk::create_root_widget<tesseract::views::MainAppWidget>(&host);
+    s.main_app_ = app.get();
+    host.set_root(app.get());
+
+    auto* rv = app->room_view();
+    tesseract::RoomInfo info;
+    info.id = "!r:x";
+    rv->set_room(info);
+    tk::LayoutCtx lc{surface->factory(), tk::Theme::light()};
+    app->measure(lc, {1000, 700});
+    app->arrange(lc, {0, 0, 1000, 700});
+    host.clear_focus();
+    REQUIRE(host.focused_widget() != rv->compose_bar()->text_area());
+
+    s.close_quick_switch_();
+    CHECK(host.focused_widget() == rv->compose_bar()->text_area());
+    host.set_root(nullptr);
 }

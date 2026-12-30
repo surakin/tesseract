@@ -4625,3 +4625,27 @@ TEST_CASE("login cancel: ignored once the finished sign-in is being set up",
     CHECK(s.switched.empty());
     CHECK(s.add_account_return_uid_ == "@a:x");
 }
+
+TEST_CASE("wiring: a room settings save result does not land on another room's dialog",
+          "[shell][wiring][rooms]")
+{
+    WiringHostFixture f;
+    auto* sv = f.app->space_root()->settings_view();
+    REQUIRE(sv != nullptr);
+    tesseract::RoomInfo info;
+    info.id = "!a:x";
+    info.is_space = true;
+    sv->open(info);
+    REQUIRE(sv->on_accept);
+    sv->on_accept("!a:x", {});
+
+    info.id = "!b:x";
+    sv->open(info);
+    int changes = 0;
+    sv->on_layout_changed = [&changes]
+    {
+        ++changes;
+    };
+    f.s.drain_workers();
+    CHECK(changes == 0);
+}

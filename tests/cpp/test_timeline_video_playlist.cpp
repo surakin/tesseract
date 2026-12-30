@@ -246,3 +246,19 @@ TEST_CASE("TimelineVideoPlaylist memory_bytes counts live and retired players", 
     stage.playlist.release_idle_retired(seconds{30});
     CHECK(stage.playlist.memory_bytes() == 1000);
 }
+
+TEST_CASE("a video off screen when the window came back resumes when seen", "[views][video]")
+{
+    PlaylistStage stage;
+    stage.add_playing("$a");
+    stage.playlist.pause_all();
+    stage.playlist.resume_all(
+        [](const std::string&)
+        {
+            return false;
+        });
+    REQUIRE_FALSE(stage.players[0]->playing_);
+
+    stage.playlist.touch("$a");
+    CHECK(stage.players[0]->playing_);
+}

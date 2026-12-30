@@ -312,6 +312,14 @@ def run_phases(args, cmd, root, server, state, state_path, base_env, session_roo
             secrets.token_hex(4),
             work_dir=str(root),
             bot_user=state["bot_user"],
+            e2ee_room=state["e2ee_room_id"],
+        )
+        # Lists the app user's media, to check what an encrypted upload left there.
+        _, state["admin_token"] = server.register(
+            shared_secret,
+            f"smoke-admin-{secrets.token_hex(4)}",
+            secrets.token_urlsafe(18),
+            admin=True,
         )
         state["features"] = seeded
         state_path.write_text(json.dumps(state))

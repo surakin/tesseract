@@ -1,3 +1,7 @@
+#include <tesseract/client.h>
+#include <chrono>
+#include <thread>
+#include <mutex>
 #include <catch2/catch_test_macros.hpp>
 
 #include "tk/canvas.h"
@@ -721,3 +725,44 @@ TEST_CASE("LoginView reset forgets a typed password", "[tk][view][login]")
     CHECK(cleared >= 1);
 }
 #endif
+
+TEST_CASE("LoginView: a sign-in that fails after Cancel leaves the form alone", "[tk][view][login]")
+{
+    TkLoginViewStage st;
+    StubHost host;
+    tesseract::Client client;
+    auto lv_owner = make_login_view(host);
+    LoginView& lv = *lv_owner;
+    std::mutex mutex;
+    std::vector<std::function<void()>> posted;
+    lv.set_post_to_ui(
+        [&](std::function<void()> fn)
+        {
+            std::lock_guard lock(mutex);
+            posted.push_back(std::move(fn));
+        });
+    lv.set_client(&client);
+    auto lc = st.layout_ctx();
+    lv.measure(lc, {640, 480});
+    lv.arrange(lc, {0, 0, 640, 480});
+    REQUIRE_FALSE(host.fields_created.empty());
+    host.fields_created[0]->text_ = "http://127.0.0.1:1"; // refused at once
+    lv.simulate_register_click();
+
+    const auto count = [&]
+    {
+        std::lock_guard lock(mutex);
+        return posted.size();
+    };
+    for (int i = 0; i < 1000 && count() == 0; ++i)
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    REQUIRE(count() == 1);
+
+    lv.simulate_cancel_click(); // before the posted result is delivered
+    const std::string after_cancel = lv.status_text();
+    posted[0]();
+    CHECK(lv.state() == LoginView::State::Form);
+    CHECK(lv.status_text() == after_cancel);
+}

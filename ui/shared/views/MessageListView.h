@@ -1598,6 +1598,10 @@ public:
     // When true, the hovered message is frozen (pointer move and leave no
     // longer change it) so the hover-action pill stays on the message an
     // open non-modal popup belongs to.
+    bool hover_locked_for_test() const
+    {
+        return hover_locked_;
+    }
     void set_hover_locked(bool v)
     {
         hover_locked_ = v;

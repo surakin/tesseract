@@ -3,6 +3,8 @@
 // navigation, extended-profile delivery routing, tray items and the
 // send-side presence tracker.
 
+#include "tk_test_surface.h"
+#include "views/MainAppWidget.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/ShellBase.h"
@@ -128,6 +130,8 @@ struct RlShell : tesseract::test::TestShellBase
         repaints = 0;
 
     using ShellBase::account_manager_;
+    using ShellBase::set_current_scale_;
+    using ShellBase::main_app_;
     using ShellBase::active_account_;
     using ShellBase::build_known_users_roster_;
     using ShellBase::build_tray_items_;
@@ -474,6 +478,19 @@ TEST_CASE("opening a DM with nobody creates one asynchronously and de-duplicates
     CHECK(f.s.repaints >= 1);
 }
 
+TEST_CASE("a DM reply that arrives after an account switch is dropped", "[shell][dm]")
+{
+    RlFx f;
+    auto rv = tk::create_root_widget<tesseract::views::RoomView>(nullptr);
+    f.s.room_view_ = rv.get();
+    f.s.handle_open_dm_("@new:x", "hi");
+    f.s.active_account_ = std::make_shared<tesseract::AccountSession>();
+    const auto repaints = f.s.repaints;
+    f.s.pump();
+    CHECK(f.s.dm_in_flight_user_ids_.empty());
+    CHECK(f.s.repaints == repaints); // nothing applied to the new account
+}
+
 // ── launch actions ───────────────────────────────────────────────────────────
 
 TEST_CASE("launch actions wait for the main content, then run", "[shell][launch]")
@@ -785,4 +802,53 @@ TEST_CASE("mutual rooms: resolve against rooms_, skip unknown, page and gate",
     // A reply for a request that was dropped, or an error, changes nothing.
     f.s.handle_mutual_rooms_ready_ui_(424242, R"({"joined":["!a"]})");
     CHECK(panel->common_rooms().size() == 3);
+}
+
+TEST_CASE("a scale change makes every window ask for its avatars again", "[shell][scale]")
+{
+    tesseract::test::SettingsGuard guard;
+    tesseract::AccountManager am;
+    RlShell first(am);
+    RlShell second(am);
+    am.register_window(&first);
+    am.register_window(&second);
+
+    auto surface = TestSurface::create(900, 700);
+    auto app = tk::create_root_widget<tesseract::views::MainAppWidget>(nullptr);
+    second.main_app_ = app.get();
+    auto* list = app->room_view()->message_list();
+    int asks = 0;
+    list->on_visible_avatars_changed = [&asks](const auto&)
+    {
+        ++asks;
+    };
+    tesseract::RoomInfo info;
+    info.id = "!r:x";
+    app->room_view()->set_room(info);
+    tesseract::views::MessageRowData row;
+    row.event_id = "$a";
+    row.sender = "@a:x";
+    row.sender_name = "A";
+    row.sender_avatar_url = "mxc://x/a";
+    row.body = "hello";
+    list->set_messages({row}, false);
+    const auto paint = [&]
+    {
+        tk::LayoutCtx lc{surface->factory(), tk::Theme::light()};
+        app->measure(lc, {900, 700});
+        app->arrange(lc, {0, 0, 900, 700});
+        tk::PaintCtx pc{surface->canvas(), surface->factory(), tk::Theme::light()};
+        app->paint(pc);
+    };
+    paint();
+    REQUIRE(asks == 1);
+    paint();
+    REQUIRE(asks == 1); // unchanged: not asked twice
+
+    first.set_current_scale_(2.0f);
+    paint();
+    CHECK(asks == 2);
+
+    am.unregister_window(&first);
+    am.unregister_window(&second);
 }

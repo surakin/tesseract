@@ -106,6 +106,12 @@ struct PoShell : tesseract::test::TestShellBase
     using ShellBase::in_room_search_active_rv_;
     using ShellBase::open_find_in_room_;
     using ShellBase::in_room_search_active_win_;
+    using ShellBase::handle_notification_ui_;
+    void request_notification_attention_() override
+    {
+        ++attention;
+    }
+    int attention = 0;
     PoShell() = default;
     explicit PoShell(tesseract::AccountManager& am) : TestShellBase(am)
     {
@@ -710,6 +716,25 @@ TEST_CASE("Find in room acts on the pop-out that has the focus", "[shell][popout
     w->focused = true;
     f.s.open_find_in_room_();
     CHECK(w->view->room_search_open());
+}
+
+TEST_CASE("no notification for the room a focused pop-out is showing", "[shell][popout]")
+{
+    PoFx f;
+    tesseract::Settings::instance().notifications_enabled = true;
+    f.s.open_room_in_new_window("!a:x");
+    REQUIRE(f.s.secondary_windows_.count("!a:x") == 1);
+    auto* window = static_cast<PoWindow*>(f.s.secondary_windows_.find("!a:x")->second);
+    const auto notify = [&]
+    {
+        f.s.handle_notification_ui_("@me:x", "!a:x", "Room", "Sender", "hi", false, {}, {}, "$e");
+    };
+
+    notify();
+    REQUIRE(f.s.attention == 1); // nothing focused: the user is told
+    window->focused = true;
+    notify();
+    CHECK(f.s.attention == 1);
 }
 
 TEST_CASE("a window hidden instead of closed gives up its pop-outs", "[shell][popout]")

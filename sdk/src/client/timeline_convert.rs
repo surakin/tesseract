@@ -4580,3 +4580,21 @@ mod location_event_tests {
         assert_eq!(bad.body, "here");
     }
 }
+
+#[cfg(test)]
+mod file_name_tests {
+    use super::message_type_fields;
+    use matrix_sdk::ruma::events::room::message::MessageType;
+
+    #[test]
+    fn bidi_overrides_are_stripped_from_file_names() {
+        let msg = MessageType::new(
+            "m.file",
+            "photo\u{202E}gpj.exe".to_owned(),
+            serde_json::from_value(serde_json::json!({ "url": "mxc://hs/x" })).unwrap(),
+        )
+        .unwrap();
+        let ev = message_type_fields(&msg, &|s| s, None).unwrap();
+        assert_eq!(ev.file_name, "photogpj.exe");
+    }
+}

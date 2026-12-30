@@ -51,5 +51,18 @@ TEST_CASE("the unencrypted sign-in notice is shown until acknowledged", "[shell]
 
     s.warn_plaintext_secrets_();
     REQUIRE(app->confirm_dialog()->is_open());
+    CHECK_FALSE(shown);
+
+    // Closed without an answer, it comes back.
+    app->confirm_dialog()->cancel();
+    REQUIRE_FALSE(app->confirm_dialog()->is_open());
+    s.warn_plaintext_secrets_();
+    REQUIRE(app->confirm_dialog()->is_open());
+
+    // Acknowledged, it does not.
+    app->confirm_dialog()->confirm();
+    CHECK(shown);
+    s.warn_plaintext_secrets_();
+    CHECK_FALSE(app->confirm_dialog()->is_open());
     s.drain_workers();
 }

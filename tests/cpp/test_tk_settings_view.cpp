@@ -898,6 +898,19 @@ TEST_CASE("SettingsView: a typed bio is saved when Settings is closed", "[settin
     CHECK(std::count(saved.begin(), saved.end(), "gay.fomx.biography") == 1);
 }
 
+TEST_CASE("ImagePacksSection: a failed save shows why", "[settings-view]")
+{
+    tesseract::views::SettingBinder binder;
+    auto section = tk::create_root_widget<tesseract::views::ImagePacksSection>(nullptr, binder);
+    section->set_personal_pack_enabled(true);
+
+    section->set_user_pack_save_result(false, "server said no");
+    CHECK(vt::has_name(*section, "Couldn't save the images: server said no"));
+
+    section->set_user_pack_save_result(true, "");
+    CHECK_FALSE(vt::has_name(*section, "Couldn't save the images: server said no"));
+}
+
 TEST_CASE("Appearance previews take no keyboard focus", "[settings-view]")
 {
     auto preview = tk::create_root_widget<tesseract::views::RoomListPreview>(nullptr);

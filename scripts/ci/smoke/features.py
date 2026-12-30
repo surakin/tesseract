@@ -21,13 +21,13 @@ def _quote(part):
     return urllib.parse.quote(part, safe="!$:@")
 
 
-def _png_1x1():
+def _png_1x1(rgb=b"\xff\x80\x00"):
     def chunk(tag, data):
         body = tag + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
 
     header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
-    pixel = zlib.compress(b"\x00\xff\x80\x00")
+    pixel = zlib.compress(b"\x00" + rgb)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixel) + chunk(b"IEND", b"")
 
 
@@ -505,6 +505,27 @@ def seed_room_list(server, state, sleep=time.sleep):
         _room_check(state_last, "rl_state_last", last_message_kind="text", last_message_body=state_body)
     )
 
+    # A sender with an empty display name is shown by localpart: the app reads
+    # an empty name as "you".
+    bot_user = state["bot_user"]
+    nameless = _create_room(server, state, "rl_nameless", nonce)
+    bot.state(
+        nameless,
+        "m.room.member",
+        {"membership": "join", "displayname": ""},
+        state_key=bot_user,
+    )
+    nameless_body = f"smoke nameless {nonce}"
+    mark_read(nameless, text(nameless, nameless_body))
+    checks.append(
+        _room_check(
+            nameless,
+            "rl_nameless",
+            last_message_body=nameless_body,
+            last_message_sender_name=bot_user[1:].split(":", 1)[0],
+        )
+    )
+
     checks.append(
         {
             "name": "rl_unread_text_old",
@@ -518,7 +539,7 @@ def seed_room_list(server, state, sleep=time.sleep):
 SHRUG = "\u00af\\_(\u30c4)_/\u00af"  # what /shrug appends (SlashCommands.cpp)
 
 
-def seed_app_actions(room, nonce, work_dir=None, bot_user=None):
+def seed_app_actions(room, nonce, work_dir=None, bot_user=None, e2ee_room=None):
     """Returns the `action` checks: things the app itself does in `room`.
 
     Each check is `{"name", "kind": "action", "op", "room_id", ...}`; the app
@@ -533,7 +554,10 @@ def seed_app_actions(room, nonce, work_dir=None, bot_user=None):
     `upload` is seeded only with a `work_dir`: it writes a 1x1 PNG there for the
     app to attach and records the path, file name, mime type and byte size. `dm`
     is seeded only with a `bot_user`: it runs `/dm <bot_user>`, which creates a
-    new direct room (nothing earlier in the run makes one).
+    new direct room (nothing earlier in the run makes one). With `e2ee_room`
+    and a `work_dir`, a second PNG is attached there (`encrypted`); the server
+    must never hold its plaintext. `clear_cache` empties every cache, and the
+    actions after it prove sync came back.
     """
 
     def action(name, op, **args):
@@ -609,7 +633,30 @@ def seed_app_actions(room, nonce, work_dir=None, bot_user=None):
     # The room is still open here: the app's own receipt logic has to have moved
     # the read marker to the newest visible event, at or past the last message.
     checks.append(action("read receipt", "read_receipt", after_body=f"smoke app reply {nonce}"))
+    if work_dir and e2ee_room:
+        # Its own pixel colour, so its plaintext cannot be confused with the
+        # unencrypted upload above.
+        png = _png_1x1(b"\x10\x20\x30")
+        filename = f"smoke-app-secret-{nonce}.png"
+        path = os.path.join(work_dir, filename)
+        with open(path, "wb") as f:
+            f.write(png)
+        checks.append(
+            action(
+                "encrypted upload",
+                "upload",
+                room_id=e2ee_room,
+                encrypted=True,
+                path=path,
+                filename=filename,
+                mime="image/png",
+                size=len(png),
+            )
+        )
+    checks.append(action("clear cache", "clear_cache"))
+    checks.append(send("send (after clear cache)", f"smoke app after clear {nonce}"))
     # The app's create-room handler (what the Create tab's button reaches).
+    # It also needs the room list to arrive over sync after the clear.
     checks.append(
         action(
             "create room",

@@ -225,6 +225,9 @@ add_executable(tesseract_tests
     cpp/test_maintenance.cpp
     cpp/test_shell_helpers.cpp
     cpp/test_crash_prune.cpp
+    cpp/test_waveform_cache.cpp
+    cpp/test_view_paint_regressions.cpp
+    cpp/test_message_list_stale_hits.cpp
     cpp/test_startup_odds.cpp
     cpp/test_call_session.cpp
     cpp/test_client_sessionless.cpp

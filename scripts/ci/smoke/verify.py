@@ -206,7 +206,48 @@ def _check_reply(server, state, events, check):
     return f"reply: no reply to {check['target_body']!r} with body {check['body']!r}"
 
 
+def _download_path(mxc_origin, media_id):
+    return f"/_matrix/client/v1/media/download/{_quote(mxc_origin)}/{_quote(media_id)}"
+
+
+def _check_encrypted_upload(server, state, events, check):
+    """The room is encrypted and none of the app's media is the plaintext file."""
+    mine = [e for e in events if e.get("sender") == state["app_user"]]
+    if any(e.get("type") == "m.room.message" for e in mine):
+        return "upload: the app sent an unencrypted message into the encrypted room"
+    if not any(e.get("type") == "m.room.encrypted" for e in mine):
+        return "upload: the app sent nothing into the encrypted room"
+    with open(check["path"], "rb") as f:
+        plaintext = f.read()
+    res = server.request(
+        "GET",
+        f"/_synapse/admin/v1/users/{_quote(state['app_user'])}/media?limit=100",
+        token=state["admin_token"],
+    )
+    media = res.get("media", [])
+    same_size = [m for m in media if m.get("media_length") == len(plaintext)]
+    if not same_size:
+        return "upload: the server lists no media of the file's size from the app"
+    origin = state["app_user"].split(":", 1)[1]
+    encrypted_copy = False
+    for m in same_size:
+        stored = server.download(state["app_token"], _download_path(origin, m["media_id"]))
+        if stored == plaintext:
+            return f"upload: the server holds {check['filename']!r} unencrypted"
+        # The unencrypted upload has the same length, but is still a PNG.
+        encrypted_copy = encrypted_copy or not stored.startswith(b"\x89PNG\r\n\x1a\n")
+    if not encrypted_copy:
+        return f"upload: the server holds no encrypted copy of {check['filename']!r}"
+    return ""
+
+
+def _check_clear_cache(server, state, events, check):
+    return ""  # nothing to see on the server; the later actions prove recovery
+
+
 def _check_upload(server, state, events, check):
+    if check.get("encrypted"):
+        return _check_encrypted_upload(server, state, events, check)
     name = check["filename"]
     saw = False
     for ev in events:
@@ -415,6 +456,7 @@ _APP_ACTION_CHECKS = {
     "react": _check_react,
     "reply": _check_reply,
     "upload": _check_upload,
+    "clear_cache": _check_clear_cache,
     "dm": _check_dm,
     "create_room": _check_create_room,
     "read_receipt": _check_read_receipt,

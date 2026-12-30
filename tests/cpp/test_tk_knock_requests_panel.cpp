@@ -234,3 +234,27 @@ TEST_CASE("KnockRequestsPanel rows scrolled under the header take no clicks", "[
     CHECK(acted.empty());
     CHECK(closed > 0);
 }
+
+namespace
+{
+bool all_hosted(const tk::Widget& w)
+{
+    for (const auto& child : w.children())
+    {
+        if (!child->host() || !all_hosted(*child))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+} // namespace
+
+TEST_CASE("KnockRequestsPanel rows and their buttons have a host", "[tk][view][knock]")
+{
+    KnockStage s;
+    s.panel->open("!r:x");
+    s.panel->set_can_ban(true);
+    s.panel->set_requests({knock("@a:x", "Alice")});
+    CHECK(all_hosted(*s.panel));
+}

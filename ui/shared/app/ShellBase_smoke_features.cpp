@@ -162,6 +162,7 @@ void ShellBase::add_smoke_action_step_(std::vector<smoke::Step>& steps,
     struct State
     {
         bool fired = false;
+        bool done = false;
         std::string target_id;
         std::string waiting_for;
     };
@@ -225,6 +226,14 @@ void ShellBase::add_smoke_action_step_(std::vector<smoke::Step>& steps,
             const std::string dm = find_existing_dm_(dm_user);
             return !dm.empty() && current_room_id_ == dm;
         }
+        if (op == "clear_cache" && st->fired)
+        {
+            // The room list is emptied by the clear. Opening the room before
+            // sync brings it back builds no timeline, so wait here: the next
+            // step opens it.
+            st->waiting_for = "the cache clear to finish and the room to be listed again";
+            return st->done && find_room(rooms_, room_id) != nullptr;
+        }
         if (current_room_id_ != room_id)
         {
             tab_select_room(room_id);
@@ -232,6 +241,20 @@ void ShellBase::add_smoke_action_step_(std::vector<smoke::Step>& steps,
         if (current_room_id_ != room_id || !room_view_)
         {
             st->waiting_for = "the room to open";
+            return false;
+        }
+
+        if (op == "clear_cache")
+        {
+            st->fired = true;
+            // Called once the accounts have been reloaded and the cache sizes
+            // counted again.
+            clear_all_caches_(
+                [st](uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t)
+                {
+                    st->done = true;
+                });
+            st->waiting_for = "the cache clear to finish";
             return false;
         }
 
@@ -434,7 +457,9 @@ void ShellBase::add_smoke_action_step_(std::vector<smoke::Step>& steps,
         return false;
     };
 
-    steps.push_back({"action:" + check.name, step, 30000, [st, op]
+    // A cache clear reloads every account from the server.
+    const int timeout_ms = op == "clear_cache" ? 90000 : 30000;
+    steps.push_back({"action:" + check.name, step, timeout_ms, [st, op]
                      {
                          return "op '" + op + "' waited for " +
                                 (st->waiting_for.empty() ? std::string("its first poll")

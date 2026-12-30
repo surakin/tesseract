@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "view_test_util.h"
+
 #include "tk/canvas.h"
 #include "tk/theme.h"
 #include "views/RoomView.h"
@@ -643,4 +645,69 @@ TEST_CASE("RoomView: opening room info leaves the call lobby", "[tk][view][room]
     view.call_lobby()->open("!r:x", "call#default", tesseract::views::CallType::Audio);
     view.show_room_info();
     CHECK_FALSE(view.call_lobby()->is_open());
+}
+
+TEST_CASE("RoomView drops the call banner while it is itself hidden", "[tk][view][room]")
+{
+    auto rv_owner = tk::create_root_widget<tesseract::views::RoomView>(nullptr);
+    auto& rv = *rv_owner;
+    rv.set_call_banner("!r:x", "video", {}, true);
+    REQUIRE(rv.call_banner_visible());
+
+    rv.set_visible(false);
+    rv.clear_call_banner();
+    rv.set_visible(true);
+    CHECK_FALSE(rv.call_banner_visible());
+}
+
+TEST_CASE("RoomView shows the old topic again when saving fails", "[tk][view][room]")
+{
+    vt::Stage stage;
+    auto rv_owner = tk::create_root_widget<tesseract::views::RoomView>(&stage.host);
+    auto& rv = *rv_owner;
+    tesseract::RoomInfo info;
+    info.id = "!r:x";
+    info.name = "Room";
+    info.topic = "old topic";
+    rv.set_room(info);
+    rv.room_info_panel()->on_save_topic("!r:x", "new topic");
+    stage.mount(rv, {0, 0, 900, 600});
+    REQUIRE(vt::has_name(*rv.header(), "new topic"));
+
+    rv.topic_save_failed("new topic");
+    stage.mount(rv, {0, 0, 900, 600});
+    CHECK(vt::has_name(*rv.header(), "old topic"));
+}
+
+TEST_CASE("RoomView closes the header overflow menu on room switch", "[tk][view][room]")
+{
+    TkRoomViewStage st;
+    auto view_owner = tk::create_root_widget<RoomView>(nullptr);
+    RoomView& view = *view_owner;
+
+    tesseract::RoomInfo room_a;
+    room_a.id = "!a:example.org";
+    view.set_room(room_a);
+    st.run(view, {0, 0, 800, 600});
+
+    // The header's menu has no accessor: it is the open PopupMenu child.
+    const auto open_menus = [&view]
+    {
+        int n = 0;
+        for (const auto& c : view.children())
+        {
+            auto* m = dynamic_cast<tesseract::views::PopupMenu*>(c.get());
+            n += m && m->is_open();
+        }
+        return n;
+    };
+    REQUIRE(view.header()->on_overflow_requested);
+    view.header()->on_overflow_requested({{"", {}, "Old room item", false, [] {}}},
+                                         {10, 10, 20, 20});
+    REQUIRE(open_menus() == 1);
+
+    tesseract::RoomInfo room_b;
+    room_b.id = "!b:example.org";
+    view.set_room(room_b);
+    CHECK(open_menus() == 0); // at once, not only at the next layout
 }

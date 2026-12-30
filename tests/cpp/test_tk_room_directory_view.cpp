@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "view_test_util.h"
+
 #include "tk/widget.h"
 #include "tk_test_host.h"
 #include "tk_test_surface.h"
@@ -188,4 +190,17 @@ TEST_CASE("RoomDirectoryView: a typed server is kept only once its directory "
     CHECK(v->server_picker_for_test()->value() == "matrixrooms.info");
     v->set_results(id, {}, true);
     CHECK(validated.size() == 1);
+}
+
+TEST_CASE("RoomDirectoryView: reopening during a search does not say nothing was found",
+          "[roomdirectory]")
+{
+    vt::Stage stage;
+    auto v = tk::create_root_widget<RoomDirectoryView>(&stage.host);
+    v->on_search_requested = [](std::uint64_t, const std::string&, const std::string&) {};
+    v->open();
+    v->close();
+    v->open();
+    stage.mount(*v, {0, 0, 600, 600});
+    CHECK_FALSE(vt::has_name(*v, "No rooms found."));
 }

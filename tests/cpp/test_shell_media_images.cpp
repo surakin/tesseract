@@ -194,6 +194,8 @@ struct MediaShell : tesseract::test::TestShellBase
     using ShellBase::ensure_room_avatar_;
     using ShellBase::ensure_room_preview_override_;
     using ShellBase::ensure_row_media_;
+    using ShellBase::computed_waveforms_;
+    using ShellBase::voice_waveform_in_flight_;
     using ShellBase::ensure_url_preview_;
     using ShellBase::abort_pending_media_;
     using ShellBase::note_media_fetch_failed_;
@@ -260,7 +262,6 @@ struct MediaShell : tesseract::test::TestShellBase
     using ShellBase::viewer_fullres_in_flight_;
     using ShellBase::viewer_image_lookup_;
     using ShellBase::voice_prefetched_;
-    using ShellBase::voice_waveform_in_flight_;
     using ShellBase::wire_media_preview_gating_;
     using ShellBase::ensure_tile_async;
     using ShellBase::tile_fetch_failed_;
@@ -1732,6 +1733,32 @@ TEST_CASE("a failed URL preview is asked for again later", "[shell][media_images
     f.s.url_preview_retry_after_[url] = std::chrono::steady_clock::now() - std::chrono::seconds(1);
     f.s.ensure_url_preview_("!r:x", url);
     CHECK(f.s.url_preview_in_flight_.contains(url));
+}
+
+TEST_CASE("a waveform computed earlier is put back on a rebuilt row", "[shell][media_images]")
+{
+    MiFx f;
+    auto view = tk::create_root_widget<tesseract::views::RoomView>(nullptr);
+    tesseract::RoomInfo info;
+    info.id = "!r:x";
+    view->set_room(info);
+    f.s.room_view_ = view.get();
+
+    tesseract::views::MessageRowData row;
+    row.kind = tesseract::views::MessageRowData::Kind::Voice;
+    row.event_id = "$v";
+    row.sender = "@a:x";
+    row.audio_source = tesseract::MediaSource::plain("mxc://hs/voice");
+    view->message_list()->set_messages({row}, false);
+    const std::string src = row.audio_source->fetch_token();
+    f.s.computed_waveforms_[src] = {1, 2, 3};
+    f.s.voice_waveform_in_flight_.insert(src); // computed once already
+
+    f.s.ensure_row_media_(row, false);
+    f.s.pump();
+    REQUIRE(view->message_list()->messages().size() == 1);
+    CHECK(view->message_list()->messages()[0].waveform.size() == 3);
+    f.s.room_view_ = nullptr;
 }
 
 TEST_CASE("a computed waveform goes to the room of the pane that shows the row",
