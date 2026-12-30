@@ -1917,13 +1917,17 @@ void ShellBase::wire_voice_capture_(views::RoomView* rv, std::function<void()> r
         if (!capture_->is_recording())
         {
             const std::string rid = get_room_id();
+            // Weak: the callback outlives the recording, and must not keep
+            // a signed-out account's client alive.
+            const std::weak_ptr<AccountSession> account = active_account_;
+            const bool had_account = active_account_ != nullptr;
             // Assign on_stopped before start() so WASAPI init failures that
             // call fire_error_() synchronously see a valid callback and can
             // reset the UI rather than being silently dropped.
-            capture_->on_stopped =
-                [this, rv, rid, clear_text_fn, request_repaint](std::vector<std::uint8_t> pcm,
-                                                                std::vector<std::uint16_t> waveform,
-                                                                std::uint64_t duration_ms) mutable
+            capture_->on_stopped = [this, rv, rid, account, had_account, get_room_id, clear_text_fn,
+                                    request_repaint](std::vector<std::uint8_t> pcm,
+                                                     std::vector<std::uint16_t> waveform,
+                                                     std::uint64_t duration_ms) mutable
             {
                 auto* cb2 = rv->compose_bar();
                 cb2->set_recording(false);
@@ -1933,16 +1937,29 @@ void ShellBase::wire_voice_capture_(views::RoomView* rv, std::function<void()> r
                     return;
                 }
 
-                // Capture UI state and clear compose bar before going async,
-                // so the user can start a new recording immediately.
-                std::string caption = cb2->current_text();
-                std::string reply_id = cb2->reply_event_id();
-                cb2->clear_reply();
-                clear_text_fn();
+                const auto sess = account.lock();
+                if (had_account && !sess)
+                {
+                    return; // signed out while recording
+                }
+
+                // The clip belongs to the room it was recorded in. If the
+                // composer has since moved to another room or account, its text
+                // and reply are that one's, so neither is sent nor cleared.
+                std::string caption;
+                std::string reply_id;
+                if (get_room_id() == rid && active_account_ == sess)
+                {
+                    // Capture UI state and clear compose bar before going
+                    // async, so the user can start a new recording immediately.
+                    caption = cb2->current_text();
+                    reply_id = cb2->reply_event_id();
+                    cb2->clear_reply();
+                    clear_text_fn();
+                }
 
                 // Encoding and upload run on the SDK runtime. A process-wide
                 // request ID lets platform shells aggregate taskbar progress.
-                auto sess = active_account_;
                 const auto request_id = account_manager_.next_upload_request_id();
                 auto alive = weak_flag();
                 run_async_mut_(

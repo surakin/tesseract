@@ -8275,6 +8275,12 @@ msgstr[1] "[Thé sàvéd sïgn-ïns för {0} cöùldn't bé réàd. Ïf yöùr k
 msgid "Couldn't open that message"
 msgstr "[Çöûldñ't öpéñ thàt méššàgé]"
 
+msgid "Commands can't be used in a thread"
+msgstr "[Çömmàñdš çàñ't bé ûšéd îñ à thréàd]"
+
+msgid "Switch to this account to start a call."
+msgstr "[Šwîtçh tö thîš àççöûñt tö štàrt à çàll.]"
+
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "[Štîll šîgñîñg öût öf thîš àççöûñt. Trý àgàîñ îñ à möméñt.]"
 

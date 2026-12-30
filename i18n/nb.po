@@ -6153,6 +6153,12 @@ msgstr[1] "De lagrede påloggingene for {0} kunne ikke leses. Hvis nøkkelringen
 msgid "Couldn't open that message"
 msgstr "Kunne ikke åpne den meldingen"
 
+msgid "Commands can't be used in a thread"
+msgstr "Kommandoer kan ikke brukes i en tråd"
+
+msgid "Switch to this account to start a call."
+msgstr "Bytt til denne kontoen for å starte en samtale."
+
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "Logger fortsatt ut av denne kontoen. Prøv igjen om et øyeblikk."
 

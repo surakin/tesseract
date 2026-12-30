@@ -804,6 +804,35 @@ TEST_CASE("a jump that fails leaves the room live again", "[roompane][navigation
     CHECK_FALSE(f.s.statuses.empty());
 }
 
+TEST_CASE("a command typed in a thread is not posted as text", "[roompane][thread]")
+{
+    RpFx f;
+    f.view->on_thread_open_requested("$root");
+    f.view->set_current_text("/spoiler the butler did it");
+    f.view->on_thread_send("/spoiler the butler did it", "");
+    CHECK(f.view->compose_bar()->current_text() == "/spoiler the butler did it");
+    f.view->on_thread_send_reply("$t1", "/spoiler the butler did it", "");
+    CHECK(f.view->compose_bar()->current_text() == "/spoiler the butler did it");
+    f.s.pump();
+    CHECK_FALSE(f.s.statuses.empty());
+}
+
+TEST_CASE("a pop-out of another account does not start a call", "[roompane][call]")
+{
+    RpFx f;
+    auto other = std::make_shared<tesseract::AccountSession>();
+    other->user_id = "@b:x";
+    other->client = std::make_unique<tesseract::Client>();
+    auto view = tk::create_root_widget<tesseract::views::RoomView>(nullptr);
+    RoomPane pane(RoomPane::Deps{.shell = &f.s, .owner = other}, "!r:x");
+    pane.attach({.room_view = view.get()});
+
+    view->on_start_call("!r:x", "", tesseract::views::CallType::Audio);
+    f.s.pump();
+    REQUIRE_FALSE(f.s.statuses.empty());
+    CHECK(f.s.statuses.back().find("Switch to this account") != std::string::npos);
+}
+
 TEST_CASE("the start limiter runs a few jobs at a time, in order", "[roompane][limiter]")
 {
     tesseract::StartLimiter limiter(2);

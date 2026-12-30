@@ -196,6 +196,9 @@ void GifController::accept(const tesseract::GifResult& gif)
     // since pending_query_ is unaffected, but copy for the async closure.
     const std::string body = pending_query_.empty() ? std::string("gif") : pending_query_;
 
+    const std::string thread = hooks_.thread_root ? hooks_.thread_root() : std::string{};
+    const std::string reply = hooks_.reply_event_id ? hooks_.reply_event_id() : std::string{};
+
     hide(); // dismiss the strip immediately; the upload runs in the background
     auto clear = hooks_.clear_composer;
 
@@ -207,8 +210,12 @@ void GifController::accept(const tesseract::GifResult& gif)
     if (client)
     {
         client->send_gif_from_urls_async(0, room, g.image_url, g.image_mime, body, g.image_w,
-                                         g.image_h, g.preview_url, g.preview_w, g.preview_h,
-                                         /*reply*/ "", /*thread*/ "");
+                                         g.image_h, g.preview_url, g.preview_w, g.preview_h, reply,
+                                         thread);
+        if (hooks_.clear_reply)
+        {
+            hooks_.clear_reply();
+        }
     }
 }
 

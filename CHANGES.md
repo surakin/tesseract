@@ -12,6 +12,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(accounts): the account list and settings survive corrupt values, upgrades and simultaneous changes. ctest, cargo test, CI build
 - fix(encryption): recovery keys are no longer lost, hidden or deleted by another account's setup. ctest, cargo test, CI build
 - fix(messages): replies, edits and reactions that fail or are sent offline are no longer silently lost. ctest, cargo test, CI build
+- fix(composer): drafts and replies now stay with their own room, tab or thread. ctest, cargo test, CI build
 - fix(settings): typed profile fields, sticker packs and favourites are no longer thrown away. ctest, cargo test, CI build
 - fix(security): nothing is uploaded unencrypted, or previewed by the server, while encryption is unknown. ctest, cargo test, CI build
 - fix(privacy): sign-out, cache clearing and search opt-out now remove the cached content they should. ctest, cargo test, CI build
@@ -22,6 +23,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(timeline): spoilers, links, tables, server notices and unknown events display correctly. ctest, cargo test, CI build
 - fix(rooms): room settings, pins, spaces and room ordering save and update reliably. ctest, cargo test, CI build
 - fix(rooms): failed actions such as ban, decline, sticker or unpin are now reported. ctest, cargo test, CI build
+- fix(composer): /gif, slash commands, shortcodes and mentions no longer mangle or misdirect text. ctest, cargo test, CI build
 - fix(presence): a status message set in another client is no longer erased. ctest, cargo test, CI build
 - fix(verification): emoji verification works when the other device starts it first. ctest, cargo test, CI build
 - feat(settings): camera settings now have a live preview and resolution and pixel-format selectors. Linux release build, ctest 4159/4159

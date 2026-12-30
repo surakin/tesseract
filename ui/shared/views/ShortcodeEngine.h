@@ -37,6 +37,13 @@ public:
     /// where the character at match.end is a space, tab, or cursor is at EOT.
     static std::optional<ShortcodeMatch> find_complete(std::string_view text, int cursor_byte_pos);
 
+    /// The emoji or custom emoticon whose shortcode is exactly `name`
+    /// (case-insensitive), with `tone` and `max_version` as for lookup().
+    static std::optional<ShortcodeSuggestion>
+    find_exact(std::string_view name, const std::vector<tesseract::ImagePackImage>& packs,
+               tesseract::emoji::SkinTone tone = tesseract::emoji::SkinTone::None,
+               std::uint16_t max_version = tk::kAllEmojiVersions);
+
     /// Search Unicode emoji shortcodes and custom emoticons for `prefix`.
     /// Unicode results ranked by exact/prefix/substring match quality, then
     /// custom emoticons appended. Filtered to `any(usage & Emoticon)`.

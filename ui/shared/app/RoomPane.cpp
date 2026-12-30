@@ -1505,7 +1505,7 @@ void RoomPane::wire_room_view_()
     };
     rv->on_has_dm = [this](const std::string& user_id)
     {
-        return !shell_->find_existing_dm_(user_id).empty();
+        return !shell_helpers::find_existing_dm(pane_rooms_(), user_id).empty();
     };
     rv->on_open_dm = [this](std::string user_id)
     {
@@ -1520,6 +1520,12 @@ void RoomPane::wire_room_view_()
     rv->on_start_call =
         [this](const std::string& room_id, const std::string& slot_id, views::CallType type)
     {
+        // Calls run on the active account.
+        if (session_() != shell_->active_account_)
+        {
+            shell_show_status_message_(tk::tr("Switch to this account to start a call."));
+            return;
+        }
         shell_->request_call_(room_id, slot_id, type);
     };
 
@@ -2160,6 +2166,10 @@ void RoomPane::wire_room_view_()
         // RoomView passes an always-empty `formatted` (it has no access to the
         // native text area's draft) — rebuild it here the same way on_send
         // does, so thread sends keep mentions and MSC2545 custom emoji.
+        if (refuse_command_in_thread_(body))
+        {
+            return;
+        }
         auto msg = draft_outgoing_message_(body);
         auto sess = session_();
         auto rid = room_id_;
@@ -2187,6 +2197,10 @@ void RoomPane::wire_room_view_()
                                           const std::string& /*formatted*/)
     {
         if (!pane_client_() || room_id_.empty() || thread_root_.empty() || reply_id.empty())
+        {
+            return;
+        }
+        if (refuse_command_in_thread_(body))
         {
             return;
         }
@@ -3339,8 +3353,17 @@ bool RoomPane::reveal_withheld_event(const std::string& event_id)
     return true;
 }
 
-bool RoomPane::withheld_update(std::size_t idx, views::MessageRowData& row)
+bool RoomPane::refuse_command_in_thread_(const std::string& body)
 {
+    if (thread_panel_ != ThreadPanel::Open || thread_root_.empty() ||
+        !tesseract::parse_slash_command(body, body, std::string{}))
+    {
+        return false;
+    }
+    shell_show_status_message_(tk::tr("Commands can't be used in a thread"), 4000);
+    return true;
+}
+
 bool RoomPane::withheld_update(std::size_t idx, views::MessageRowData& row)
 {
     if (idx == views::MessageListView::kRowByEventId)
@@ -4190,7 +4213,7 @@ void RoomPane::open_dm_(std::string user_id)
     }
 
     // Fast path: DM already known — open (or focus) its own window.
-    if (auto existing = shell_->find_existing_dm_(user_id); !existing.empty())
+    if (auto existing = shell_helpers::find_existing_dm(pane_rooms_(), user_id); !existing.empty())
     {
         if (room_view_)
         {
@@ -4999,6 +5022,10 @@ void RoomPane::wire_slash_hooks_(views::SlashCommandController::Hooks& hooks)
     // and sent command (interception ladder + send pipeline + error report).
     hooks.send_command = [this](const std::string& body) -> tesseract::Result
     {
+        if (refuse_command_in_thread_(body))
+        {
+            return {true, ""}; // already reported
+        }
         const auto out =
             shell_->dispatch_room_send_(room_id_, body, std::string{}, session_(), {}, this);
         return out.handled_as_command ? tesseract::Result{true, ""} : out.send_result;
@@ -5078,6 +5105,22 @@ void RoomPane::fetch_banned_members_(views::RoomView* rv, const std::string& roo
 
 void RoomPane::wire_gif_hooks_(views::GifController::Hooks& hooks)
 {
+    hooks.thread_root = [this]
+    {
+        return active_thread_root_for_send_();
+    };
+    hooks.reply_event_id = [this]() -> std::string
+    {
+        auto* cb = room_view_ ? room_view_->compose_bar() : nullptr;
+        return cb && cb->has_reply() ? cb->reply_event_id() : std::string{};
+    };
+    hooks.clear_reply = [this]
+    {
+        if (auto* cb = room_view_ ? room_view_->compose_bar() : nullptr)
+        {
+            cb->clear_reply();
+        }
+    };
     hooks.room_id = [this]
     {
         return room_id_;

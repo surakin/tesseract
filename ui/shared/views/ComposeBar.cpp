@@ -651,6 +651,13 @@ void ComposeBar::set_reply_to(std::string event_id, std::string sender_name,
         }
     }
     reply_body_preview_ = std::move(body_preview);
+    // The other half of set_editing's rule. The text is the edited message's,
+    // so it goes too, as when the edit is cancelled.
+    if (has_editing())
+    {
+        clear_editing();
+        set_text({});
+    }
     refresh_preview_();
     notify_size_changed_();
 }
@@ -1067,6 +1074,14 @@ void ComposeBar::restore_pending(std::vector<PendingAttachment> attachments)
     }
     ++pending_gen_;
     pending_ = std::move(attachments);
+    // Ones rebuilt from a refused send have no id; decodes are matched by it.
+    for (auto& pa : pending_)
+    {
+        if (pa.gen == 0)
+        {
+            pa.gen = ++pending_gen_;
+        }
+    }
     file_name_layout_.reset();
     file_size_layout_.reset();
     file_layout_key_.clear();

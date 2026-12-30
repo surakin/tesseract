@@ -8389,6 +8389,12 @@ msgstr[2] "Не вдалося прочитати збережені входи 
 msgid "Couldn't open that message"
 msgstr "Не вдалося відкрити це повідомлення"
 
+msgid "Commands can't be used in a thread"
+msgstr "Команди не можна використовувати в гілці"
+
+msgid "Switch to this account to start a call."
+msgstr "Перейдіть до цього облікового запису, щоб почати виклик."
+
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "Вихід із цього облікового запису ще триває. Спробуйте за мить."
 

@@ -7889,6 +7889,12 @@ msgstr[1] "No se pudieron leer los inicios de sesión guardados de {0}. Si tu de
 msgid "Couldn't open that message"
 msgstr "No se pudo abrir ese mensaje"
 
+msgid "Commands can't be used in a thread"
+msgstr "Los comandos no se pueden usar en un hilo"
+
+msgid "Switch to this account to start a call."
+msgstr "Cambia a esta cuenta para iniciar una llamada."
+
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "Todavía se está cerrando la sesión de esta cuenta. Inténtalo de nuevo en un momento."
 

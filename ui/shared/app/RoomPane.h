@@ -210,6 +210,9 @@ public:
     {
         room_compose_drafts_.clear();
     }
+    // True (after saying so) when `body` is a command and a thread is open:
+    // commands don't apply there and must not be posted as text.
+    bool refuse_command_in_thread_(const std::string& body);
     // Put the text of a send that failed before reaching the SDK's send
     // queue back into this pane's composer. Returns false (and changes
     // nothing) if the composer already holds new text or isn't available.

@@ -49,6 +49,10 @@ std::vector<const Entry*> by_category(Category c);
 /// so callers can rank by match quality. Pointers into the static table.
 std::vector<std::pair<const Entry*, std::string_view>> by_shortcode_prefix(std::string_view prefix);
 
+/// The entry with a shortcode (canonical or alias) equal to `name`
+/// (case-insensitive), or nullptr.
+const Entry* by_shortcode(std::string_view name);
+
 /// Human-readable category label, e.g. "Smileys & People".
 const char* category_name(Category c);
 

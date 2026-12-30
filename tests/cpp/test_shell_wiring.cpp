@@ -7,6 +7,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/CallWindowBase.h"
 #include "views/settings/SettingsController.h"
@@ -2834,6 +2835,49 @@ TEST_CASE("wiring: a long clip clears the compose field and is sent async",
     f.cap->pcm = std::vector<std::uint8_t>(64, 1);
     f.app->room_view()->on_mic_clicked();
     CHECK(f.clears == 1);
+}
+
+TEST_CASE("wiring: a clip stopped in another room or account leaves that draft alone",
+          "[shell][wiring][voice]")
+{
+    const bool other_account = GENERATE(false, true);
+    CAPTURE(other_account);
+
+    VoiceFixture f;
+    f.s.active_account_ = std::make_shared<tesseract::AccountSession>();
+    f.app->room_view()->on_mic_clicked();
+    if (other_account)
+    {
+        f.s.active_account_ = std::make_shared<tesseract::AccountSession>();
+    }
+    else
+    {
+        f.room = "!other:x";
+    }
+    auto* bar = f.app->room_view()->compose_bar();
+    bar->set_reply_to("$there", "Bob", "a message over there");
+
+    f.cap->dur = 2000;
+    f.cap->pcm = std::vector<std::uint8_t>(64, 1);
+    f.app->room_view()->on_mic_clicked();
+    CHECK(f.clears == 0);
+    CHECK(bar->reply_event_id() == "$there");
+}
+
+TEST_CASE("wiring: a recording does not keep a signed-out account alive", "[shell][wiring][voice]")
+{
+    VoiceFixture f;
+    f.s.active_account_ = std::make_shared<tesseract::AccountSession>();
+    const std::weak_ptr<tesseract::AccountSession> account = f.s.active_account_;
+    f.app->room_view()->on_mic_clicked();
+    f.s.active_account_.reset();
+    CHECK(account.expired());
+
+    // The clip has nowhere to go; the composer is left alone.
+    f.cap->dur = 2000;
+    f.cap->pcm = std::vector<std::uint8_t>(64, 1);
+    f.app->room_view()->on_mic_clicked();
+    CHECK(f.clears == 0);
 }
 
 TEST_CASE("wiring: an empty recording (device error) sends nothing", "[shell][wiring][voice]")

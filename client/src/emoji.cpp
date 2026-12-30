@@ -165,6 +165,43 @@ std::vector<std::pair<const Entry*, std::string_view>> by_shortcode_prefix(std::
     return out;
 }
 
+const Entry* by_shortcode(std::string_view name)
+{
+    // Equal length plus containment is equality.
+    const auto is_name = [name](std::string_view tok)
+    {
+        return tok.size() == name.size() && ascii_icontains(tok, name);
+    };
+    for (const auto& e : table())
+    {
+        std::string_view sc = e.shortcodes;
+        while (!sc.empty())
+        {
+            const auto sp = sc.find(' ');
+            if (is_name(sc.substr(0, sp)))
+            {
+                return &e;
+            }
+            sc = (sp == std::string_view::npos) ? std::string_view{} : sc.substr(sp + 1);
+        }
+    }
+    for (const auto& a : alias_table())
+    {
+        if (!is_name(a.alias))
+        {
+            continue;
+        }
+        for (const auto& e : table())
+        {
+            if (e.glyph == a.glyph)
+            {
+                return &e;
+            }
+        }
+    }
+    return nullptr;
+}
+
 const char* category_name(Category c)
 {
     switch (c)

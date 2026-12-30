@@ -7938,6 +7938,12 @@ msgstr[1] "Não foi possível ler os logins salvos de {0}. Se o seu chaveiro est
 msgid "Couldn't open that message"
 msgstr "Não foi possível abrir essa mensagem"
 
+msgid "Commands can't be used in a thread"
+msgstr "Comandos não podem ser usados em um tópico"
+
+msgid "Switch to this account to start a call."
+msgstr "Mude para esta conta para iniciar uma chamada."
+
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "Ainda saindo desta conta. Tente novamente em instantes."
 

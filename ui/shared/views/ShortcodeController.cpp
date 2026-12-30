@@ -54,10 +54,8 @@ bool ShortcodeController::on_text_changed(const std::string& text, int cursor)
     // glyph (Unicode) or an inline pill (custom emoticon).
     if (auto complete = engine_.find_complete(text, cursor))
     {
-        auto hits = engine_.lookup(complete->prefix, packs, 1, tone, max_version);
-        if (!hits.empty())
         {
-            const auto& hit = hits.front();
+            const auto& hit = *exact;
             applying_ = true;
             if (!hit.glyph.empty())
             {

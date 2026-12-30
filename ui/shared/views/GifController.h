@@ -50,6 +50,11 @@ public:
         std::function<void()> repaint_selection;
         std::function<std::string()> room_id; // active room for the send
         std::function<tesseract::Client*()> client;
+        // Where the composer is sending: the open thread ("" = main timeline)
+        // and the message being replied to, cleared once sent.
+        std::function<std::string()> thread_root;
+        std::function<std::string()> reply_event_id;
+        std::function<void()> clear_reply;
         // Worker / UI-thread plumbing (search + send run off the UI thread).
         std::function<void(std::function<void()>)> run_async;
         std::function<void(std::function<void()>)> post_to_ui;

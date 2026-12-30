@@ -421,3 +421,33 @@ TEST_CASE("ComposeBar animated pending image sets anim_preview and fires repaint
     CHECK(repaint_delay > 0);
     CHECK(repaint_delay <= 200);
 }
+
+TEST_CASE("restored attachments each get their own thumbnail", "[tk][view][compose][media]")
+{
+    ComposeBarMediaStage st;
+    auto bar_owner = tk::create_root_widget<ComposeBar>(nullptr);
+    ComposeBar& bar = *bar_owner;
+    std::vector<std::function<void(std::unique_ptr<tk::Image>)>> asked;
+    bar.decode_preview_async =
+        [&](std::vector<std::uint8_t>, int, std::function<void(std::unique_ptr<tk::Image>)> done)
+    {
+        asked.push_back(std::move(done));
+    };
+
+    // As rebuilt from a refused send: no ids.
+    const std::vector<std::uint8_t> gif(std::begin(kMinAnimGif), std::end(kMinAnimGif));
+    std::vector<ComposeBar::PendingAttachment> items(2);
+    for (auto& item : items)
+    {
+        item.bytes = gif;
+    }
+    bar.restore_pending(std::move(items));
+    st.run(bar, {0, 0, 640, 200});
+    REQUIRE(asked.size() == 2);
+    asked[0](st.surface->factory().decode_image(gif));
+    asked[1](st.surface->factory().decode_image(gif));
+    st.run(bar, {0, 0, 640, 200});
+    CHECK(asked.size() == 2);
+    CHECK(bar.pending_for_test(0)->preview != nullptr);
+    CHECK(bar.pending_for_test(1)->preview != nullptr);
+}

@@ -67,7 +67,8 @@ namespace gtk4
 // provider preview URL's bytes into a cairo surface off the UI thread.
 namespace
 {
-cairo_surface_t* decode_image_to_cairo_surface(const std::vector<std::uint8_t>& bytes);
+cairo_surface_t* decode_image_to_cairo_surface(const std::vector<std::uint8_t>& bytes,
+                                               int max_w = 0, int max_h = 0);
 }
 
 // Posts an arbitrary callable onto the GTK main loop via g_idle_add/
@@ -2016,7 +2017,8 @@ cairo_surface_t* pixbuf_to_premultiplied_argb32(GdkPixbuf* pb)
     return surface;
 }
 
-cairo_surface_t* decode_image_to_cairo_surface(const std::vector<uint8_t>& bytes)
+cairo_surface_t* decode_image_to_cairo_surface(const std::vector<uint8_t>& bytes, int max_w,
+                                               int max_h)
 {
     if (!tk::decode_size_allowed(bytes, /*animated=*/false))
     {
@@ -2027,23 +2029,6 @@ cairo_surface_t* decode_image_to_cairo_surface(const std::vector<uint8_t>& bytes
         return nullptr;
     }
     GdkPixbufLoader* loader = gdk_pixbuf_loader_new();
-    // Same cap as canvas_cairo.cpp decode_image: formats the header probe
-    // doesn't know are scaled down to the still budget.
-    g_signal_connect(loader, "size-prepared",
-                     G_CALLBACK(+[](GdkPixbufLoader* l, int w, int h, gpointer)
-                                {
-                                    const std::uint64_t px = std::uint64_t(std::max(w, 0)) *
-                                                             std::uint64_t(std::max(h, 0));
-                                    if (px <= tk::kMaxStillDecodePixels)
-                                    {
-                                        return;
-                                    }
-                                    const double s =
-                                        std::sqrt(double(tk::kMaxStillDecodePixels) / double(px));
-                                    gdk_pixbuf_loader_set_size(l, std::max(1, int(w * s)),
-                                                               std::max(1, int(h * s)));
-                                }),
-                     nullptr);
     GError* err = nullptr;
     if (!gdk_pixbuf_loader_write(loader, bytes.data(), bytes.size(), &err))
     {
@@ -2878,7 +2863,7 @@ MainWindow::DecodedImage MainWindow::decode_image_(const std::vector<uint8_t>& b
         }
         d.delays_ms.clear();
     }
-    if (cairo_surface_t* surf = decode_image_to_cairo_surface(bytes))
+    if (cairo_surface_t* surf = decode_image_to_cairo_surface(bytes, max_w, max_h))
     {
         d.still = tk::cairo_pango::make_image(surf);
         cairo_surface_destroy(surf);
@@ -3557,13 +3542,12 @@ void MainWindow::dismiss_popups_on_resize_()
 // ── Slash-command popup ────────────────────────────────────────────────────
 
 tesseract::ShellBase::DecodedImage
-MainWindow::decode_inline_fallback_(const std::vector<std::uint8_t>& bytes, int /*max_w*/,
-                                    int /*max_h*/)
+MainWindow::decode_inline_fallback_(const std::vector<std::uint8_t>& bytes, int max_w, int max_h)
 {
     // Stills only: the windowed decoder already declined this image, so the
     // animation probe in decode_image_ would just repeat that decode.
     DecodedImage d;
-    if (cairo_surface_t* surf = decode_image_to_cairo_surface(bytes))
+    if (cairo_surface_t* surf = decode_image_to_cairo_surface(bytes, max_w, max_h))
     {
         d.still = tk::cairo_pango::make_image(surf);
         cairo_surface_destroy(surf);

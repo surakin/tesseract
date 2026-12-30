@@ -448,6 +448,23 @@ TEST_CASE("ShortcodeController: a completed :shortcode: expands in place",
     CHECK(r.area->text().find(":smile:") == std::string::npos);
 }
 
+TEST_CASE("ShortcodeController: only an exact shortcode name expands on its own",
+          "[composer_controllers][shortcode]")
+{
+    ShortcodeRig r;
+    tesseract::ImagePackImage img;
+    img.pack_id = "p";
+    img.shortcode = "smil"; // also a substring of many emoji names
+    img.url = "mxc://x/smil";
+    img.usage = tesseract::PackUsage::Emoticon;
+    r.packs.push_back(img);
+    r.build();
+    r.type(":grinnin:");
+    CHECK(r.area->text() == ":grinnin:");
+    r.type(":smil:");
+    CHECK(r.host.native->emoticons == std::vector<std::string>{"mxc://x/smil"});
+}
+
 TEST_CASE("ShortcodeController: text emoticons are replaced only when enabled",
           "[composer_controllers][shortcode][emoticon]")
 {

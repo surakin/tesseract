@@ -147,21 +147,33 @@ MentionEngine::lookup(std::string_view prefix, const std::vector<tesseract::Room
                          return a.first < b.first;
                      });
 
-    std::vector<MentionCandidate> out;
-    if (include_room && (prefix.empty() || icontains("room", prefix)))
+    // @room pings everyone and the first row is preselected: offer it only for
+    // a prefix of "room", and behind every name that starts with what was typed.
+    const bool offer_room = include_room && (prefix.empty() || match_rank("room", prefix) < 2);
+    std::size_t room_at = 0;
+    if (!prefix.empty())
     {
-        MentionCandidate room;
-        room.display_name = "@room";
-        room.is_room = true;
-        out.push_back(std::move(room));
+        while (room_at < ranked.size() && ranked[room_at].first < 2)
+        {
+            ++room_at;
+        }
     }
-    for (auto& [r, c] : ranked)
+
+    std::vector<MentionCandidate> out;
+    for (std::size_t i = 0; i <= ranked.size(); ++i)
     {
-        if (std::cmp_greater_equal(out.size(), max_results))
+        if (offer_room && i == room_at && std::cmp_less(out.size(), max_results))
+        {
+            MentionCandidate room;
+            room.display_name = "@room";
+            room.is_room = true;
+            out.push_back(std::move(room));
+        }
+        if (i == ranked.size() || std::cmp_greater_equal(out.size(), max_results))
         {
             break;
         }
-        out.push_back(std::move(c));
+        out.push_back(std::move(ranked[i].second));
     }
     return out;
 }

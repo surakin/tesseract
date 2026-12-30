@@ -680,3 +680,17 @@ TEST_CASE("starting a message edit fills and focuses the composer; cancelling cl
     CHECK_FALSE(view.compose_bar()->has_editing());
     CHECK(composer->text_.empty());
 }
+
+TEST_CASE("ComposeBar: replying leaves edit mode and drops the edited text", "[tk][view][compose]")
+{
+    auto bar_owner = tk::create_root_widget<ComposeBar>(nullptr);
+    ComposeBar& bar = *bar_owner;
+
+    bar.set_editing("$old", false);
+    bar.set_current_text("the message being edited");
+    bar.set_reply_to("$other", "Alice", "hi");
+
+    CHECK_FALSE(bar.has_editing());
+    CHECK(bar.has_reply());
+    CHECK(bar.current_text().empty());
+}

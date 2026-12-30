@@ -7789,6 +7789,11 @@ msgstr[1] "Die gespeicherten Anmeldungen für {0} konnten nicht gelesen werden. 
 msgid "Couldn't open that message"
 msgstr "Diese Nachricht konnte nicht geöffnet werden"
 
+msgid "Commands can't be used in a thread"
+msgstr "Befehle können in einem Thread nicht verwendet werden"
+
+msgid "Switch to this account to start a call."
+
 msgid "Still signing out of this account. Try again in a moment."
 
 msgid "Sign-in saved unencrypted"

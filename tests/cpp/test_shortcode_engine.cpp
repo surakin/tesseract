@@ -170,3 +170,25 @@ TEST_CASE("lookup:empty prefix returns empty result")
     auto results = eng.lookup("", no_packs, 8);
     CHECK(results.empty());
 }
+
+TEST_CASE("a colon glued to a word or number does not start a shortcode")
+{
+    ShortcodeEngine eng;
+    for (const std::string text :
+         {"at 12:30", "16:9:16", "note:smile", "\xD0\xBE:smile", "::smile"})
+    {
+        INFO(text);
+        CHECK(!eng.find_prefix(text, static_cast<int>(text.size())).has_value());
+    }
+    for (const std::string text : {"at 12:30:", "1:100:", "note:smile:", "a::smile:"})
+    {
+        INFO(text);
+        CHECK(!eng.find_complete(text, static_cast<int>(text.size())).has_value());
+    }
+    // Punctuation and emoji in front are still fine.
+    for (const std::string text : {"(:smile", "\xF0\x9F\x98\x80:smile"})
+    {
+        INFO(text);
+        CHECK(eng.find_prefix(text, static_cast<int>(text.size())).has_value());
+    }
+}

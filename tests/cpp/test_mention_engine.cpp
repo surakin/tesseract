@@ -173,3 +173,29 @@ TEST_CASE("mention engine: a name in another script keeps the @ token going", "[
     REQUIRE(r.size() == 1);
     CHECK(r[0].user_id == "@ivan:example.org");
 }
+
+TEST_CASE("mention engine: @room only for a prefix of \"room\", after matching names",
+          "[mention][engine]")
+{
+    MentionEngine e;
+    std::vector<RoomMember> members = {
+        {"@marco:e.org", "Marco", ""},
+        {"@rosa:e.org", "Rosa", ""},
+    };
+    for (const auto& c : e.lookup("om", members, 8, true))
+    {
+        CHECK_FALSE(c.is_room);
+    }
+    auto m = e.lookup("m", members, 8, true);
+    REQUIRE_FALSE(m.empty());
+    CHECK(m.front().display_name == "Marco");
+    for (const auto& c : m)
+    {
+        CHECK_FALSE(c.is_room);
+    }
+    auto r = e.lookup("R", members, 8, true);
+    REQUIRE(r.size() >= 2);
+    CHECK(r[0].display_name == "Rosa");
+    CHECK(r[1].is_room);
+    CHECK(e.lookup("", members, 8, true).front().is_room);
+}

@@ -7791,6 +7791,12 @@ msgstr[1] "Impossible de lire les connexions enregistrées pour {0}. Si votre tr
 msgid "Couldn't open that message"
 msgstr "Impossible d’ouvrir ce message"
 
+msgid "Commands can't be used in a thread"
+msgstr "Les commandes ne peuvent pas être utilisées dans un fil de discussion"
+
+msgid "Switch to this account to start a call."
+msgstr "Passez à ce compte pour démarrer un appel."
+
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "La déconnexion de ce compte est encore en cours. Réessayez dans un instant."
 

@@ -8238,6 +8238,12 @@ msgstr[1] "Não foi possível ler os inícios de sessão guardados de {0}. Se o 
 msgid "Couldn't open that message"
 msgstr "Não foi possível abrir essa mensagem"
 
+msgid "Commands can't be used in a thread"
+msgstr "Os comandos não podem ser usados num tópico"
+
+msgid "Switch to this account to start a call."
+msgstr "Mude para esta conta para iniciar uma chamada."
+
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "Ainda a terminar a sessão desta conta. Tente novamente daqui a pouco."
 
