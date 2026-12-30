@@ -1,3 +1,4 @@
+#include "app/shell_helpers.h"
 #include "QtKRunnerPlugin.h"
 
 #include "app/AccountManager.h"
@@ -146,8 +147,8 @@ QVariant avatar_icon_data(tesseract::AccountManager& account_manager, const std:
     {
         return {};
     }
-    const auto bytes = account_manager.media_disk_cache().load(tk::CacheKey::thumbnail(
-        avatar_url, tesseract::visual::kAvatarCacheSize, tesseract::visual::kAvatarCacheSize));
+    const auto bytes = tesseract::shell_helpers::load_cached_avatar(
+        account_manager.media_disk_cache(), avatar_url);
     if (bytes.empty())
     {
         return {};

@@ -19,8 +19,8 @@ inline constexpr const char* kPusherAppName = "Tesseract";
 inline constexpr const char* kPusherDeviceName = "Linux Desktop";
 inline constexpr const char* kPusherLang = "en";
 
-// Distributor registration token for an account: alphanumerics kept, every
-// other character replaced with '_'.
+// The registration token used before they were random: alphanumerics kept,
+// every other character replaced with '_'. Only for retiring one.
 std::string sanitize_token(const std::string& user_id);
 
 // The endpoint comes from the UnifiedPush distributor over D-Bus and is
@@ -49,9 +49,18 @@ public:
     {
         return client_ != nullptr;
     }
+    // The secret that shows a call comes from the distributor: random, and
+    // kept with the account.
     const std::string& token() const
     {
         return token_;
+    }
+
+    // The guessable token to unregister, once, when token() replaced it just
+    // now; empty otherwise.
+    const std::string& retired_token() const
+    {
+        return retired_token_;
     }
 
     void on_new_endpoint(const std::string& endpoint);
@@ -62,6 +71,7 @@ public:
 private:
     tesseract::Client* client_ = nullptr;
     std::string token_;
+    std::string retired_token_;
     // Last gateway URL derived from a distributor endpoint. Cached so a
     // re-enable after the user toggled notifications off can re-register the
     // pusher without waiting for a fresh distributor callback.

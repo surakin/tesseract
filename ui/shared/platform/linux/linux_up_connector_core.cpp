@@ -1,12 +1,18 @@
 #include "platform/linux/linux_up_connector_core.h"
 
 #include <tesseract/client.h>
+#include <tesseract/session_store.h>
 #include <tesseract/settings.h>
 
 #include <nlohmann/json.hpp>
 
 #include <cctype>
 #include <cstdio>
+#include <fcntl.h>
+#include <filesystem>
+#include <fstream>
+#include <random>
+#include <unistd.h>
 
 namespace tesseract::up
 {
@@ -184,6 +190,52 @@ std::optional<std::string> extract_push_room_id(std::string_view payload)
     return id;
 }
 
+namespace
+{
+
+constexpr std::size_t kTokenLength = 32;
+
+std::string read_token(const std::filesystem::path& path)
+{
+    std::ifstream in(path);
+    std::string token;
+    in >> token;
+    const bool valid = token.size() == kTokenLength &&
+                       token.find_first_not_of("0123456789abcdef") == std::string::npos;
+    return valid ? token : std::string{};
+}
+
+std::string new_token()
+{
+    std::random_device random;
+    std::string token;
+    token.reserve(kTokenLength);
+    for (std::size_t i = 0; i < kTokenLength; ++i)
+    {
+        token += "0123456789abcdef"[random() & 0xf];
+    }
+    return token;
+}
+
+// Owner-only from the start. A failed write only means a new token next run.
+void write_private(const std::filesystem::path& path, const std::string& content)
+{
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0)
+    {
+        return;
+    }
+    if (::write(fd, content.data(), content.size()) != static_cast<ssize_t>(content.size()))
+    {
+        std::filesystem::remove(path, ec);
+    }
+    ::close(fd);
+}
+
+} // namespace
+
 bool PusherCore::begin(tesseract::Client* client, const std::string& user_id)
 {
     if (client_)
@@ -191,10 +243,24 @@ bool PusherCore::begin(tesseract::Client* client, const std::string& user_id)
         return false; // already started
     }
     client_ = client;
-    token_ = sanitize_token(user_id);
+    const auto path = tesseract::SessionStore::account_dir(user_id) / "up_token";
+    token_ = read_token(path);
+    retired_token_.clear();
+    if (token_.empty())
+    {
+        token_ = new_token();
+        write_private(path, token_);
+        retired_token_ = sanitize_token(user_id);
+    }
     // Honour the persisted Notifications toggle on startup so a user who
     // disabled push isn't silently re-registered every launch.
     enabled_ = tesseract::Settings::instance().notifications_enabled;
+    // Earlier versions registered the pusher under that token; the homeserver
+    // would keep it, and keep posting to the gateway for it.
+    if (!retired_token_.empty())
+    {
+        unregister_(retired_token_);
+    }
     return true;
 }
 

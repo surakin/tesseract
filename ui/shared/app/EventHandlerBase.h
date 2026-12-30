@@ -218,7 +218,8 @@ protected:
     std::shared_ptr<FrameMailbox> frames_ = std::make_shared<FrameMailbox>();
     // Posts `deliver` to the UI thread as the newest frame for `key`, coalescing
     // with any frame not yet delivered.
-    void post_latest_frame_(const std::string& key, std::function<void()> deliver);
+    void post_latest_frame_(ShellBase* target, const std::string& key,
+                            std::function<void()> deliver);
 };
 
 } // namespace tesseract

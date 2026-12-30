@@ -1,6 +1,8 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "platform/linux/linux_notification_reply.h"
+#include "platform/linux/linux_portal.h"
+#include <cctype>
 
 using tesseract::linux_notify::NotificationCorrelation;
 using tesseract::linux_notify::supports_inline_reply;
@@ -126,4 +128,17 @@ TEST_CASE("NotificationCorrelation legacy and portal maps are independent",
     CHECK(c.find(1)->room_id == "!legacy:x");
     REQUIRE(c.find_portal("1"));
     CHECK(c.find_portal("1")->room_id == "!portal:x");
+}
+
+TEST_CASE("portal notification ids are separate for each account", "[linux_notify]")
+{
+    using tesseract::linux_portal::portal_notification_id;
+    const auto a = portal_notification_id("@a:example.org", "!room:example.org");
+    const auto b = portal_notification_id("@b:example.org", "!room:example.org");
+    CHECK(a != b);
+    CHECK(a == portal_notification_id("@a:example.org", "!room:example.org"));
+    for (char c : a)
+    {
+        CHECK((std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-'));
+    }
 }

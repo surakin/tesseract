@@ -419,6 +419,21 @@ MainWindow::MainWindow(tesseract::AccountManager& account_manager, QWidget* pare
                             main_app_->dispatch_key_down(event);
                         }
                     });
+            // With a second main window each application shortcut exists twice,
+            // and Qt then only reports ambiguity, on one of them.
+            connect(sc, &QShortcut::activatedAmbiguously, this,
+                    [this, event = tk::to_key_event(chord)]
+                    {
+                        auto* target = qobject_cast<MainWindow*>(QApplication::activeWindow());
+                        if (!target)
+                        {
+                            target = this; // a pop-out is in front
+                        }
+                        if (target->main_app_)
+                        {
+                            target->main_app_->dispatch_key_down(event);
+                        }
+                    });
         }
     }
 
@@ -1148,6 +1163,7 @@ void MainWindow::install_account_notifier_(tesseract::AccountSession& session)
     const std::string uid = session.user_id;
     session.notifier = std::make_unique<LinuxNotifierQt>(
         [this, uid](std::string room_id, std::string event_id, std::string token)
+        uid,
         {
             on_notification_clicked_(uid, std::move(room_id), std::move(event_id),
                                      std::move(token));

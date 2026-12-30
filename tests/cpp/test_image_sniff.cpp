@@ -426,3 +426,61 @@ TEST_CASE("a large animation is decoded smaller so its frames fit the budget", "
     CHECK(boxed.max_h == 200);
     CHECK(tk::anim_budget_box(4096, 4096, 100000, 0, 0).max_w == huge.max_w);
 }
+
+TEST_CASE("probe_image_dimensions: BMP headers", "[image-sniff]")
+{
+    // BITMAPINFOHEADER with a top-down (negative) height.
+    std::vector<std::uint8_t> b(54, 0);
+    b[0] = 'B';
+    b[1] = 'M';
+    b[14] = 40;
+    b[18] = 0x20;
+    b[19] = 0x4E; // width 20000
+    b[22] = 0xE0;
+    b[23] = 0xB1;
+    b[24] = 0xFF;
+    b[25] = 0xFF; // height -20000
+    const auto d = tk::probe_image_dimensions(b);
+    REQUIRE(d);
+    CHECK(d->width == 20000);
+    CHECK(d->height == 20000);
+    CHECK_FALSE(tk::decode_size_allowed(b, false));
+}
+
+TEST_CASE("probe_image_dimensions: TIFF of either byte order", "[image-sniff]")
+{
+    // Header, then an IFD with ImageWidth (SHORT) and ImageLength (LONG).
+    const std::vector<std::uint8_t> le = {'I', 'I', 42, 0, 8, 0, 0,    0,    2, 0, 0, 1,
+                                          3,   0,   1,  0, 0, 0, 0x20, 0x4E, 0, 0, 1, 1,
+                                          4,   0,   1,  0, 0, 0, 0x20, 0x4E, 0, 0};
+    const std::vector<std::uint8_t> be = {'M', 'M', 0, 42, 0, 0, 0,    8,    0,    2,   1, 0,
+                                          0,   3,   0, 0,  0, 1, 0x4E, 0x20, 0,    0,   1, 1,
+                                          0,   4,   0, 0,  0, 1, 0,    0,    0x4E, 0x20};
+    for (const auto& t : {le, be})
+    {
+        const auto d = tk::probe_image_dimensions(t);
+        REQUIRE(d);
+        CHECK(d->width == 20000);
+        CHECK(d->height == 20000);
+    }
+    // Truncated before the entries: nothing to report.
+    CHECK_FALSE(tk::probe_image_dimensions(std::span(le).first(9)));
+}
+
+TEST_CASE("decode_size_allowed: a BMP or TIFF of unclear size is refused", "[image-sniff]")
+{
+    // ImageWidth twice (10, then 20000): decoders differ on which one wins.
+    const std::vector<std::uint8_t> dup = {
+        'I', 'I', 42, 0, 8, 0, 0, 0,    3,    0, 0, 1, 3, 0, 1, 0, 0, 0, 10, 0,  0, 0, 0,
+        1,   3,   0,  1, 0, 0, 0, 0x20, 0x4E, 0, 0, 1, 1, 3, 0, 1, 0, 0, 0,  10, 0, 0, 0};
+    CHECK_FALSE(tk::decode_size_allowed(dup, false));
+    // A LONG8 width lives elsewhere in the file.
+    const std::vector<std::uint8_t> long8 = {'I', 'I', 42, 0, 8, 0, 0,  0, 2, 0, 0, 1,
+                                             16,  0,   1,  0, 0, 0, 26, 0, 0, 0, 1, 1,
+                                             3,   0,   1,  0, 0, 0, 10, 0, 0, 0};
+    CHECK_FALSE(tk::decode_size_allowed(long8, false));
+    const std::vector<std::uint8_t> bigtiff = {'I', 'I', 43, 0, 8, 0, 0, 0, 16, 0, 0, 0};
+    CHECK_FALSE(tk::decode_size_allowed(bigtiff, false));
+    const std::vector<std::uint8_t> stub = {'B', 'M', 0, 0};
+    CHECK_FALSE(tk::decode_size_allowed(stub, false));
+}

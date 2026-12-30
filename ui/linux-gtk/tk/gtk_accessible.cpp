@@ -245,6 +245,21 @@ void tk_access_node_finalize(GObject* object)
     G_OBJECT_CLASS(tk_access_node_parent_class)->finalize(object);
 }
 
+// Every child gets the zero size it measures; GTK warns on each redraw about
+// a widget that was never allocated.
+void node_size_allocate(GtkWidget* widget, int, int, int)
+{
+    for (GtkWidget* child = gtk_widget_get_first_child(widget); child;
+         child = gtk_widget_get_next_sibling(child))
+    {
+        const GtkAllocation none{0, 0, 0, 0};
+        gtk_widget_size_allocate(child, &none, -1);
+    }
+}
+
+// Defined after AccessBridge.
+void tk_access_node_dispose(GObject* object);
+
 // Zero size unconditionally: every TkAccessNode exists only to carry an
 // accessible identity, never to be painted or affect layout (mirrors the
 // original spike's TkAccessRoot::root_measure).
@@ -265,6 +280,8 @@ void tk_access_node_class_init(TkAccessNodeClass* klass)
     G_OBJECT_CLASS(klass)->finalize = tk_access_node_finalize;
     GtkWidgetClass* widget_class = GTK_WIDGET_CLASS(klass);
     widget_class->measure = node_measure;
+    widget_class->size_allocate = node_size_allocate;
+    G_OBJECT_CLASS(klass)->dispose = tk_access_node_dispose;
     gtk_widget_class_install_action(widget_class, "activate", nullptr, node_activate_action);
 }
 
@@ -310,9 +327,18 @@ public:
 
     ~AccessBridge()
     {
+        release_nodes();
+    }
+
+    // Forgets every node widget and stops rebuilding. Called before the root
+    // marker frees its children, which nodes_ only borrows.
+    void release_nodes()
+    {
+        released_ = true;
         if (refresh_source_)
         {
             g_source_remove(refresh_source_);
+            refresh_source_ = 0;
         }
         // The node widgets can outlive the bridge while AT-SPI still holds
         // them. Clear their back-pointers, so the AT callbacks answer "none"
@@ -324,6 +350,9 @@ public:
                 data->bridge = nullptr;
             }
         }
+        nodes_.clear();
+        index_.clear();
+        parent_of_.clear();
     }
 
     void mark_dirty()
@@ -454,6 +483,10 @@ public:
     // can fire before any rebuild has ever indexed `now` — force one first.
     void notify_focus_changed(Widget* now)
     {
+        if (nodes_.empty())
+        {
+            return; // no assistive technology has walked the tree
+        }
         rebuild_if_dirty();
         if (!now)
         {
@@ -473,7 +506,7 @@ public:
 private:
     void rebuild_if_dirty()
     {
-        if (!dirty_)
+        if (!dirty_ || released_)
         {
             return;
         }
@@ -490,6 +523,18 @@ private:
         std::unordered_map<AccessKey, const AccessNode*, AccessKeyHash> new_index;
         std::unordered_map<AccessKey, AccessKey, AccessKeyHash> new_parent;
         index_tree(tree_, new_index, new_parent);
+        // A widget that left the tree may be freed and its address reused by a
+        // new one, which then needs hooking again.
+        std::unordered_set<const Widget*> present;
+        for (const auto& [key, node] : new_index)
+        {
+            present.insert(node->widget);
+        }
+        std::erase_if(selection_hooked_,
+                      [&present](Widget* w)
+                      {
+                          return !present.contains(w);
+                      });
 
         // Retire widgets for keys no longer present.
         for (auto it = nodes_.begin(); it != nodes_.end();)
@@ -603,12 +648,34 @@ private:
             data->last_selected != node.state.selected || data->last_busy != node.state.busy ||
             data->last_disabled != disabled)
         {
+            // GTK calls an element checkable, expandable or selectable as
+            // soon as it has the state, so set each only where it belongs.
+            const auto state = [acc](GtkAccessibleState which, bool applies, int value)
+            {
+                if (applies)
+                {
+                    gtk_accessible_update_state(acc, which, value, -1);
+                }
+                else
+                {
+                    gtk_accessible_reset_state(acc, which);
+                }
+            };
+            const bool checkable = node.role == tk::Role::CheckBox ||
+                                   node.role == tk::Role::Switch ||
+                                   node.role == tk::Role::RadioButton;
+            state(GTK_ACCESSIBLE_STATE_CHECKED, checkable || node.state.checked,
+                  node.state.checked ? GTK_ACCESSIBLE_TRISTATE_TRUE
+                                     : GTK_ACCESSIBLE_TRISTATE_FALSE);
+            state(GTK_ACCESSIBLE_STATE_EXPANDED,
+                  node.role == tk::Role::ComboBox || node.state.expanded,
+                  static_cast<int>(node.state.expanded));
+            state(GTK_ACCESSIBLE_STATE_SELECTED,
+                  node.role == tk::Role::ListItem || node.role == tk::Role::GridCell ||
+                      node.state.selected,
+                  static_cast<int>(node.state.selected));
             gtk_accessible_update_state(
-                acc, GTK_ACCESSIBLE_STATE_CHECKED,
-                node.state.checked ? GTK_ACCESSIBLE_TRISTATE_TRUE : GTK_ACCESSIBLE_TRISTATE_FALSE,
-                GTK_ACCESSIBLE_STATE_EXPANDED, static_cast<int>(node.state.expanded),
-                GTK_ACCESSIBLE_STATE_SELECTED, static_cast<int>(node.state.selected),
-                GTK_ACCESSIBLE_STATE_BUSY, static_cast<int>(node.state.busy),
+                acc, GTK_ACCESSIBLE_STATE_BUSY, static_cast<int>(node.state.busy),
                 GTK_ACCESSIBLE_STATE_DISABLED, static_cast<int>(disabled), -1);
             data->last_checked = node.state.checked;
             data->last_expanded = node.state.expanded;
@@ -717,6 +784,7 @@ private:
     Surface& surface_;
     GtkWidget* root_marker_; // borrowed — owned by the real GtkOverlay it's added to
     bool dirty_ = true;
+    bool released_ = false;
     guint refresh_source_ = 0;
     AccessNode tree_;
     std::unordered_map<AccessKey, const AccessNode*, AccessKeyHash> index_;
@@ -724,6 +792,20 @@ private:
     std::unordered_map<AccessKey, GtkWidget*, AccessKeyHash> nodes_; // borrowed
     std::unordered_set<Widget*> selection_hooked_;
 };
+
+void tk_access_node_dispose(GObject* object)
+{
+    NodeData* data = node_data(GTK_ACCESSIBLE(object));
+    if (data && data->is_root_marker && data->bridge)
+    {
+        data->bridge->release_nodes();
+    }
+    while (GtkWidget* child = gtk_widget_get_first_child(GTK_WIDGET(object)))
+    {
+        gtk_widget_unparent(child);
+    }
+    G_OBJECT_CLASS(tk_access_node_parent_class)->dispose(object);
+}
 
 GtkAccessible* node_get_accessible_parent(GtkAccessible* self)
 {

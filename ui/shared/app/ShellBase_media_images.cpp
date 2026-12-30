@@ -758,14 +758,25 @@ void ShellBase::generate_video_thumbnail_(const std::string& event_id,
                         source_token,
                         [this, event_id](std::vector<std::uint8_t> bytes)
                         {
-                            if (!bytes.empty())
-                            {
-                                decode_and_cache_video_thumbnail_(event_id, std::move(bytes),
-                                                                  /*persist=*/true);
-                            }
-                            // Concluded either way (success or decode/fetch
-                            // failure) — see comment above.
-                            video_thumb_in_flight_.erase(event_id);
+                            // The decoder reports on whichever thread it
+                            // finished on; the sets below are the UI's.
+                            post_to_ui_alive_(
+                                [this, event_id, bytes = std::move(bytes)]() mutable
+                                {
+                                    if (!bytes.empty())
+                                    {
+                                        decode_and_cache_video_thumbnail_(event_id,
+                                                                          std::move(bytes),
+                                                                          /*persist=*/true);
+                                    }
+                                    else
+                                    {
+                                        video_thumb_failed_.insert(event_id);
+                                    }
+                                    // Concluded either way (success or
+                                    // failure): see the comment above.
+                                    video_thumb_in_flight_.erase(event_id);
+                                });
                         });
                 });
         });

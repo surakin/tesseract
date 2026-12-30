@@ -129,17 +129,42 @@ bool status_notifier_host_present()
     return present;
 }
 
+// The build tree in development, then where the package installs it.
 const char* resolve_icon_path()
 {
-#ifdef TESSERACT_ICON_SEARCH_PATH
-    static const std::string dev_path =
-        std::string(TESSERACT_ICON_SEARCH_PATH) + "/hicolor/scalable/apps/tesseract.svg";
-    if (g_file_test(dev_path.c_str(), G_FILE_TEST_EXISTS))
+    static const std::string path = []
     {
-        return dev_path.c_str();
-    }
+        std::vector<std::string> dirs;
+#ifdef TESSERACT_ICON_SEARCH_PATH
+        dirs.emplace_back(TESSERACT_ICON_SEARCH_PATH);
 #endif
-    return nullptr;
+        dirs.push_back(std::string(g_get_user_data_dir()) + "/icons");
+        for (const char* const* d = g_get_system_data_dirs(); *d; ++d)
+        {
+            dirs.push_back(std::string(*d) + "/icons");
+        }
+        // A prefix that is not in XDG_DATA_DIRS.
+        if (gchar* exe = g_file_read_link("/proc/self/exe", nullptr))
+        {
+            gchar* bin = g_path_get_dirname(exe);
+            dirs.push_back(std::string(bin) + "/../share/icons");
+            g_free(bin);
+            g_free(exe);
+        }
+        for (const char* name : {"tesseract-matrix-gtk.svg", "tesseract.svg"})
+        {
+            for (const auto& dir : dirs)
+            {
+                std::string file = dir + "/hicolor/scalable/apps/" + name;
+                if (g_file_test(file.c_str(), G_FILE_TEST_EXISTS))
+                {
+                    return file;
+                }
+            }
+        }
+        return std::string();
+    }();
+    return path.empty() ? nullptr : path.c_str();
 }
 
 // Paint a GdkPixbuf (RGBA, non-premultiplied) onto a cairo context without
@@ -301,7 +326,30 @@ struct GtkSniTrayIcon::Impl
     guint sni_reg_id = 0;
     guint menu_reg_id = 0;
     guint own_name_id = 0;
+    guint watcher_id = 0;
+    guint host_signal_id = 0;
     std::string well_known_name;
+    bool* available = nullptr; // GtkSniTrayIcon::available_
+    std::function<void()> on_available;
+
+    void register_item() const
+    {
+        g_dbus_connection_call(conn, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
+                               "org.kde.StatusNotifierWatcher", "RegisterStatusNotifierItem",
+                               g_variant_new("(s)", well_known_name.c_str()), nullptr,
+                               G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
+    }
+
+    // Re-reads whether a panel shows items, telling the owner when it starts to.
+    void refresh_available()
+    {
+        const bool was = *available;
+        *available = status_notifier_host_present();
+        if (!was && *available && on_available)
+        {
+            on_available();
+        }
+    }
 
     IconVariant normal;
     IconVariant unread;
@@ -317,6 +365,14 @@ struct GtkSniTrayIcon::Impl
 
     ~Impl()
     {
+        if (watcher_id)
+        {
+            g_bus_unwatch_name(watcher_id);
+        }
+        if (conn && host_signal_id)
+        {
+            g_dbus_connection_signal_unsubscribe(conn, host_signal_id);
+        }
         if (conn && sni_reg_id)
         {
             g_dbus_connection_unregister_object(conn, sni_reg_id);
@@ -561,16 +617,13 @@ GVariant* menu_get_property(GDBusConnection*, const char*, const char*, const ch
 } // namespace
 
 GtkSniTrayIcon::GtkSniTrayIcon(std::function<void(std::string)> on_toggle,
-                               std::function<void()> on_quit)
+                               std::function<void()> on_quit, std::function<void()> on_available)
     : impl_(std::make_unique<Impl>())
 {
     impl_->on_toggle = std::move(on_toggle);
     impl_->on_quit = std::move(on_quit);
-
-    if (!status_notifier_host_present())
-    {
-        return; // available_ stays false → caller falls back to quit-on-close
-    }
+    impl_->on_available = std::move(on_available);
+    impl_->available = &available_;
 
     // Render icon variants up front (in-memory ARGB; no temp files).
     if (const char* svg = resolve_icon_path())
@@ -642,12 +695,37 @@ GtkSniTrayIcon::GtkSniTrayIcon(std::function<void(std::string)> on_toggle,
                                                       G_BUS_NAME_OWNER_FLAGS_NONE, nullptr, nullptr,
                                                       nullptr, nullptr);
 
-    g_dbus_connection_call(impl_->conn, "org.kde.StatusNotifierWatcher", "/StatusNotifierWatcher",
-                           "org.kde.StatusNotifierWatcher", "RegisterStatusNotifierItem",
-                           g_variant_new("(s)", impl_->well_known_name.c_str()), nullptr,
-                           G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
+    // Until a host is present available_ is false, and the caller falls back
+    // to quit-on-close.
+    available_ = status_notifier_host_present();
 
-    available_ = true;
+    // The panel can start after us, or restart: register each time the
+    // watcher appears.
+    impl_->watcher_id = g_bus_watch_name_on_connection(
+        impl_->conn, "org.kde.StatusNotifierWatcher", G_BUS_NAME_WATCHER_FLAGS_NONE,
+        +[](GDBusConnection*, const char*, const char*, gpointer data)
+        {
+            auto* impl = static_cast<Impl*>(data);
+            impl->register_item();
+            impl->refresh_available();
+        },
+        +[](GDBusConnection*, const char*, gpointer data)
+        {
+            *static_cast<Impl*>(data)->available = false;
+        },
+        impl_.get(), nullptr);
+
+    // Where the watcher and the panel are separate processes (Plasma), the
+    // panel can register after the watcher has appeared.
+    impl_->host_signal_id = g_dbus_connection_signal_subscribe(
+        impl_->conn, "org.kde.StatusNotifierWatcher", "org.kde.StatusNotifierWatcher",
+        "StatusNotifierHostRegistered", "/StatusNotifierWatcher", nullptr, G_DBUS_SIGNAL_FLAGS_NONE,
+        +[](GDBusConnection*, const char*, const char*, const char*, const char*, GVariant*,
+            gpointer data)
+        {
+            static_cast<Impl*>(data)->refresh_available();
+        },
+        impl_.get(), nullptr);
 }
 
 GtkSniTrayIcon::~GtkSniTrayIcon() = default;

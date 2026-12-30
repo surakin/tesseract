@@ -186,7 +186,8 @@ void AnimImageCache::finish_topup(const CacheKey& key)
 
 void AnimImageCache::trim_window_locked_(Entry& entry)
 {
-    if (!entry.session || entry.current <= kKeepBehindFrames)
+    if (!entry.session || entry.current <= kKeepBehindFrames ||
+        entry.frames.size() <= kMaxResidentFrames)
     {
         return;
     }

@@ -1,3 +1,4 @@
+#include "app/shell_helpers.h"
 #include "GtkSearchProviderGtk.h"
 
 #include "app/AccountManager.h"
@@ -182,10 +183,8 @@ void search_provider_method(GDBusConnection*, const char*, const char*, const ch
                 // synchronously, so a miss (avatar never rendered yet
                 // elsewhere in the app) just omits the icon rather than
                 // blocking on a network fetch.
-                const auto bytes =
-                    impl->account_manager->media_disk_cache().load(tk::CacheKey::thumbnail(
-                        it->second.avatar_url, tesseract::visual::kAvatarCacheSize,
-                        tesseract::visual::kAvatarCacheSize));
+                const auto bytes = tesseract::shell_helpers::load_cached_avatar(
+                    impl->account_manager->media_disk_cache(), it->second.avatar_url);
                 if (!bytes.empty())
                 {
                     GBytes* gb = g_bytes_new(bytes.data(), bytes.size());
@@ -193,6 +192,7 @@ void search_provider_method(GDBusConnection*, const char*, const char*, const ch
                     if (GVariant* icon_v = g_icon_serialize(ic))
                     {
                         g_variant_builder_add(&meta, "{sv}", "icon", icon_v);
+                        g_variant_unref(icon_v); // the builder holds its own
                     }
                     g_object_unref(ic);
                     g_bytes_unref(gb);

@@ -6441,7 +6441,7 @@ private:
             {
                 tk::TextStyle ts{};
                 ts.role = tk::FontRole::Timestamp;
-                auto lo = ctx.factory.build_text("GIF", ts);
+                std::shared_ptr<tk::TextLayout> lo = ctx.factory.build_text("GIF", ts);
                 if (lo)
                 {
                     tk::Size lsz = lo->measure();
@@ -6449,9 +6449,22 @@ private:
                     float bx = r.x + r.w - lsz.w - kBadgeLblPadX * 2 - 4.0f;
                     float by = r.y + r.h - lsz.h - kBadgeLblPadY * 2 - 4.0f;
                     tk::Rect badge{bx, by, lsz.w + kBadgeLblPadX * 2, lsz.h + kBadgeLblPadY * 2};
-                    ctx.canvas.fill_rounded_rect(badge, 4.0f, tk::Color{0, 0, 0, 140});
-                    ctx.canvas.draw_text(*lo, {bx + kBadgeLblPadX, by + kBadgeLblPadY},
+                    auto paint_badge = [lo, badge](tk::Canvas& canvas)
+                    {
+                        canvas.fill_rounded_rect(badge, 4.0f, tk::Color{0, 0, 0, 140});
+                        canvas.draw_text(*lo, {badge.x + kBadgeLblPadX, badge.y + kBadgeLblPadY},
                                          tk::Color{255, 255, 255, 230});
+                    };
+                    const auto* shown = m.thumbnail ? m.thumbnail.get() : m.source.get();
+                    if (ctx.anim_damage && shown)
+                    {
+                        ctx.anim_damage->paint_decoration(tk::CacheKey::media(shown->fetch_token()),
+                                                          ctx.canvas, std::move(paint_badge));
+                    }
+                    else
+                    {
+                        paint_badge(ctx.canvas);
+                    }
                 }
             }
             if (!m.event_id.empty())
@@ -8423,6 +8436,8 @@ private:
         }
         if (img)
         {
+            if (!(ctx.anim_damage &&
+                  ctx.anim_damage->draws_on_own_layer(tk::CacheKey::media(display_key), dst)))
             {
                 tk::ClipScope clip(ctx.canvas, dst, 8.0f);
                 ctx.canvas.draw_image(*img, dst);

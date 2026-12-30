@@ -416,6 +416,11 @@ ShellBase::ShellBase(AccountManager& account_manager) : account_manager_(account
         });
 }
 
+    alive_poster_.emplace(ui_poster(std::function<void(std::function<void()>)>(
+        [this](std::function<void()> fn)
+        {
+            post_to_ui_(std::move(fn));
+        })));
 ShellBase::~ShellBase()
 {
     tesseract::SessionStore::set_save_failure_handler({});

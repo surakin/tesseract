@@ -95,6 +95,22 @@ struct AnimDamageSink
 {
     virtual ~AnimDamageSink() = default;
     virtual void note_image(const CacheKey& key, Rect world) = 0;
+    // Paints something that belongs to the image last noted under `key` (a
+    // badge on it). A host that shows the image on its own layer repeats
+    // `paint` there, so it must not count as covering the image. `paint` is
+    // kept: capture by value.
+    virtual void paint_decoration(const CacheKey& /*key*/, Canvas& canvas,
+                                  std::function<void(Canvas&)> paint)
+    {
+        paint(canvas);
+    }
+    // True when the host is already showing this image at `world` on its own
+    // layer, so the view should leave its pixels undrawn (transparent ones
+    // would otherwise keep showing the frame painted underneath).
+    virtual bool draws_on_own_layer(const CacheKey& /*key*/, Rect /*world*/) const
+    {
+        return false;
+    }
 };
 
 // Forward declarations — avoids a circular include (host.h includes widget.h).

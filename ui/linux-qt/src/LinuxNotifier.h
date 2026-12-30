@@ -19,7 +19,8 @@ public:
     // see ui/shared/platform/linux/linux_notification_reply.h for both. Never fires when
     // neither is supported. Deliberately separate from on_activate — a
     // reply must not switch account or navigate, unlike a click.
-    explicit LinuxNotifierQt(std::function<void(std::string, std::string, std::string)> on_activate,
+    explicit LinuxNotifierQt(std::string account_id,
+                             std::function<void(std::string, std::string, std::string)> on_activate,
                              std::function<void(std::string, std::string, std::string)> on_reply,
                              QObject* parent = nullptr);
     ~LinuxNotifierQt() override = default;
@@ -42,6 +43,7 @@ private:
 
     QDBusInterface iface_;
     QDBusInterface portal_;
+    std::string account_id_;
     std::function<void(std::string, std::string, std::string)> on_activate_;
     std::function<void(std::string, std::string, std::string)> on_reply_;
     // Both probed ONCE, synchronously, in the constructor — deliberately NOT

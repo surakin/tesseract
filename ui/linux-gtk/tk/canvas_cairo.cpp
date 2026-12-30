@@ -147,6 +147,10 @@ public:
     }
 
     // The decoded pixels, for painting at a scale without a resampled copy.
+    // A video frame is drawn once: a cubic resample into a cached copy would
+    // cost more than the frame interval.
+    bool one_shot = false;
+
     cairo_surface_t* source_surface() const
     {
         return surface_;
@@ -252,6 +256,16 @@ public:
         // left-aligned text (the only alignment used for wrapped bodies), NOT
         // the pango_layout_set_width() constraint. So measure().w is the
         // natural content width — message-bubble hugging relies on this.
+        // Pango right-aligns a right-to-left paragraph inside the width it was
+        // given; views place text by its measured size. Shrink the width to
+        // the widest line so the two agree.
+        PangoRectangle logical{};
+        pango_layout_get_extents(layout_, nullptr, &logical);
+        if (logical.x > 0 && pango_layout_get_width(layout_) > 0 &&
+            pango_layout_get_alignment(layout_) == PANGO_ALIGN_LEFT)
+        {
+            pango_layout_set_width(layout_, logical.width);
+        }
         int pw = 0, ph = 0;
         pango_layout_get_pixel_size(layout_, &pw, &ph);
         size_ = Size{static_cast<float>(pw), static_cast<float>(ph)};
@@ -306,11 +320,17 @@ public:
                                  static_cast<int>(local.y * PANGO_SCALE), &byte_idx, &trailing);
         // When trailing==1 the hit is past the glyph's midpoint; advance one
         // grapheme cluster so the caret lands after it.
+        // trailing counts the characters of the grapheme (a flag or a joined
+        // emoji is several), so step over all of them.
         if (trailing)
         {
             const char* text = pango_layout_get_text(layout_);
             const char* p = text + byte_idx;
-            byte_idx = static_cast<int>(g_utf8_next_char(p) - text);
+            for (; trailing > 0 && *p; --trailing)
+            {
+                p = g_utf8_next_char(p);
+            }
+            byte_idx = static_cast<int>(p - text);
         }
         return byte_idx;
     }
@@ -351,8 +371,9 @@ public:
                 PangoRectangle logical{};
                 pango_layout_iter_get_line_extents(iter, nullptr, &logical);
 
-                float x1 = static_cast<float>(x1_pu) / PANGO_SCALE;
-                float x2 = static_cast<float>(x2_pu) / PANGO_SCALE;
+                // A right-to-left line shorter than the layout starts past 0.
+                float x1 = static_cast<float>(logical.x + x1_pu) / PANGO_SCALE;
+                float x2 = static_cast<float>(logical.x + x2_pu) / PANGO_SCALE;
                 float y = static_cast<float>(logical.y) / PANGO_SCALE;
                 float h = static_cast<float>(logical.height) / PANGO_SCALE;
                 out.push_back({std::min(x1, x2), y, std::abs(x2 - x1), h});
@@ -453,6 +474,7 @@ public:
 
     void fill_rect(Rect r, Color c) override
     {
+        note_paint(r);
         set_source(c);
         cairo_rectangle(cr_, r.x, r.y, r.w, r.h);
         cairo_fill(cr_);
@@ -460,6 +482,7 @@ public:
 
     void fill_rounded_rect(Rect r, float radius, Color c) override
     {
+        note_paint(r);
         set_source(c);
         rounded_path(r, radius);
         cairo_fill(cr_);
@@ -766,15 +789,27 @@ public:
 
     float scale_factor() const override
     {
+        // GTK draws into a recording surface of device scale 1 and scales it
+        // afterwards, so the widget's scale is passed in.
         cairo_surface_t* target = cairo_get_target(cr_);
         if (!target)
         {
-            return 1.0f;
+            return widget_scale;
         }
         double sx = 1.0, sy = 1.0;
         cairo_surface_get_device_scale(target, &sx, &sy);
-        return static_cast<float>(sx);
+        return std::max(widget_scale, static_cast<float>(sx));
     }
+
+    float widget_scale = 1.0f;
+
+    // Rects something later paints over (see Host::note_image).
+    struct Watched
+    {
+        Rect rect;
+        bool* covered;
+    };
+    std::vector<Watched> watched;
 
 private:
     // Parallel to the number of outstanding push_opacity() calls — see
@@ -784,6 +819,29 @@ private:
     void set_source(Color c)
     {
         cairo_set_source_rgba(cr_, c.r / 255.0, c.g / 255.0, c.b / 255.0, c.a / 255.0);
+    }
+
+    void note_paint(Rect r)
+    {
+        if (watched.empty())
+        {
+            return;
+        }
+        const Rect clip = clip_rect();
+        const float left = std::max(r.x, clip.x);
+        const float top = std::max(r.y, clip.y);
+        const float right = std::min(r.x + r.w, clip.x + clip.w);
+        const float bottom = std::min(r.y + r.h, clip.y + clip.h);
+        for (auto& w : watched)
+        {
+            if (left < std::min(right, w.rect.x + w.rect.w) &&
+                top < std::min(bottom, w.rect.y + w.rect.h) && w.rect.x < right &&
+                w.rect.y < bottom && std::max(left, w.rect.x) < right &&
+                std::max(top, w.rect.y) < bottom)
+            {
+                *w.covered = true;
+            }
+        }
     }
 
     void rounded_path(Rect r, float radius)
@@ -813,19 +871,23 @@ private:
         // the same cell size every ~16ms tick, so this turns N resamples into
         // 1 + (N-1) cheap 1:1 blits. Mirrors QtImage::scaled_for's tradeoff in
         // canvas_qpainter.cpp; profiled at ~87% of CPU in libpixman before.
-        const int target_w = std::max(1, static_cast<int>(std::lround(dst.w)));
-        const int target_h = std::max(1, static_cast<int>(std::lround(dst.h)));
+        note_paint(dst);
+        // Copies are sized in device pixels.
+        const float k = scale_factor();
+        const int target_w = std::max(1, static_cast<int>(std::lround(dst.w * k)));
+        const int target_h = std::max(1, static_cast<int>(std::lround(dst.h * k)));
         // Only a downscale is resampled into a copy. A draw at or above the
         // source size is painted from the source under a scale matrix: a copy
         // at the zoomed size grows without bound (gigabytes at high zoom).
-        if (static_cast<double>(target_w) * target_h >=
-            static_cast<double>(image.width()) * image.height())
+        if (image.one_shot || static_cast<double>(target_w) * target_h >=
+                                  static_cast<double>(image.width()) * image.height())
         {
             cairo_save(cr_);
             cairo_translate(cr_, dst.x, dst.y);
             cairo_scale(cr_, dst.w / image.width(), dst.h / image.height());
             cairo_set_source_surface(cr_, image.source_surface(), 0, 0);
-            cairo_pattern_set_filter(cairo_get_source(cr_), CAIRO_FILTER_GOOD);
+            cairo_pattern_set_filter(cairo_get_source(cr_),
+                                     image.one_shot ? CAIRO_FILTER_BILINEAR : CAIRO_FILTER_GOOD);
             cairo_paint(cr_);
             cairo_restore(cr_);
             return;
@@ -834,6 +896,7 @@ private:
 
         cairo_save(cr_);
         cairo_translate(cr_, dst.x, dst.y);
+        cairo_scale(cr_, dst.w / target_w, dst.h / target_h);
         cairo_set_source_surface(cr_, scaled, 0, 0);
         cairo_pattern_set_filter(cairo_get_source(cr_), CAIRO_FILTER_GOOD);
         cairo_paint(cr_);
@@ -843,9 +906,34 @@ private:
     cairo_t* cr_;
 };
 
-std::unique_ptr<Canvas> make_canvas(cairo_t* cr)
+std::unique_ptr<Canvas> make_canvas(cairo_t* cr, float scale)
 {
-    return std::make_unique<CairoCanvas>(cr);
+    auto canvas = std::make_unique<CairoCanvas>(cr);
+    canvas->widget_scale = scale;
+    return canvas;
+}
+
+void watch_rect(Canvas& canvas, Rect rect, bool* covered)
+{
+    static_cast<CairoCanvas&>(canvas).watched.push_back({rect, covered});
+}
+
+void paint_unwatched(Canvas& canvas, bool* covered, const std::function<void(Canvas&)>& paint)
+{
+    auto& watched = static_cast<CairoCanvas&>(canvas).watched;
+    std::vector<CairoCanvas::Watched> paused;
+    std::erase_if(watched,
+                  [&](const CairoCanvas::Watched& w)
+                  {
+                      if (w.covered != covered)
+                      {
+                          return false;
+                      }
+                      paused.push_back(w);
+                      return true;
+                  });
+    paint(canvas);
+    watched.insert(watched.end(), paused.begin(), paused.end());
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -929,23 +1017,7 @@ public:
             return nullptr;
         }
         GdkPixbufLoader* loader = gdk_pixbuf_loader_new();
-        // Formats probe_image_dimensions doesn't know still go through
-        // whatever gdk-pixbuf loaders are installed; cap their output size.
-        g_signal_connect(loader, "size-prepared",
-                         G_CALLBACK(+[](GdkPixbufLoader* l, int w, int h, gpointer)
-                                    {
-                                        const std::uint64_t px = std::uint64_t(std::max(w, 0)) *
-                                                                 std::uint64_t(std::max(h, 0));
-                                        if (px <= tk::kMaxStillDecodePixels)
-                                        {
-                                            return;
-                                        }
-                                        const double s = std::sqrt(
-                                            double(tk::kMaxStillDecodePixels) / double(px));
-                                        gdk_pixbuf_loader_set_size(l, std::max(1, int(w * s)),
-                                                                   std::max(1, int(h * s)));
-                                    }),
-                         nullptr);
+        cap_pixbuf_loader(loader, tk::kMaxStillDecodePixels);
         GError* err = nullptr;
         if (!gdk_pixbuf_loader_write(loader, bytes.data(), bytes.size(), &err))
         {
@@ -1076,6 +1148,8 @@ public:
         // Pixel snapshot of frame 0 for loop detection (empty until first frame).
         std::vector<guchar> frame0_pixels;
         gsize frame0_pixel_bytes = 0;
+        std::vector<guchar> frame1_pixels;
+        bool after_first = false; // the previous frame matched frame 0
 
         for (;;)
         {
@@ -1101,11 +1175,26 @@ public:
                 frame0_pixel_bytes = cur_bytes;
                 frame0_pixels.assign(cur_pixels, cur_pixels + cur_bytes);
             }
-            else if (cur_bytes == frame0_pixel_bytes &&
-                     std::memcmp(cur_pixels, frame0_pixels.data(), cur_bytes) == 0)
+            else
             {
-                // Pixel data matches frame 0 — we have completed one full loop.
-                break;
+                const bool is_first = cur_bytes == frame0_pixel_bytes &&
+                                      std::memcmp(cur_pixels, frame0_pixels.data(), cur_bytes) == 0;
+                const bool is_second =
+                    cur_bytes == frame1_pixels.size() &&
+                    std::memcmp(cur_pixels, frame1_pixels.data(), cur_bytes) == 0;
+                // Wrapped only when frame 0 is followed by frame 1 again: an
+                // animation may pass through its first pose midway.
+                if (after_first && is_second)
+                {
+                    frames.pop_back(); // the repeated frame 0
+                    delays.pop_back();
+                    break;
+                }
+                after_first = is_first;
+                if (frames.size() == 1)
+                {
+                    frame1_pixels.assign(cur_pixels, cur_pixels + cur_bytes);
+                }
             }
 
             int delay =
@@ -1539,11 +1628,10 @@ private:
                 // NUL would terminate markup.c_str() and silently
                 // truncate the whole layout; other control bytes can
                 // corrupt Pango markup parsing.
-                if (c < 0x20 && c != '\t' && c != '\n' && c != '\r')
-                {
-                    break;
-                }
-                out += static_cast<char>(c);
+                // Replaced, not dropped: link, pill and emoticon ranges are
+                // byte offsets into the original text.
+                const bool control = c < 0x20 && c != '\t' && c != '\n' && c != '\r';
+                out += control ? ' ' : static_cast<char>(c);
             }
         }
         return out;
@@ -1681,6 +1769,16 @@ std::unique_ptr<Image> make_image(cairo_surface_t* surface)
     return std::make_unique<CairoImage>(surface);
 }
 
+std::unique_ptr<Image> make_video_frame(cairo_surface_t* surface)
+{
+    auto image = make_image(surface);
+    if (auto* cairo_image = static_cast<CairoImage*>(image.get()))
+    {
+        cairo_image->one_shot = true;
+    }
+    return image;
+}
+
 NativeImageHandle to_native_image(const Image& img)
 {
     return static_cast<const CairoImage&>(img).surface();
@@ -1696,6 +1794,47 @@ void set_link_color(Color c)
         col += kHex[v & 0x0F];
     }
     g_link_color = std::move(col);
+}
+
+void cap_pixbuf_loader(GdkPixbufLoader* loader, std::uint64_t max_pixels, int max_w, int max_h)
+{
+    struct Bounds
+    {
+        std::uint64_t pixels;
+        int w;
+        int h;
+    };
+    g_signal_connect_data(
+        loader, "size-prepared",
+        G_CALLBACK(+[](GdkPixbufLoader* l, int w, int h, gpointer data)
+                   {
+                       const Bounds& b = *static_cast<Bounds*>(data);
+                       if (w <= 0 || h <= 0)
+                       {
+                           return;
+                       }
+                       double s = 1.0;
+                       if (b.w > 0 && b.h > 0)
+                       {
+                           s = std::min({s, double(b.w) / w, double(b.h) / h});
+                       }
+                       const double px = double(w) * double(h);
+                       if (px * s * s > double(b.pixels))
+                       {
+                           s = std::sqrt(double(b.pixels) / px);
+                       }
+                       if (s < 1.0)
+                       {
+                           gdk_pixbuf_loader_set_size(l, std::max(1, int(w * s)),
+                                                      std::max(1, int(h * s)));
+                       }
+                   }),
+        new Bounds{max_pixels, max_w, max_h},
+        +[](gpointer data, GClosure*)
+        {
+            delete static_cast<Bounds*>(data);
+        },
+        GConnectFlags(0));
 }
 
 } // namespace tk::cairo_pango

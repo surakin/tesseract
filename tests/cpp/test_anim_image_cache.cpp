@@ -540,3 +540,25 @@ TEST_CASE("peek_frame returns the frame, applies paused, and does not count miss
     CHECK(f.cache.peek_frame(tk::CacheKey::media("a"), false) != nullptr);
     CHECK(f.cache.advance(60));
 }
+
+TEST_CASE("an animation that fits the window loops without decoding again", "[anim-cache]")
+{
+    Fixture f;
+    auto key = tk::CacheKey::media("k");
+    auto session = std::make_shared<FakeSession>();
+    session->total = 12;
+    session->cursor = 1;
+    f.cache.store(key, frames(1), {50}, 0, session, 12);
+    (void)f.cache.current_frame(key);
+
+    std::int64_t now = 0;
+    for (int i = 0; i < 200; ++i)
+    {
+        run_topups(f.cache);
+        now += 50;
+        f.clock = now;
+        f.cache.advance(now);
+        (void)f.cache.current_frame(key);
+    }
+    CHECK(session->restart_count == 0);
+}

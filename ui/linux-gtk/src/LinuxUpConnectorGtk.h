@@ -14,6 +14,8 @@ public:
     void stop() override;
     void logout() override;
     void set_enabled(bool enabled) override;
+    // Whether the D-Bus caller `sender` is the distributor we registered with.
+    bool is_distributor(GDBusConnection* bus, const char* sender) const;
 
     // Called by the shared GDBus vtable on the UI thread.
     void on_new_endpoint(const std::string& endpoint);

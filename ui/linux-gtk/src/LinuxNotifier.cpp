@@ -4,7 +4,9 @@
 #include <string>
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include "platform/linux/linux_portal.h"
+#include "tk/canvas_cairo.h"
 #include "tk/i18n.h"
+#include "tk/image_sniff.h"
 
 namespace
 {
@@ -14,9 +16,10 @@ constexpr int kNotifyBusTimeoutMs = 3000;
 } // namespace
 
 LinuxNotifierGtk::LinuxNotifierGtk(
-    std::function<void(std::string, std::string, std::string)> on_activate,
+    std::string account_id, std::function<void(std::string, std::string, std::string)> on_activate,
     std::function<void(std::string, std::string, std::string)> on_reply)
-    : on_activate_(std::move(on_activate)), on_reply_(std::move(on_reply))
+    : account_id_(std::move(account_id)), on_activate_(std::move(on_activate)),
+      on_reply_(std::move(on_reply))
 {
     bus_ = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
     if (!bus_)
@@ -167,16 +170,25 @@ void LinuxNotifierGtk::notify(const tesseract::Notification& n)
     // that the pixel pointer in the image-data variant stays valid).
     GdkPixbufLoader* loader = nullptr;
     GdkPixbuf* rgba = nullptr;
-    if (!pic.empty())
+    // The sender chose these bytes: refuse an oversized picture before the
+    // loader sees it, and render at icon size.
+    if (!pic.empty() && tk::decode_size_allowed(pic, /*animated=*/false))
     {
         loader = gdk_pixbuf_loader_new();
+        tk::cairo_pango::cap_pixbuf_loader(loader, 64 * 64, 64, 64);
         gdk_pixbuf_loader_write(loader, reinterpret_cast<const guchar*>(pic.data()),
                                 static_cast<gsize>(pic.size()), nullptr);
         gdk_pixbuf_loader_close(loader, nullptr);
         GdkPixbuf* pb = gdk_pixbuf_loader_get_pixbuf(loader);
         if (pb)
         {
-            GdkPixbuf* scaled = gdk_pixbuf_scale_simple(pb, 64, 64, GDK_INTERP_BILINEAR);
+            // Fit the icon box without stretching.
+            const int pw = gdk_pixbuf_get_width(pb);
+            const int ph = gdk_pixbuf_get_height(pb);
+            const double fit = 64.0 / std::max(pw, ph);
+            GdkPixbuf* scaled = gdk_pixbuf_scale_simple(pb, std::max(1, static_cast<int>(pw * fit)),
+                                                        std::max(1, static_cast<int>(ph * fit)),
+                                                        GDK_INTERP_BILINEAR);
             // scale_simple returns NULL on allocation failure / bad dims.
             if (scaled)
             {
@@ -195,7 +207,8 @@ void LinuxNotifierGtk::notify(const tesseract::Notification& n)
 
     if (use_portal())
     {
-        const std::string pid = tesseract::linux_portal::sanitize_notification_id(n.room_id);
+        const std::string pid =
+            tesseract::linux_portal::portal_notification_id(account_id_, n.room_id);
         // Record mapping so on_portal_action_invoked_cb can look up the
         // room. Each notification for the same room reuses the same id
         // (replacing the prior one), so this just tracks the latest

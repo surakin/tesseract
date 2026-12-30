@@ -30,6 +30,12 @@ public:
 
     // Called by UpSharedBusQt when the distributor fires callbacks for our token.
     void set_distributor(const std::string& service);
+    // Whether the D-Bus caller `sender` is the distributor we registered with.
+    bool is_distributor(const QString& sender) const;
+    const std::string& retired_token() const
+    {
+        return core_.retired_token();
+    }
     void on_new_endpoint(const std::string& endpoint);
     void on_unregistered();
     void on_message(const QByteArray& message);

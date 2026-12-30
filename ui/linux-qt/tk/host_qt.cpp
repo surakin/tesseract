@@ -885,15 +885,13 @@ private:
 // inserts a newline. Auto-grow is reported via on_height_changed using
 // the document's `documentLayout()->documentSize()` height.
 
-// Custom char-format properties tagging an inline mention pill image so the
-// composer can recover {user_id, display_name, is_room} from the document.
-enum MentionProp
+using tk::qt6::PropEmoticonShortcode;
+using tk::qt6::PropEmoticonUrl;
+using tk::qt6::PropMentionDisplay;
+using tk::qt6::PropMentionIsRoom;
+using tk::qt6::PropMentionUserId;
+
 {
-    PropMentionUserId = QTextFormat::UserProperty + 1,
-    PropMentionDisplay,
-    PropMentionIsRoom,
-    PropEmoticonShortcode,
-    PropEmoticonUrl,
 };
 
 // Reads a local file into a tk::FileDropPayload for a clipboard file-list
@@ -1285,7 +1283,9 @@ protected:
         // directly — a file drag/paste must never be reduced to its path.
         if (source && source->hasText() && !source->hasUrls())
         {
-            textCursor().insertText(source->text());
+            QTextCursor cursor = textCursor();
+            tk::qt6::insert_plain_text(cursor, source->text());
+            setTextCursor(cursor);
         }
     }
 
@@ -1730,7 +1730,7 @@ public:
             return;
         }
         QTextCursor cursor = edit_->textCursor();
-        cursor.insertText(QString::fromStdString(text));
+        tk::qt6::insert_plain_text(cursor, QString::fromStdString(text));
         edit_->setTextCursor(cursor);
     }
 
@@ -2092,71 +2092,8 @@ public:
 
     std::vector<tesseract::MentionSeg> composer_draft() const override
     {
-        std::vector<tesseract::MentionSeg> segs;
-        if (!edit_)
-        {
-            return segs;
-        }
-        std::string pending;
-        auto flush_text = [&]()
-        {
-            if (!pending.empty())
-            {
-                tesseract::MentionSeg s;
-                s.kind = tesseract::MentionSeg::Kind::Text;
-                s.text = pending;
-                segs.push_back(std::move(s));
-                pending.clear();
-            }
-        };
-        bool first_block = true;
-        for (QTextBlock block = edit_->document()->begin(); block.isValid(); block = block.next())
-        {
-            if (!first_block)
-            {
-                pending += '\n';
-            }
-            first_block = false;
-            for (QTextBlock::iterator it = block.begin(); !it.atEnd(); ++it)
-            {
-                QTextFragment frag = it.fragment();
-                if (!frag.isValid())
-                {
-                    continue;
-                }
-                QTextCharFormat cf = frag.charFormat();
-                if (cf.hasProperty(PropMentionDisplay))
-                {
-                    flush_text();
-                    tesseract::MentionSeg s;
-                    s.kind = tesseract::MentionSeg::Kind::Mention;
-                    s.user_id = cf.property(PropMentionUserId).toString().toStdString();
-                    s.display_name = cf.property(PropMentionDisplay).toString().toStdString();
-                    s.is_room = cf.property(PropMentionIsRoom).toBool();
-                    segs.push_back(std::move(s));
-                }
-                else if (cf.hasProperty(PropEmoticonShortcode))
-                {
-                    flush_text();
-                    tesseract::MentionSeg s;
-                    s.kind = tesseract::MentionSeg::Kind::Emoticon;
-                    s.shortcode = cf.property(PropEmoticonShortcode).toString().toStdString();
-                    s.mxc_url = cf.property(PropEmoticonUrl).toString().toStdString();
-                    segs.push_back(std::move(s));
-                }
-                else
-                {
-                    // QTextEdit inserts U+2028 LINE SEPARATOR for Shift+Enter
-                    // (soft return within a block). toPlainText() normalises it
-                    // to '\n', but frag.text() returns the raw codepoint.
-                    // Normalise here so markdown_to_html's line-splitter (which
-                    // only recognises '\n') sees proper newlines.
-                    pending += frag.text().replace(QChar(0x2028), QLatin1Char('\n')).toStdString();
-                }
-            }
-        }
-        flush_text();
-        return segs;
+        return edit_ ? tk::qt6::composer_segments(*edit_->document())
+                     : std::vector<tesseract::MentionSeg>{};
     }
 
     void set_mention_colors(const tk::MentionColors& colors) override

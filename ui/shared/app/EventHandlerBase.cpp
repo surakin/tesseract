@@ -23,8 +23,9 @@ void EventHandlerBase::on_timeline_reset(const std::string& room_id, EventList s
         EventList snap;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, std::move(snapshot)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_timeline_reset_ui_(std::move(p->rid), std::move(p->snap));
@@ -41,8 +42,9 @@ void EventHandlerBase::on_message_inserted(const std::string& room_id, std::size
         std::unique_ptr<Event> ev;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, index, std::move(event)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_message_inserted_ui_(std::move(p->rid), p->idx, std::move(p->ev));
@@ -59,8 +61,9 @@ void EventHandlerBase::on_message_updated(const std::string& room_id, std::size_
         std::unique_ptr<Event> ev;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, index, std::move(event)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_message_updated_ui_(std::move(p->rid), p->idx, std::move(p->ev));
@@ -69,8 +72,9 @@ void EventHandlerBase::on_message_updated(const std::string& room_id, std::size_
 
 void EventHandlerBase::on_message_removed(const std::string& room_id, std::size_t index)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, rid = room_id, idx = index]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, rid = room_id, idx = index]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_message_removed_ui_(std::move(rid), idx);
@@ -87,8 +91,9 @@ void EventHandlerBase::on_thread_reset(const std::string& room_id, const std::st
         EventList snap;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, thread_root, std::move(snapshot)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_thread_reset_ui_(std::move(p->rid), std::move(p->root),
@@ -108,8 +113,9 @@ void EventHandlerBase::on_thread_inserted(const std::string& room_id,
         std::unique_ptr<Event> ev;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, thread_root, index, std::move(event)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_thread_inserted_ui_(std::move(p->rid), std::move(p->root), p->idx,
@@ -128,8 +134,9 @@ void EventHandlerBase::on_thread_updated(const std::string& room_id, const std::
         std::unique_ptr<Event> ev;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, thread_root, index, std::move(event)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_thread_updated_ui_(std::move(p->rid), std::move(p->root), p->idx,
@@ -140,8 +147,9 @@ void EventHandlerBase::on_thread_updated(const std::string& room_id, const std::
 void EventHandlerBase::on_thread_removed(const std::string& room_id, const std::string& thread_root,
                                          std::size_t index)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, rid = room_id, root = thread_root, idx = index]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, rid = room_id, root = thread_root, idx = index]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_thread_removed_ui_(std::move(rid), std::move(root), idx);
@@ -156,8 +164,9 @@ void EventHandlerBase::on_messages_prepended(const std::string& room_id, EventLi
         EventList evs;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, std::move(events)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_messages_prepended_ui_(std::move(p->rid), std::move(p->evs));
@@ -172,8 +181,9 @@ void EventHandlerBase::on_messages_appended(const std::string& room_id, EventLis
         EventList evs;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, std::move(events)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_messages_appended_ui_(std::move(p->rid), std::move(p->evs));
@@ -190,8 +200,9 @@ void EventHandlerBase::on_messages_updated_batch(const std::string& room_id,
         EventList evs;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, std::move(indices), std::move(events)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_messages_updated_batch_ui_(std::move(p->rid), std::move(p->idxs),
@@ -210,8 +221,9 @@ void EventHandlerBase::on_thread_messages_prepended(const std::string& room_id,
         EventList evs;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, thread_root, std::move(events)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_thread_messages_prepended_ui_(std::move(p->rid), std::move(p->root),
@@ -229,8 +241,9 @@ void EventHandlerBase::on_thread_messages_appended(const std::string& room_id,
         EventList evs;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, thread_root, std::move(events)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_thread_messages_appended_ui_(std::move(p->rid), std::move(p->root),
@@ -240,8 +253,9 @@ void EventHandlerBase::on_thread_messages_appended(const std::string& room_id,
 
 void EventHandlerBase::on_threads_updated(const std::string& room_id)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, rid = room_id]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, rid = room_id]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_threads_updated_ui_(std::move(rid));
@@ -250,8 +264,9 @@ void EventHandlerBase::on_threads_updated(const std::string& room_id)
 
 void EventHandlerBase::on_knock_requests_updated(const std::string& room_id)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, rid = room_id]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, rid = room_id]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_knock_requests_updated_ui_(std::move(rid));
@@ -262,8 +277,9 @@ void EventHandlerBase::on_media_ready(std::uint64_t request_id,
                                       const std::vector<std::uint8_t>& bytes)
 {
     auto b = std::make_shared<std::vector<std::uint8_t>>(bytes);
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, b]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, b]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_media_ready_ui_(request_id, std::move(*b));
@@ -275,8 +291,9 @@ void EventHandlerBase::on_media_chunk(std::uint64_t request_id,
                                       std::uint64_t total_size)
 {
     auto c = std::make_shared<std::vector<std::uint8_t>>(chunk);
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, c, status, total_size]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, c, status, total_size]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_media_chunk_ui_(request_id, std::move(*c), status, total_size);
@@ -286,8 +303,9 @@ void EventHandlerBase::on_media_chunk(std::uint64_t request_id,
 void EventHandlerBase::on_url_preview_ready(std::uint64_t request_id,
                                             const std::string& preview_json)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, json = preview_json]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, json = preview_json]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_url_preview_ready_ui_(request_id, std::move(json));
@@ -298,8 +316,9 @@ void EventHandlerBase::on_gif_results(std::uint64_t request_id,
                                       const std::vector<GifResult>& results)
 {
     auto r = std::make_shared<std::vector<GifResult>>(results);
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, r]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, r]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             // A new result set is a fresh popup session: retry failed strips.
@@ -314,8 +333,9 @@ void EventHandlerBase::on_gif_results(std::uint64_t request_id,
 
 void EventHandlerBase::on_gif_search_failed(std::uint64_t request_id, const std::string& message)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, msg = message]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, msg = message]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->dispatch_gif_failed_to_secondary_windows_(request_id, msg);
@@ -325,8 +345,9 @@ void EventHandlerBase::on_gif_search_failed(std::uint64_t request_id, const std:
 
 void EventHandlerBase::on_forward_done(std::uint64_t request_id)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_forward_done_ui_(request_id);
@@ -335,8 +356,9 @@ void EventHandlerBase::on_forward_done(std::uint64_t request_id)
 
 void EventHandlerBase::on_forward_failed(std::uint64_t request_id, const std::string& message)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, msg = message]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, msg = message]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_forward_failed_ui_(request_id, std::move(msg));
@@ -346,8 +368,9 @@ void EventHandlerBase::on_forward_failed(std::uint64_t request_id, const std::st
 void EventHandlerBase::on_space_child_summary_ready(std::uint64_t request_id,
                                                     const std::string& summary_json)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, json = summary_json]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, json = summary_json]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_space_child_summary_ready_ui_(request_id, std::move(json));
@@ -356,8 +379,9 @@ void EventHandlerBase::on_space_child_summary_ready(std::uint64_t request_id,
 
 void EventHandlerBase::on_server_info_ready(std::uint64_t request_id, const ServerInfo& info)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, info]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, info]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_server_info_async_ready_ui_(request_id, std::move(info));
@@ -368,8 +392,9 @@ void EventHandlerBase::on_search_results(std::uint64_t request_id,
                                          const std::vector<SearchHit>& results)
 {
     auto r = std::make_shared<std::vector<SearchHit>>(results);
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, r]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, r]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             // Route by which pending map owns this id.
@@ -390,8 +415,9 @@ void EventHandlerBase::on_search_results(std::uint64_t request_id,
 
 void EventHandlerBase::on_search_failed(std::uint64_t request_id, const std::string& message)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, msg = message]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, msg = message]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             if (shell->in_room_search_pending_.contains(request_id))
@@ -412,8 +438,9 @@ void EventHandlerBase::on_search_failed(std::uint64_t request_id, const std::str
 void EventHandlerBase::on_paginate_result(std::uint64_t request_id, bool ok, bool reached_start,
                                           bool reached_end, const std::string& message)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, ok, reached_start, reached_end,
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, ok, reached_start, reached_end,
          msg = message]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
@@ -426,8 +453,9 @@ void EventHandlerBase::on_media_view_paginate_result(std::uint64_t request_id, b
                                                      bool reached_start, std::uint64_t media_count,
                                                      const std::string& message)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, ok, reached_start, media_count,
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, ok, reached_start, media_count,
          msg = message]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
@@ -441,8 +469,9 @@ void EventHandlerBase::on_room_media_page(std::uint64_t request_id,
                                           bool reached_db_end, std::uint64_t total)
 {
     auto r = std::make_shared<std::vector<tesseract::MediaIndexRow>>(rows);
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, r, reached_db_end, total]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, r, reached_db_end, total]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_room_media_page_ui_(request_id, std::move(*r), reached_db_end, total);
@@ -451,8 +480,9 @@ void EventHandlerBase::on_room_media_page(std::uint64_t request_id,
 
 void EventHandlerBase::on_room_export_progress(const tesseract::RoomExportProgress& progress)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, progress]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, progress]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_room_export_progress_ui_(progress);
@@ -465,8 +495,9 @@ void EventHandlerBase::on_room_export_complete(std::uint64_t request_id, bool ok
                                                std::uint64_t bytes_written,
                                                const std::string& message)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, ok, cancelled, reached_start,
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, ok, cancelled, reached_start,
          out_path = out_path, events_written, bytes_written, msg = message]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
@@ -479,8 +510,9 @@ void EventHandlerBase::on_room_export_complete(std::uint64_t request_id, bool ok
 void EventHandlerBase::on_rooms_updated(const std::vector<RoomInfo>& rooms)
 {
     auto rs = rooms; // one copy; moved into the lambda below
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, rs = std::move(rs)]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, rs = std::move(rs)]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->push_rooms_(std::move(uid), std::move(rs));
@@ -490,8 +522,9 @@ void EventHandlerBase::on_rooms_updated(const std::vector<RoomInfo>& rooms)
 void EventHandlerBase::on_invites_updated(const std::vector<InviteInfo>& invites)
 {
     auto inv = invites; // one copy; moved into the lambda below
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, inv = std::move(inv)]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, inv = std::move(inv)]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->push_invites_(std::move(uid), std::move(inv));
@@ -501,8 +534,9 @@ void EventHandlerBase::on_invites_updated(const std::vector<InviteInfo>& invites
 void EventHandlerBase::on_my_knocks_updated(const std::vector<KnockedRoomInfo>& knocks)
 {
     auto k = knocks; // one copy; moved into the lambda below
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, k = std::move(k)]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, k = std::move(k)]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->push_my_knocks_(std::move(uid), std::move(k));
@@ -512,8 +546,9 @@ void EventHandlerBase::on_my_knocks_updated(const std::vector<KnockedRoomInfo>& 
 void EventHandlerBase::on_sync_error(const std::string& context, const std::string& description,
                                      bool soft_logout)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, ctx = context, desc = description,
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, ctx = context, desc = description,
          sl = soft_logout]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
@@ -523,8 +558,9 @@ void EventHandlerBase::on_sync_error(const std::string& context, const std::stri
 
 void EventHandlerBase::on_server_reachability(bool reachable)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, reachable]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, reachable]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             if (!reachable)
@@ -556,8 +592,9 @@ void EventHandlerBase::on_session_saved(const std::string& session_json)
 
 void EventHandlerBase::on_backup_progress(const BackupProgress& progress)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p = progress]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p = progress]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_backup_progress_ui_(p);
@@ -591,8 +628,9 @@ void EventHandlerBase::on_crypto_reset_result(bool ok, const std::string& messag
 
 void EventHandlerBase::on_room_list_state(RoomListState state)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, s = state]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, s = state]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->push_room_list_state_(s);
@@ -613,8 +651,9 @@ void EventHandlerBase::on_room_list_state(RoomListState state)
 
 void EventHandlerBase::on_inflight_changed(uint32_t count)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, n = count]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, n = count]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             // Use the count that Rust passed at callback time.  A live re-read
@@ -638,8 +677,9 @@ void EventHandlerBase::on_inflight_changed(uint32_t count)
 #ifndef NDEBUG
 void EventHandlerBase::on_inflight_changed_debug(uint32_t count, std::string urls)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, n = count, u = std::move(urls)]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, n = count, u = std::move(urls)]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->last_inflight_ = n;
@@ -659,8 +699,9 @@ void EventHandlerBase::on_inflight_changed_debug(uint32_t count, std::string url
 
 void EventHandlerBase::on_image_packs_updated()
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_image_packs_updated_ui_();
@@ -669,8 +710,9 @@ void EventHandlerBase::on_image_packs_updated()
 
 void EventHandlerBase::on_account_prefs_updated(const std::string& json)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, j = json]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, j = json]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_account_prefs_updated_ui_(std::move(uid), std::move(j));
@@ -679,8 +721,9 @@ void EventHandlerBase::on_account_prefs_updated(const std::string& json)
 
 void EventHandlerBase::on_media_preview_config_updated(const std::string& json)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, j = json]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, j = json]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_media_preview_config_updated_ui_(std::move(uid), std::move(j));
@@ -690,8 +733,9 @@ void EventHandlerBase::on_media_preview_config_updated(const std::string& json)
 void EventHandlerBase::on_own_profile_changed(const std::optional<std::string>& display_name,
                                               const std::optional<std::string>& avatar_url)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, n = display_name, a = avatar_url]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, n = display_name, a = avatar_url]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_own_profile_changed_ui_(std::move(uid), std::move(n), std::move(a));
@@ -701,8 +745,9 @@ void EventHandlerBase::on_own_profile_changed(const std::optional<std::string>& 
 void EventHandlerBase::on_room_media_preview_override_updated(const std::string& room_id,
                                                               const std::string& override_json)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, rid = room_id, j = override_json]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, rid = room_id, j = override_json]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_room_media_preview_override_updated_ui_(std::move(uid), std::move(rid),
@@ -713,8 +758,9 @@ void EventHandlerBase::on_room_media_preview_override_updated(const std::string&
 void EventHandlerBase::on_media_preview_config_ready(std::uint64_t request_id,
                                                      const std::string& config_json)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, j = config_json]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, j = config_json]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_media_preview_config_fetched_ui_(request_id, std::move(j));
@@ -724,8 +770,9 @@ void EventHandlerBase::on_media_preview_config_ready(std::uint64_t request_id,
 void EventHandlerBase::on_room_preview_override_ready(std::uint64_t request_id,
                                                       const std::string& override_json)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, j = override_json]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, j = override_json]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_room_preview_override_ready_ui_(request_id, std::move(j));
@@ -735,8 +782,9 @@ void EventHandlerBase::on_room_preview_override_ready(std::uint64_t request_id,
 void EventHandlerBase::on_room_security_state_ready(std::uint64_t request_id,
                                                     const RoomSecurityState& state)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, s = state]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, s = state]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_room_security_state_ready_ui_(request_id, std::move(s));
@@ -749,8 +797,9 @@ void EventHandlerBase::on_notification(const std::string& room_id, const std::st
                                        const std::vector<uint8_t>& image_bytes,
                                        const std::string& event_id)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, rid = room_id, rn = room_name, s = sender, b = body,
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, rid = room_id, rn = room_name, s = sender, b = body,
          im = is_mention, av = avatar_bytes, img = image_bytes, eid = event_id]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
@@ -764,8 +813,9 @@ void EventHandlerBase::on_verification_request(const std::string& flow_id,
                                                const std::string& user_id,
                                                const std::string& device_id, bool incoming)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), account = user_id_, fid = flow_id, uid = user_id, did = device_id,
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, account = user_id_, fid = flow_id, uid = user_id, did = device_id,
          inc = incoming]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, account);
@@ -782,8 +832,9 @@ void EventHandlerBase::on_sas_ready(const std::string& flow_id, VerificationSas 
         VerificationSas sas;
     };
     auto p = std::make_shared<Payload>(Payload{flow_id, std::move(sas)});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_sas_ready_ui_(std::move(p->fid), std::move(p->sas));
@@ -792,8 +843,9 @@ void EventHandlerBase::on_sas_ready(const std::string& flow_id, VerificationSas 
 
 void EventHandlerBase::on_verification_done(const std::string& flow_id)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, fid = flow_id]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, fid = flow_id]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_verification_done_ui_(std::move(fid));
@@ -803,8 +855,9 @@ void EventHandlerBase::on_verification_done(const std::string& flow_id)
 void EventHandlerBase::on_verification_cancelled(const std::string& flow_id,
                                                  const std::string& cancel_code)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, fid = flow_id, r = cancel_code]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, fid = flow_id, r = cancel_code]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_verification_cancelled_ui_(std::move(fid), std::move(r));
@@ -813,8 +866,9 @@ void EventHandlerBase::on_verification_cancelled(const std::string& flow_id,
 
 void EventHandlerBase::on_verification_state_changed(bool is_verified)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, v = is_verified]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, v = is_verified]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             // Always persist the state so switch_active_account can restore it.
@@ -837,8 +891,9 @@ void EventHandlerBase::on_verification_state_changed(bool is_verified)
 void EventHandlerBase::on_recovery_state_changed(std::uint8_t /*state*/)
 {
     // The shell re-reads the live state itself; this is just the nudge.
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             if (shell->active_account_ && shell->active_account_->user_id == uid)
@@ -857,8 +912,9 @@ void EventHandlerBase::on_typing_changed(const std::string& room_id,
         std::vector<std::string> ns;
     };
     auto p = std::make_shared<Payload>(Payload{room_id, names});
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, p]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, p]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_typing_changed_ui_(std::move(p->rid), std::move(p->ns));
@@ -867,8 +923,9 @@ void EventHandlerBase::on_typing_changed(const std::string& room_id,
 
 void EventHandlerBase::on_user_identities_changed(const std::vector<std::string>& user_ids)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, ids = user_ids]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, ids = user_ids]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_user_identities_changed_ui_(std::move(ids));
@@ -878,8 +935,9 @@ void EventHandlerBase::on_user_identities_changed(const std::vector<std::string>
 void EventHandlerBase::on_identity_status_changed(const std::string& room_id,
                                                   const std::vector<IdentityWarning>& warnings)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, rid = room_id, ws = warnings]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, rid = room_id, ws = warnings]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_identity_status_changed_ui_(std::move(rid), std::move(ws));
@@ -889,8 +947,9 @@ void EventHandlerBase::on_identity_status_changed(const std::string& room_id,
 void EventHandlerBase::on_upload_complete(std::uint64_t request_id, bool ok,
                                           const std::string& message)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, ok, msg = message]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, ok, msg = message]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_upload_complete_ui_(request_id, ok, std::move(msg));
@@ -900,8 +959,9 @@ void EventHandlerBase::on_upload_complete(std::uint64_t request_id, bool ok,
 void EventHandlerBase::on_upload_progress(std::uint64_t request_id, std::uint64_t current_bytes,
                                           std::uint64_t total_bytes)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, current_bytes, total_bytes]
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, current_bytes, total_bytes]
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_upload_progress_ui_(request_id, current_bytes, total_bytes);
@@ -911,8 +971,9 @@ void EventHandlerBase::on_upload_progress(std::uint64_t request_id, std::uint64_
 void EventHandlerBase::on_profile_field_result(std::uint64_t request_id, const std::string& key,
                                                bool ok, const std::string& message)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, k = key, ok, msg = message]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, k = key, ok, msg = message]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_profile_field_result_ui_(request_id, std::move(k), ok, std::move(msg));
@@ -922,8 +983,9 @@ void EventHandlerBase::on_profile_field_result(std::uint64_t request_id, const s
 void EventHandlerBase::on_extended_profile_ready(std::uint64_t request_id,
                                                  const std::string& profile_json)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, j = profile_json]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, j = profile_json]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_extended_profile_ready_ui_(request_id, std::move(j));
@@ -932,8 +994,9 @@ void EventHandlerBase::on_extended_profile_ready(std::uint64_t request_id,
 
 void EventHandlerBase::on_mutual_rooms_ready(std::uint64_t request_id, const std::string& json)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, j = json]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, j = json]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_mutual_rooms_ready_ui_(request_id, std::move(j));
@@ -944,8 +1007,9 @@ void EventHandlerBase::on_room_directory_search_results(
     std::uint64_t request_id, const std::vector<RoomDirectoryEntry>& entries, bool reached_end)
 {
     auto e = std::make_shared<std::vector<RoomDirectoryEntry>>(entries);
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, e, reached_end]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, e, reached_end]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_room_directory_search_results_ui_(request_id, std::move(*e), reached_end);
@@ -955,8 +1019,9 @@ void EventHandlerBase::on_room_directory_search_results(
 void EventHandlerBase::on_room_directory_search_failed(std::uint64_t request_id,
                                                        const std::string& message)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, msg = message]() mutable
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, msg = message]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_room_directory_search_failed_ui_(request_id, std::move(msg));
@@ -967,8 +1032,9 @@ void EventHandlerBase::on_room_action_complete(std::uint64_t request_id, bool ok
                                                const std::string& joined_room_id,
                                                const std::string& message)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, request_id, ok, rid = joined_room_id,
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, request_id, ok, rid = joined_room_id,
          msg = message]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
@@ -978,8 +1044,9 @@ void EventHandlerBase::on_room_action_complete(std::uint64_t request_id, bool ok
 
 void EventHandlerBase::on_presence_changed(const PresenceInfo& info)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), account = user_id_, presence = info]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, account = user_id_, presence = info]()
         {
             ShellBase::EventAccountScope scope(*shell, account);
             shell->handle_presence_changed_ui_(presence);
@@ -991,8 +1058,9 @@ void EventHandlerBase::on_call_invitation(const std::string& room_id, const std:
                                           const std::string& call_intent, std::uint64_t lifetime_ms,
                                           const std::string& notification_event_id)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, rid = room_id, sid = slot_id, caller = caller_user_id,
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, rid = room_id, sid = slot_id, caller = caller_user_id,
          intent = call_intent, lms = lifetime_ms, notif_id = notification_event_id]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
@@ -1003,8 +1071,9 @@ void EventHandlerBase::on_call_invitation(const std::string& room_id, const std:
 void EventHandlerBase::on_call_participant_joined(std::uint64_t session_id,
                                                   const RtcParticipantInfo& info)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, session_id, p = info]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, session_id, p = info]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_rtc_participant_joined_ui_(session_id, p);
@@ -1014,8 +1083,9 @@ void EventHandlerBase::on_call_participant_joined(std::uint64_t session_id,
 void EventHandlerBase::on_call_participant_left(std::uint64_t session_id,
                                                 const std::string& participant_id)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, session_id, pid = participant_id]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, session_id, pid = participant_id]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_rtc_participant_left_ui_(session_id, pid);
@@ -1025,8 +1095,9 @@ void EventHandlerBase::on_call_participant_left(std::uint64_t session_id,
 void EventHandlerBase::on_call_participant_updated(std::uint64_t session_id,
                                                    const RtcParticipantInfo& info)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, session_id, p = info]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, session_id, p = info]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_rtc_participant_updated_ui_(session_id, p);
@@ -1035,8 +1106,9 @@ void EventHandlerBase::on_call_participant_updated(std::uint64_t session_id,
 
 void EventHandlerBase::on_call_ended(std::uint64_t session_id, const std::string& reason)
 {
-    shell()->post_to_ui_(
-        [shell = shell(), uid = user_id_, session_id, r = reason]()
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, session_id, r = reason]()
         {
             ShellBase::EventAccountScope scope(*shell, uid);
             shell->handle_rtc_session_ended_ui_(session_id, r);
@@ -1108,13 +1180,14 @@ std::function<void()> FrameMailbox::take(const std::string& key)
     return deliver;
 }
 
-void EventHandlerBase::post_latest_frame_(const std::string& key, std::function<void()> deliver)
+void EventHandlerBase::post_latest_frame_(ShellBase* target, const std::string& key,
+                                          std::function<void()> deliver)
 {
     if (!frames_->put(key, std::move(deliver)))
     {
         return; // a UI task for this key is already queued; it will pick this up
     }
-    shell()->post_to_ui_(
+    target->post_to_ui_(
         [frames = frames_, key]
         {
             if (auto fn = frames->take(key))
@@ -1136,8 +1209,9 @@ void EventHandlerBase::on_call_video_frame(std::uint64_t session_id,
     {
         return;
     }
-    post_latest_frame_("video/" + std::to_string(session_id) + "/" + participant_id,
-                       [shell = shell(), uid = user_id_, session_id, participant_id, width, height,
+    auto* const target = shell();
+    post_latest_frame_(target, "video/" + std::to_string(session_id) + "/" + participant_id,
+                       [shell = target, uid = user_id_, session_id, participant_id, width, height,
                         bgra = std::move(bgra)]
                        {
                            ShellBase::EventAccountScope scope(*shell, uid);
@@ -1156,8 +1230,9 @@ void EventHandlerBase::on_call_screen_frame(std::uint64_t session_id,
     {
         return;
     }
-    post_latest_frame_("screen/" + std::to_string(session_id) + "/" + participant_id,
-                       [shell = shell(), uid = user_id_, session_id, participant_id, width, height,
+    auto* const target = shell();
+    post_latest_frame_(target, "screen/" + std::to_string(session_id) + "/" + participant_id,
+                       [shell = target, uid = user_id_, session_id, participant_id, width, height,
                         bgra = std::move(bgra)]
                        {
                            ShellBase::EventAccountScope scope(*shell, uid);

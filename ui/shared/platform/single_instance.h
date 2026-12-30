@@ -5,6 +5,7 @@
 #include <chrono>
 #include <functional>
 #include <string>
+#include <string_view>
 
 namespace tk
 {
@@ -48,6 +49,9 @@ struct ActivationRequest
 // as empty. Embedded newlines are stripped when formatting.
 std::string format_activation_payload(const ActivationRequest& req);
 ActivationRequest parse_activation_payload(const std::string& payload);
+
+// The value of `name` in a NUL-separated environment block, or empty.
+std::string environ_block_value(std::string_view block, std::string_view name);
 
 // The request a losing launch forwards: its launch intents plus the
 // XDG_ACTIVATION_TOKEN from its environment.

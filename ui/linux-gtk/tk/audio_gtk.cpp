@@ -1,9 +1,10 @@
-// GTK4 audio backend for tk::AudioPlayer. Uses GStreamer playbin fed from
-// an in-memory giostreamsrc over a GMemoryInputStream so we don't have to
-// spill the voice payload to disk. Progress callbacks fire on a g_timeout
+// GTK4 audio backend for tk::AudioPlayer. A giostreamsrc ! decodebin pipeline
+// over a GMemoryInputStream, so the voice payload is never spilled to disk.
+// Progress callbacks fire on a g_timeout
 // (~60 ms) and on EOS / error. Both timers run on the GTK main loop, so
 // the on_progress handler is already on the UI thread.
 
+#include "platform/linux/gst_autoplug_guard.h"
 #include "audio.h"
 #include "platform/linux/gst_hw_probe.h"
 
@@ -40,21 +41,15 @@ public:
         // be gone before the buffer is replaced.
         teardown_pipeline_();
         bytes_.assign(data, data + size);
-        // mem:// URIs aren't a standard GStreamer scheme; build a giostream
-        // source on the fly instead. playbin can consume a `giostreamsrc`
-        // via the `source` property, but only after it transitions out of
-        // NULL; the easier path is to set `uri` to a fakesink and instead
-        // hand it the GInputStream via the `source-setup` signal. To keep
-        // this self-contained without a signal dance, we serialise the
-        // bytes through a temporary memfd-backed `file://` URI is overkill —
-        // simplest cross-distro path: use appsrc.
-        // For simplicity here, we use a `giostreamsrc` element manually
-        // composed with `decodebin` + `autoaudiosink` instead of playbin.
-
-        // Build: giostreamsrc ! decodebin ! audioconvert ! autoaudiosink
+        // giostreamsrc ! decodebin ! audioconvert ! autoaudiosink, reading the
+        // clip from memory.
         GstElement* pipe = gst_pipeline_new("tk_voice_pipeline");
         GstElement* src = gst_element_factory_make("giostreamsrc", nullptr);
         GstElement* dec = gst_element_factory_make("decodebin", nullptr);
+        if (dec)
+        {
+            tk::gst::guard_autoplug(dec);
+        }
         GstElement* conv = gst_element_factory_make("audioconvert", nullptr);
         GstElement* sink = gst_element_factory_make("autoaudiosink", nullptr);
         if (!pipe || !src || !dec || !conv || !sink)
@@ -100,6 +95,8 @@ public:
         g_signal_connect(dec, "pad-added", G_CALLBACK(&GtkAudioPlayer::on_pad_added), conv);
 
         current_pipeline_ = pipe;
+        prerolled_ = false;
+        pending_seek_ns_ = -1;
 
         GstBus* bus = gst_element_get_bus(pipe);
         bus_watch_id_ = gst_bus_add_watch(bus, &GtkAudioPlayer::on_bus_message, this);
@@ -137,6 +134,7 @@ public:
         {
             gst_element_set_state(current_pipeline_, GST_STATE_NULL);
         }
+        prerolled_ = false;
         playing_ = false;
         position_ns_ = 0;
         duration_ns_ = 0;
@@ -185,6 +183,12 @@ public:
         {
             return;
         }
+        if (!prerolled_)
+        {
+            // A seek before preroll is dropped; apply it on ASYNC_DONE.
+            pending_seek_ns_ = static_cast<gint64>(ms) * GST_MSECOND;
+            return;
+        }
         send_seek_(static_cast<gint64>(ms) * GST_MSECOND);
         fire_progress();
     }
@@ -194,9 +198,9 @@ public:
         rate = std::max(rate, 0.5f);
         rate = std::min(rate, 3.0f);
         rate_ = rate;
-        if (!current_pipeline_)
+        if (!current_pipeline_ || !prerolled_)
         {
-            return;
+            return; // applied on ASYNC_DONE
         }
         gint64 pos = 0;
         if (!gst_element_query_position(current_pipeline_, GST_FORMAT_TIME, &pos))
@@ -274,8 +278,15 @@ private:
             self->reached_end_ = true;
             if (self->current_pipeline_)
             {
+                // Kept for the finished row: a stopped pipeline knows neither.
+                if (gint64 length = 0;
+                    gst_element_query_duration(self->current_pipeline_, GST_FORMAT_TIME, &length))
+                {
+                    self->duration_ns_ = self->position_ns_ = static_cast<std::uint64_t>(length);
+                }
                 gst_element_set_state(self->current_pipeline_, GST_STATE_NULL);
             }
+            self->prerolled_ = false; // a resume prerolls again
             self->playing_ = false;
             self->stop_timer();
             self->fire_progress();
@@ -285,12 +296,26 @@ private:
             {
                 gst_element_set_state(self->current_pipeline_, GST_STATE_NULL);
             }
+            self->prerolled_ = false; // a resume prerolls again
             self->playing_ = false;
             self->stop_timer();
             self->fire_progress();
             if (self->on_error)
             {
                 self->on_error();
+            }
+            break;
+        case GST_MESSAGE_ASYNC_DONE:
+            if (!self->prerolled_)
+            {
+                self->prerolled_ = true;
+                if (self->pending_seek_ns_ >= 0 || self->rate_ != 1.0f)
+                {
+                    const gint64 to = std::max<gint64>(self->pending_seek_ns_, 0);
+                    self->pending_seek_ns_ = -1;
+                    self->send_seek_(to);
+                }
+                self->fire_progress();
             }
             break;
         case GST_MESSAGE_DURATION_CHANGED:
@@ -323,6 +348,8 @@ private:
     std::vector<std::uint8_t> bytes_;
     bool playing_ = false;
     bool reached_end_ = false;
+    bool prerolled_ = false;
+    gint64 pending_seek_ns_ = -1;
     guint tick_source_id_ = 0;
     guint bus_watch_id_ = 0;
     std::uint64_t position_ns_ = 0;

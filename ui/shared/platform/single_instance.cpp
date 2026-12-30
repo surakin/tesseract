@@ -1,5 +1,8 @@
 #include "platform/single_instance.h"
 
+#include <fstream>
+#include <iterator>
+#include <algorithm>
 #include <tesseract/paths.h>
 
 #include <cerrno>
@@ -204,10 +207,33 @@ ActivationRequest parse_activation_payload(const std::string& payload)
     return req;
 }
 
+std::string environ_block_value(std::string_view block, std::string_view name)
+{
+    while (!block.empty())
+    {
+        const std::string_view entry = block.substr(0, block.find('\0'));
+        if (entry.size() > name.size() && entry.starts_with(name) && entry[name.size()] == '=')
+        {
+            return std::string(entry.substr(name.size() + 1));
+        }
+        block.remove_prefix(std::min(entry.size() + 1, block.size()));
+    }
+    return {};
+}
+
 ActivationRequest activation_request_for(const tesseract::LaunchArgs& args)
 {
-    const char* tok = std::getenv("XDG_ACTIVATION_TOKEN");
-    return {tok ? tok : "", args.matrix_uri.value_or(std::string{}),
+    const char* env = std::getenv("XDG_ACTIVATION_TOKEN");
+    std::string token = env ? env : "";
+    if (token.empty())
+    {
+        // Loading libgtk-4 removes the variable before main(); the process's
+        // initial environment still has it.
+        std::ifstream in("/proc/self/environ", std::ios::binary);
+        const std::string block{std::istreambuf_iterator<char>(in), {}};
+        token = environ_block_value(block, "XDG_ACTIVATION_TOKEN");
+    }
+    return {std::move(token), args.matrix_uri.value_or(std::string{}),
             std::string(tesseract::launch_action_option_id(args.action)),
             args.room_id.value_or(std::string{})};
 }

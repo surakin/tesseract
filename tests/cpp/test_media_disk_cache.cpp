@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/shell_helpers.h"
 #include "tk/media_disk_cache.h"
 
 #include <chrono>
@@ -229,4 +230,17 @@ TEST_CASE("replacing an entry does not count it twice", "[media-disk-cache]")
         c.store(tk::CacheKey::media("mxc://example.org/same"), payload);
     }
     CHECK(c.load(other) == payload);
+}
+
+TEST_CASE("load_cached_avatar finds the avatar under the key the app wrote", "[media_disk_cache]")
+{
+    const auto dir = std::filesystem::temp_directory_path() / "tesseract_avatar_lookup_test";
+    std::filesystem::remove_all(dir);
+    tk::MediaDiskCache cache(dir);
+    const std::vector<std::uint8_t> bytes = {1, 2, 3};
+    // Animated namespace at 1.25x, as a fractional-scale session stores it.
+    cache.store(tk::CacheKey::thumbnail("anim:mxc://a/b", 100, 100), bytes);
+    CHECK(tesseract::shell_helpers::load_cached_avatar(cache, "mxc://a/b") == bytes);
+    CHECK(tesseract::shell_helpers::load_cached_avatar(cache, "mxc://a/none").empty());
+    std::filesystem::remove_all(dir);
 }

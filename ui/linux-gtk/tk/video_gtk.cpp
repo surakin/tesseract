@@ -11,6 +11,7 @@
 // degrades to audio-only via a simpler playbin path; current_frame()
 // returns nullptr and the viewer shows a static thumbnail.
 
+#include "platform/linux/gst_autoplug_guard.h"
 #include "video.h"
 #include "platform/linux/gst_hw_probe.h"
 
@@ -29,7 +30,6 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -64,43 +64,39 @@ public:
     // ── Producer side (UI thread only) ──────────────────────────────────
     void feed(const std::uint8_t* data, std::size_t size)
     {
-        std::lock_guard<std::mutex> lk(mu_);
+        std::unique_lock<std::mutex> lk(mu_);
         if (cancelled_ || failed_ || ended_ || !data || size == 0)
         {
             return;
         }
         buf_.insert(buf_.end(), data, data + size);
-        cv_.notify_all();
+        push_(lk);
     }
     // total_hint: declared content length if known, 0 otherwise (falls back
     // to whatever was actually fed).
     void end(std::uint64_t total_hint)
     {
-        std::lock_guard<std::mutex> lk(mu_);
+        std::unique_lock<std::mutex> lk(mu_);
         if (cancelled_ || failed_)
         {
             return;
         }
         ended_ = true;
         final_length_ = (total_hint >= buf_.size()) ? total_hint : buf_.size();
-        cv_.notify_all();
+        push_(lk);
     }
     void fail()
     {
-        std::lock_guard<std::mutex> lk(mu_);
+        std::unique_lock<std::mutex> lk(mu_);
         failed_ = true;
-        cv_.notify_all();
+        push_(lk);
     }
-    // Unblocks any pending need_data()/seek_data() promptly instead of
-    // waiting out the safety timeout below — called from teardown_pipeline()
-    // before the pipeline's state change to NULL, so closing the lightbox
-    // mid-stream doesn't stall that state change waiting on the streaming
-    // thread to notice on its own.
+    // Called from teardown_pipeline() so nothing more is pushed.
     void cancel()
     {
         std::lock_guard<std::mutex> lk(mu_);
         cancelled_ = true;
-        cv_.notify_all();
+        wanted_ = 0;
     }
     // Called once the fetch layer learns the real total size (e.g. an HTTP
     // Content-Length header). Safe to call repeatedly.
@@ -124,79 +120,77 @@ public:
         return ended_ ? final_length_ : known_total_ > 0 ? known_total_ : buf_.size();
     }
 
-    // ── Consumer side (GStreamer streaming thread only) ──────────────────
-    // appsrc's need-data callback: push up to `length` bytes starting at
-    // pos_, blocking until data is available or a terminator fires.
+    // ── Consumer side ────────────────────────────────────────────────────
+    // Neither callback waits: the bytes come from the UI thread, which a
+    // flushing seek keeps inside GStreamer until the streaming thread is
+    // free. A request that can't be served yet is remembered and served by
+    // the next feed(), end() or fail().
     void need_data(GstAppSrc* appsrc, guint length)
     {
         std::unique_lock<std::mutex> lk(mu_);
-        const bool woke = cv_.wait_for(lk, std::chrono::seconds(30),
-                                       [&]
-                                       {
-                                           return cancelled_ || failed_ || pos_ < buf_.size() ||
-                                                  (ended_ && pos_ >= buf_.size());
-                                       });
-        if (cancelled_)
-        {
-            return;
-        }
-        if (!woke || failed_ || pos_ >= buf_.size())
-        {
-            // failed_/timeout, or ended_ and caught up: clean end-of-stream
-            // either way — a genuine fetch failure is surfaced separately
-            // via VideoPlayer::fail_stream() -> on_error(), not via the
-            // pipeline's own bus ERROR message.
-            lk.unlock();
-            gst_app_src_end_of_stream(appsrc);
-            return;
-        }
-        const std::uint64_t avail = buf_.size() - pos_;
-        const std::size_t n = static_cast<std::size_t>(std::min<std::uint64_t>(avail, length));
-        const std::uint8_t* src = buf_.data() + pos_;
-        pos_ += n;
-        lk.unlock();
-
-        GstBuffer* buffer = gst_buffer_new_allocate(nullptr, n, nullptr);
-        if (!buffer)
-        {
-            return;
-        }
-        GstMapInfo map;
-        if (gst_buffer_map(buffer, &map, GST_MAP_WRITE))
-        {
-            std::memcpy(map.data, src, n);
-            gst_buffer_unmap(buffer, &map);
-            gst_app_src_push_buffer(appsrc, buffer); // takes ownership
-        }
-        else
-        {
-            gst_buffer_unref(buffer);
-        }
+        src_ = appsrc;
+        wanted_ = length;
+        push_(lk);
     }
 
-    // appsrc's seek-data callback: block until `offset` is within the
-    // buffered range (or the stream has ended/failed/been cancelled), then
-    // reposition. Returning false tells appsrc the seek failed.
+    // appsrc's seek-data callback. An offset past the buffered range is fine:
+    // the data is pushed when it arrives.
     bool seek_data(std::uint64_t offset)
     {
-        std::unique_lock<std::mutex> lk(mu_);
-        const bool woke =
-            cv_.wait_for(lk, std::chrono::seconds(30),
-                         [&]
-                         {
-                             return cancelled_ || failed_ || offset <= buf_.size() || ended_;
-                         });
-        if (cancelled_ || failed_ || !woke)
+        std::lock_guard<std::mutex> lk(mu_);
+        if (cancelled_ || failed_)
         {
             return false;
         }
-        pos_ = std::min<std::uint64_t>(offset, buf_.size());
+        pos_ = ended_ ? std::min<std::uint64_t>(offset, buf_.size()) : offset;
+        wanted_ = 0; // appsrc asks again after the seek
         return true;
     }
 
 private:
+    // Serves the outstanding request if it can; releases `lk`.
+    void push_(std::unique_lock<std::mutex>& lk)
+    {
+        GstAppSrc* appsrc = src_;
+        if (cancelled_ || wanted_ == 0 || !appsrc)
+        {
+            lk.unlock();
+            gst_app_src_end_of_stream(appsrc);
+            return;
+        }
+        if (failed_ || (ended_ && pos_ >= buf_.size()))
+        {
+            // A fetch failure is reported by fail_stream() -> on_error(), so
+            // either way the pipeline just sees the end of the stream.
+            wanted_ = 0;
+            lk.unlock();
+            gst_app_src_end_of_stream(appsrc);
+            return;
+        }
+        if (pos_ >= buf_.size())
+        {
+            lk.unlock();
+            return;
+        }
+        const std::size_t n =
+            static_cast<std::size_t>(std::min<std::uint64_t>(buf_.size() - pos_, wanted_));
+        // Copied under the lock: feed() can reallocate buf_ as soon as it goes.
+        GstBuffer* buffer = gst_buffer_new_allocate(nullptr, n, nullptr);
+        if (!buffer)
+        {
+            lk.unlock();
+            return;
+        }
+        gst_buffer_fill(buffer, 0, buf_.data() + pos_, n);
+        pos_ += n;
+        wanted_ = 0;
+        lk.unlock();
+        gst_app_src_push_buffer(appsrc, buffer); // takes ownership
+    }
+
     mutable std::mutex mu_;
-    std::condition_variable cv_;
+    GstAppSrc* src_ = nullptr;
+    guint wanted_ = 0;
     std::vector<std::uint8_t> buf_;
     std::uint64_t pos_ = 0;
     bool ended_ = false;
@@ -292,6 +286,25 @@ public:
     float playback_rate() const override
     {
         return rate_;
+    }
+
+    void set_loop(bool loop) override
+    {
+        loop_ = loop;
+    }
+
+    void set_muted(bool muted) override
+    {
+        muted_ = muted;
+        if (!pipeline_)
+        {
+            return;
+        }
+        if (GstElement* volume = gst_bin_get_by_name(GST_BIN(pipeline_), "tk_volume"))
+        {
+            g_object_set(volume, "mute", muted ? TRUE : FALSE, nullptr);
+            gst_object_unref(volume);
+        }
     }
 
     std::uint64_t position_ms() const override
@@ -429,42 +442,19 @@ private:
         // GStreamer would auto-suffix to "audioconvert0"/"videoconvert0")
         // so on_pad_added_()'s gst_bin_get_by_name() lookup by bare factory
         // name actually finds them.
-        GstElement* aconv = gst_element_factory_make("audioconvert", "audioconvert");
-        GstElement* asink = gst_element_factory_make("autoaudiosink", nullptr);
         GstElement* vconv = gst_element_factory_make("videoconvert", "videoconvert");
         GstElement* vsink = gst_element_factory_make("appsink", nullptr);
 
-        bool ok = pipe && src && decode && aconv && asink && vconv && vsink;
+        bool ok = pipe && src && decode && vconv && vsink;
         if (!ok)
         {
             // Clean up any partially created elements.
-            if (pipe)
+            for (GstElement* e : {pipe, src, decode, vconv, vsink})
             {
-                gst_object_unref(pipe);
-            }
-            if (src)
-            {
-                gst_object_unref(src);
-            }
-            if (decode)
-            {
-                gst_object_unref(decode);
-            }
-            if (aconv)
-            {
-                gst_object_unref(aconv);
-            }
-            if (asink)
-            {
-                gst_object_unref(asink);
-            }
-            if (vconv)
-            {
-                gst_object_unref(vconv);
-            }
-            if (vsink)
-            {
-                gst_object_unref(vsink);
+                if (e)
+                {
+                    gst_object_unref(e);
+                }
             }
             return false;
         }
@@ -478,19 +468,18 @@ private:
         gst_app_sink_set_max_buffers(GST_APP_SINK(vsink), 1);
         g_signal_connect(vsink, "new-sample", G_CALLBACK(on_new_sample_), this);
 
-        gst_bin_add_many(GST_BIN(pipe), src, decode, aconv, asink, vconv, vsink, nullptr);
+        gst_bin_add_many(GST_BIN(pipe), src, decode, vconv, vsink, nullptr);
         gst_element_link(src, decode);
         // decode has dynamic pads; link remaining elements statically.
-        gst_element_link(aconv, asink);
         gst_element_link(vconv, vsink);
 
-        g_signal_connect(decode, "pad-added", G_CALLBACK(on_pad_added_), pipe);
+        pipeline_ = pipe;
+        g_signal_connect(decode, "pad-added", G_CALLBACK(on_pad_added_), this);
 
         GstBus* bus = gst_pipeline_get_bus(GST_PIPELINE(pipe));
         bus_watch_id_ = gst_bus_add_watch(bus, bus_cb_, this);
         gst_object_unref(bus);
 
-        pipeline_ = pipe;
         gst_element_set_state(pipeline_, GST_STATE_PLAYING);
         start_timer();
         return true;
@@ -501,6 +490,10 @@ private:
         GstElement* pipe = gst_pipeline_new("tk_video_player");
         GstElement* src = gst_element_factory_make("giostreamsrc", nullptr);
         GstElement* decode = gst_element_factory_make("decodebin", nullptr);
+        if (decode)
+        {
+            tk::gst::guard_autoplug(decode);
+        }
 
         // Feed bytes from memory. Must happen before finish_pipeline_and_start_
         // in case element creation above already failed (src is null then).
@@ -538,6 +531,10 @@ private:
         GstElement* pipe = gst_pipeline_new("tk_video_player");
         GstElement* src = gst_element_factory_make("appsrc", nullptr);
         GstElement* decode = gst_element_factory_make("decodebin", nullptr);
+        if (decode)
+        {
+            tk::gst::guard_autoplug(decode);
+        }
 
         if (src)
         {
@@ -703,7 +700,7 @@ private:
                         cairo_surface_mark_dirty(surf);
                         {
                             std::lock_guard lk(c->player->frame_mutex_);
-                            c->player->current_frame_ = tk::cairo_pango::make_image(surf);
+                            c->player->current_frame_ = tk::cairo_pango::make_video_frame(surf);
                         }
                         cairo_surface_destroy(surf);
                         if (c->player->on_frame)
@@ -724,62 +721,87 @@ private:
         return GST_FLOW_OK;
     }
 
+    // Runs on a GStreamer streaming thread. pipeline_ is set before decodebin
+    // gets data and outlives this: teardown stops the pipeline first.
     static void on_pad_added_(GstElement* /*dec*/, GstPad* pad, gpointer user_data)
     {
-        GstElement* pipe = static_cast<GstElement*>(user_data);
+        auto* self = static_cast<GtkVideoPlayer*>(user_data);
         GstCaps* caps = gst_pad_get_current_caps(pad);
         if (!caps)
         {
             caps = gst_pad_query_caps(pad, nullptr);
         }
-        GstStructure* st = gst_caps_get_structure(caps, 0);
-        const gchar* name = gst_structure_get_name(st);
-
-        // Try to find the right sink element by iterating the bin.
-        const gchar* target_elem =
-            g_str_has_prefix(name, "audio") ? "audioconvert" : "videoconvert";
-        GstElement* sink_elem = gst_bin_get_by_name(GST_BIN(pipe), target_elem);
-        if (!sink_elem)
+        const gchar* name = gst_structure_get_name(gst_caps_get_structure(caps, 0));
+        GstElement* head = nullptr;
+        if (g_str_has_prefix(name, "video"))
         {
-            // Fall back: search by factory name for the first element of
-            // that type that has an unlinked sink pad.
-            GstIterator* it = gst_bin_iterate_elements(GST_BIN(pipe));
-            GValue val = G_VALUE_INIT;
-            while (gst_iterator_next(it, &val) == GST_ITERATOR_OK)
-            {
-                GstElement* e = static_cast<GstElement*>(g_value_get_object(&val));
-                GstElementFactory* f = gst_element_get_factory(e);
-                if (f && g_str_has_prefix(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(f)),
-                                          target_elem))
-                {
-                    sink_elem = static_cast<GstElement*>(gst_object_ref(e));
-                    g_value_unset(&val);
-                    break;
-                }
-                g_value_unset(&val);
-            }
-            gst_iterator_free(it);
+            head = gst_bin_get_by_name(GST_BIN(self->pipeline_), "videoconvert");
         }
-        if (sink_elem)
+        else if (g_str_has_prefix(name, "audio"))
         {
-            GstPad* sinkpad = gst_element_get_static_pad(sink_elem, "sink");
-            if (sinkpad && !gst_pad_is_linked(sinkpad))
-            {
-                gst_pad_link(pad, sinkpad);
-            }
-            if (sinkpad)
-            {
-                gst_object_unref(sinkpad);
-            }
-            gst_object_unref(sink_elem);
+            head = self->add_audio_branch_();
         }
         gst_caps_unref(caps);
+        if (!head)
+        {
+            return;
+        }
+        GstPad* sinkpad = gst_element_get_static_pad(head, "sink");
+        if (sinkpad && !gst_pad_is_linked(sinkpad))
+        {
+            gst_pad_link(pad, sinkpad);
+        }
+        if (sinkpad)
+        {
+            gst_object_unref(sinkpad);
+        }
+        gst_object_unref(head);
+    }
+
+    // Built only for a file with audio: an audio sink that never gets data
+    // never prerolls, and the pipeline would not reach PLAYING. Returns a ref
+    // to the branch's first element.
+    GstElement* add_audio_branch_()
+    {
+        if (GstElement* existing = gst_bin_get_by_name(GST_BIN(pipeline_), "audioconvert"))
+        {
+            return existing;
+        }
+        GstElement* convert = gst_element_factory_make("audioconvert", "audioconvert");
+        GstElement* volume = gst_element_factory_make("volume", "tk_volume");
+        GstElement* sink = gst_element_factory_make("autoaudiosink", nullptr);
+        if (!convert || !volume || !sink)
+        {
+            for (GstElement* e : {convert, volume, sink})
+            {
+                if (e)
+                {
+                    gst_object_unref(e);
+                }
+            }
+            return nullptr;
+        }
+        g_object_set(volume, "mute", muted_.load() ? TRUE : FALSE, nullptr);
+        gst_bin_add_many(GST_BIN(pipeline_), convert, volume, sink, nullptr);
+        gst_element_link_many(convert, volume, sink, nullptr);
+        for (GstElement* e : {sink, volume, convert})
+        {
+            gst_element_sync_state_with_parent(e);
+        }
+        return GST_ELEMENT(gst_object_ref(convert));
     }
 
     static gboolean bus_cb_(GstBus* /*bus*/, GstMessage* msg, gpointer user_data)
     {
         auto* self = static_cast<GtkVideoPlayer*>(user_data);
-        if (GST_MESSAGE_TYPE(msg) == GST_MESSAGE_EOS)
+        if (GST_MESSAGE_TYPE(msg) == GST_MESSAGE_EOS && self->loop_ && self->pipeline_)
+        {
+            gst_element_seek(
+                self->pipeline_, static_cast<gdouble>(self->rate_), GST_FORMAT_TIME,
+                static_cast<GstSeekFlags>(GST_SEEK_FLAG_FLUSH | GST_SEEK_FLAG_KEY_UNIT),
+                GST_SEEK_TYPE_SET, 0, GST_SEEK_TYPE_NONE, GST_CLOCK_TIME_NONE);
+        }
+        else if (GST_MESSAGE_TYPE(msg) == GST_MESSAGE_EOS)
         {
             self->stop_timer();
             self->fire_progress();
@@ -800,6 +822,8 @@ private:
     guint bus_watch_id_ = 0;
     guint timer_id_ = 0;
     float rate_ = 1.0f;
+    bool loop_ = false;
+    std::atomic<bool> muted_{false}; // read when the audio pad appears
     std::vector<uint8_t> bytes_;
 
     // Non-null only while a streaming pipeline (build_pipeline_stream_) is

@@ -83,6 +83,14 @@ public:
         gtk_window_present(GTK_WINDOW(window_));
     }
 
+    // The window a later launch or activation should reach: `startup` may
+    // have been closed (it is only hidden) while other windows stay open.
+    static MainWindow* live_window(const tesseract::AccountManager& windows, MainWindow* startup)
+    {
+        auto* live = static_cast<MainWindow*>(live_window_(windows));
+        return live ? live : startup;
+    }
+
     /// Command-line launch action (see ShellBase::dispatch_launch_action_).
     void dispatch_launch_action(tesseract::LaunchAction action, std::string room_id)
     {
@@ -193,8 +201,16 @@ private:
     };
     static GtkShortcutTrigger* gtk_trigger_from_chord_(const tk::KeyChord& chord);
     static gboolean on_registry_shortcut_(GtkWidget*, GVariant*, gpointer user_data);
+    // Frees a spawned window and then its widget.
+    static void destroy_window_(MainWindow* window);
+    // Built by the constructor; see post_to_ui_().
+    std::optional<tk::UiPoster<std::function<void(std::function<void()>)>>> idle_poster_;
+    // Drops every handler on the window that carries `this`.
+    void disconnect_window_signals_();
     static gboolean on_window_close_request_(GtkWindow* window, gpointer user_data);
 
+    void adopt_tray_();
+    bool tray_held_ = false;
     void start_tray_if_needed_();
     void start_search_provider_if_needed_();
     void start_mpris_if_needed_();

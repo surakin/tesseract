@@ -8,8 +8,8 @@ namespace qt6
 {
 
 // IScreenLock impl backed by systemd-logind. Reads the caller session's
-// `LockedHint` property and subscribes to the session `Lock` / `Unlock`
-// signals on the system bus. Best-effort: if logind / D-Bus is
+// `LockedHint` property each time it is asked: logind emits its signals on the
+// session's real object path, not on the "auto" alias. Best-effort: if logind / D-Bus is
 // unavailable it stays "unlocked" (the app is running interactively, so
 // notifications keep working) rather than the Null fail-safe.
 class LinuxScreenLockQt final : public QObject, public tesseract::IScreenLock
@@ -21,24 +21,14 @@ public:
 
     bool is_locked() const override
     {
+        refresh_locked_hint();
         return state_.is_locked();
     }
 
-private slots:
-    void onLock()
-    {
-        state_.on_lock();
-    }
-    void onUnlock()
-    {
-        state_.on_unlock();
-    }
-
 private:
-    void refresh_locked_hint();
+    void refresh_locked_hint() const;
 
-    QString session_path_;
-    tesseract::screenlock::State state_;
+    mutable tesseract::screenlock::State state_;
 };
 
 } // namespace qt6

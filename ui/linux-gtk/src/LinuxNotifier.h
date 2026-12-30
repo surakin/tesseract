@@ -19,6 +19,7 @@ public:
     // neither is supported. Deliberately separate from on_activate — a
     // reply must not switch account or navigate, unlike a click.
     explicit LinuxNotifierGtk(
+        std::string account_id,
         std::function<void(std::string, std::string, std::string)> on_activate,
         std::function<void(std::string, std::string, std::string)> on_reply);
     ~LinuxNotifierGtk() override;
@@ -49,6 +50,7 @@ private:
     guint portal_action_sub_ = 0;
     guint replied_sub_ = 0;
     guint activation_token_sub_ = 0;
+    std::string account_id_;
     std::function<void(std::string, std::string, std::string)> on_activate_;
     std::function<void(std::string, std::string, std::string)> on_reply_;
     // Both probed ONCE, synchronously, in the constructor — deliberately NOT

@@ -262,6 +262,7 @@ RoomWindow::RoomWindow(MainWindow* parent_shell, const std::string& room_id)
             g_object_unref(act);
             gtk_widget_insert_action_group(surface_->widget(), "copy-sel",
                                            G_ACTION_GROUP(copy_ctx_actions_));
+            g_object_unref(copy_ctx_actions_); // the widget holds it
         }
         GtkWidget* w = surface_->widget();
         GdkDisplay* dpy = gtk_widget_get_display(w);
@@ -411,6 +412,12 @@ RoomWindow::~RoomWindow()
 {
     if (window_)
     {
+        // A popover parented to the surface must leave before the surface.
+        if (copy_ctx_menu_)
+        {
+            gtk_widget_unparent(copy_ctx_menu_);
+            copy_ctx_menu_ = nullptr;
+        }
         g_signal_handlers_disconnect_by_data(window_, this);
         gtk_window_destroy(window_);
         window_ = nullptr;
@@ -555,7 +562,8 @@ void RoomWindow::surface_repaint_()
 {
     if (surface_)
     {
-        gtk_widget_queue_draw(surface_->widget());
+        // widget() is the overlay, and queuing it redraws no child.
+        surface_->host().request_repaint();
     }
 }
 

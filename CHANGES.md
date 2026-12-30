@@ -18,6 +18,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(privacy): sign-out, cache clearing and search opt-out now remove the cached content they should. ctest, cargo test, CI build
 - fix(privacy): account data and search indexes are now readable only by you. ctest, cargo test, CI build
 - fix(security): crafted messages, images and files can no longer crash the app or exhaust memory. ctest, cargo test, CI build
+- fix(notifications): other programs can no longer redirect Linux push notifications. ctest, cargo test, CI build
 - fix(room): people invited to a new private room or space no longer get your power level. ctest, cargo test, CI build
 - fix(timeline): ordering, jumping to messages, threads and undecryptable messages behave correctly. ctest, cargo test, CI build
 - fix(timeline): spoilers, links, tables, server notices and unknown events display correctly. ctest, cargo test, CI build
@@ -26,6 +27,10 @@ Tagged releases summarize all changes since the previous tag.
 - fix(composer): /gif, slash commands, shortcodes and mentions no longer mangle or misdirect text. ctest, cargo test, CI build
 - fix(presence): a status message set in another client is no longer erased. ctest, cargo test, CI build
 - fix(verification): emoji verification works when the other device starts it first. ctest, cargo test, CI build
+- fix(linux): single instance, quitting, start at login and push notifications work reliably. ctest, cargo test, CI build
+- fix(linux): location, portals, copy and paste and keyboard shortcuts have fewer rough edges. Linux build, ctest
+- fix(gtk): video, animations, voice messages and images play and draw correctly. Linux build, ctest
+- fix(gtk): tray, keyboard, emoji and window handling faults are fixed. Linux build, ctest
 - fix(windows): text fields, undo, AltGr and input methods work properly, including when scaled. Windows CI build
 - fix(windows): video, call audio, camera and screen sharing no longer freeze or misbehave. Windows CI build
 - fix(windows): menus, popups, taskbar and window sizing behave correctly. Windows CI build

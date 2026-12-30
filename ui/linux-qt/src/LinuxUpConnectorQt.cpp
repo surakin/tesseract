@@ -31,10 +31,11 @@ public:
     }
 
 public slots:
-    void Message(const QString& token, const QByteArray& message,
-                 const QString& /*id*/); // out-of-line: UpSharedBusQt is incomplete here
-    void NewEndpoint(const QString& token, const QString& endpoint);
-    void Unregistered(const QString& token);
+    // QtDBus fills the trailing QDBusMessage in; its service() is the caller.
+    void Message(const QString& token, const QByteArray& message, const QString& /*id*/,
+                 const QDBusMessage& call); // out-of-line: UpSharedBusQt is incomplete here
+    void NewEndpoint(const QString& token, const QString& endpoint, const QDBusMessage& call);
+    void Unregistered(const QString& token, const QDBusMessage& call);
 
 private:
     UpSharedBusQt* bus_;
@@ -145,6 +146,7 @@ public:
                                 return; // connector stopped before scan finished
                             }
                             it->second->set_distributor(dist);
+                            retire_token(QString::fromStdString(dist), *it->second);
                             distributor_register(QString::fromStdString(dist), tok);
                         });
                 });
@@ -167,6 +169,7 @@ public:
                                  return; // connector stopped before scan finished
                              }
                              it->second->set_distributor(dist.toStdString());
+                             retire_token(dist, *it->second);
                              distributor_register(dist, tok);
                          });
         watcher->setFuture(QtConcurrent::run(
@@ -174,6 +177,14 @@ public:
             {
                 return find_distributor();
             }));
+    }
+
+    static void retire_token(const QString& svc, const LinuxUpConnectorQt& conn)
+    {
+        if (!conn.retired_token().empty())
+        {
+            distributor_unregister(svc, conn.retired_token());
+        }
     }
 
     static void distributor_register(const QString& svc, const std::string& token)
@@ -193,29 +204,34 @@ public:
         dist.asyncCall(QStringLiteral("Unregister"), QString::fromStdString(token));
     }
 
-    void dispatch_new_endpoint(const QString& token, const QString& endpoint)
+    // Out-of-line: they need LinuxUpConnectorQt's sender check.
+    void dispatch_new_endpoint(const QString& token, const QString& endpoint, const QString& sender)
     {
-        auto it = routes_.find(token.toStdString());
-        if (it != routes_.end())
+        if (auto* conn = route_from(token, sender))
         {
-            it->second->on_new_endpoint(endpoint.toStdString());
+            conn->on_new_endpoint(endpoint.toStdString());
         }
     }
-    void dispatch_unregistered(const QString& token)
+    void dispatch_unregistered(const QString& token, const QString& sender)
     {
-        auto it = routes_.find(token.toStdString());
-        if (it != routes_.end())
+        if (auto* conn = route_from(token, sender))
         {
-            it->second->on_unregistered();
+            conn->on_unregistered();
         }
     }
-    void dispatch_message(const QString& token, const QByteArray& message)
+    void dispatch_message(const QString& token, const QByteArray& message, const QString& sender)
+    {
+        if (auto* conn = route_from(token, sender))
+        {
+            conn->on_message(message);
+        }
+    }
+
+    // The connector for `token`, if `sender` is its distributor.
+    LinuxUpConnectorQt* route_from(const QString& token, const QString& sender)
     {
         auto it = routes_.find(token.toStdString());
-        if (it != routes_.end())
-        {
-            it->second->on_message(message);
-        }
+        return it != routes_.end() && it->second->is_distributor(sender) ? it->second : nullptr;
     }
 
 private:
@@ -252,19 +268,20 @@ bool UpSharedBusQt::acquire()
 }
 
 void UpConnector1Adaptor::Message(const QString& token, const QByteArray& message,
-                                  const QString& /*id*/)
+                                  const QString& /*id*/, const QDBusMessage& call)
 {
-    bus_->dispatch_message(token, message);
+    bus_->dispatch_message(token, message, call.service());
 }
 
-void UpConnector1Adaptor::NewEndpoint(const QString& token, const QString& endpoint)
+void UpConnector1Adaptor::NewEndpoint(const QString& token, const QString& endpoint,
+                                      const QDBusMessage& call)
 {
-    bus_->dispatch_new_endpoint(token, endpoint);
+    bus_->dispatch_new_endpoint(token, endpoint, call.service());
 }
 
-void UpConnector1Adaptor::Unregistered(const QString& token)
+void UpConnector1Adaptor::Unregistered(const QString& token, const QDBusMessage& call)
 {
-    bus_->dispatch_unregistered(token);
+    bus_->dispatch_unregistered(token, call.service());
 }
 
 // ---------------------------------------------------------------------------
@@ -272,6 +289,17 @@ void UpConnector1Adaptor::Unregistered(const QString& token)
 // ---------------------------------------------------------------------------
 
 LinuxUpConnectorQt::LinuxUpConnectorQt() = default;
+
+bool LinuxUpConnectorQt::is_distributor(const QString& sender) const
+{
+    if (distributor_service_.empty())
+    {
+        return false;
+    }
+    const QDBusReply<QString> owner = QDBusConnection::sessionBus().interface()->serviceOwner(
+        QString::fromStdString(distributor_service_));
+    return owner.isValid() && owner.value() == sender;
+}
 
 void LinuxUpConnectorQt::set_distributor(const std::string& service)
 {

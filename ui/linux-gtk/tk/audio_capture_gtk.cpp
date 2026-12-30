@@ -91,7 +91,17 @@ public:
         start_tp_ = std::chrono::steady_clock::now();
         recording_ = true;
 
-        gst_element_set_state(pipeline_, GST_STATE_PLAYING);
+        if (gst_element_set_state(pipeline_, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE)
+        {
+            recording_ = false;
+            gst_element_set_state(pipeline_, GST_STATE_NULL);
+            gst_object_unref(sink_);
+            sink_ = nullptr;
+            gst_object_unref(pipeline_);
+            pipeline_ = nullptr;
+            fire_error_();
+            return;
+        }
 
         // Amplitude timer fires ~10x/sec.
         timer_source_ = g_timeout_add(100, amplitude_tick_, this);

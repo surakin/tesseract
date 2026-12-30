@@ -2593,9 +2593,11 @@ protected:
     // dereferences `this`/members, so a continuation queued before a
     // spawned/secondary window (or account-switch) teardown safely no-ops
     // instead of using freed state.
+    // Safe from worker threads: the poster was built on the UI thread, so no
+    // caller reads the lifetime guard while the destructor resets it.
     void post_to_ui_alive_(std::function<void()> fn)
     {
-        post_to_ui_(guarded(std::move(fn)));
+        (*alive_poster_)(std::move(fn));
     }
 
     // Post fn() onto the UI thread after `ms` milliseconds (one-shot). Used by
@@ -6493,6 +6495,10 @@ protected:
     std::map<std::string, std::string> unstored_recovery_keys_;
     static constexpr int kSilentRecoveryMaxFailures = 3;
     static constexpr std::int64_t kSilentRecoveryRetrySeconds = 10 * 60;
+
+private:
+    // Built by the constructor; see post_to_ui_alive_().
+    std::optional<tk::UiPoster<std::function<void(std::function<void()>)>>> alive_poster_;
 
 private:
     // intentionally empty — all other state is protected so shells can reset it

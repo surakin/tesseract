@@ -101,13 +101,15 @@ QString write_image_path(const std::vector<uint8_t>& pic)
 } // namespace
 
 LinuxNotifierQt::LinuxNotifierQt(
-    std::function<void(std::string, std::string, std::string)> on_activate,
+    std::string account_id, std::function<void(std::string, std::string, std::string)> on_activate,
     std::function<void(std::string, std::string, std::string)> on_reply, QObject* parent)
     : QObject(parent), iface_("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
                               "org.freedesktop.Notifications", QDBusConnection::sessionBus()),
       portal_("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
               "org.freedesktop.portal.Notification", QDBusConnection::sessionBus()),
       on_activate_(std::move(on_activate)), on_reply_(std::move(on_reply))
+    : QObject(parent), account_id_(std::move(account_id)), on_activate_(std::move(on_activate)),
+      on_reply_(std::move(on_reply))
 {
     iface_.setTimeout(kNotifyBusTimeoutMs);
     portal_.setTimeout(kNotifyBusTimeoutMs);
@@ -188,8 +190,8 @@ void LinuxNotifierQt::notify(const tesseract::Notification& n)
 
     if (use_portal())
     {
-        const QString pid =
-            QString::fromStdString(tesseract::linux_portal::sanitize_notification_id(n.room_id));
+        const QString pid = QString::fromStdString(
+            tesseract::linux_portal::portal_notification_id(account_id_, n.room_id));
         // Record mapping so onPortalActionInvoked can look up the room. Each
         // notification for the same room reuses the same id (replacing the
         // prior one), so this just tracks the latest event_id per room.

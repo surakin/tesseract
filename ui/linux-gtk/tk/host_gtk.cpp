@@ -189,6 +189,20 @@ static void release_role_font_css(GtkCssProvider*& provider)
 // size request, since GtkOverlay positions children with halign/valign
 // + margin rather than (x, y).
 
+// Drops the handlers carrying `data` on `widget` and on its event controllers.
+void disconnect_widget_handlers(GtkWidget* widget, gpointer data)
+{
+    g_signal_handlers_disconnect_by_data(widget, data);
+    GListModel* controllers = gtk_widget_observe_controllers(widget);
+    for (guint i = 0; i < g_list_model_get_n_items(controllers); ++i)
+    {
+        auto* controller = static_cast<GObject*>(g_list_model_get_item(controllers, i));
+        g_signal_handlers_disconnect_by_data(controller, data);
+        g_object_unref(controller);
+    }
+    g_object_unref(controllers);
+}
+
 class GtkNativeTextField : public NativeTextField, public GtkOcclusionClient
 {
 public:
@@ -232,6 +246,13 @@ public:
                          G_CALLBACK(&GtkNativeTextField::refresh_image_cb), this);
         g_signal_connect(entry_, "notify::selection-bound",
                          G_CALLBACK(&GtkNativeTextField::refresh_image_cb), this);
+        // Composing text (IME, dead keys) changes no buffer.
+        g_signal_connect(entry_, "preedit-changed",
+                         G_CALLBACK(+[](GtkText*, const char*, gpointer p)
+                                    {
+                                        static_cast<GtkNativeTextField*>(p)->request_capture();
+                                    }),
+                         this);
         activate_id_ = g_signal_connect(entry_, "activate",
                                         G_CALLBACK(&GtkNativeTextField::on_activate_cb), this);
 
@@ -277,14 +298,9 @@ public:
         {
             return;
         }
-        if (changed_id_)
-        {
-            g_signal_handler_disconnect(entry_, changed_id_);
-        }
-        if (activate_id_)
-        {
-            g_signal_handler_disconnect(entry_, activate_id_);
-        }
+        // Also the focus, key and click controllers: removing a focused
+        // widget reports focus-leave after this object is gone.
+        disconnect_widget_handlers(entry_, this);
         release_role_font_css(font_css_);
         gtk_overlay_remove_overlay(GTK_OVERLAY(overlay_), entry_);
     }
@@ -917,6 +933,12 @@ struct RemoteFileLoad
 // is read through its FUSE mount; otherwise (or on failure) GIO/GVfs is
 // asked directly. `done` is skipped if `alive` expired meanwhile.
 // Handler plus liveness token handed to the async clipboard file-list read.
+struct PendingImagePaste
+{
+    std::function<void(std::vector<std::uint8_t>, std::string)> handler;
+    std::weak_ptr<bool> alive;
+};
+
 struct PendingFilePaste
 {
     std::function<void(std::vector<tk::FileDropPayload>)> handler;
@@ -1049,6 +1071,13 @@ public:
         gtk_label_set_wrap_mode(GTK_LABEL(placeholder_label_), PANGO_WRAP_WORD_CHAR);
         gtk_overlay_add_overlay(GTK_OVERLAY(overlay_), placeholder_label_);
 
+        // Composing text (IME, dead keys) changes no buffer.
+        g_signal_connect(view_, "preedit-changed",
+                         G_CALLBACK(+[](GtkTextView*, const char*, gpointer p)
+                                    {
+                                        static_cast<GtkNativeTextArea*>(p)->request_capture();
+                                    }),
+                         this);
         changed_id_ = g_signal_connect(buffer_, "changed",
                                        G_CALLBACK(&GtkNativeTextArea::on_changed_cb), this);
         g_signal_connect(buffer_, "notify::cursor-position",
@@ -1099,13 +1128,15 @@ public:
         {
             g_source_remove(capture_source_id_);
         }
-        if (changed_id_ && buffer_)
+        // Also the focus, key and click controllers: removing a focused
+        // widget reports focus-leave after this object is gone.
+        if (buffer_)
         {
-            g_signal_handler_disconnect(buffer_, changed_id_);
+            g_signal_handlers_disconnect_by_data(buffer_, this);
         }
-        if (paste_id_ && view_)
+        if (view_)
         {
-            g_signal_handler_disconnect(view_, paste_id_);
+            disconnect_widget_handlers(view_, this);
         }
         if (scroll_)
         {
@@ -1171,6 +1202,7 @@ public:
         g_signal_handler_block(buffer_, changed_id_);
         gtk_text_buffer_set_text(buffer_, text.c_str(), static_cast<int>(text.size()));
         g_signal_handler_unblock(buffer_, changed_id_);
+        reformat_emoji_runs();
         // changed signal was blocked; sync placeholder visibility manually.
         if (placeholder_label_)
         {
@@ -2459,8 +2491,9 @@ private:
             // the async callback will deliver bytes via on_image_paste_.
             g_signal_stop_emission_by_name(view, "paste-clipboard");
 
-            gdk_clipboard_read_texture_async(clip, nullptr, &GtkNativeTextArea::on_texture_ready_cb,
-                                             new ImagePasteHandler(self->on_image_paste_));
+            gdk_clipboard_read_texture_async(
+                clip, nullptr, &GtkNativeTextArea::on_texture_ready_cb,
+                new PendingImagePaste{self->on_image_paste_, self->alive_});
             return;
         }
 
@@ -2546,7 +2579,7 @@ private:
 
     static void on_texture_ready_cb(GObject* source, GAsyncResult* res, gpointer p)
     {
-        std::unique_ptr<ImagePasteHandler> handler(static_cast<ImagePasteHandler*>(p));
+        std::unique_ptr<PendingImagePaste> pending(static_cast<PendingImagePaste*>(p));
         GError* err = nullptr;
         GdkTexture* tex = gdk_clipboard_read_texture_finish(GDK_CLIPBOARD(source), res, &err);
         if (err)
@@ -2558,6 +2591,11 @@ private:
         {
             return;
         }
+        if (pending->alive.expired())
+        {
+            g_object_unref(tex);
+            return; // the text area was destroyed while the clipboard read ran
+        }
 
         // gdk_texture_save_to_png_bytes(GdkTexture*) → GBytes* (GTK 4.6+).
         GBytes* gb = gdk_texture_save_to_png_bytes(tex);
@@ -2566,7 +2604,7 @@ private:
             gsize len = 0;
             const guint8* raw = static_cast<const guint8*>(g_bytes_get_data(gb, &len));
             std::vector<std::uint8_t> bytes(raw, raw + len);
-            (*handler)(std::move(bytes), "image/png");
+            pending->handler(std::move(bytes), "image/png");
             g_bytes_unref(gb);
         }
         g_object_unref(tex);
@@ -2986,13 +3024,51 @@ public:
         {
             return;
         }
-        painted_this_pass_[key] = {world, visible};
+        const auto [slot, first] = painted_this_pass_.try_emplace(key);
+        PaintedAnim& painted = slot->second;
+        // One overlay per key: a second copy on screen is painted by the
+        // canvas, like a covered one, so that both move.
+        if (!first && (painted.world.x != world.x || painted.world.y != world.y))
+        {
+            painted.covered = true;
+            return;
+        }
+        painted = {world, visible};
+        // Its overlay sits above the whole canvas, so whatever is painted over
+        // it from here on (menus, dialogs, tooltips, badges) would be hidden.
+        tk::cairo_pango::watch_rect(*current_canvas_, visible, &painted.covered);
+    }
+
+    void paint_decoration(const tk::CacheKey& key, tk::Canvas& canvas,
+                          std::function<void(tk::Canvas&)> paint) override
+    {
+        const auto it = painted_this_pass_.find(key);
+        if (it == painted_this_pass_.end() || it->second.covered)
+        {
+            paint(canvas);
+            return;
+        }
+        tk::cairo_pango::paint_unwatched(canvas, &it->second.covered, paint);
+        it->second.decoration = std::move(paint);
+    }
+
+    bool draws_on_own_layer(const tk::CacheKey& key, Rect world) const override
+    {
+        const auto it = live_overlays_.find(key);
+        return it != live_overlays_.end() && it->second.world.x == world.x &&
+               it->second.world.y == world.y && it->second.world.w == world.w &&
+               it->second.world.h == world.h;
     }
 
     // Queue a redraw of just the live per-image overlay widgets — never
     // drawing_area_ itself — for the next animation tick.
     void invalidate_anim_damage()
     {
+        // A covered animation is painted by the canvas itself.
+        if (anim_covered_ && drawing_area_)
+        {
+            gtk_widget_queue_draw(drawing_area_);
+        }
         for (auto& [key, ov] : live_overlays_)
         {
             if (ov.widget)
@@ -3016,7 +3092,8 @@ public:
         {
             return;
         }
-        auto canvas = tk::cairo_pango::make_canvas(cr);
+        auto canvas = tk::cairo_pango::make_canvas(
+            cr, static_cast<float>(gtk_widget_get_scale_factor(drawing_area_)));
         const AnimOverlay& ov = it->second;
         // Translate so the image's true origin lands correctly within this
         // small widget's own (0,0,w,h) — if the row is scrolled half off, part
@@ -3027,8 +3104,16 @@ public:
         const float ox = ov.visible.x - ov.world.x;
         const float oy = ov.visible.y - ov.world.y;
         Rect local_full{-ox, -oy, ov.world.w, ov.world.h};
-        ClipScope clip(*canvas, local_full, 8.0f);
-        canvas->draw_image(*frame, local_full);
+        {
+            ClipScope clip(*canvas, local_full, 8.0f);
+            canvas->draw_image(*frame, local_full);
+        }
+        if (ov.decoration)
+        {
+            // It was recorded in the drawing area's coordinates.
+            cairo_translate(cr, -ov.visible.x, -ov.visible.y);
+            ov.decoration(*canvas);
+        }
     }
 
     bool pointer_ctrl_held() const override
@@ -3202,19 +3287,13 @@ public:
             std::string mime = "image/png";
             if (fmt)
             {
-                gchar* fmt_name = gdk_pixbuf_format_get_name(fmt);
-                if (fmt_name)
+                // The loader's own name is not the MIME type ("svg", "heif/avif").
+                gchar** types = gdk_pixbuf_format_get_mime_types(fmt);
+                if (types && types[0])
                 {
-                    if (std::strcmp(fmt_name, "jpeg") == 0)
-                    {
-                        mime = "image/jpeg";
-                    }
-                    else
-                    {
-                        mime = std::string("image/") + fmt_name;
-                    }
-                    g_free(fmt_name);
+                    mime = types[0];
                 }
+                g_strfreev(types);
             }
             out.mime = mime;
             out.width = static_cast<std::uint32_t>(src_w);
@@ -3602,7 +3681,8 @@ public:
         {
             return;
         }
-        auto canvas = tk::cairo_pango::make_canvas(cr);
+        auto canvas = tk::cairo_pango::make_canvas(
+            cr, static_cast<float>(gtk_widget_get_scale_factor(drawing_area_)));
         canvas->clear(transparent_ ? Color{0, 0, 0, 0} : theme_->palette.bg);
         pending_popup_.reset();
         pending_popup_trigger_.reset();
@@ -3850,9 +3930,12 @@ private:
 
     struct PaintedAnim
     {
-        Rect world;   // full image rect as reported by note_image
-        Rect visible; // world clipped against the viewport this pass
+        Rect world;           // full image rect as reported by note_image
+        Rect visible;         // world clipped against the viewport this pass
+        bool covered = false; // something was painted over it
+        std::function<void(tk::Canvas&)> decoration;
     };
+    bool anim_covered_ = false;
     // Scratch, rebuilt every on_draw(); consumed and left populated by
     // sync_anim_overlays_() (overwritten wholesale next on_draw(), so it
     // doesn't need clearing there).
@@ -3863,6 +3946,7 @@ private:
         GtkWidget* widget = nullptr;
         Rect world;
         Rect visible;
+        std::function<void(tk::Canvas&)> decoration;
     };
     // Persists across paints — this is the whole point. One entry per
     // currently-animating, currently-visible image; bounded in practice by
@@ -4104,24 +4188,33 @@ Key key_from_gdk(guint keyval)
         return Key::Tab;
     case GDK_KEY_ISO_Left_Tab:
         return Key::Backtab;
+    case GDK_KEY_KP_Up:
     case GDK_KEY_Up:
         return Key::Up;
+    case GDK_KEY_KP_Down:
     case GDK_KEY_Down:
         return Key::Down;
+    case GDK_KEY_KP_Left:
     case GDK_KEY_Left:
         return Key::Left;
+    case GDK_KEY_KP_Right:
     case GDK_KEY_Right:
         return Key::Right;
+    case GDK_KEY_KP_Home:
     case GDK_KEY_Home:
         return Key::Home;
+    case GDK_KEY_KP_End:
     case GDK_KEY_End:
         return Key::End;
+    case GDK_KEY_KP_Page_Up:
     case GDK_KEY_Page_Up:
         return Key::PageUp;
+    case GDK_KEY_KP_Page_Down:
     case GDK_KEY_Page_Down:
         return Key::PageDown;
     case GDK_KEY_BackSpace:
         return Key::Backspace;
+    case GDK_KEY_KP_Delete:
     case GDK_KEY_Delete:
         return Key::Delete;
     case GDK_KEY_Menu:
@@ -4296,6 +4389,23 @@ void drop_leave_cb(GtkDropTarget* /*target*/, gpointer p)
 
 void Host::sync_anim_overlays_()
 {
+    anim_covered_ = false;
+    // The base paint may have left a frame out, or in, for the overlays as
+    // they were: paint once more when that changes.
+    bool repaint = false;
+    for (auto it = painted_this_pass_.begin(); it != painted_this_pass_.end();)
+    {
+        if (it->second.covered)
+        {
+            anim_covered_ = true;
+            repaint = repaint || live_overlays_.contains(it->first);
+            it = painted_this_pass_.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
     // Destroy overlays for keys that weren't (re-)painted this pass — the row
     // scrolled off, the image stopped animating, or the row was removed.
     for (auto it = live_overlays_.begin(); it != live_overlays_.end();)
@@ -4337,14 +4447,31 @@ void Host::sync_anim_overlays_()
                                            &anim_overlay_draw_ctx_free);
             gtk_overlay_add_overlay(GTK_OVERLAY(overlay_), w);
             position_anim_overlay_(w, painted.visible);
-            live_overlays_[key] = {w, painted.world, painted.visible};
+            live_overlays_[key] = {w, painted.world, painted.visible, painted.decoration};
+            repaint = true;
         }
         else
         {
+            const Rect& was = it->second.world;
+            repaint = repaint || was.x != painted.world.x || was.y != painted.world.y ||
+                      was.w != painted.world.w || was.h != painted.world.h;
             position_anim_overlay_(it->second.widget, painted.visible);
             it->second.world = painted.world;
             it->second.visible = painted.visible;
+            it->second.decoration = painted.decoration;
         }
+    }
+    if (repaint)
+    {
+        // Posted: a redraw queued from inside the draw function is dropped.
+        post_to_ui(
+            [alive = std::weak_ptr<bool>(alive_), this]
+            {
+                if (alive.lock() && drawing_area_)
+                {
+                    gtk_widget_queue_draw(drawing_area_);
+                }
+            });
     }
 }
 
@@ -4448,6 +4575,16 @@ Surface::~Surface()
         // finalizes them.
         host_->release_root();
         host_->detach_widgets();
+    }
+    // The widgets can outlive the Host while their window is torn down.
+    if (overlay && host_)
+    {
+        disconnect_widget_handlers(overlay, host_.get());
+        if (GtkWidget* area = gtk_overlay_get_child(GTK_OVERLAY(overlay)))
+        {
+            gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area), nullptr, nullptr, nullptr);
+            disconnect_widget_handlers(area, host_.get());
+        }
     }
     if (overlay)
     {

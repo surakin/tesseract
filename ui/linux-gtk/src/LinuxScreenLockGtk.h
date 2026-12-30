@@ -7,9 +7,9 @@ namespace gtk4
 {
 
 // IScreenLock impl backed by systemd-logind over GDBus. Reads the caller
-// session's `LockedHint` property and subscribes to the session
-// `Lock` / `Unlock` signals on the system bus. Best-effort: if logind /
-// D-Bus is unavailable it stays "unlocked" (the app is running
+// session's `LockedHint` property each time it is asked: logind emits its
+// signals on the session's real object path, not on the "auto" alias.
+// Best-effort: if logind / D-Bus is unavailable it stays "unlocked" (the app is running
 // interactively, so notifications keep working) rather than the Null
 // fail-safe.
 class LinuxScreenLockGtk final : public tesseract::IScreenLock
@@ -23,17 +23,15 @@ public:
 
     bool is_locked() const override
     {
+        refresh_locked_hint();
         return state_.is_locked();
     }
 
 private:
-    static void on_signal(GDBusConnection*, const char* sender, const char* path, const char* iface,
-                          const char* signal, GVariant* params, gpointer user_data);
+    void refresh_locked_hint() const;
 
     GDBusConnection* bus_ = nullptr; // owned (g_object_unref)
-    guint sub_lock_ = 0;
-    guint sub_unlock_ = 0;
-    tesseract::screenlock::State state_;
+    mutable tesseract::screenlock::State state_;
 };
 
 } // namespace gtk4

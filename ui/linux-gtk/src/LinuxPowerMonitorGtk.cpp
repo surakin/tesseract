@@ -1,5 +1,11 @@
 #include "LinuxPowerMonitorGtk.h"
 
+namespace
+{
+// A hung service must not hold the UI thread for D-Bus's default 25 s.
+constexpr int kPowerBusTimeoutMs = 2000;
+} // namespace
+
 namespace gtk4
 {
 
@@ -40,7 +46,7 @@ GVariant* LinuxPowerMonitorGtk::get_prop_(const char* service, const char* path,
     GError* err = nullptr;
     GVariant* reply = g_dbus_connection_call_sync(
         bus_, service, path, pw::kPropsIface, "Get", g_variant_new("(ss)", iface, name),
-        G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, -1, nullptr, &err);
+        G_VARIANT_TYPE("(v)"), G_DBUS_CALL_FLAGS_NONE, kPowerBusTimeoutMs, nullptr, &err);
     if (err)
     {
         g_error_free(err);
@@ -171,7 +177,7 @@ void LinuxPowerMonitorGtk::detect_battery_()
     GError* err = nullptr;
     GVariant* reply = g_dbus_connection_call_sync(
         bus_, pw::kUPowerService, pw::kUPowerPath, pw::kUPowerIface, "EnumerateDevices", nullptr,
-        G_VARIANT_TYPE("(ao)"), G_DBUS_CALL_FLAGS_NONE, -1, nullptr, &err);
+        G_VARIANT_TYPE("(ao)"), G_DBUS_CALL_FLAGS_NONE, kPowerBusTimeoutMs, nullptr, &err);
     if (err)
     {
         g_error_free(err);

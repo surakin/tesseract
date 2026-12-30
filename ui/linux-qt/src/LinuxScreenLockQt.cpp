@@ -1,7 +1,7 @@
 #include "LinuxScreenLockQt.h"
 
 #include <QDBusConnection>
-#include <QDBusInterface>
+#include <QDBusMessage>
 #include <QDBusReply>
 #include <QVariant>
 
@@ -17,31 +17,20 @@ constexpr const char* kSessObj = tesseract::screenlock::kSessionPath;
 
 LinuxScreenLockQt::LinuxScreenLockQt()
 {
+    refresh_locked_hint();
+}
+
+void LinuxScreenLockQt::refresh_locked_hint() const
+{
     auto bus = QDBusConnection::systemBus();
     if (!bus.isConnected())
     {
         return;
     }
-
-    session_path_ = QString::fromLatin1(kSessObj);
-    refresh_locked_hint();
-
-    // Lock / Unlock are signals on the Session interface. The daemon emits
-    // them when any locker requests a lock-screen state change.
-    bus.connect(kService, session_path_, kSessIf, "Lock", this, SLOT(onLock()));
-    bus.connect(kService, session_path_, kSessIf, "Unlock", this, SLOT(onUnlock()));
-}
-
-void LinuxScreenLockQt::refresh_locked_hint()
-{
-    QDBusInterface props(kService, session_path_, "org.freedesktop.DBus.Properties",
-                         QDBusConnection::systemBus());
-    if (!props.isValid())
-    {
-        return;
-    }
-    QDBusReply<QVariant> r =
-        props.call("Get", QString::fromLatin1(kSessIf), QStringLiteral("LockedHint"));
+    auto get = QDBusMessage::createMethodCall(kService, kSessObj, "org.freedesktop.DBus.Properties",
+                                              "Get");
+    get << QString::fromLatin1(kSessIf) << QStringLiteral("LockedHint");
+    QDBusReply<QVariant> r = bus.call(get, QDBus::Block, 500);
     if (r.isValid())
     {
         state_.set_initial(r.value().toBool());

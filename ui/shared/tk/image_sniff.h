@@ -31,8 +31,8 @@ struct ImageDims
     std::uint32_t height = 0;
 };
 
-// Width/height read from the header of a PNG, GIF, JPEG, WebP or JPEG XL (VP8, VP8L,
-// or the VP8X canvas) without decoding. nullopt for any other format or for
+// Width/height read from the header of a PNG, GIF, JPEG, WebP (VP8, VP8L or the
+// VP8X canvas), JPEG XL, BMP or TIFF file, without decoding. nullopt for any other format or for
 // input truncated before the size fields.
 std::optional<ImageDims> probe_image_dimensions(std::span<const std::uint8_t> bytes);
 

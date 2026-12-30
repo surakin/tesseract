@@ -299,3 +299,11 @@ TEST_CASE("stale legacy lock with no holder does not block")
 }
 
 #endif
+
+TEST_CASE("a variable is read from a /proc environ block", "[single_instance]")
+{
+    const std::string blob("A=1\0XDG_ACTIVATION_TOKEN=abc=def\0B=2\0", 37);
+    CHECK(tk::environ_block_value(blob, "XDG_ACTIVATION_TOKEN") == "abc=def");
+    CHECK(tk::environ_block_value(blob, "XDG_ACTIVATION").empty());
+    CHECK(tk::environ_block_value("", "A").empty());
+}

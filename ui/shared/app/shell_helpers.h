@@ -9,6 +9,8 @@
 #include <tesseract/settings.h>
 #include <tesseract/types.h>
 #include "app/PresenceTracker.h"
+#include "tk/media_disk_cache.h"
+#include <tesseract/visual.h>
 #include "tk/canvas.h"
 #include "tk/theme.h"
 
@@ -84,5 +86,26 @@ std::vector<std::uint8_t> read_tile_disk(const std::filesystem::path& path);
 // never leaves a truncated tile under the real name. Refuses anything that is
 // not a PNG, so a tile-server error page is never kept. Returns false on failure.
 bool write_tile_disk(const std::filesystem::path& path, const std::vector<std::uint8_t>& png);
+
+// The room avatar as cached on disk, for surfaces outside the app (search
+// results) that must answer without fetching. The key depends on whether
+// avatars animate and on the display scale the avatar was fetched at.
+inline std::vector<std::uint8_t> load_cached_avatar(const tk::MediaDiskCache& cache,
+                                                    const std::string& mxc)
+{
+    for (const int percent : {100, 200, 125, 150, 175, 250, 300})
+    {
+        const int px = visual::kAvatarCacheSize * percent / 100;
+        for (const std::string& id : {"anim:" + mxc, mxc})
+        {
+            auto bytes = cache.load(tk::CacheKey::thumbnail(id, px, px));
+            if (!bytes.empty())
+            {
+                return bytes;
+            }
+        }
+    }
+    return {};
+}
 
 } // namespace tesseract::shell_helpers

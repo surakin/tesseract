@@ -13,6 +13,7 @@
 // directly on the streaming thread that emits them, and the bus is polled
 // synchronously.
 
+#include "platform/linux/gst_autoplug_guard.h"
 #include "platform/video_decode.h"
 #include "platform/linux/gst_hw_probe.h"
 
@@ -169,6 +170,10 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
     // Build elements.
     GstElement* src = gst_element_factory_make("giostreamsrc", "src");
     GstElement* dec = gst_element_factory_make("decodebin", "dec");
+    if (dec)
+    {
+        tk::gst::guard_autoplug(dec);
+    }
     GstElement* vconv = gst_element_factory_make("videoconvert", "vconv");
     GstElement* vsink = gst_element_factory_make("appsink", "vsink");
 

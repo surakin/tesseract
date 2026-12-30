@@ -41,6 +41,7 @@ void install_graceful_shutdown_signal_handlers(GtkApplication* app)
 {
     g_unix_signal_add(SIGINT, quit_on_unix_signal, app);
     g_unix_signal_add(SIGTERM, quit_on_unix_signal, app);
+    g_unix_signal_add(SIGHUP, quit_on_unix_signal, app); // terminal closed
 }
 
 } // namespace
@@ -170,20 +171,23 @@ int main(int argc, char** argv)
     // backend (we're the lock holder from here on) and raise/route them the
     // same way GTK's own "activate"/"open" D-Bus signals do below.
     auto activation_listener = std::make_unique<tk::ActivationListener>(
-        [&window](tk::ActivationRequest req)
+        [&window, &account_manager](tk::ActivationRequest req)
         {
-            if (!req.token.empty())
-            {
-                setenv("XDG_ACTIVATION_TOKEN", req.token.c_str(), 1);
-            }
             if (window)
             {
-                window->present();
+                auto* target = gtk4::MainWindow::live_window(account_manager, window.get());
+                if (!req.token.empty())
+                {
+                    // Wayland only lets the window take focus with the token
+                    // the launcher gave the second process.
+                    gtk_window_set_startup_id(GTK_WINDOW(target->widget()), req.token.c_str());
+                }
+                target->present();
                 if (!req.uri.empty())
                 {
-                    window->open_matrix_link(req.uri);
+                    target->open_matrix_link(req.uri);
                 }
-                window->dispatch_launch_action(tesseract::launch_action_from_option_id(req.action),
+                target->dispatch_launch_action(tesseract::launch_action_from_option_id(req.action),
                                                std::move(req.room_id));
             }
         });
@@ -240,7 +244,8 @@ int main(int argc, char** argv)
                        }
                        else
                        {
-                           win->present(); // second-instance launch raises the existing window
+                           // A second-instance launch raises an open window.
+                           gtk4::MainWindow::live_window(*d.account_manager, win.get())->present();
                        }
                    }),
         &activate_data);
@@ -250,13 +255,15 @@ int main(int argc, char** argv)
         app, "open",
         G_CALLBACK(+[](GApplication*, GFile** files, gint n_files, const gchar*, gpointer data)
                    {
-                       auto& win = *static_cast<ActivateData*>(data)->window;
+                       auto& d = *static_cast<ActivateData*>(data);
+                       auto& win = *d.window;
                        if (n_files > 0 && win)
                        {
                            char* uri = g_file_get_uri(files[0]);
                            if (uri)
                            {
-                               win->open_matrix_link(std::string(uri));
+                               gtk4::MainWindow::live_window(*d.account_manager, win.get())
+                                   ->open_matrix_link(std::string(uri));
                                g_free(uri);
                            }
                        }

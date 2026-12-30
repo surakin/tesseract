@@ -1,3 +1,5 @@
+#include <tesseract/session_store.h>
+#include <filesystem>
 #include <catch2/catch_test_macros.hpp>
 
 #include "platform/linux/linux_up_connector_core.h"
@@ -89,4 +91,56 @@ TEST_CASE("extract_push_room_id rejects malformed payloads", "[linux_up]")
     CHECK_FALSE(extract_push_room_id(R"({"notification":{"room_id":""}})"));
     CHECK_FALSE(extract_push_room_id("not json"));
     CHECK_FALSE(extract_push_room_id(""));
+}
+
+TEST_CASE("the distributor token is random, private and kept per account", "[linux_up]")
+{
+    namespace fs = std::filesystem;
+    tesseract::Client client;
+    const std::string user = "@token:example.org";
+    fs::remove(tesseract::SessionStore::account_dir(user) / "up_token");
+
+    tesseract::up::PusherCore first;
+    REQUIRE(first.begin(&client, user));
+    const std::string token = first.token();
+    CHECK(token.size() == 32);
+    CHECK(token.find_first_not_of("0123456789abcdef") == std::string::npos);
+    CHECK(first.retired_token() == sanitize_token(user));
+
+    tesseract::up::PusherCore second;
+    REQUIRE(second.begin(&client, user));
+    CHECK(second.token() == token);
+    CHECK(second.retired_token().empty());
+
+    const auto perms =
+        fs::status(tesseract::SessionStore::account_dir(user) / "up_token").permissions();
+    CHECK((perms & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none);
+}
+
+TEST_CASE("replacing the guessable token removes its pusher from the homeserver, once",
+          "[linux_up]")
+{
+    tesseract::Client client;
+    const std::string user = "@retired:example.org";
+    std::filesystem::remove(tesseract::SessionStore::account_dir(user) / "up_token");
+
+    int requests = 0;
+    const auto start = [&](tesseract::up::PusherCore& core)
+    {
+        core.set_runner(
+            [&requests](std::function<void()> fn)
+            {
+                ++requests;
+                fn();
+            });
+        REQUIRE(core.begin(&client, user));
+    };
+
+    tesseract::up::PusherCore first;
+    start(first);
+    CHECK(requests == 1);
+
+    tesseract::up::PusherCore second;
+    start(second);
+    CHECK(requests == 1);
 }

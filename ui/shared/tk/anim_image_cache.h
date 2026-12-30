@@ -209,6 +209,9 @@ private:
     // how many frames of resident lookahead to require before requesting a
     // top-up, and how many frames a single top-up batch decodes.
     static constexpr std::size_t kKeepBehindFrames = 2;
+    // Nothing is dropped until a window holds more than this, so a short loop
+    // stays whole and is never decoded again.
+    static constexpr std::size_t kMaxResidentFrames = 16;
     static constexpr std::size_t kLookaheadFrames = 4;
     static constexpr int kTopupBatchFrames = 8;
 

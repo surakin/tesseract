@@ -246,6 +246,76 @@ std::optional<ImageDims> probe_jxl(std::span<const std::uint8_t> file)
     return ImageDims{*w, *h};
 }
 
+std::optional<ImageDims> probe_bmp(std::span<const std::uint8_t> b)
+{
+    if (b.size() < 26)
+    {
+        return std::nullopt;
+    }
+    if (rd_le32(b, 14) == 12) // the old OS/2 header: 16-bit sides
+    {
+        return ImageDims{rd_le16(b, 18), rd_le16(b, 20)};
+    }
+    // Sides are signed; a negative height means the rows run top-down.
+    const auto magnitude = [](std::uint32_t v)
+    {
+        return (v & 0x80000000u) != 0 ? 0u - v : v;
+    };
+    return ImageDims{magnitude(rd_le32(b, 18)), magnitude(rd_le32(b, 22))};
+}
+
+// ImageWidth and ImageLength from the first directory of a classic TIFF.
+std::optional<ImageDims> probe_tiff(std::span<const std::uint8_t> b)
+{
+    if (b.size() < 8)
+    {
+        return std::nullopt;
+    }
+    const bool big = b[0] == 'M';
+    const auto u16 = [&](std::size_t at) -> std::uint32_t
+    {
+        return big ? (std::uint32_t{b[at]} << 8) | b[at + 1] : rd_le16(b, at);
+    };
+    const auto u32 = [&](std::size_t at)
+    {
+        return big ? rd_be32(b, at) : rd_le32(b, at);
+    };
+    const std::size_t ifd = u32(4);
+    if (ifd > b.size() - 2)
+    {
+        return std::nullopt;
+    }
+    const std::size_t count = u16(ifd);
+    ImageDims d;
+    bool has_width = false;
+    bool has_height = false;
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const std::size_t at = ifd + 2 + i * 12;
+        if (at + 12 > b.size())
+        {
+            break;
+        }
+        const std::uint32_t tag = u16(at);
+        if (tag != 256 && tag != 257)
+        {
+            continue;
+        }
+        // One SHORT or LONG held in the entry, once. A repeated tag or any
+        // other form could be read differently by the decoder.
+        const std::uint32_t type = u16(at + 2);
+        bool& seen = tag == 256 ? has_width : has_height;
+        if (seen || (type != 3 && type != 4) || u32(at + 4) != 1)
+        {
+            return std::nullopt;
+        }
+        seen = true;
+        // SHORT (3) values sit in the first half of the value field.
+        (tag == 256 ? d.width : d.height) = type == 3 ? u16(at + 8) : u32(at + 8);
+    }
+    return has_width && has_height ? std::optional<ImageDims>(d) : std::nullopt;
+}
+
 // Sides are checked first so the product cannot overflow.
 bool within_budget(std::uint64_t w, std::uint64_t h, std::uint64_t max_side, std::uint64_t max_px)
 {
@@ -342,6 +412,15 @@ std::optional<ImageDims> probe_image_dimensions(std::span<const std::uint8_t> b)
     {
         return probe_jxl(b);
     }
+    if (has_prefix(b, "BM"))
+    {
+        return probe_bmp(b);
+    }
+    if (b.size() >= 4 &&
+        (std::memcmp(b.data(), "II*\0", 4) == 0 || std::memcmp(b.data(), "MM\0*", 4) == 0))
+    {
+        return probe_tiff(b);
+    }
     return std::nullopt;
 }
 
@@ -350,7 +429,13 @@ bool decode_size_allowed(std::span<const std::uint8_t> bytes, bool animated)
     const auto d = probe_image_dimensions(bytes);
     if (!d)
     {
-        return true;
+        // BMP and TIFF are decoded at full size whatever the caller asks for,
+        // so one that can't be measured (BigTIFF included) is refused.
+        const bool tiff =
+            bytes.size() >= 4 &&
+            (std::memcmp(bytes.data(), "II", 2) == 0 || std::memcmp(bytes.data(), "MM", 2) == 0) &&
+            (bytes[2] + bytes[3] == 42 || bytes[2] + bytes[3] == 43);
+        return !tiff && !has_prefix(bytes, "BM");
     }
     const bool jpeg_still = !animated && bytes.size() >= 2 && bytes[0] == 0xFF && bytes[1] == 0xD8;
     const std::uint32_t max_side = jpeg_still ? kMaxJpegDecodeSide : kMaxDecodeSide;

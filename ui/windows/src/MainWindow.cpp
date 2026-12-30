@@ -14,6 +14,7 @@
 #include "Win32Taskbar.h"
 #include "Theme.h"
 #include "resource.h"
+#include "app/shell_helpers.h"
 #include "app/status_links.h"
 #ifdef TESSERACT_SCREENSHOT_MODE_ENABLED
 #include "app/ScreenshotFixture.h"
@@ -3052,12 +3053,11 @@ void MainWindow::on_recent_room_visited_(const tesseract::RoomInfo& room)
     }
     recent_taskbar_avatar_rooms_[avatar] = room.id;
     ensure_room_avatar_(room);
-    const auto disk_key = tk::CacheKey::thumbnail(avatar, tesseract::visual::kAvatarCacheSize,
-                                                  tesseract::visual::kAvatarCacheSize);
     run_async_(
-        [this, room_id = room.id, disk_key]
+        [this, room_id = room.id, avatar]
         {
-            auto bytes = account_manager_.media_disk_cache().load(disk_key);
+            auto bytes = tesseract::shell_helpers::load_cached_avatar(
+                account_manager_.media_disk_cache(), avatar);
             if (bytes.empty())
             {
                 return;

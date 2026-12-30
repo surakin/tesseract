@@ -22,6 +22,7 @@
 #include "tk/status_icons.h"
 #include "tk/svg.h"
 #include "tk/theme.h"
+#include "platform/linux/gst_autoplug_guard.h"
 #include "platform/video_decode.h"
 #include "views/media_drop.h"
 #include "views/SettingsView.h"
@@ -275,6 +276,31 @@ void user_menu_ctx_free_(gpointer p, GClosure*)
 // MainWindow
 // ---------------------------------------------------------------------------
 
+namespace
+{
+// The desktop's own prefer-dark value: read before the app first writes the
+// property, and updated only by changes from outside.
+gboolean& system_prefers_dark()
+{
+    static gboolean value = []
+    {
+        gboolean dark = FALSE;
+        g_object_get(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", &dark,
+                     nullptr);
+        return dark;
+    }();
+    return value;
+}
+
+// Set while a window writes the property itself. The setting is process-wide,
+// so every window's handler must ignore that write, not only the writer's.
+bool& writing_prefers_dark()
+{
+    static bool writing = false;
+    return writing;
+}
+} // namespace
+
 MainWindow::MainWindow(tesseract::AccountManager& account_manager, GtkApplication* app,
                        bool start_hidden
 #ifdef TESSERACT_SCREENSHOT_MODE_ENABLED
@@ -288,6 +314,11 @@ MainWindow::MainWindow(tesseract::AccountManager& account_manager, GtkApplicatio
       screenshot_dir_(std::move(screenshot_dir))
 #endif
 {
+    idle_poster_.emplace(ui_poster(std::function<void(std::function<void()>)>(
+        [](std::function<void()> fn)
+        {
+            gtk_post_idle(std::move(fn));
+        })));
     set_screen_lock_(std::make_unique<LinuxScreenLockGtk>());
     set_power_monitor_(std::make_unique<LinuxPowerMonitorGtk>());
     set_autostart_(std::make_unique<LinuxAutostart>("tesseract-matrix-gtk"));
@@ -311,11 +342,15 @@ MainWindow::MainWindow(tesseract::AccountManager& account_manager, GtkApplicatio
     // Size is applied after Settings load (see below); fall back to 1100×768.
     gtk_window_set_default_size(GTK_WINDOW(window_), 1100, 768);
 
+    GtkIconTheme* icons = gtk_icon_theme_get_for_display(gtk_widget_get_display(window_));
 #ifdef TESSERACT_ICON_SEARCH_PATH
-    gtk_icon_theme_add_search_path(gtk_icon_theme_get_for_display(gtk_widget_get_display(window_)),
-                                   TESSERACT_ICON_SEARCH_PATH);
-    gtk_window_set_icon_name(GTK_WINDOW(window_), "tesseract");
+    gtk_icon_theme_add_search_path(icons, TESSERACT_ICON_SEARCH_PATH);
 #endif
+    // The packaged name first; the build tree has the plain one.
+    gtk_window_set_icon_name(GTK_WINDOW(window_),
+                             gtk_icon_theme_has_icon(icons, "tesseract-matrix-gtk")
+                                 ? "tesseract-matrix-gtk"
+                                 : "tesseract");
 
     g_object_set_data(G_OBJECT(window_), "cpp_window", this);
 
@@ -942,18 +977,24 @@ MainWindow::MainWindow(tesseract::AccountManager& account_manager, GtkApplicatio
     // Re-apply when the OS dark-mode setting changes (System mode only).
     // Store the handler ID so after_theme_applied_ can block it while writing
     // the same property, preventing a notify → apply → notify feedback loop.
-    prefer_dark_notify_id_ =
-        g_signal_connect(gtk_settings_get_default(), "notify::gtk-application-prefer-dark-theme",
-                         G_CALLBACK(+[](GObject*, GParamSpec*, gpointer data)
-                                    {
-                                        auto* self = static_cast<MainWindow*>(data);
-                                        if (tesseract::Settings::instance().theme_pref ==
-                                            tesseract::Settings::ThemePreference::System)
-                                        {
-                                            self->apply_current_theme_();
-                                        }
-                                    }),
-                         this);
+    prefer_dark_notify_id_ = g_signal_connect(
+        gtk_settings_get_default(), "notify::gtk-application-prefer-dark-theme",
+        G_CALLBACK(+[](GObject*, GParamSpec*, gpointer data)
+                   {
+                       if (writing_prefers_dark())
+                       {
+                           return;
+                       }
+                       auto* self = static_cast<MainWindow*>(data);
+                       g_object_get(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
+                                    &system_prefers_dark(), nullptr);
+                       if (tesseract::Settings::instance().theme_pref ==
+                           tesseract::Settings::ThemePreference::System)
+                       {
+                           self->apply_current_theme_();
+                       }
+                   }),
+        this);
 
 #ifdef TESSERACT_SCREENSHOT_MODE_ENABLED
     if (screenshot_dir_.empty())
@@ -1152,27 +1193,32 @@ void MainWindow::start_tray_if_needed_()
         {
             // Real quit: drop the tray so close-request falls through to
             // the default (window destroyed → app holds nothing → quits).
-            tray_.reset();
-            g_application_quit(G_APPLICATION(app_));
+            quit_app_();
+        },
+        [this]
+        {
+            adopt_tray_();
         });
+    // Kept without a host too: one may appear later.
     if (tray_->is_available())
     {
-        // Keep the GApplication alive when the window is hidden.
-        g_application_hold(G_APPLICATION(app_));
-        // Seed the new tray with the current aggregate so an already-unread
-        // state shows immediately rather than waiting for the next sync tick
-        // to flip on_tray_unread_changed_.
-        tray_->set_unread(last_tray_unread_, last_tray_highlight_);
-        // tray_ didn't exist yet when the account switch that led here last
-        // broadcast a rebuild, so its per-account submenu is still empty.
-        broadcast_rebuild_tray_();
+        adopt_tray_();
     }
-    else
+}
+
+void MainWindow::adopt_tray_()
+{
+    if (!tray_held_)
     {
-        tray_.reset();
-        // No SNI host: relinquish ownership so another window may retry later.
-        account_manager_.release_tray_owner(this);
+        // Keep the GApplication alive when the window is hidden.
+        tray_held_ = true;
+        g_application_hold(G_APPLICATION(app_));
     }
+    // Seed the tray with the current aggregate so an already-unread state
+    // shows immediately rather than waiting for the next sync tick.
+    tray_->set_unread(last_tray_unread_, last_tray_highlight_);
+    // tray_ didn't exist when the last account switch broadcast a rebuild.
+    broadcast_rebuild_tray_();
 }
 
 void MainWindow::start_search_provider_if_needed_()
@@ -1251,13 +1297,56 @@ gboolean MainWindow::on_window_close_request_(GtkWindow* /*window*/, gpointer us
     {
         g_application_quit(G_APPLICATION(self->app_));
     }
+    else if (!self->is_pinned_window())
+    {
+        // main() owns the startup window: hide it and keep it until exit.
+        self->tray_.reset();
+        gtk_widget_set_visible(self->window_, FALSE);
+        return TRUE;
+    }
     else
     {
-        // Spawned window: free C++ resources now; GTK will destroy the widget
-        // after this handler returns FALSE.
-        delete self;
+        // Freed after this handler, and before the widget: destroying a live
+        // window still emits focus and activity changes into the shell.
+        gtk_widget_set_visible(self->window_, FALSE);
+        g_idle_add(
+            +[](gpointer data) -> gboolean
+            {
+                destroy_window_(static_cast<MainWindow*>(data));
+                return G_SOURCE_REMOVE;
+            },
+            self);
+        return TRUE;
     }
-    return FALSE; // let GTK destroy the GtkWidget
+    return FALSE; // last window: let GTK destroy the GtkWidget
+}
+
+void MainWindow::destroy_window_(MainWindow* window)
+{
+    GtkWidget* widget = window->window_;
+    window->disconnect_window_signals_();
+    // Before freeing: teardown of this and other windows walks the registry.
+    // Quit reaches here without a close request having done it.
+    window->account_manager_.unregister_window(window);
+    delete window;
+    gtk_window_destroy(GTK_WINDOW(widget));
+}
+
+void MainWindow::disconnect_window_signals_()
+{
+    if (GdkSurface* surface = gtk_native_get_surface(GTK_NATIVE(window_)))
+    {
+        g_signal_handlers_disconnect_by_data(surface, this);
+    }
+    g_signal_handlers_disconnect_by_data(window_, this);
+    GListModel* controllers = gtk_widget_observe_controllers(window_);
+    for (guint i = 0; i < g_list_model_get_n_items(controllers); ++i)
+    {
+        auto* controller = static_cast<GObject*>(g_list_model_get_item(controllers, i));
+        g_signal_handlers_disconnect_by_data(controller, this);
+        g_object_unref(controller);
+    }
+    g_object_unref(controllers);
 }
 
 tk::ThemeMode MainWindow::os_color_scheme_() const
@@ -1271,8 +1360,8 @@ tk::ThemeMode MainWindow::os_color_scheme_() const
     // kde-gtk-config populated it from ~/.config/gtk-4.0/settings.ini at
     // GTK init time, or if the app itself wrote it in after_theme_applied_.
     gboolean prefer_dark = FALSE;
-    g_object_get(gtk_settings_get_default(), "gtk-application-prefer-dark-theme", &prefer_dark,
-                 nullptr);
+    // Not the property itself: after_theme_applied_ overwrites it.
+    prefer_dark = system_prefers_dark();
     return prefer_dark ? tk::ThemeMode::Dark : tk::ThemeMode::Light;
 }
 
@@ -1450,20 +1539,15 @@ void MainWindow::after_theme_applied_(const tk::Theme& t)
 {
     refresh_low_power_icon_(); // re-tint the status-bar glyph
 
-    // Tell GTK itself about the dark preference so native chrome follows.
-    // Block the notify handler while writing to prevent a feedback loop:
-    // our own g_object_set would re-trigger apply_current_theme_ indefinitely.
+    // Tell GTK itself about the dark preference so native chrome follows. The
+    // notify handlers skip this write: they would re-apply the theme forever
+    // and record our value as the desktop's.
     bool dark = (t.mode == tk::ThemeMode::Dark);
-    if (prefer_dark_notify_id_)
-    {
-        g_signal_handler_block(gtk_settings_get_default(), prefer_dark_notify_id_);
-    }
+    system_prefers_dark(); // remembered before the first write
+    writing_prefers_dark() = true;
     g_object_set(gtk_settings_get_default(), "gtk-application-prefer-dark-theme",
                  dark ? TRUE : FALSE, nullptr);
-    if (prefer_dark_notify_id_)
-    {
-        g_signal_handler_unblock(gtk_settings_get_default(), prefer_dark_notify_id_);
-    }
+    writing_prefers_dark() = false;
 
     // Rebuild dynamic CSS rules. The compose-area rule is static but lives
     // here because load_from_string replaces all prior content in the provider.
@@ -1516,6 +1600,8 @@ MainWindow::~MainWindow()
 
     if (theme_css_provider_)
     {
+        gtk_style_context_remove_provider_for_display(gdk_display_get_default(),
+                                                      GTK_STYLE_PROVIDER(theme_css_provider_));
         g_object_unref(theme_css_provider_);
         theme_css_provider_ = nullptr;
     }
@@ -1728,6 +1814,7 @@ void MainWindow::install_account_notifier_(tesseract::AccountSession& session)
     const std::string notif_uid = session.user_id;
     session.notifier = std::make_unique<LinuxNotifierGtk>(
         [this, notif_uid](std::string room_id, std::string event_id, std::string token)
+        notif_uid,
         {
             on_notification_clicked_(notif_uid, std::move(room_id), std::move(event_id),
                                      std::move(token));
@@ -2029,6 +2116,8 @@ cairo_surface_t* decode_image_to_cairo_surface(const std::vector<uint8_t>& bytes
         return nullptr;
     }
     GdkPixbufLoader* loader = gdk_pixbuf_loader_new();
+    // Decodes to fit max_w x max_h (0 = unbounded).
+    tk::cairo_pango::cap_pixbuf_loader(loader, tk::kMaxStillDecodePixels, max_w, max_h);
     GError* err = nullptr;
     if (!gdk_pixbuf_loader_write(loader, bytes.data(), bytes.size(), &err))
     {
@@ -2049,7 +2138,14 @@ cairo_surface_t* decode_image_to_cairo_surface(const std::vector<uint8_t>& bytes
         return nullptr;
     }
     GdkPixbuf* pb = gdk_pixbuf_loader_get_pixbuf(loader);
-    cairo_surface_t* surface = pixbuf_to_premultiplied_argb32(pb);
+    // The loader hands over the stored pixels: turn them as the EXIF
+    // orientation says.
+    GdkPixbuf* turned = pb ? gdk_pixbuf_apply_embedded_orientation(pb) : nullptr;
+    cairo_surface_t* surface = pixbuf_to_premultiplied_argb32(turned);
+    if (turned)
+    {
+        g_object_unref(turned);
+    }
     g_object_unref(loader);
     return surface;
 }
@@ -2128,6 +2224,38 @@ cairo_surface_t* scale_cairo_surface_to_fit(cairo_surface_t* surf, int max_w, in
     return dst;
 }
 
+// A JPEG of a BGRA frame, or empty on failure.
+std::vector<std::uint8_t> encode_jpeg(const std::uint8_t* bgra, int w, int h, const char* quality)
+{
+    std::vector<std::uint8_t> jpeg;
+    if (w <= 0 || h <= 0)
+    {
+        return jpeg;
+    }
+    const auto rgb = tk::bgra_to_rgb(bgra, w, h);
+    GdkPixbuf* pb = gdk_pixbuf_new_from_data(rgb.data(), GDK_COLORSPACE_RGB, FALSE, 8, w, h, w * 3,
+                                             nullptr, nullptr);
+    if (!pb)
+    {
+        return jpeg;
+    }
+    GError* gerr = nullptr;
+    gchar* data = nullptr;
+    gsize sz = 0;
+    if (gdk_pixbuf_save_to_buffer(pb, &data, &sz, "jpeg", &gerr, "quality", quality, nullptr))
+    {
+        jpeg.assign(reinterpret_cast<const std::uint8_t*>(data),
+                    reinterpret_cast<const std::uint8_t*>(data) + sz);
+        g_free(data);
+    }
+    if (gerr)
+    {
+        g_error_free(gerr);
+    }
+    g_object_unref(pb);
+    return jpeg;
+}
+
 G_GNUC_BEGIN_IGNORE_DEPRECATIONS
 std::optional<DecodedAnimation>
 decode_animation(const std::vector<uint8_t>& bytes, int max_w = 0, int max_h = 0,
@@ -2138,7 +2266,17 @@ decode_animation(const std::vector<uint8_t>& bytes, int max_w = 0, int max_h = 0
     {
         return std::nullopt;
     }
+    // A file the header probe knows to be a still needs no animation decode.
+    if (tk::probe_image_dimensions(bytes) && !tk::bytes_may_be_animated(bytes))
+    {
+        return std::nullopt;
+    }
+    if (!tk::decode_size_allowed(bytes, tk::bytes_may_be_animated(bytes)))
+    {
+        return std::nullopt;
+    }
     GdkPixbufLoader* loader = gdk_pixbuf_loader_new();
+    tk::cairo_pango::cap_pixbuf_loader(loader, tk::kMaxAnimatedDecodePixels);
     GError* err = nullptr;
     if (!gdk_pixbuf_loader_write(loader, bytes.data(), bytes.size(), &err))
     {
@@ -2316,6 +2454,11 @@ public:
                 exhausted_ = true;
                 break;
             }
+            if (wrapped_(pb))
+            {
+                exhausted_ = true;
+                break;
+            }
             cairo_surface_t* surf = pixbuf_to_premultiplied_argb32(pb);
             if (!surf)
             {
@@ -2395,16 +2538,52 @@ public:
         }
         cursor_ = 0;
         exhausted_ = false;
+        first_.clear();
+        second_.clear();
+        after_first_ = false;
         open_iter_();
     }
 
 private:
+    // A looping animation's iterator never ends. It has started over when the
+    // first frame is followed by the second again (one match alone can be a
+    // pose the animation returns to midway). The repeated first frame has been
+    // delivered by then, which only holds it one delay longer.
+    bool wrapped_(GdkPixbuf* pb)
+    {
+        // Digests, not copies: a session lives as long as its animation and
+        // the cache does not count what it holds beyond the file.
+        gchar* sum = g_compute_checksum_for_data(G_CHECKSUM_SHA256, gdk_pixbuf_read_pixels(pb),
+                                                 gdk_pixbuf_get_byte_length(pb));
+        const std::string frame = sum ? sum : "";
+        g_free(sum);
+        if (cursor_ == 0)
+        {
+            first_ = frame;
+            return false;
+        }
+        if (cursor_ == 1)
+        {
+            second_ = frame;
+        }
+        else if (after_first_ && frame == second_)
+        {
+            return true;
+        }
+        after_first_ = frame == first_;
+        return false;
+    }
+    std::string first_;
+    std::string second_;
+    bool after_first_ = false;
+
     // Rebuilds loader_/anim_ from owned_bytes_. Returns false (loader_ left
     // null) on failure, leaving the caller free to retry once before giving
     // up — see restart()'s doc comment.
     bool try_open_loader_()
     {
         loader_ = gdk_pixbuf_loader_new();
+        tk::cairo_pango::cap_pixbuf_loader(loader_, tk::kMaxAnimatedDecodePixels);
         GError* err = nullptr;
         if (!gdk_pixbuf_loader_write(loader_, owned_bytes_->data(), owned_bytes_->size(), &err) ||
             !gdk_pixbuf_loader_close(loader_, &err))
@@ -2461,7 +2640,7 @@ private:
 // threshold: gdk-pixbuf's animation API can't report a total frame count
 // without fully iterating it (see GtkAnimSession's doc comment), so every
 // animated GTK4 image goes through the session/windowed path uniformly —
-// which is fine, since AnimImageCache never trims/restarts a session that
+// which is fine, since AnimImageCache never trims or restarts a session that
 // exhausts before its resident window would need to shrink, so a short
 // animation behaves identically to the old fully-resident approach anyway,
 // just wrapped in the (here, cheap) session machinery.
@@ -2478,7 +2657,17 @@ bool decode_animation_windowed(
 
     auto owned_bytes = std::make_shared<std::vector<std::uint8_t>>(bytes.begin(), bytes.end());
 
+    // A file the header probe knows to be a still needs no animation decode.
+    if (tk::probe_image_dimensions(bytes) && !tk::bytes_may_be_animated(bytes))
+    {
+        return false;
+    }
+    if (!tk::decode_size_allowed(bytes, tk::bytes_may_be_animated(bytes)))
+    {
+        return false;
+    }
     GdkPixbufLoader* loader = gdk_pixbuf_loader_new();
+    tk::cairo_pango::cap_pixbuf_loader(loader, tk::kMaxAnimatedDecodePixels);
     GError* err = nullptr;
     if (!gdk_pixbuf_loader_write(loader, owned_bytes->data(), owned_bytes->size(), &err))
     {
@@ -2680,20 +2869,21 @@ void MainWindow::request_repaint_()
     }
 }
 
+// Both hooks are called from worker threads, so they go through a poster built
+// on the UI thread instead of reading the lifetime guard themselves (which the
+// destructor resets).
 void MainWindow::post_to_ui_(std::function<void()> fn)
 {
-    // guarded() is called here, at the exact point the old code read its own
-    // alive_ member (this may run on whatever thread the caller is on) —
-    // same risk profile as before, just consolidated onto the shared guard.
-    gtk_post_idle(guarded(std::move(fn)));
+    (*idle_poster_)(std::move(fn));
 }
 
 void MainWindow::post_to_ui_after_(int ms, std::function<void()> fn)
 {
-    // guarded() is called here, at the exact point the old code read its own
-    // alive_ member (this may run on whatever thread the caller is on) —
-    // same risk profile as before, just consolidated onto the shared guard.
-    gtk_post_timeout(static_cast<guint>(ms), guarded(std::move(fn)));
+    (*idle_poster_)(
+        [this, ms, fn = std::move(fn)]() mutable
+        {
+            gtk_post_timeout(static_cast<guint>(ms), guarded(std::move(fn)));
+        });
 }
 
 std::unique_ptr<tk::Image> MainWindow::decode_avatar_(const std::vector<std::uint8_t>& bytes)
@@ -2943,6 +3133,10 @@ void MainWindow::probe_drop_video_(std::uint32_t pending_gen, std::vector<std::u
             GstElement* pipe = gst_pipeline_new(nullptr);
             GstElement* gsrc = gst_element_factory_make("giostreamsrc", nullptr);
             GstElement* dec = gst_element_factory_make("decodebin", nullptr);
+            if (dec)
+            {
+                tk::gst::guard_autoplug(dec);
+            }
             GstElement* vconv = gst_element_factory_make("videoconvert", nullptr);
             GstElement* vsink = gst_element_factory_make("appsink", nullptr);
             if (!pipe || !gsrc || !dec || !vconv || !vsink)
@@ -3046,32 +3240,25 @@ void MainWindow::probe_drop_video_(std::uint32_t pending_gen, std::vector<std::u
                         GstMapInfo map;
                         if (gst_buffer_map(buf, &map, GST_MAP_READ))
                         {
-                            // BGRA pixels → PNG via GdkPixbuf → JPEG
-                            GdkPixbuf* pb =
-                                gdk_pixbuf_new_from_data(map.data, GDK_COLORSPACE_RGB, TRUE, 8, w,
-                                                         h, w * 4, nullptr, nullptr);
-                            if (pb)
+                            // The frame is uploaded as the event's thumbnail:
+                            // keep it small, and without alpha (JPEG has none).
+                            tk::VideoFrame frame;
+                            frame.w = w;
+                            frame.h = h;
+                            const std::size_t need = static_cast<std::size_t>(w) * h * 4;
+                            if (map.size >= need)
                             {
-                                GError* gerr = nullptr;
-                                gchar* data = nullptr;
-                                gsize sz = 0;
-                                if (gdk_pixbuf_save_to_buffer(pb, &data, &sz, "jpeg", &gerr,
-                                                              "quality", "85", nullptr))
-                                {
-                                    info.thumb_bytes.assign(
-                                        reinterpret_cast<const std::uint8_t*>(data),
-                                        reinterpret_cast<const std::uint8_t*>(data) + sz);
-                                    g_free(data);
-                                }
-                                if (gerr)
-                                {
-                                    g_error_free(gerr);
-                                }
+                                frame.bgra.assign(map.data, map.data + need);
+                                const auto thumb = tk::downscale_bgra(std::move(frame), 800, 600);
+                                info.thumb_bytes =
+                                    encode_jpeg(thumb.bgra.data(), thumb.w, thumb.h, "85");
                                 info.video_w = static_cast<std::uint32_t>(w);
                                 info.video_h = static_cast<std::uint32_t>(h);
-                                info.thumb_w = info.video_w;
-                                info.thumb_h = info.video_h;
-                                g_object_unref(pb);
+                                if (!info.thumb_bytes.empty())
+                                {
+                                    info.thumb_w = static_cast<std::uint32_t>(thumb.w);
+                                    info.thumb_h = static_cast<std::uint32_t>(thumb.h);
+                                }
                             }
                             gst_buffer_unmap(buf, &map);
                         }
@@ -3097,6 +3284,10 @@ void MainWindow::probe_drop_audio_(std::uint32_t pending_gen, std::vector<std::u
             GstElement* pipe = gst_pipeline_new(nullptr);
             GstElement* gsrc = gst_element_factory_make("giostreamsrc", nullptr);
             GstElement* dec = gst_element_factory_make("decodebin", nullptr);
+            if (dec)
+            {
+                tk::gst::guard_autoplug(dec);
+            }
             GstElement* fsink = gst_element_factory_make("fakesink", nullptr);
             if (!pipe || !gsrc || !dec || !fsink)
             {
@@ -3181,158 +3372,52 @@ void MainWindow::decode_video_first_frame_(std::vector<std::uint8_t> bytes,
     // off-thread and invokes `done(png)` on the UI thread (empty png on any
     // failure).
     run_async_(
-        [this, done = std::move(done), bytes = std::move(bytes)]() mutable
+        [data = std::move(bytes), done = std::move(done)]() mutable
         {
-            // Extract first frame via GStreamer appsink.
-            GstElement* pipe = gst_pipeline_new(nullptr);
-            GstElement* gsrc = gst_element_factory_make("giostreamsrc", nullptr);
-            GstElement* dec = gst_element_factory_make("decodebin", nullptr);
-            GstElement* vconv = gst_element_factory_make("videoconvert", nullptr);
-            GstElement* vsink = gst_element_factory_make("appsink", nullptr);
-            if (!pipe || !gsrc || !dec || !vconv || !vsink)
-            {
-                if (pipe)
-                {
-                    gst_object_unref(pipe);
-                }
-                if (gsrc)
-                {
-                    gst_object_unref(gsrc);
-                }
-                if (dec)
-                {
-                    gst_object_unref(dec);
-                }
-                if (vconv)
-                {
-                    gst_object_unref(vconv);
-                }
-                if (vsink)
-                {
-                    gst_object_unref(vsink);
-                }
-                done({});
-                return;
-            }
-            GstCaps* caps = gst_caps_from_string("video/x-raw,format=BGRA");
-            gst_app_sink_set_caps(GST_APP_SINK(vsink), caps);
-            gst_caps_unref(caps);
-            gst_app_sink_set_drop(GST_APP_SINK(vsink), FALSE);
-            gst_app_sink_set_max_buffers(GST_APP_SINK(vsink), 1);
-            GInputStream* mem_stream = g_memory_input_stream_new_from_data(
-                bytes.data(), static_cast<gssize>(bytes.size()), nullptr);
-            g_object_set(gsrc, "stream", mem_stream, nullptr);
-            g_object_unref(mem_stream);
-            gst_bin_add_many(GST_BIN(pipe), gsrc, dec, vconv, vsink, nullptr);
-            gst_element_link(gsrc, dec);
-            gst_element_link(vconv, vsink);
-            struct PadCtx
-            {
-                GstElement* vconv;
-            };
-            auto* pad_ctx = new PadCtx{vconv};
-            g_signal_connect(
-                dec, "pad-added",
-                G_CALLBACK(+[](GstElement*, GstPad* pad, gpointer ud)
-                           {
-                               auto* pc = static_cast<PadCtx*>(ud);
-                               GstCaps* c2 = gst_pad_get_current_caps(pad);
-                               if (!c2)
-                               {
-                                   c2 = gst_pad_query_caps(pad, nullptr);
-                               }
-                               GstStructure* st = gst_caps_get_structure(c2, 0);
-                               if (g_str_has_prefix(gst_structure_get_name(st), "video"))
-                               {
-                                   GstPad* sp = gst_element_get_static_pad(pc->vconv, "sink");
-                                   if (sp && !gst_pad_is_linked(sp))
-                                   {
-                                       gst_pad_link(pad, sp);
-                                   }
-                                   if (sp)
-                                   {
-                                       gst_object_unref(sp);
-                                   }
-                               }
-                               gst_caps_unref(c2);
-                           }),
-                pad_ctx);
-            gst_element_set_state(pipe, GST_STATE_PLAYING);
-            // Pull exactly one preroll frame.
-            GstSample* sample = gst_app_sink_pull_preroll(GST_APP_SINK(vsink));
-            gst_element_set_state(pipe, GST_STATE_NULL);
-            delete pad_ctx;
-            gst_object_unref(pipe);
-            if (!sample)
+            // Bounded: a truncated or unplayable file gives no frame rather
+            // than holding this pool thread for good.
+            auto decoded = tk::decode_video_frames(data.data(), data.size(), 1280, 1280,
+                                                   /*max_frames=*/1);
+            if (decoded.frames.empty() || decoded.frames.front().w <= 0 ||
+                decoded.frames.front().h <= 0)
             {
                 done({});
                 return;
             }
-            GstBuffer* buf = gst_sample_get_buffer(sample);
-            GstCaps* scaps = gst_sample_get_caps(sample);
-            int w = 0, h = 0;
-            if (scaps)
+            const int w = decoded.frames.front().w;
+            const int h = decoded.frames.front().h;
+            std::vector<uint8_t> frame_bytes = std::move(decoded.frames.front().bgra);
+            // BGRA → cairo surface → PNG, still on this thread: encoding a
+            // frame takes too long for the UI thread.
+            cairo_surface_t* surf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
+            std::vector<uint8_t> png;
+            if (surf && cairo_surface_status(surf) == CAIRO_STATUS_SUCCESS)
             {
-                GstStructure* st = gst_caps_get_structure(scaps, 0);
-                gst_structure_get_int(st, "width", &w);
-                gst_structure_get_int(st, "height", &h);
-            }
-            if (!buf || w <= 0 || h <= 0)
-            {
-                gst_sample_unref(sample);
-                done({});
-                return;
-            }
-            GstMapInfo map;
-            if (!gst_buffer_map(buf, &map, GST_MAP_READ))
-            {
-                gst_sample_unref(sample);
-                done({});
-                return;
-            }
-            std::vector<uint8_t> frame_bytes(map.data, map.data + map.size);
-            gst_buffer_unmap(buf, &map);
-            gst_sample_unref(sample);
-            // BGRA → cairo surface → PNG-encoded bytes, on the main thread
-            // (cairo_image_surface_create needs no display, but this mirrors
-            // the pre-existing hop used before this path fed image_cache_
-            // directly). guarded() is called here, on the worker thread, at
-            // the exact point the old code read its own alive_ member.
-            gtk_post_idle(guarded(
-                [done, pixels = std::move(frame_bytes), w, h]() mutable
+                const int dst_stride = cairo_image_surface_get_stride(surf);
+                unsigned char* dst = cairo_image_surface_get_data(surf);
+                const int src_stride = w * 4;
+                for (int row = 0; row < h; ++row)
                 {
-                    // Create an owned cairo surface and blit the BGRA pixels in.
-                    cairo_surface_t* surf = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, w, h);
-                    std::vector<uint8_t> png;
-                    if (surf && cairo_surface_status(surf) == CAIRO_STATUS_SUCCESS)
+                    std::memcpy(dst + row * dst_stride, frame_bytes.data() + row * src_stride,
+                                static_cast<std::size_t>(src_stride));
+                }
+                cairo_surface_mark_dirty(surf);
+                cairo_surface_write_to_png_stream(
+                    surf,
+                    [](void* closure, const unsigned char* data,
+                       unsigned int length) -> cairo_status_t
                     {
-                        int dst_stride = cairo_image_surface_get_stride(surf);
-                        unsigned char* dst = cairo_image_surface_get_data(surf);
-                        int src_stride = w * 4;
-                        for (int row = 0; row < h; ++row)
-                        {
-                            std::memcpy(dst + row * dst_stride, pixels.data() + row * src_stride,
-                                        static_cast<std::size_t>(src_stride));
-                        }
-                        cairo_surface_mark_dirty(surf);
-                        cairo_surface_write_to_png_stream(
-                            surf,
-                            [](void* closure, const unsigned char* data,
-                               unsigned int length) -> cairo_status_t
-                            {
-                                auto* out = static_cast<std::vector<uint8_t>*>(closure);
-                                out->insert(out->end(), data, data + length);
-                                return CAIRO_STATUS_SUCCESS;
-                            },
-                            &png);
-                        cairo_surface_destroy(surf);
-                    }
-                    else if (surf)
-                    {
-                        cairo_surface_destroy(surf);
-                    }
-                    done(std::move(png));
-                }));
+                        auto* out = static_cast<std::vector<uint8_t>*>(closure);
+                        out->insert(out->end(), data, data + length);
+                        return CAIRO_STATUS_SUCCESS;
+                    },
+                    &png);
+            }
+            if (surf)
+            {
+                cairo_surface_destroy(surf);
+            }
+            done(std::move(png));
         }); // run_async_
 }
 
@@ -3369,7 +3454,7 @@ void MainWindow::cache_rgba_image_(const tk::CacheKey& key, int w, int h, std::v
     cairo_surface_destroy(surf);
     if (main_app_surface_)
     {
-        gtk_widget_queue_draw(main_app_surface_->widget());
+        main_app_surface_->host().request_repaint();
     }
 }
 
@@ -3499,7 +3584,7 @@ void MainWindow::repaint_settings_ui_()
 {
     if (app_settings_open_ && settings_surface_)
     {
-        gtk_widget_queue_draw(settings_native_()->widget());
+        settings_native_()->host().request_repaint();
     }
 }
 
@@ -3610,6 +3695,7 @@ void MainWindow::build_copy_context_menu_()
     g_object_unref(act);
     gtk_widget_insert_action_group(main_app_surface_->widget(), "copy-sel",
                                    G_ACTION_GROUP(copy_ctx_actions_));
+    g_object_unref(copy_ctx_actions_); // the widget holds it
 }
 
 // static
@@ -3769,38 +3855,7 @@ void MainWindow::on_window_key_released_(GtkEventControllerKey*, guint keyval, g
 std::vector<std::uint8_t> MainWindow::encode_selfie_jpeg_(const std::uint8_t* bgra, std::uint32_t w,
                                                           std::uint32_t h)
 {
-    // GdkPixbuf expects RGBA; swap R and B channels.
-    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w) * h * 4);
-    for (std::size_t i = 0; i + 3 < rgba.size(); i += 4)
-    {
-        rgba[i + 0] = bgra[i + 2]; // R
-        rgba[i + 1] = bgra[i + 1]; // G
-        rgba[i + 2] = bgra[i + 0]; // B
-        rgba[i + 3] = bgra[i + 3]; // A
-    }
-    std::vector<std::uint8_t> jpeg;
-    GdkPixbuf* pb =
-        gdk_pixbuf_new_from_data(rgba.data(), GDK_COLORSPACE_RGB, TRUE, 8, static_cast<int>(w),
-                                 static_cast<int>(h), static_cast<int>(w * 4), nullptr, nullptr);
-    if (!pb)
-    {
-        return jpeg;
-    }
-    GError* gerr = nullptr;
-    gchar* data = nullptr;
-    gsize sz = 0;
-    if (gdk_pixbuf_save_to_buffer(pb, &data, &sz, "jpeg", &gerr, "quality", "90", nullptr))
-    {
-        jpeg.assign(reinterpret_cast<const std::uint8_t*>(data),
-                    reinterpret_cast<const std::uint8_t*>(data) + sz);
-        g_free(data);
-    }
-    if (gerr)
-    {
-        g_error_free(gerr);
-    }
-    g_object_unref(pb);
-    return jpeg;
+    return encode_jpeg(bgra, static_cast<int>(w), static_cast<int>(h), "90");
 }
 
 bool MainWindow::main_window_foreground_for_tray_() const
@@ -3940,7 +3995,33 @@ bool MainWindow::spawn_relaunch_(const std::vector<std::string>& args)
 void MainWindow::quit_app_()
 {
     tray_.reset();
-    g_application_quit(G_APPLICATION(app_));
+    account_manager_.set_app_quitting();
+    // The other windows are freed only by their own teardown, which hangs up
+    // their calls. Idle, because this window may be one of them.
+    struct Quit
+    {
+        tesseract::AccountManager* windows;
+        GtkApplication* app;
+    };
+    g_idle_add(
+        +[](gpointer data) -> gboolean
+        {
+            const std::unique_ptr<Quit> quit(static_cast<Quit*>(data));
+            const auto all = quit->windows->all_windows();
+            const std::vector<tesseract::ShellBase*> windows(all.begin(), all.end());
+            for (auto* shell : windows)
+            {
+                auto* window = static_cast<MainWindow*>(shell);
+                if (!window->is_pinned_window())
+                {
+                    continue; // main() owns the startup window
+                }
+                destroy_window_(window);
+            }
+            g_application_quit(G_APPLICATION(quit->app));
+            return G_SOURCE_REMOVE;
+        },
+        new Quit{&account_manager_, app_});
 }
 
 void MainWindow::rebuild_tray_()

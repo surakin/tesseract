@@ -4,6 +4,7 @@
 #include "app/MediaPlaybackHub.h"
 
 #include <gio/gio.h>
+#include <unistd.h>
 #include <glib.h>
 
 #include <cstdint>
@@ -241,10 +242,16 @@ void player_method(GDBusConnection*, const char*, const char*, const char*, cons
     }
     else if (g_strcmp0(method, "SetPosition") == 0)
     {
-        // v1: only relative Seek is wired through MediaPlaybackHub; an
-        // absolute SetPosition would need the current position round-tripped
-        // from TimelineMediaController, which isn't exposed here. Treat as a
-        // no-op rather than silently doing the wrong seek.
+        // The hub only seeks relatively; the track id is not needed, as there
+        // is one track at a time.
+        gint64 position_us = 0;
+        g_variant_get(params, "(&ox)", nullptr, &position_us);
+        const auto& np = hub.current();
+        const auto target_ms = static_cast<std::int64_t>(position_us / 1000);
+        if (target_ms >= 0 && target_ms <= static_cast<std::int64_t>(np.duration_ms))
+        {
+            hub.seek(target_ms - static_cast<std::int64_t>(np.position_ms));
+        }
     }
     g_dbus_method_invocation_return_value(invocation, nullptr);
 }
@@ -348,8 +355,10 @@ GtkMprisPlayer::GtkMprisPlayer(tesseract::AccountManager& account_manager)
     }
 
     impl_->own_name_id = g_bus_own_name_on_connection(
-        impl_->conn, "org.mpris.MediaPlayer2.Tesseract", G_BUS_NAME_OWNER_FLAGS_NONE, nullptr,
-        nullptr, nullptr, nullptr);
+        // Per process, so a second profile gets a player of its own.
+        impl_->conn,
+        ("org.mpris.MediaPlayer2.Tesseract.instance" + std::to_string(getpid())).c_str(),
+        G_BUS_NAME_OWNER_FLAGS_NONE, nullptr, nullptr, nullptr, nullptr);
 
     account_manager.media_playback_hub().on_changed = [impl = impl_.get()]
     {

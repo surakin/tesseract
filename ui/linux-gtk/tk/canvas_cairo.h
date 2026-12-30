@@ -7,6 +7,8 @@
 
 #include "canvas.h"
 
+#include <functional>
+
 typedef struct _cairo cairo_t;
 // Forward-declared at global scope (matching cairo_t above) so it binds to
 // the same type as <cairo.h>'s own `typedef struct _cairo_surface
@@ -15,6 +17,8 @@ typedef struct _cairo cairo_t;
 // <cairo.h> has been seen, would otherwise implicitly declare a distinct,
 // wrongly-scoped `tk::cairo_pango::_cairo_surface` tag instead.
 typedef struct _cairo_surface cairo_surface_t;
+
+typedef struct _GdkPixbufLoader GdkPixbufLoader;
 
 namespace tk::cairo_pango
 {
@@ -28,7 +32,14 @@ namespace tk::cairo_pango
 inline constexpr double kGtkEmojiStockComp = 1.0;
 
 // Wrap a borrowed cairo_t for one paint pass. Caller owns the context.
-std::unique_ptr<Canvas> make_canvas(cairo_t* cr);
+// `scale` is the widget's scale factor, which the draw context does not carry.
+std::unique_ptr<Canvas> make_canvas(cairo_t* cr, float scale = 1.0f);
+
+// Sets *covered when a later fill or image on this canvas overlaps `rect`.
+void watch_rect(Canvas& canvas, Rect rect, bool* covered);
+
+// Stops reporting to `covered`, for as long as `paint` runs.
+void paint_unwatched(Canvas& canvas, bool* covered, const std::function<void(Canvas&)>& paint);
 
 // Build a factory using the default PangoCairoFontMap singleton. Image
 // decode goes through GdkPixbufLoader.
@@ -49,6 +60,9 @@ std::unique_ptr<Image> make_image(struct _cairo_surface* surface);
 // Copy straight RGBA8 pixels (stride = w * 4) into a premultiplied-ARGB32
 // tk::Image. Worker-thread safe; used by the shared JPEG XL decode glue
 // (app/jxl_decode.h).
+// make_image() for a frame that is drawn once: painted bilinear, with no
+// cached scaled copy.
+std::unique_ptr<Image> make_video_frame(struct _cairo_surface* surface);
 std::unique_ptr<Image> make_image_rgba(const std::uint8_t* rgba, int w, int h);
 
 // The reverse of make_image() — extract the underlying native bitmap from
@@ -61,5 +75,12 @@ std::unique_ptr<Image> make_image_rgba(const std::uint8_t* rgba, int w, int h);
 // does not own the returned surface.
 using NativeImageHandle = cairo_surface_t*;
 NativeImageHandle to_native_image(const Image& img);
+
+// Keeps what a loader for untrusted bytes renders within max_w x max_h (0 = no
+// bound) and max_pixels. gdk-pixbuf only saves memory this way for vector
+// images; oversized raster files must be refused first, with
+// tk::decode_size_allowed. Connect before the first write.
+void cap_pixbuf_loader(GdkPixbufLoader* loader, std::uint64_t max_pixels, int max_w = 0,
+                       int max_h = 0);
 
 } // namespace tk::cairo_pango

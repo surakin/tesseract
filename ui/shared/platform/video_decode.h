@@ -22,6 +22,20 @@ struct VideoFrame
     int delay_ms = 33; // per-frame display time; ≥1
 };
 
+// Tightly packed 3-byte RGB from BGRA. JPEG has no alpha, and gdk-pixbuf may
+// write a greyscale file when handed one.
+inline std::vector<std::uint8_t> bgra_to_rgb(const std::uint8_t* bgra, int w, int h)
+{
+    std::vector<std::uint8_t> rgb(static_cast<std::size_t>(w) * h * 3);
+    for (std::size_t i = 0, o = 0; o + 2 < rgb.size(); i += 4, o += 3)
+    {
+        rgb[o + 0] = bgra[i + 2];
+        rgb[o + 1] = bgra[i + 1];
+        rgb[o + 2] = bgra[i + 0];
+    }
+    return rgb;
+}
+
 // Box-average downscale of a BGRA frame to fit within (max_w, max_h) while
 // preserving aspect ratio. Returns `src` unchanged when it already fits or the
 // caps are non-positive. Used by the decoders to keep GIF-strip frames at the
