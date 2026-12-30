@@ -77,7 +77,8 @@ public:
             return;
         }
         tk::DragVisual visual = owner->build_drag_visual_(*room);
-        host()->begin_drag(tk::DragPayload("space_room_id", room->id), std::move(visual), local);
+        host()->begin_drag(tk::DragPayload("space_candidate_id", room->id), std::move(visual),
+                           local);
     }
 
     bool on_pointer_move(tk::Point local) override
@@ -444,7 +445,7 @@ void SpaceAddRoomList::paint(tk::PaintCtx& ctx)
 
 bool SpaceAddRoomList::on_drag_enter(tk::Point, const tk::DragPayload& payload)
 {
-    if (!can_manage_ || payload.kind() != "space_room_id")
+    if (!can_manage_ || payload.kind() != "space_child_id")
     {
         return false;
     }
@@ -464,7 +465,7 @@ void SpaceAddRoomList::on_drag_leave_target()
 bool SpaceAddRoomList::on_drop(tk::Point, tk::DragPayload payload)
 {
     drag_hover_ = false;
-    const auto* id = payload.get_if<std::string>("space_room_id");
+    const auto* id = payload.get_if<std::string>("space_child_id");
     if (!id)
     {
         return false;

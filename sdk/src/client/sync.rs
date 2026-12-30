@@ -304,6 +304,9 @@ impl ClientFfi {
         self.stop_encryption_sync();
 
         self.resume_sends();
+        // A new run: `request_stop` must work again.
+        self.stop_requested
+            .store(false, std::sync::atomic::Ordering::SeqCst);
         let (stop_tx, stop_rx) = watch::channel(false);
         let stop_tx_auth = stop_tx.clone();
         self.stop_rx = Some(stop_rx.clone());
@@ -1466,6 +1469,9 @@ impl ClientFfi {
         // destroyed handler.
         self.handler = None;
         self.stop_tx = None;
+        // A new sync service starts with no room subscriptions: forget what
+        // the old one had, or re-opening the same room subscribes nothing.
+        self.last_sync_room_subscriptions.lock().clear();
         // Remove the global event-handler registrations so the notification /
         // typing / verification handlers stop firing into a handler that is
         // about to be dropped.

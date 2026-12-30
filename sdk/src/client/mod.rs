@@ -394,9 +394,11 @@ pub(super) async fn member_display_name_local(
     uid: &matrix_sdk::ruma::UserId,
 ) -> String {
     match room.get_member_no_sync(uid).await {
+        // An empty name counts as none: callers read "" as "this is you".
         Ok(Some(m)) => m
             .display_name()
             .map(str::to_owned)
+            .filter(|n| !n.is_empty())
             .unwrap_or_else(|| uid.localpart().to_string()),
         _ => uid.localpart().to_string(),
     }

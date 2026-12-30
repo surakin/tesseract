@@ -1,4 +1,5 @@
 #pragma once
+#include "StartLimiter.h"
 #include "app/ThreadPanelController.h"
 #include "app/UploadDraft.h"
 #include "views/GifController.h"
@@ -367,6 +368,10 @@ public:
     // pagination, global-search jump-to-result, and permalink navigation
     // all route through main_room_pane_ this way).
     void begin_focused_subscription_(const std::string& room_id, const std::string& event_id);
+    // Subscribe `room_id` focused on `event_id`, on a worker. On failure the
+    // live timeline is still there: drop the focused state and say so.
+    void subscribe_focused_(std::shared_ptr<AccountSession> sess, std::string room_id,
+                            std::string event_id);
     // Resolve ts_ms to an event in this pane's own room and begin a focused
     // subscription centred on it.
     void handle_date_jump_(std::uint64_t ts_ms);
@@ -670,6 +675,9 @@ public:
         tesseract::RoomSummary summary;
     };
     mutable std::unordered_map<std::string, LinkedRoom> linked_rooms_;
+    // A message's sender picks how many links it holds, and each summary
+    // occupies a worker for the length of a network request.
+    mutable StartLimiter linked_room_starts_{4};
     const tesseract::RoomInfo* linked_room_joined_(const tesseract::Client::MatrixLink& link) const;
     const tesseract::RoomSummary*
     linked_room_summary_(const tesseract::Client::MatrixLink& link) const;

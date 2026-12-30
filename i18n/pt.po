@@ -8235,6 +8235,9 @@ msgid_plural "The saved sign-ins for {0} couldn't be read. If your keyring is lo
 msgstr[0] "Não foi possível ler o início de sessão guardado de {0}. Se o porta-chaves estiver bloqueado, desbloqueie-o e reinicie o Tesseract. Se o início de sessão guardado foi eliminado, inicie sessão novamente. Iniciar sessão novamente substitui as chaves de mensagens guardadas neste computador."
 msgstr[1] "Não foi possível ler os inícios de sessão guardados de {0}. Se o porta-chaves estiver bloqueado, desbloqueie-o e reinicie o Tesseract. Se os inícios de sessão guardados foram eliminados, inicie sessão novamente. Iniciar sessão novamente substitui as chaves de mensagens guardadas neste computador."
 
+msgid "Couldn't open that message"
+msgstr "Não foi possível abrir essa mensagem"
+
 msgid "Still signing out of this account. Try again in a moment."
 msgstr "Ainda a terminar a sessão desta conta. Tente novamente daqui a pouco."
 

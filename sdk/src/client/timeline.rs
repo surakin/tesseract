@@ -1905,17 +1905,6 @@ impl ClientFfi {
             Err(e) => return err(format!("invalid event id: {e}")),
         };
 
-        // Drop any previous subscription for this room.
-        {
-            let mut guard = self.timelines.write();
-            if let Some(prev) = guard.remove(&room_id) {
-                prev.cancelled.store(true, Ordering::Release);
-                for h in prev.abort_tasks {
-                    h.abort();
-                }
-            }
-        }
-
         let Some(room) = client.get_room(&room_id) else {
             return err("room not found");
         };
@@ -1977,6 +1966,18 @@ impl ClientFfi {
             Ok(Err(e)) => return err(format!("build focused timeline: {e}")),
             Err(e) => return err(format!("build focused timeline task: {e}")),
         };
+
+        // Only now that the focused timeline exists: a failed build leaves the
+        // current one running.
+        {
+            let mut guard = self.timelines.write();
+            if let Some(prev) = guard.remove(&room_id) {
+                prev.cancelled.store(true, Ordering::Release);
+                for h in prev.abort_tasks {
+                    h.abort();
+                }
+            }
+        }
 
         let room_id_str = room_id.to_string();
 

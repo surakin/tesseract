@@ -307,7 +307,6 @@ impl ClientFfi {
             .map(|hh| std::sync::Arc::clone(&hh.timeline));
         let me_for_chips = client.user_id().map(|u| u.to_owned());
         let chip_overrides = std::sync::Arc::clone(&self.thread_chip_overrides);
-        let visibility_flags = self.visibility_flags();
         let abort = self
             .rt
             .spawn(async move {
@@ -338,7 +337,6 @@ impl ClientFfi {
                         &svc_for_watch.items(),
                         &mut chip_cache,
                         &chip_overrides,
-                        &visibility_flags,
                     )
                     .await;
                 }
@@ -359,7 +357,6 @@ impl ClientFfi {
                             &svc_for_watch.items(),
                             &mut chip_cache,
                             &chip_overrides,
-                            &visibility_flags,
                         )
                         .await;
                     }
@@ -1009,10 +1006,10 @@ async fn apply_thread_chips(
     items: &[matrix_sdk_ui::timeline::thread_list_service::ThreadListItem],
     cache: &mut std::collections::HashMap<String, ChipCount>,
     overrides: &ThreadChipOverrides,
-    visibility_flags: &super::timeline_convert::VisibilityFlags,
 ) {
     use super::timeline::{emit_updated, TimelineChannel};
     use super::timeline_convert::timeline_item_to_ffi;
+    use matrix_sdk_ui::timeline::TimelineItemKind;
     use std::collections::HashMap;
 
     if items.is_empty() {
@@ -1112,58 +1109,19 @@ async fn apply_thread_chips(
         .map(|it| (it.root_event.event_id.as_str(), it))
         .collect();
 
+    // Rows are updated by event id: this task has no mirror of which items are
+    // shown, and the timeline it holds may no longer be the one on screen.
+    const BY_EVENT_ID: u64 = u64::MAX;
     let timeline_items = room_timeline.items().await;
-    // Redacted rows only occupy a slot when "Show deleted messages" is on,
-    // matching `filter_visibility`; otherwise visible_idx would drift.
-    let show_redacted = visibility_flags.snapshot().redacted;
-    let mut visible_idx: u64 = 0;
     for tl_item in timeline_items.iter() {
-        use matrix_sdk_ui::timeline::{
-            AnyOtherStateEventContentChange, MsgLikeContent, MsgLikeKind, TimelineItemContent,
-            TimelineItemKind,
-        };
-
-        let event_item = match tl_item.kind() {
-            TimelineItemKind::Virtual(_) => {
-                // Date dividers, read markers, and timeline-start are always
-                // visible in the Room channel.
-                visible_idx += 1;
-                continue;
-            }
-            TimelineItemKind::Event(e) => e,
-        };
-
-        // Cheap visibility predicate replicating filter_for_channel(Room)
-        // without the async timeline_item_to_ffi call.
-        let visible_in_room = match event_item.content() {
-            TimelineItemContent::OtherState(state) => matches!(
-                state.content(),
-                AnyOtherStateEventContentChange::RoomPinnedEvents(
-                    matrix_sdk::ruma::events::StateEventContentChange::Original { .. }
-                )
-            ),
-            TimelineItemContent::MsgLike(MsgLikeContent {
-                kind, thread_root, ..
-            }) => match kind {
-                MsgLikeKind::UnableToDecrypt(_) | MsgLikeKind::Sticker(_) => true,
-                MsgLikeKind::Redacted => show_redacted,
-                // Thread replies are excluded from the Room channel.
-                MsgLikeKind::Message(_) | MsgLikeKind::Poll(_) => thread_root.is_none(),
-                // Reactions and other kinds are filtered out.
-                _ => false,
-            },
-            _ => false,
-        };
-
-        if !visible_in_room {
+        let TimelineItemKind::Event(event_item) = tl_item.kind() else {
             continue;
-        }
+        };
 
         // Full FFI conversion only for thread-root candidates.
         if let Some(eid) = event_item.event_id() {
             if let Some(item) = by_root.get(eid.as_str()) {
                 let Some(mut ev) = timeline_item_to_ffi(tl_item, room_id, room, me).await else {
-                    visible_idx += 1;
                     continue;
                 };
                 let count = cache
@@ -1213,13 +1171,11 @@ async fn apply_thread_chips(
                     ev.thread_latest_ts = latest_ts;
                     {
                         let g = handler.lock();
-                        emit_updated(&g, &TimelineChannel::Room, room_id, visible_idx, &ev);
+                        emit_updated(&g, &TimelineChannel::Room, room_id, BY_EVENT_ID, &ev);
                     }
                 }
             }
         }
-
-        visible_idx += 1;
     }
 }
 

@@ -713,3 +713,25 @@ TEST_CASE("a layout save and a cleared layout both keep the non-layout synced pr
     CHECK(cleared.recent_rooms.empty());
     CHECK(cleared.last_room.empty());
 }
+
+TEST_CASE("closing a background tab leaves the current room's composer alone", "[shell][tabs]")
+{
+    auto app = tk::create_root_widget<tesseract::views::MainAppWidget>(nullptr);
+    TabShell s;
+    s.rooms_ = {tab_room("!a"), tab_room("!b")};
+    s.tab_select_room("!a");
+    s.tab_open_room("!b");
+    s.main_app_ = app.get();
+    s.room_view_ = app->room_view();
+    s.run_base_tab_state = true;
+    REQUIRE(s.current_room_id_ == "!b");
+
+    auto* compose = app->room_view()->compose_bar();
+    compose->set_reply_to("$e", "Alice", "hi");
+    REQUIRE(compose->has_reply());
+
+    s.tab_close("!a");
+    CHECK(s.tab_ids() == TabIds{"!b"});
+    CHECK(s.current_room_id_ == "!b");
+    CHECK(compose->has_reply());
+}

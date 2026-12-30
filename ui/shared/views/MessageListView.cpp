@@ -9985,6 +9985,15 @@ void MessageListView::update_message(std::size_t index, MessageRowData msg)
     {
         return;
     }
+    if (index == kRowByEventId)
+    {
+        const auto it = std::find_if(messages_.begin(), messages_.end(),
+                                     [&msg](const MessageRowData& row)
+                                     {
+                                         return row.event_id == msg.event_id;
+                                     });
+        index = static_cast<std::size_t>(it - messages_.begin());
+    }
     if (index >= messages_.size())
     {
         return;

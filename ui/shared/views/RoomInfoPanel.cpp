@@ -231,6 +231,8 @@ RoomInfoPanelBody::RoomInfoPanelBody()
         {
             // Optimistically reflect the new topic immediately; refresh_info()
             // will reconcile when the SDK echoes the state event back.
+            // An unchanged topic is not a save: sending it could only fail and
+            // "restore" something else.
             if (topic_ != topic_edit_text_)
             {
                 topic_before_save_ = topic_; // put back if the save fails
@@ -238,10 +240,10 @@ RoomInfoPanelBody::RoomInfoPanelBody()
                 topic_html_ = {};
                 topic_spans_ = autolink_plain_to_spans(topic_);
                 topic_layout_.reset();
-            }
-            if (on_save_topic)
-            {
-                on_save_topic(room_id_, topic_edit_text_);
+                if (on_save_topic)
+                {
+                    on_save_topic(room_id_, topic_edit_text_);
+                }
             }
             editing_topic_ = false;
             if (on_layout_changed)

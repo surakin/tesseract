@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/RoomPane.h"
+#include "app/StartLimiter.h"
 #include "app/ShellBase.h"
 #include "app/UploadDraft.h"
 #include "settings_guard.h"
@@ -109,6 +110,7 @@ struct RpShell : tesseract::test::TestShellBase
     using ShellBase::current_room_id_;
     using ShellBase::dm_in_flight_user_ids_;
     using ShellBase::in_room_search_active_rv_;
+    using ShellBase::pagination_for_;
     using ShellBase::in_room_search_room_id_;
     using ShellBase::known_users_building_;
     using ShellBase::last_sent_receipt_;
@@ -677,6 +679,18 @@ TEST_CASE("compose drafts are kept per room and replayed on return", "[roompane]
     f.pane().clear_compose_drafts_();
 }
 
+TEST_CASE("a restored draft does not come back a second time", "[roompane][draft]")
+{
+    RpFx f;
+    f.view->set_current_text("sent after returning");
+    f.pane().save_compose_draft_("!r:x");
+    f.view->set_current_text("");
+    f.pane().apply_compose_draft_("!r:x");
+    f.view->set_current_text(""); // the message is sent
+    f.pane().apply_compose_draft_("!r:x");
+    CHECK(f.view->compose_bar()->current_text() == "");
+}
+
 TEST_CASE("unsent text is restored into an empty composer only", "[roompane][draft]")
 {
     RpFx f;
@@ -775,4 +789,38 @@ TEST_CASE("a reply that fails to send puts its text back", "[roompane][compose]"
     f.view->on_send_reply("$e", "answer");
     f.s.pump();
     CHECK(f.view->compose_bar()->current_text() == "answer");
+}
+
+TEST_CASE("a jump that fails leaves the room live again", "[roompane][navigation]")
+{
+    RpFx f; // the client was never logged in, so the focused subscribe fails
+    f.pane().begin_focused_subscription_("!r:x", "$gone");
+    f.view->message_list()->begin_nav_loading();
+    f.pane().subscribe_focused_(f.s.active_account_, "!r:x", "$gone");
+    f.s.pump();
+
+    CHECK_FALSE(f.view->message_list()->is_nav_loading());
+    CHECK_FALSE(f.s.pagination_for_("@me:x", "!r:x").is_focused);
+    CHECK_FALSE(f.s.statuses.empty());
+}
+
+TEST_CASE("the start limiter runs a few jobs at a time, in order", "[roompane][limiter]")
+{
+    tesseract::StartLimiter limiter(2);
+    std::vector<int> started;
+    for (int i = 0; i < 4; ++i)
+    {
+        limiter.add(
+            [&started, i]
+            {
+                started.push_back(i);
+            });
+    }
+    CHECK(started == std::vector<int>{0, 1});
+    limiter.finished();
+    CHECK(started == std::vector<int>{0, 1, 2});
+    limiter.finished();
+    limiter.finished();
+    limiter.finished();
+    CHECK(started == std::vector<int>{0, 1, 2, 3});
 }

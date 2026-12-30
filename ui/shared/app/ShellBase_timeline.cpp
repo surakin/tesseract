@@ -873,9 +873,10 @@ void ShellBase::handle_message_updated_ui_(std::string room_id, std::size_t inde
     // rows. An index still inside the withheld region updates that buffer
     // instead (nothing displayed yet, so no prep_row_media_ /
     // ensure_reply_details_ to pay for).
+    const bool by_id = index == views::MessageListView::kRowByEventId;
     bool in_withheld = false;
     if (main_window_shows_(room_id) && !in_thread && main_room_pane_ &&
-        index < main_room_pane_->withheld_count())
+        (by_id || index < main_room_pane_->withheld_count()))
     {
         auto row = tesseract::views::make_row_data(*ev, dispatch_account_());
         in_withheld = main_room_pane_->withheld_update(index, row);
@@ -897,7 +898,6 @@ void ShellBase::handle_message_updated_ui_(std::string room_id, std::size_t inde
         {
             main_room_pane_->ensure_reply_details_(ev->event_id);
         }
-        room_view_->update_message(index - withheld,
                                    tesseract::views::make_row_data(*ev, dispatch_account_()));
         if (!ev->in_reply_to_id.empty() && !ev->in_reply_to_sender_name.empty())
         {

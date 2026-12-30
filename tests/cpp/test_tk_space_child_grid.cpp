@@ -142,17 +142,18 @@ TEST_CASE("SpaceChildRoomGrid drops add rooms only with the right payload",
         added = id;
     };
     CHECK_FALSE(s.grid->on_drag_enter({1, 1}, tk::DragPayload("nope", std::string("x"))));
-    CHECK(s.grid->on_drag_enter({1, 1}, tk::DragPayload("space_room_id", std::string("!q:x"))));
-    s.grid->on_drag_over({2, 2}, tk::DragPayload("space_room_id", std::string("!q:x")));
+    CHECK(
+        s.grid->on_drag_enter({1, 1}, tk::DragPayload("space_candidate_id", std::string("!q:x"))));
+    s.grid->on_drag_over({2, 2}, tk::DragPayload("space_candidate_id", std::string("!q:x")));
     s.run();
     s.grid->on_drag_leave_target();
-    CHECK(s.grid->on_drop({1, 1}, tk::DragPayload("space_room_id", std::string("!q:x"))));
+    CHECK(s.grid->on_drop({1, 1}, tk::DragPayload("space_candidate_id", std::string("!q:x"))));
     CHECK(added == "!q:x");
-    CHECK_FALSE(s.grid->on_drop({1, 1}, tk::DragPayload("space_room_id", 7)));
+    CHECK_FALSE(s.grid->on_drop({1, 1}, tk::DragPayload("space_candidate_id", 7)));
     CHECK_FALSE(s.grid->on_drop({1, 1}, tk::DragPayload("x", std::string("y"))));
     s.grid->set_can_manage(false);
     CHECK_FALSE(
-        s.grid->on_drag_enter({1, 1}, tk::DragPayload("space_room_id", std::string("!q:x"))));
+        s.grid->on_drag_enter({1, 1}, tk::DragPayload("space_candidate_id", std::string("!q:x"))));
 }
 
 TEST_CASE("SpaceChildRoomGrid dragging a cell begins a host drag; hover "
@@ -171,4 +172,21 @@ TEST_CASE("SpaceChildRoomGrid dragging a cell begins a host drag; hover "
 
     s.grid->set_children({});
     s.run();
+}
+
+TEST_CASE("a drag released in the child grid it started in does nothing", "[tk][view][space]")
+{
+    ScgStage s;
+    int adds = 0;
+    s.grid->set_can_manage(true);
+    s.grid->on_room_dropped_for_add = [&adds](std::string)
+    {
+        ++adds;
+    };
+    s.host.dispatch_pointer_down({60, 30});
+    s.host.dispatch_pointer_move({60, 40});
+    REQUIRE(s.host.is_dragging());
+    s.host.dispatch_pointer_move({60, 42}); // over its own list
+    s.host.dispatch_pointer_up({60, 40});
+    CHECK(adds == 0);
 }

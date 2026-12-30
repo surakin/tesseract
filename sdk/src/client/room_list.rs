@@ -215,6 +215,10 @@ enum Moderation {
     Unban,
 }
 
+/// How long a room preview may take before it counts as unavailable.
+#[cfg(not(test))]
+const SUMMARY_DEADLINE: std::time::Duration = std::time::Duration::from_secs(20);
+
 impl ClientFfi {
     /// See the FFI declaration: one joined room's info, ignoring the
     /// tombstone-hiding filter.
@@ -407,6 +411,9 @@ impl ClientFfi {
                     }
                 }
                 _ = stop_fut(stop_rx) => String::new(),
+                // A dead server named by a link must not hold the caller's
+                // worker for as long as the request timeouts add up to.
+                _ = tokio::time::sleep(SUMMARY_DEADLINE) => String::new(),
             }
         });
         if !json.is_empty() {
@@ -726,7 +733,9 @@ impl ClientFfi {
         let (visibility, preset) = if opts.visibility == "public" {
             (Visibility::Public, RoomPreset::PublicChat)
         } else {
-            (Visibility::Private, RoomPreset::TrustedPrivateChat)
+            // Not TrustedPrivateChat, which gives every invitee the creator's
+            // power level. That one is for DMs only.
+            (Visibility::Private, RoomPreset::PrivateChat)
         };
 
         // `Request` is #[non_exhaustive] (from the `#[request]` macro), so
@@ -2714,6 +2723,9 @@ impl ClientFfi {
             let mut history_visibility = "shared".to_string();
 
             {
+                // The settings view takes this as the current values, so a
+                // copy from when the room was opened won't do.
+                super::invalidate_room_state_cache(&room_state_cache, &rid);
                 let room_state = super::fetch_room_state_cached(&client, &room_state_cache, &rid)
                     .await
                     .unwrap_or_default();
@@ -3700,6 +3712,18 @@ mod create_room_tests {
         let request = ClientFfi::build_create_room_request(&o, true).unwrap();
         assert_eq!(request.invite.len(), 1);
         assert_eq!(request.invite[0].as_str(), "@alice:example.org");
+    }
+
+    #[test]
+    fn invitees_do_not_get_the_creator_power_level() {
+        use matrix_sdk::ruma::api::client::room::create_room::v3::RoomPreset;
+        for (is_space, is_call_room) in [(false, false), (true, false), (false, true)] {
+            let mut o = opts(vec!["@alice:example.org".to_owned()], "");
+            o.is_space = is_space;
+            o.is_call_room = is_call_room;
+            let request = ClientFfi::build_create_room_request(&o, true).unwrap();
+            assert_eq!(request.preset, Some(RoomPreset::PrivateChat));
+        }
     }
 
     #[test]

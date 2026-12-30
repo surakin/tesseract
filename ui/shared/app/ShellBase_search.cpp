@@ -466,16 +466,8 @@ void ShellBase::in_room_search_focus_current_()
                 const std::string search_room = in_room_search_room_id_;
                 const std::string eid = hit.event_id;
                 in_room_search_active_win_->pane()->begin_focused_subscription_(search_room, eid);
-                auto sess = in_room_search_active_win_->owner_session();
-                run_async_mut_(
-                    [sess, search_room, eid]()
-                    {
-                        if (!sess || !sess->client)
-                        {
-                            return;
-                        }
-                        sess->client->subscribe_room_at(search_room, eid);
-                    });
+                in_room_search_active_win_->pane()->subscribe_focused_(
+                    in_room_search_active_win_->owner_session(), search_room, eid);
             }
             in_room_search_active_win_->request_relayout();
         }
@@ -1077,16 +1069,10 @@ void ShellBase::try_scroll_to_room_event_(const std::string& event_id)
     {
         room_view_->message_list()->begin_nav_loading();
     }
-    auto sess = active_account_;
-    run_async_mut_(
-        [sess, rid, event_id]()
-        {
-            if (!sess || !sess->client)
-            {
-                return;
-            }
-            sess->client->subscribe_room_at(rid, event_id);
-        });
+    if (main_room_pane_)
+    {
+        main_room_pane_->subscribe_focused_(active_account_, rid, event_id);
+    }
 }
 
 void ShellBase::clear_focused_state_(const std::string& room_id)

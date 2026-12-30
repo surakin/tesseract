@@ -153,9 +153,9 @@ TEST_CASE("SpaceRootView add/remove flows route through the space id", "[tk][vie
     auto* list = vt::find<tesseract::views::SpaceAddRoomList>(*s.view);
     REQUIRE(grid != nullptr);
     REQUIRE(list != nullptr);
-    CHECK(grid->on_drop({0, 0}, tk::DragPayload("space_room_id", std::string("!z:x"))));
+    CHECK(grid->on_drop({0, 0}, tk::DragPayload("space_candidate_id", std::string("!z:x"))));
     CHECK(adds.back() == "!space:x>!z:x");
-    CHECK(list->on_drop({0, 0}, tk::DragPayload("space_room_id", std::string("!b:x"))));
+    CHECK(list->on_drop({0, 0}, tk::DragPayload("space_child_id", std::string("!b:x"))));
     CHECK(removes == std::vector<std::string>{"!space:x>!b:x"});
     grid->on_remove_requested("!b:x");
     CHECK(removes.size() == 2);

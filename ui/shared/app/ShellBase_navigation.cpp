@@ -299,6 +299,16 @@ void ShellBase::tab_close(const std::string& room_id)
 
     tabs_.erase(tabs_.begin() + static_cast<std::ptrdiff_t>(idx));
     active_tab_idx_ = new_active;
+    if (!closing_active)
+    {
+        // The room on screen stays: only the tab strip changes. Reselecting it
+        // would clear the composer and reload the timeline.
+        schedule_account_data_save_();
+        tabs_only_changed_ = true;
+        on_tab_state_changed_ui_();
+        tabs_only_changed_ = false;
+        return;
+    }
     {
         if (main_room_pane_)
         {
@@ -1280,7 +1290,7 @@ void ShellBase::on_tab_state_changed_ui_()
 
     // Navigate to the active tab's room. Copy the id: on_room_selected_ can
     // re-enter tab state and invalidate a reference into tabs_.
-    if (active_tab_idx_ < tabs_.size())
+    if (!tabs_only_changed_ && active_tab_idx_ < tabs_.size())
     {
         const std::string active_room = tabs_[active_tab_idx_].room_id;
         on_room_selected_(active_room);

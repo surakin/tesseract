@@ -24,6 +24,25 @@ use std::sync::Arc;
 // Free helpers (called by methods in this module and from sync.rs)
 // ---------------------------------------------------------------------------
 
+/// Publish our presence state without touching the status message, which may
+/// have been set in another client. The server clears a message the request
+/// leaves out, so read it first; if that fails, change nothing.
+async fn set_presence_keeping_status(
+    client: &matrix_sdk::Client,
+    presence: matrix_sdk::ruma::presence::PresenceState,
+) -> Result<(), String> {
+    use matrix_sdk::ruma::api::client::presence::get_presence;
+    let me = client.user_id().ok_or("not logged in")?.to_owned();
+    let current = client
+        .send(get_presence::v3::Request::new(me))
+        .await
+        .map_err(|e| e.to_string())?;
+    client
+        .set_presence(presence, current.status_msg, true)
+        .await
+        .map_err(|e| e.to_string())
+}
+
 /// Outcome of `ClientFfi::validate_homeserver()` — distinguishes *why* a
 /// candidate URL didn't validate, so `discover_homeserver()` can surface a
 /// specific reason instead of one generic "could not reach" message.
@@ -1359,10 +1378,10 @@ impl ClientFfi {
         );
         let result = self
             .rt
-            .block_on(async move { client.set_presence(presence, None, true).await });
+            .block_on(async move { set_presence_keeping_status(&client, presence).await });
         match result {
             Ok(()) => ok(""),
-            Err(e) => err(e.to_string()),
+            Err(e) => err(e),
         }
     }
     #[cfg(test)]
@@ -1400,7 +1419,7 @@ impl ClientFfi {
                 #[cfg(debug_assertions)]
                 "account/set_presence".to_string(),
             );
-            let _ = client.set_presence(presence, None, true).await;
+            let _ = set_presence_keeping_status(&client, presence).await;
         });
     }
     #[cfg(test)]
@@ -2092,5 +2111,45 @@ mod json_helper_tests {
         assert_eq!(c.device_id(), "");
         assert_eq!(c.current_user_display_name(), "");
         assert_eq!(c.current_user_avatar_url(), "");
+    }
+}
+
+#[cfg(test)]
+mod presence_tests {
+    use super::set_presence_keeping_status;
+    use matrix_sdk::ruma::presence::PresenceState;
+
+    fn presence_puts(seen: &parking_lot::Mutex<Vec<String>>) -> Vec<String> {
+        seen.lock()
+            .iter()
+            .filter(|r| r.starts_with("PUT ") && r.contains("/presence/"))
+            .cloned()
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_presence_change_keeps_the_status_message() {
+        let (base, seen) = serve((200, r#"{"presence":"online","status_msg":"at lunch"}"#)).await;
+        let client = logged_in(&base).await;
+        set_presence_keeping_status(&client, PresenceState::Unavailable)
+            .await
+            .unwrap();
+        let puts = presence_puts(&seen);
+        assert_eq!(puts.len(), 1);
+        assert!(
+            puts[0].contains(r#""status_msg":"at lunch""#),
+            "{}",
+            puts[0]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_status_message_is_not_overwritten() {
+        let (base, seen) = serve((403, r#"{"errcode":"M_FORBIDDEN","error":"no"}"#)).await;
+        let client = logged_in(&base).await;
+        assert!(set_presence_keeping_status(&client, PresenceState::Offline)
+            .await
+            .is_err());
+        assert!(presence_puts(&seen).is_empty());
     }
 }

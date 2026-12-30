@@ -328,3 +328,20 @@ TEST_CASE("MessageListView does NOT emit a chip for thread roots with no replies
     st.run(v, {0, 0, 600, 400});
     CHECK(v.chip_hit_rects_for_test().empty());
 }
+
+TEST_CASE("MessageListView::update_message can find the row by event id", "[message_list][threads]")
+{
+    MessageListView v;
+    v.set_messages({make_text("$a"), make_text("$root"), make_text("$c")});
+
+    v.update_message(MessageListView::kRowByEventId, make_thread_root("$root", 3));
+    REQUIRE(v.messages().size() == 3);
+    CHECK(v.messages()[0].event_id == "$a");
+    CHECK(v.messages()[1].thread_reply_count == 3);
+    CHECK(v.messages()[2].event_id == "$c");
+
+    // A root that isn't shown changes nothing.
+    v.update_message(MessageListView::kRowByEventId, make_thread_root("$gone", 1));
+    CHECK(v.messages()[0].event_id == "$a");
+    CHECK(v.messages()[2].event_id == "$c");
+}

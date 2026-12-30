@@ -17,6 +17,12 @@ Tagged releases summarize all changes since the previous tag.
 - fix(privacy): sign-out, cache clearing and search opt-out now remove the cached content they should. ctest, cargo test, CI build
 - fix(privacy): account data and search indexes are now readable only by you. ctest, cargo test, CI build
 - fix(security): crafted messages, images and files can no longer crash the app or exhaust memory. ctest, cargo test, CI build
+- fix(room): people invited to a new private room or space no longer get your power level. ctest, cargo test, CI build
+- fix(timeline): ordering, jumping to messages, threads and undecryptable messages behave correctly. ctest, cargo test, CI build
+- fix(timeline): spoilers, links, tables, server notices and unknown events display correctly. ctest, cargo test, CI build
+- fix(rooms): room settings, pins, spaces and room ordering save and update reliably. ctest, cargo test, CI build
+- fix(rooms): failed actions such as ban, decline, sticker or unpin are now reported. ctest, cargo test, CI build
+- fix(presence): a status message set in another client is no longer erased. ctest, cargo test, CI build
 - fix(verification): emoji verification works when the other device starts it first. ctest, cargo test, CI build
 - feat(settings): camera settings now have a live preview and resolution and pixel-format selectors. Linux release build, ctest 4159/4159
 - feat(calls): the call lobby can change camera settings without leaving it. Linux release build, ctest 4159/4159

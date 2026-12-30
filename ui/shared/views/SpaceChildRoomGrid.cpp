@@ -74,7 +74,7 @@ public:
             return;
         }
         tk::DragVisual visual = owner->build_drag_visual_(*entry);
-        host()->begin_drag(tk::DragPayload("space_room_id", entry->info.id), std::move(visual),
+        host()->begin_drag(tk::DragPayload("space_child_id", entry->info.id), std::move(visual),
                            local);
     }
 
@@ -413,7 +413,7 @@ void SpaceChildRoomGrid::paint(tk::PaintCtx& ctx)
 
 bool SpaceChildRoomGrid::on_drag_enter(tk::Point, const tk::DragPayload& payload)
 {
-    if (!can_manage_ || payload.kind() != "space_room_id")
+    if (!can_manage_ || payload.kind() != "space_candidate_id")
     {
         return false;
     }
@@ -433,7 +433,7 @@ void SpaceChildRoomGrid::on_drag_leave_target()
 bool SpaceChildRoomGrid::on_drop(tk::Point, tk::DragPayload payload)
 {
     drag_hover_ = false;
-    const auto* id = payload.get_if<std::string>("space_room_id");
+    const auto* id = payload.get_if<std::string>("space_candidate_id");
     if (!id)
     {
         return false;

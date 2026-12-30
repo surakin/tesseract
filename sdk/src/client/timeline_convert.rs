@@ -1583,6 +1583,16 @@ fn caption_html(
     }
 }
 
+/// A msgtype with no rendering of its own, such as the server's own alerts
+/// (`m.server_notice`): the spec says to show the body.
+fn body_as_notice(msgtype: &MessageType) -> Option<TimelineEvent> {
+    (!msgtype.body().is_empty()).then(|| TimelineEvent {
+        body: msgtype.body().to_owned(),
+        msg_type: "m.notice".to_owned(),
+        ..ffi_event_defaults()
+    })
+}
+
 /// The per-msgtype FFI fields of a message: each arm sets only what differs
 /// from the zeroed base, and the caller layers the sender, reaction, reply,
 /// thread and pending fields on top. Shared by the ordinary path (the
@@ -2772,9 +2782,10 @@ pub(super) async fn timeline_item_to_ffi_opts(
                 &|fallback| resanitized_formatted_body(event_item, fallback, strip_profile),
                 info.as_ref(),
             )
+            .or_else(|| body_as_notice(msg_content.msgtype()))
         })
     else {
-        // Unsupported msgtype.
+        // Unsupported msgtype with nothing to show.
         return if show_unhandled {
             dev_unhandled_event(event_item, room_id)
         } else {
@@ -4233,6 +4244,20 @@ mod media_caption_tests {
     fn fields(content: Value) -> TimelineEvent {
         let content: RoomMessageEventContent = serde_json::from_value(content).unwrap();
         message_type_fields(&content.msgtype, &|html| html, None).unwrap()
+    }
+
+    #[test]
+    fn server_notices_and_unknown_msgtypes_show_their_body() {
+        for content in [
+            json!({"msgtype": "m.server_notice", "body": "Quota reached",
+                   "server_notice_type": "m.server_notice.usage_limit_reached"}),
+            json!({"msgtype": "org.example.x", "body": "Quota reached"}),
+        ] {
+            let content: RoomMessageEventContent = serde_json::from_value(content).unwrap();
+            let f = super::body_as_notice(&content.msgtype).unwrap();
+            assert_eq!(f.msg_type, "m.notice");
+            assert_eq!(f.body, "Quota reached");
+        }
     }
 
     #[test]

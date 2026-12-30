@@ -134,15 +134,15 @@ TEST_CASE("SpaceAddRoomList accepts room drops only with manage permission "
 
     tk::DragPayload wrong("something_else", std::string("x"));
     CHECK_FALSE(s.list->on_drag_enter({10, 10}, wrong));
-    tk::DragPayload ok("space_room_id", std::string("!z:x"));
+    tk::DragPayload ok("space_child_id", std::string("!z:x"));
     CHECK(s.list->on_drag_enter({10, 10}, ok));
     s.list->on_drag_over({12, 12}, ok);
     s.run(); // paints the hover tint
     s.list->on_drag_leave_target();
-    CHECK(s.list->on_drop({10, 10}, tk::DragPayload("space_room_id", std::string("!z:x"))));
+    CHECK(s.list->on_drop({10, 10}, tk::DragPayload("space_child_id", std::string("!z:x"))));
     CHECK(removed == "!z:x");
     CHECK_FALSE(s.list->on_drop({10, 10}, tk::DragPayload("other", std::string("q"))));
-    CHECK_FALSE(s.list->on_drop({10, 10}, tk::DragPayload("space_room_id", 42)));
+    CHECK_FALSE(s.list->on_drop({10, 10}, tk::DragPayload("space_child_id", 42)));
 
     s.list->set_can_manage(false);
     CHECK_FALSE(s.list->on_drag_enter({10, 10}, ok));
@@ -183,4 +183,22 @@ TEST_CASE("SpaceAddRoomList drag from a row starts a host drag past the "
     s.host.dispatch_pointer_move({100, 140});
     s.host.dispatch_pointer_up({100, 140});
     SUCCEED();
+}
+
+TEST_CASE("a drag released in the candidate list it started in does nothing", "[tk][view][space]")
+{
+    SarStage s;
+    int removes = 0;
+    s.list->set_can_manage(true);
+    s.list->on_room_dropped_for_remove = [&removes](std::string)
+    {
+        ++removes;
+    };
+    const float y = 50 + SpaceAddRoomList::kRowH / 2;
+    s.host.dispatch_pointer_down({100, y});
+    s.host.dispatch_pointer_move({100, y + 10});
+    REQUIRE(s.host.is_dragging());
+    s.host.dispatch_pointer_move({100, y + 12}); // over its own list
+    s.host.dispatch_pointer_up({100, y + 10});
+    CHECK(removes == 0);
 }

@@ -379,7 +379,11 @@ void ShellBase::wire_view_callbacks_(views::MainAppWidget* app)
                                 }
                                 if (auto* v = main_app_->space_root()->settings_view())
                                 {
-                                    v->set_commit_result(outcome.ok, outcome.error);
+                                    // The dialog may be showing another room by now.
+                                    if (v->room_id() == room_id)
+                                    {
+                                        v->set_commit_result(outcome.ok, outcome.error);
+                                    }
                                 }
                                 if (outcome.ok && media_override)
                                 {

@@ -3351,6 +3351,8 @@ protected:
     // ── Tab state hooks ───────────────────────────────────────────────────────
     // Called after tabs_ and current_room_id_ have been updated.
     virtual void on_tab_state_changed_ui_();
+    // Set while a tab change leaves the room on screen as it was.
+    bool tabs_only_changed_ = false;
 
     // ── Room selection ────────────────────────────────────────────────────────
     // Open `room_id` in the main room pane (or drill the room list into it

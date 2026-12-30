@@ -360,6 +360,8 @@ void RoomPane::apply_compose_draft_(const std::string& room_id)
         bar->restore_pending(std::move(it->second.pending));
         it->second.pending.clear(); // moved-from; next save_ repopulates it
     }
+    // It lives in the composer now; leaving the room stores it again.
+    room_compose_drafts_.erase(it);
 }
 
 void RoomPane::finish_init()
@@ -1263,7 +1265,11 @@ void RoomPane::wire_room_view_()
                     {
                         if (auto* v = rv->room_settings_view())
                         {
-                            v->set_commit_result(outcome.ok, outcome.error);
+                            // The dialog may be showing another room by now.
+                            if (v->room_id() == room_id)
+                            {
+                                v->set_commit_result(outcome.ok, outcome.error);
+                            }
                         }
                         if (outcome.ok && media_override)
                         {
@@ -1444,16 +1450,7 @@ void RoomPane::wire_room_view_()
         const std::string eid = original_event_id;
         const std::string rid = room_id_;
         begin_focused_subscription_(rid, eid);
-        auto sess = session_();
-        run_async_mut_(
-            [sess, rid, eid]()
-            {
-                if (!sess || !sess->client)
-                {
-                    return;
-                }
-                sess->client->subscribe_room_at(rid, eid);
-            });
+        subscribe_focused_(session_(), rid, eid);
     };
     rv->on_forward_origin_clicked = [this](const std::string& room_id, const std::string& event_id)
     {
@@ -2439,16 +2436,7 @@ void RoomPane::apply_thread_transition_(const ThreadPanelController::ThreadTrans
             {
                 ml->begin_nav_loading();
             }
-            auto sess = session_();
-            run_async_mut_(
-                [sess, rid, eid]()
-                {
-                    if (!sess || !sess->client)
-                    {
-                        return;
-                    }
-                    sess->client->subscribe_room_at(rid, eid);
-                });
+            subscribe_focused_(session_(), rid, eid);
         }
     }
 
@@ -2574,6 +2562,45 @@ void RoomPane::begin_focused_subscription_(const std::string& room_id, const std
     state.reached_end = false;
 }
 
+void RoomPane::subscribe_focused_(std::shared_ptr<AccountSession> sess, std::string room_id,
+                                  std::string event_id)
+{
+    run_async_mut_(
+        [this, sess = std::move(sess), room_id = std::move(room_id), event_id = std::move(event_id),
+         ui = ui_poster(shell_poster(shell_))]
+        {
+            if (!sess || !sess->client)
+            {
+                return;
+            }
+            if (sess->client->subscribe_room_at(room_id, event_id).ok)
+            {
+                return;
+            }
+            ui(
+                [this, room_id, event_id, uid = sess->user_id]
+                {
+                    auto& state = shell_->pagination_for_(uid, room_id);
+                    if (state.focus_event_id != event_id)
+                    {
+                        return; // a later jump took over
+                    }
+                    state.is_focused = false;
+                    state.focus_event_id.clear();
+                    if (shell_->room_view_ && shell_->current_room_id_ == room_id &&
+                        shell_->room_view_->message_list())
+                    {
+                        shell_->room_view_->message_list()->end_nav_loading();
+                    }
+                    if (room_id == room_id_ && room_view_ && room_view_->message_list())
+                    {
+                        room_view_->message_list()->end_nav_loading();
+                    }
+                    shell_show_status_message_(tk::tr("Couldn't open that message"), 4000);
+                });
+        });
+}
+
 void RoomPane::handle_date_jump_(std::uint64_t ts_ms)
 {
     handle_date_jump_(room_id_, ts_ms);
@@ -2627,14 +2654,7 @@ void RoomPane::handle_date_jump_(const std::string& room_id, std::uint64_t ts_ms
                             ml->begin_nav_loading();
                         }
                     }
-                    run_async_mut_(
-                        [sess, room_id, event_id]
-                        {
-                            if (sess->client)
-                            {
-                                sess->client->subscribe_room_at(room_id, event_id);
-                            }
-                        });
+                    subscribe_focused_(sess, room_id, event_id);
                 });
         });
 }
@@ -3321,6 +3341,20 @@ bool RoomPane::reveal_withheld_event(const std::string& event_id)
 
 bool RoomPane::withheld_update(std::size_t idx, views::MessageRowData& row)
 {
+bool RoomPane::withheld_update(std::size_t idx, views::MessageRowData& row)
+{
+    if (idx == views::MessageListView::kRowByEventId)
+    {
+        for (auto& withheld : withheld_older_rows_)
+        {
+            if (withheld.event_id == row.event_id)
+            {
+                withheld = std::move(row);
+                return true;
+            }
+        }
+        return false;
+    }
     if (idx >= withheld_count())
     {
         return false;
@@ -3389,7 +3423,9 @@ void RoomPane::on_message_updated(std::size_t idx, views::MessageRowData row)
     }
     if (room_view_)
     {
-        room_view_->update_message(idx - withheld_count(), std::move(row));
+        room_view_->update_message(
+            idx == views::MessageListView::kRowByEventId ? idx : idx - withheld_count(),
+            std::move(row));
     }
     deps_.relayout();
 }
@@ -5196,6 +5232,15 @@ RoomPane::linked_room_summary_(const tesseract::Client::MatrixLink& link) const
         {
             return nullptr;
         }
+        // Bound the cache: forget the answers (not the requests still out).
+        if (linked_rooms_.size() >= 256)
+        {
+            std::erase_if(linked_rooms_,
+                          [](const auto& entry)
+                          {
+                              return entry.second.settled;
+                          });
+        }
         it = linked_rooms_.emplace(link.primary, LinkedRoom{}).first;
         const std::string key = link.primary;
         std::vector<std::string> via = link.via;
@@ -5206,6 +5251,7 @@ RoomPane::linked_room_summary_(const tesseract::Client::MatrixLink& link) const
         auto done = guarded(
             [this, key](tesseract::RoomSummary summary)
             {
+                linked_room_starts_.finished();
                 auto found = linked_rooms_.find(key);
                 if (found == linked_rooms_.end())
                 {
@@ -5215,20 +5261,32 @@ RoomPane::linked_room_summary_(const tesseract::Client::MatrixLink& link) const
                 found->second.summary = std::move(summary);
                 deps_.repaint();
             });
-        const_cast<RoomPane*>(this)->run_async_(
-            [sess, key, via, done = std::move(done), ui = ui_poster(shell_poster(shell_))]() mutable
+        auto* self = const_cast<RoomPane*>(this);
+        linked_room_starts_.add(
+            [self, sess, key, via, done = std::move(done)]()
             {
-                if (!ui.owner_alive())
-                {
-                    return;
-                }
-                auto summary = sess->client->get_room_summary(key, via);
-                ui(
-                    [done = std::move(done), summary = std::move(summary)]() mutable
+                self->run_async_(
+                    [sess, key, via, done,
+                     ui = self->ui_poster(shell_poster(self->shell_))]() mutable
                     {
-                        done(std::move(summary));
+                        if (!ui.owner_alive())
+                        {
+                            return;
+                        }
+                        auto summary = sess->client->get_room_summary(key, via);
+                        ui(
+                            [done = std::move(done), summary = std::move(summary)]() mutable
+                            {
+                                done(std::move(summary));
+                            });
                     });
             });
+        // It may have been answered at once (and the map cleared) by now.
+        it = linked_rooms_.find(key);
+        if (it == linked_rooms_.end())
+        {
+            return nullptr;
+        }
     }
     return it->second.settled && it->second.summary.ok() ? &it->second.summary : nullptr;
 }

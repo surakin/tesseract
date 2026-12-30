@@ -622,6 +622,11 @@ public:
     // to the bottom.
     void insert_message(std::size_t index, MessageRowData msg);
 
+    // Index for update_message meaning "the row with msg.event_id, if shown".
+    // Sent for thread-chip updates, whose source can't know the row's index.
+    // Matches the SDK's u64::MAX.
+    static constexpr std::size_t kRowByEventId = static_cast<std::size_t>(-1);
+
     // Replace the row at visible `index` with `msg`. Used for edits,
     // redactions, reaction changes, and sender-profile resolution.
     void update_message(std::size_t index, MessageRowData msg);
