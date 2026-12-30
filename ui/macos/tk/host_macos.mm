@@ -167,6 +167,7 @@ public:
     std::unique_ptr<AudioPlayback> make_audio_playback() override;
     EncodedImage encode_for_send(const std::uint8_t* data, std::size_t len, bool compress) override;
     void set_clipboard_text(std::string_view text) override;
+    void set_clipboard_secret(std::string_view text) override;
     bool set_clipboard_image(std::span<const std::uint8_t> encoded_bytes) override;
 
     std::vector<tk::DeviceListing> enumerate_audio_inputs() const override;
@@ -3754,6 +3755,22 @@ void Host::set_clipboard_text(std::string_view text)
     NSPasteboard* pb = [NSPasteboard generalPasteboard];
     [pb clearContents];
     [pb setString:str forType:NSPasteboardTypeString];
+}
+
+void Host::set_clipboard_secret(std::string_view text)
+{
+    NSString* str = [NSString stringWithUTF8String:std::string(text).c_str()];
+    if (!str)
+    {
+        return;
+    }
+    // Clipboard managers leave out what carries the "concealed" type.
+    NSPasteboardType concealed = @"org.nspasteboard.ConcealedType";
+    NSPasteboard* pb = [NSPasteboard generalPasteboard];
+    [pb clearContents];
+    [pb declareTypes:@[ NSPasteboardTypeString, concealed ] owner:nil];
+    [pb setString:str forType:NSPasteboardTypeString];
+    [pb setString:@"" forType:concealed];
 }
 
 bool Host::set_clipboard_image(std::span<const std::uint8_t> encoded_bytes)

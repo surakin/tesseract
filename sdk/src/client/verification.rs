@@ -122,6 +122,8 @@ pub(super) async fn watch_verification_request(
     let mut entry = Some(FlowEntry::new(flow_users, flow_id.clone()));
 
     let mut changes = req.changes();
+    // Set once a SAS watcher reports the outcome instead of this one.
+    let mut transitioned = false;
 
     while let Some(state) = changes.next().await {
         match state {
@@ -146,25 +148,38 @@ pub(super) async fn watch_verification_request(
                     let handle =
                         tokio::spawn(watch_sas(sas, flow_id2, h2, sas_cache2, entry.take()));
                     track_task(&tasks, handle.abort_handle());
+                    // Keep watching: when both sides send a start, the SAS
+                    // that wins can replace this one, and needs accepting too.
+                    transitioned = true;
+                } else {
+                    break;
                 }
-                break;
             }
-            VerificationRequestState::Done => {
+            VerificationRequestState::Done if !transitioned => {
                 {
                     let guard = handler.lock();
                     guard.on_verification_done(&flow_id);
                 }
                 break;
             }
-            VerificationRequestState::Cancelled(info) => {
+            VerificationRequestState::Done => break,
+            VerificationRequestState::Cancelled(info) if !transitioned => {
                 {
                     let guard = handler.lock();
                     guard.on_verification_cancelled(&flow_id, info.cancel_code().as_str());
                 }
                 break;
             }
+            VerificationRequestState::Cancelled(_) => break,
             _ => {}
         }
+    }
+}
+
+#[cfg(not(test))]
+async fn accept_sas(sas: &SasVerification) {
+    if let Err(e) = sas.accept().await {
+        tracing::warn!("verification: accepting the SAS start failed: {e}");
     }
 }
 
@@ -185,8 +200,15 @@ pub(super) async fn watch_sas(
 
     let mut changes = sas.changes();
 
+    // The other side sent the start: nothing advances until we accept it. The
+    // stream only reports changes, so look at where it already stands too.
+    if matches!(sas.state(), SasState::Started { .. }) {
+        accept_sas(&sas).await;
+    }
+
     while let Some(state) = changes.next().await {
         match state {
+            SasState::Started { .. } => accept_sas(&sas).await,
             SasState::KeysExchanged { emojis, decimals } => {
                 // A peer that only offers `decimal` (MSC4405) leaves `emojis`
                 // unset; the decimals are always there.
@@ -405,6 +427,14 @@ impl ClientFfi {
             let req = lookup_verification_request_with_retry(&client, uid, &flow_id_str)
                 .await
                 .ok_or_else(|| anyhow::anyhow!("verification request not found"))?;
+            // The other side's start got there first: the request watcher
+            // accepts it, and one of our own would cancel both.
+            if matches!(
+                req.state(),
+                matrix_sdk::encryption::verification::VerificationRequestState::Transitioned { .. }
+            ) {
+                return Ok(());
+            }
             let sas = match req.start_sas().await {
                 Ok(Some(sas)) => sas,
                 Ok(None) => lookup_sas_with_retry(&client, uid, &flow_id_str)

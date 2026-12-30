@@ -315,8 +315,14 @@ void ShellBase::wire_encryption_setup_callbacks_(views::EncryptionSetupOverlay& 
         begin_crypto_identity_reset_();
     };
 
-    ov.on_key_saved = [this](bool keep_on_device)
+    ov.on_key_saved = [this, &ov](bool keep_on_device)
     {
+        // Every setup that shows a key fires this. Only the save-key dialog is
+        // about the account it was opened for; the others show a new key.
+        if (ov.mode() != views::EncryptionSetupOverlay::Mode::SaveKey)
+        {
+            return;
+        }
         mark_recovery_key_saved_(save_key_dialog_uid_, keep_on_device);
     };
     ov.on_sign_out = [this](bool remove_key)
@@ -365,7 +371,7 @@ void ShellBase::wire_encryption_setup_callbacks_(views::EncryptionSetupOverlay& 
 
     ov.on_copy_to_clipboard = [host_ptr](std::string text)
     {
-        host_ptr->set_clipboard_text(text);
+        host_ptr->set_clipboard_secret(text);
     };
 
     if (has_save_file_dialog_())

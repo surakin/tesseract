@@ -569,3 +569,22 @@ TEST_CASE("QR grant overlay needs server support", "[shell][verification]")
     f.s.pump();
     SUCCEED();
 }
+
+TEST_CASE("only the save-key dialog can mark a recovery key as saved", "[shell][encryption]")
+{
+    VfFx f;
+    auto& unsaved = tesseract::Settings::instance().recovery_key_unsaved;
+    // Account A's "Save your recovery key" dialog was opened and put off.
+    unsaved.insert("@a:x");
+    f.s.save_key_dialog_uid_ = "@a:x";
+
+    // Another account then finishes a setup that ends on the show-key step.
+    f.open(OMode::Fresh);
+    f.s.wire_encryption_setup_callbacks_(*f.ov(), f.host);
+    f.ov()->on_key_saved(false);
+    CHECK(unsaved.count("@a:x") == 1);
+
+    f.open(OMode::SaveKey);
+    f.ov()->on_key_saved(false);
+    CHECK(unsaved.count("@a:x") == 0);
+}

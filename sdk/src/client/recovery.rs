@@ -324,9 +324,12 @@ impl ClientFfi {
 
                 let mut progress_stream = enable.subscribe_to_progress();
                 let handler2 = Arc::clone(&handler);
+                // Resolves to whether the new key reached the UI.
                 let progress_task = tokio::spawn(async move {
+                    let mut key_shown = false;
                     while let Some(update) = progress_stream.next().await {
-                        let Ok(progress) = update else { break };
+                        // A lagged stream skips items; later ones still matter.
+                        let Ok(progress) = update else { continue };
                         let (step, key, bu, tot): (u8, String, u32, u32) = match progress {
                             EnableProgress::Starting => (0, String::new(), 0, 0),
                             EnableProgress::CreatingBackup => (1, String::new(), 0, 0),
@@ -339,6 +342,7 @@ impl ClientFfi {
                             ),
                             EnableProgress::RoomKeyUploadError => (6, String::new(), 0, 0),
                             EnableProgress::Done { ref recovery_key } => {
+                                key_shown = true;
                                 (4, recovery_key.clone(), 0, 0)
                             }
                         };
@@ -347,11 +351,15 @@ impl ClientFfi {
                             g.on_enable_recovery_progress(step, &key, bu, tot);
                         }
                     }
+                    key_shown
                 });
 
                 match enable.await {
-                    Ok(_recovery_key) => {
-                        let _ = progress_task.await;
+                    Ok(recovery_key) => {
+                        if !progress_task.await.unwrap_or(false) {
+                            let g = handler.lock();
+                            g.on_enable_recovery_progress(4, &recovery_key, 0, 0);
+                        }
                         return ok(""); // key delivered via progress step=4
                     }
                     Err(RecoveryError::BackupExistsOnServer) if !replace_existing_backup => {
@@ -381,8 +389,13 @@ impl ClientFfi {
                         // loop and retry once
                     }
                     Err(e) => {
-                        progress_task.abort();
-                        let _ = progress_task.await;
+                        // The stream ends with the call. A failure after the
+                        // key was shown (a late state refresh) must not replace
+                        // the screen holding it.
+                        if progress_task.await.unwrap_or(false) {
+                            tracing::warn!("recovery enabled, but then: {e}");
+                            return ok("");
+                        }
                         {
                             let g = handler.lock();
                             g.on_enable_recovery_progress(5, &e.to_string(), 0, 0);

@@ -3304,6 +3304,30 @@ public:
         }
     }
 
+    void set_clipboard_secret(std::string_view text) override
+    {
+        if (!drawing_area_)
+        {
+            return;
+        }
+        GdkDisplay* display = gtk_widget_get_display(drawing_area_);
+        GdkClipboard* cb = display ? gdk_display_get_clipboard(display) : nullptr;
+        if (!cb)
+        {
+            return;
+        }
+        // The text, plus the hint clipboard managers read to skip it.
+        GBytes* hint = g_bytes_new_static("secret", 6);
+        GdkContentProvider* providers[] = {
+            gdk_content_provider_new_typed(G_TYPE_STRING, std::string(text).c_str()),
+            gdk_content_provider_new_for_bytes("x-kde-passwordManagerHint", hint),
+        };
+        g_bytes_unref(hint);
+        GdkContentProvider* all = gdk_content_provider_new_union(providers, 2);
+        gdk_clipboard_set_content(cb, all);
+        g_object_unref(all);
+    }
+
     bool set_clipboard_image(std::span<const std::uint8_t> encoded_bytes) override
     {
         if (encoded_bytes.empty() || !drawing_area_)

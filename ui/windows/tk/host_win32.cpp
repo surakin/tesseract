@@ -4081,6 +4081,19 @@ public:
         CloseClipboard();
     }
 
+    {
+        for (const wchar_t* name : {L"ExcludeClipboardContentFromMonitorProcessing",
+                                    L"CanIncludeInClipboardHistory", L"CanUploadToCloudClipboard"})
+        {
+            const UINT format = RegisterClipboardFormatW(name);
+            HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE | GMEM_ZEROINIT, sizeof(DWORD));
+            if (format == 0 || !mem || !SetClipboardData(format, mem))
+            {
+                GlobalFree(mem);
+            }
+        }
+    }
+
     bool set_clipboard_image(std::span<const std::uint8_t> encoded_bytes) override
     {
         if (encoded_bytes.empty())

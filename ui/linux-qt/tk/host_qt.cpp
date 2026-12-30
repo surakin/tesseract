@@ -3021,6 +3021,15 @@ public:
             QString::fromUtf8(text.data(), static_cast<int>(text.size())));
     }
 
+    void set_clipboard_secret(std::string_view text) override
+    {
+        auto* mime = new QMimeData;
+        mime->setText(QString::fromUtf8(text.data(), static_cast<int>(text.size())));
+        // Klipper's (and others') "don't keep this in the history" hint.
+        mime->setData(QStringLiteral("x-kde-passwordManagerHint"), QByteArrayLiteral("secret"));
+        QGuiApplication::clipboard()->setMimeData(mime);
+    }
+
     bool set_clipboard_image(std::span<const std::uint8_t> encoded_bytes) override
     {
         if (encoded_bytes.empty())

@@ -1186,6 +1186,13 @@ public:
     // Write `text` to the system clipboard as plain text.
     virtual void set_clipboard_text(std::string_view text) = 0;
 
+    // set_clipboard_text for a secret (a recovery key): marked so clipboard
+    // histories and cloud clipboards leave it out, where the platform can.
+    virtual void set_clipboard_secret(std::string_view text)
+    {
+        set_clipboard_text(text);
+    }
+
     // Decode `encoded_bytes` (a self-describing PNG/JPEG/GIF/WebP blob) and
     // place the resulting bitmap on the system clipboard. Returns false if the
     // bytes could not be decoded or the platform has no image-clipboard

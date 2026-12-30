@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "tk_test_host.h"
 #include "app/EncryptionFlowController.h"
 #include "app/ShellBase.h"
 #include "shell_test_double.h"
@@ -24,6 +25,7 @@ namespace
 
 struct ShellEncryptionSetupTestShell : tesseract::test::TestShellBase
 {
+    using ShellBase::wire_encryption_setup_callbacks_;
     // ── ShellBase pure virtuals ───────────────────────────────────────────
     std::int64_t monotonic_ms_() override
     {
@@ -962,4 +964,29 @@ TEST_CASE("Backup turned off in another client stops silent setup for good", "[s
     shell.check_encryption_setup_();
     CHECK(shell.silent_enables_ == 1);
     CHECK_FALSE(shell.overlay_shown_);
+}
+
+TEST_CASE("the recovery key is copied as a secret", "[shell][encryption]")
+{
+    struct ClipboardHost : TestHost
+    {
+        ClipboardHost() : TestHost(nullptr)
+        {
+        }
+        void set_clipboard_secret(std::string_view text) override
+        {
+            secret = text;
+        }
+        std::string secret;
+    };
+
+    ClipboardHost host;
+    ShellEncryptionSetupTestShell shell;
+    auto overlay = tk::create_root_widget<EncryptionSetupOverlay>(
+        nullptr, EncryptionSetupOverlay::Mode::SaveKey);
+    shell.wire_encryption_setup_callbacks_(*overlay, host);
+
+    REQUIRE(overlay->on_copy_to_clipboard);
+    overlay->on_copy_to_clipboard("EsTj 3yL8 wNpb");
+    CHECK(host.secret == "EsTj 3yL8 wNpb");
 }
