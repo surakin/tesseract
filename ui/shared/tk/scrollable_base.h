@@ -40,6 +40,11 @@ protected:
 
     // Clamp scroll_y_ into [0, max(0, content_height() - viewport)].
     void clamp_scroll();
+    // The part of bounds() that scrolls; the whole of it unless overridden.
+    virtual Rect viewport() const
+    {
+        return bounds_;
+    }
 
     // Applies a scroll delta and reports whether scroll_y_ actually moved
     // (false means a clamp bound was already hit). The default just does
@@ -81,6 +86,16 @@ public:
     void stop_wheel_motion() override
     {
         kinetic_.cancel();
+    }
+
+protected:
+    // A fling must not carry on into the next time the view is shown.
+    void on_effective_visibility_changed_(bool now_visible) override
+    {
+        if (!now_visible)
+        {
+            kinetic_.cancel();
+        }
     }
 
 protected:

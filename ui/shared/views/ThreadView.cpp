@@ -191,7 +191,9 @@ tk::Size ThreadView::measure(tk::LayoutCtx&, tk::Size constraints)
 
 void ThreadView::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
 {
-    tk::Widget::arrange(lc, bounds);
+    // Each child is placed once below: arranging the list at the full height
+    // first would move its scroll position by the header's height.
+    bounds_ = bounds;
 
     if (close_btn_)
     {

@@ -63,6 +63,9 @@ public:
         // Provider credentials from app settings.
         std::function<std::string()> api_key;
         std::function<std::string()> client_key;
+        // The composer's current text: a programmatic change raises no
+        // on_text_changed, so Enter checks it.
+        std::function<std::string()> text;
         // Clear the "/gif …" text from the composer after a successful send.
         std::function<void()> clear_composer;
         // Called on the UI thread before the async send. Returns cached bytes
@@ -110,6 +113,7 @@ private:
     std::string pending_query_;
     std::uint64_t request_seq_ = 0;  // last-issued search id
     std::uint64_t debounce_seq_ = 0; // last-scheduled debounce generation
+    bool matched_ = false;           // composer text is currently a /gif command
     bool visible_ = false;
 
     static constexpr int kDebounceMs = 300;

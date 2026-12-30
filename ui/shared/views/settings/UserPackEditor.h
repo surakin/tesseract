@@ -103,6 +103,11 @@ public:
         return dirty_;
     }
 
+    // The staged changes were written: the next set_images() applies again.
+    void mark_saved();
+    // Drop everything staged (the account changed).
+    void discard();
+
     struct Result
     {
         std::vector<StagedPackImage> images;

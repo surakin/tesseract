@@ -102,11 +102,17 @@ struct MediaShell : tesseract::test::TestShellBase
     void on_media_bytes_ready_(const tk::CacheKey& k, MediaKind kind,
                                std::vector<uint8_t> b) override
     {
+        if (real_delivery)
+        {
+            ShellBase::on_media_bytes_ready_(k, kind, std::move(b));
+            return;
+        }
         delivered.emplace_back(k.to_string(), kind, std::move(b));
     }
     void cache_rgba_image_(const tk::CacheKey& k, int w, int h, std::vector<uint8_t>) override
     {
         rgba.emplace_back(k.to_string(), w, h);
+        account_manager_.image_cache().store(k, std::make_unique<MiFakeImg>());
     }
     DecodedImage decode_image_(const std::vector<uint8_t>& b, int, int) override
     {
@@ -158,6 +164,7 @@ struct MediaShell : tesseract::test::TestShellBase
     std::vector<std::tuple<std::string, int, int>> rgba;
     int relayouts = 0, repaints = 0, picker_repaints = 0, anim_ticks = 0, decodes = 0;
     bool decode_ok = true;
+    bool real_delivery = false;
 
     using ShellBase::account_manager_;
     using ShellBase::active_account_;
@@ -187,6 +194,10 @@ struct MediaShell : tesseract::test::TestShellBase
     using ShellBase::ensure_room_preview_override_;
     using ShellBase::ensure_row_media_;
     using ShellBase::ensure_url_preview_;
+    using ShellBase::abort_pending_media_;
+    using ShellBase::note_media_fetch_failed_;
+    using ShellBase::media_fetch_failed_;
+    using ShellBase::url_preview_retry_after_;
     using ShellBase::ensure_user_avatar_;
     using ShellBase::ensure_viewer_fullres_;
     using ShellBase::evict_avatar_caches_;
@@ -207,7 +218,6 @@ struct MediaShell : tesseract::test::TestShellBase
     using ShellBase::url_preview_fetch_allowed_;
     using ShellBase::rooms_;
     using ShellBase::media_decode_failed_;
-    using ShellBase::media_fetch_failed_;
     using ShellBase::media_fetches_in_flight_;
     using ShellBase::media_key_to_req_;
     using ShellBase::media_preview_hidden_;
@@ -244,6 +254,7 @@ struct MediaShell : tesseract::test::TestShellBase
     using ShellBase::url_preview_in_flight_;
     using ShellBase::url_previews_;
     using ShellBase::video_thumb_in_flight_;
+    using ShellBase::next_media_req_id_;
     using ShellBase::viewer_fullres_;
     using ShellBase::viewer_fullres_in_flight_;
     using ShellBase::viewer_image_lookup_;
@@ -1585,4 +1596,146 @@ TEST_CASE("map tiles fetch through the same pipeline and remember failures",
     CHECK(f.s.tile_fetch_failed_.size() == 1);
     f.s.ensure_tile_async(7, x + 1, 3);
     CHECK(f.s.tile_fetches_in_flight_.empty());
+}
+
+TEST_CASE("a video thumbnail that could not be made is not asked for again",
+          "[shell][media_images][video]")
+{
+    MiFx f;
+    auto v = std::make_unique<tesseract::VideoEvent>();
+    v->event_id = "$broken";
+    v->source = mi_src("mxc://hs/broken");
+    f.s.ensure_row_media_(*v, false);
+    f.s.pump(); // no cached frame: the video's first bytes are requested
+    REQUIRE(f.s.video_thumb_in_flight_.count("$broken") == 1);
+    f.s.handle_media_ready_ui_(f.s.next_media_req_id_ - 1, {});
+    f.s.pump();
+    REQUIRE(f.s.video_thumb_in_flight_.empty());
+
+    f.s.ensure_row_media_(*v, false);
+    CHECK(f.s.video_thumb_in_flight_.empty());
+}
+
+TEST_CASE("an older profile event does not undo a newer one", "[shell][media_images][member]")
+{
+    MiFx f;
+    auto rv = tk::create_root_widget<tesseract::views::RoomView>(nullptr);
+    tesseract::RoomInfo info;
+    info.id = "!r:x";
+    rv->set_room(info);
+    MessageRowData row;
+    row.event_id = "$1";
+    row.sender = "@bob:x";
+    row.sender_name = "Bob";
+    rv->message_list()->set_messages({row}, true);
+    f.s.room_view_ = rv.get();
+
+    tesseract::MembershipStateEvent m;
+    m.target_user_id = "@bob:x";
+    m.action = tesseract::MembershipAction::DisplayNameChanged;
+    m.target_display_name = "Newest";
+    m.timestamp = 2000;
+    f.s.note_member_event_("!r:x", m);
+    m.target_display_name = "Older"; // re-emitted by the SDK
+    m.timestamp = 1000;
+    f.s.note_member_event_("!r:x", m);
+    CHECK(rv->message_list()->messages()[0].sender_name == "Newest");
+}
+
+TEST_CASE("a cancelled image fetch can be asked for again at once",
+          "[shell][media_images][pipeline]")
+{
+    MiFx f;
+    f.s.active_media_group_ = 7;
+    f.s.ensure_media_image_(f.url, 0, 0, 7);
+    f.s.pump();
+    REQUIRE(f.s.pending_media_.size() == 1);
+    f.s.cancel_media_group_(7);
+    f.s.ensure_media_image_(f.url, 0, 0, 7);
+    f.s.pump();
+    CHECK(f.s.pending_media_.size() == 1);
+}
+
+TEST_CASE("an undecodable thumbnail leaves the disk cache", "[shell][media_images][pipeline]")
+{
+    MiFx f;
+    const std::string mxc = f.url;
+    f.s.decode_ok = false;
+    f.s.real_delivery = true;
+    f.s.ensure_media_thumbnail_(mxc, 40, 40, false);
+    f.s.pump();
+    REQUIRE(f.s.pending_media_.size() == 1);
+    f.s.handle_media_ready_ui_(f.s.only_pending(), {1, 2});
+    f.s.pump();
+    CHECK(
+        f.s.account_manager_.media_disk_cache().load(tk::CacheKey::thumbnail(mxc, 40, 40)).empty());
+}
+
+TEST_CASE("an evicted blurhash placeholder is decoded again", "[shell][media_images][blurhash]")
+{
+    MiFx f;
+    const std::string hash = "LEHV6nWB2yk8pyo0adR*.7kCMdnj";
+    f.s.ensure_blurhash_image_("$gone", hash, 200, 100);
+    f.s.account_manager_.image_cache().clear();
+    f.s.ensure_blurhash_image_("$gone", hash, 200, 100);
+    CHECK(f.s.rgba.size() == 2);
+}
+
+TEST_CASE("requests ended by sign-out or a cache reset are not remembered as failures",
+          "[shell][media_images]")
+{
+    MiFx f;
+    const auto id = f.s.begin_media_req_(0,
+                                         [&](std::vector<std::uint8_t>&&)
+                                         {
+                                             f.s.note_media_fetch_failed_("k", nullptr);
+                                         });
+    f.s.abort_pending_media_();
+    f.s.handle_media_ready_ui_(id, {});
+    CHECK(f.s.media_fetch_failed_.empty());
+
+    f.s.note_media_fetch_failed_("k", nullptr); // outside it, still recorded
+    CHECK(f.s.media_fetch_failed_.size() == 1);
+}
+
+TEST_CASE("a failed URL preview is asked for again later", "[shell][media_images]")
+{
+    MiFx f;
+    const std::string url = "https://example.org/x";
+    f.s.url_previews_[url].failed = true;
+    f.s.url_preview_retry_after_[url] = std::chrono::steady_clock::now() + std::chrono::hours(1);
+    f.s.ensure_url_preview_("!r:x", url);
+    CHECK_FALSE(f.s.url_preview_in_flight_.contains(url));
+
+    f.s.url_preview_retry_after_[url] = std::chrono::steady_clock::now() - std::chrono::seconds(1);
+    f.s.ensure_url_preview_("!r:x", url);
+    CHECK(f.s.url_preview_in_flight_.contains(url));
+}
+
+TEST_CASE("a computed waveform goes to the room of the pane that shows the row",
+          "[shell][media_images]")
+{
+    MiFx f;
+    auto view = tk::create_root_widget<tesseract::views::RoomView>(nullptr);
+    tesseract::RoomInfo info;
+    info.id = "!main:x";
+    view->set_room(info);
+    f.s.room_view_ = view.get();
+    f.s.current_room_id_ = "!main:x";
+
+    tesseract::views::MessageRowData row;
+    row.kind = tesseract::views::MessageRowData::Kind::Voice;
+    row.event_id = "$v";
+    row.sender = "@a:x";
+    row.audio_source = tesseract::MediaSource::plain("mxc://hs/voice");
+    view->message_list()->set_messages({row}, false);
+    const std::string src = row.audio_source->fetch_token();
+    f.s.computed_waveforms_[src] = {1, 2, 3};
+    f.s.voice_waveform_in_flight_.insert(src);
+
+    // Prepared for a pop-out of another room: the main view is not its target.
+    f.s.ensure_row_media_(row, false, "!popped:x");
+    f.s.pump();
+    CHECK(view->message_list()->messages()[0].waveform.empty());
+    f.s.room_view_ = nullptr;
 }

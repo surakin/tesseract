@@ -88,6 +88,11 @@ public:
 
         source_ = std::make_unique<QAudioSource>(dev, fmt);
         source_->start(buffer_.get());
+        if (source_->error() != QAudio::NoError)
+        {
+            fail_();
+            return;
+        }
 
         // Poll the buffer every 50ms (two polls = ~100ms amplitude window).
         timer_ = std::make_unique<QTimer>();
@@ -96,6 +101,13 @@ public:
                          [this]()
                          {
                              poll();
+                             // Unplugged or taken away mid-recording.
+                             const auto err = source_ ? source_->error() : QAudio::NoError;
+                             if (err == QAudio::OpenError || err == QAudio::IOError ||
+                                 err == QAudio::FatalError)
+                             {
+                                 fail_();
+                             }
                          });
         timer_->start();
     }
@@ -199,6 +211,31 @@ private:
                         cb(amp);
                     });
             }
+        }
+    }
+
+    // The device failed: report it as an empty, zero-length recording. Safe to
+    // call from the poll timer's own timeout.
+    void fail_()
+    {
+        if (timer_)
+        {
+            timer_->stop();
+            timer_.release()->deleteLater();
+        }
+        source_->stop();
+        source_ = nullptr;
+        buffer_ = nullptr;
+        pcm_.clear();
+        waveform_.clear();
+        recording_ = false;
+        if (on_stopped)
+        {
+            post_(
+                [cb = on_stopped]
+                {
+                    cb({}, {}, 0);
+                });
         }
     }
 

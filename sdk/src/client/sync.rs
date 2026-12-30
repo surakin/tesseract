@@ -397,6 +397,66 @@ impl ClientFfi {
         // (StickerEventContent, not RoomMessageEventContent) so it is invisible
         // to the message handler above — without this, sticker messages never
         // notify at all.
+        // Polls, both the unstable and the stable start event.
+        {
+            use matrix_sdk::ruma::events::poll::start::PollStartEventContent;
+            use matrix_sdk::ruma::events::poll::unstable_start::UnstablePollStartEventContent;
+            use matrix_sdk::ruma::events::OriginalSyncMessageLikeEvent;
+            let h_unstable = Arc::clone(&handler);
+            let tasks = Arc::clone(&self.notification_tasks);
+            let client_clone = client.clone();
+            self.event_handler_handles.push(client.add_event_handler(
+                move |ev: OriginalSyncMessageLikeEvent<UnstablePollStartEventContent>,
+                      raw: matrix_sdk::event_handler::RawEvent,
+                      room: Room| {
+                    // An edit replaces a poll that already notified.
+                    if let UnstablePollStartEventContent::New(c) = ev.content {
+                        spawn_notification(
+                            &tasks,
+                            handle_poll_notification(
+                                c.poll_start.question.text,
+                                (ev.sender, ev.event_id, ev.origin_server_ts),
+                                raw.get().to_owned(),
+                                room,
+                                client_clone.clone(),
+                                Arc::clone(&h_unstable),
+                                session_start_ms,
+                            ),
+                        );
+                    }
+                    std::future::ready(())
+                },
+            ));
+            let h_stable = Arc::clone(&handler);
+            let tasks = Arc::clone(&self.notification_tasks);
+            let client_clone = client.clone();
+            self.event_handler_handles.push(client.add_event_handler(
+                move |ev: OriginalSyncMessageLikeEvent<PollStartEventContent>,
+                      raw: matrix_sdk::event_handler::RawEvent,
+                      room: Room| {
+                    let question = ev.content.poll.question.text.find_plain();
+                    if !matches!(
+                        ev.content.relates_to,
+                        Some(matrix_sdk::ruma::events::room::message::Relation::Replacement(_))
+                    ) {
+                        spawn_notification(
+                            &tasks,
+                            handle_poll_notification(
+                                question.unwrap_or_default().to_owned(),
+                                (ev.sender, ev.event_id, ev.origin_server_ts),
+                                raw.get().to_owned(),
+                                room,
+                                client_clone.clone(),
+                                Arc::clone(&h_stable),
+                                session_start_ms,
+                            ),
+                        );
+                    }
+                    std::future::ready(())
+                },
+            ));
+        }
+
         {
             use matrix_sdk::ruma::events::sticker::StickerEventContent;
             use matrix_sdk::ruma::events::OriginalSyncMessageLikeEvent;
@@ -493,6 +553,9 @@ impl ClientFfi {
                     let guard = handler.lock();
                     guard.on_error("sync_init", &e.to_string(), false);
                 }
+                // Undo the handlers and tasks registered above: the retry
+                // registers them again.
+                self.stop_sync();
                 return;
             }
         };
@@ -531,6 +594,7 @@ impl ClientFfi {
         let (room_rebuild_tx, room_rebuild_rx) =
             tokio::sync::mpsc::unbounded_channel::<OwnedRoomId>();
         let dm_members_rebuild_tx = room_rebuild_tx.clone();
+        let call_recheck_tx = room_rebuild_tx.clone();
         {
             let h = Arc::clone(&handler);
             let client_clone = client.clone();
@@ -706,11 +770,34 @@ impl ClientFfi {
                 { let mut g = packs_cache.lock(); *g = pks; }
                 { let guard = h.lock(); guard.on_image_packs_updated(); }
 
+                // A call membership that lapses sends nothing, so rooms shown
+                // with a call are looked at again now and then.
+                const CALL_RECHECK: std::time::Duration = std::time::Duration::from_secs(60);
+                let mut call_recheck = tokio::time::interval_at(
+                    tokio::time::Instant::now() + CALL_RECHECK,
+                    CALL_RECHECK,
+                );
+                call_recheck.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+
+                const USER_PACK_ECHO_LIMIT: std::time::Duration = std::time::Duration::from_secs(60);
+                // When a user-pack write was first seen waiting for its echo.
+                let mut pending_since: Option<std::time::Instant> = None;
+
                 loop {
                     use matrix_sdk_base::RoomInfoNotableUpdateReasons;
                     tokio::select! {
                         _ = stop_rx_rooms.changed() => {
                             if *stop_rx_rooms.borrow() { break; }
+                        }
+                        _ = call_recheck.tick() => {
+                            let in_call: Vec<OwnedRoomId> = cache
+                                .iter()
+                                .filter(|(_, info)| info.has_active_call)
+                                .map(|(id, _)| id.clone())
+                                .collect();
+                            for room_id in in_call {
+                                let _ = call_recheck_tx.send(room_id);
+                            }
                         }
                         Some(room_id) = room_rebuild_rx.recv() => {
                             // Something the notable-update stream does not
@@ -951,41 +1038,25 @@ impl ClientFfi {
                                 use crate::image_packs::PackSource;
 
                                 let has_user = pks.iter().any(|p| p.source == PackSource::User);
-                                let pending  = write_pending.load(Ordering::Acquire);
 
-                                // Determine whether to preserve the cached user pack
-                                // over the rebuild result. We only preserve when our
-                                // own write is still in flight (pending = true) AND the
-                                // rebuild result appears stale (fewer images than cache,
-                                // or no user pack at all). Once rebuild finds the user
-                                // pack the echo has arrived; clear the flag so a later
-                                // external deletion is not incorrectly preserved.
+                                // Keep the cached user pack over the rebuild
+                                // while our own write hasn't echoed back: the
+                                // state store still holds the older one.
                                 let cached_user = g.iter()
                                     .find(|p| p.source == PackSource::User)
                                     .cloned();
-                                let rebuilt_images = pks.iter()
-                                    .find(|p| p.source == PackSource::User)
-                                    .map(|p| p.images.len())
-                                    .unwrap_or(0);
-                                let cached_images = cached_user.as_ref()
-                                    .map(|p| p.images.len())
-                                    .unwrap_or(0);
-
-                                // Preserve when rebuild is stale: no user pack (echo not
-                                // yet in state store) or fewer images than cached (state
-                                // store reflects an older write). Use >= so a
-                                // toggle_favorite_sticker write (which doesn't change image
-                                // count) is also preserved across rebuilds before its echo.
-                                let should_preserve = pending && match (cached_user.is_some(), has_user) {
-                                    (true, false) => true,
-                                    (true, true)  => cached_images >= rebuilt_images,
-                                    _             => false,
-                                };
+                                // Another client's write can replace ours before
+                                // the echo, which then never matches: give up.
                                 let waited = echo_waited(
                                     &mut pending_since,
                                     write_pending.load(Ordering::Acquire),
                                     std::time::Instant::now(),
                                 );
+                                let should_preserve = write_pending.load(Ordering::Acquire)
+                                    && waited < USER_PACK_ECHO_LIMIT
+                                    && cached_user.as_ref().is_some_and(|cached| {
+                                        pks.iter().find(|p| p.source == PackSource::User) != Some(cached)
+                                    });
 
                                 if should_preserve {
                                     let mut merged: Vec<_> = pks.into_iter()
@@ -998,6 +1069,7 @@ impl ClientFfi {
                                 } else {
                                     if has_user {
                                         write_pending.store(false, Ordering::Release);
+                                        pending_since = None;
                                     }
                                     *g = pks;
                                 }
@@ -1104,10 +1176,15 @@ impl ClientFfi {
 
             let tx = bot_refresh_tx;
             let cache = Arc::clone(&self.bot_commands);
+            // Bots that left and so dropped out of the cached list.
+            let departed = Arc::new(Mutex::new(
+                std::collections::HashSet::<(OwnedRoomId, String)>::new(),
+            ));
             self.event_handler_handles.push(client.add_event_handler(
                 move |ev: SyncRoomMemberEvent, room: Room| {
                     let tx = tx.clone();
                     let cache = Arc::clone(&cache);
+                    let departed = Arc::clone(&departed);
                     async move {
                         let SyncStateEvent::Original(ev) = ev else {
                             return;
@@ -1120,12 +1197,20 @@ impl ClientFfi {
                             .map(|c| c.membership.as_str());
                         let needs = {
                             let g = cache.lock();
-                            crate::bot_commands::member_event_needs_refresh(
-                                g.get(room.room_id()).map(|v| v.as_slice()),
+                            let cached = g.get(room.room_id()).map(|v| v.as_slice());
+                            let key = (room.room_id().to_owned(), ev.state_key.to_string());
+                            let mut departed = departed.lock();
+                            let needs = crate::bot_commands::member_event_needs_refresh(
+                                cached,
+                                departed.contains(&key),
                                 ev.state_key.as_str(),
                                 prev,
                                 new,
-                            )
+                            );
+                            if needs && new != "join" {
+                                departed.insert(key);
+                            }
+                            needs
                         };
                         if needs {
                             let _ = tx.send(room.room_id().to_owned());
@@ -2115,16 +2200,8 @@ async fn handle_message_notification(
     if matches!(ev.content.relates_to, Some(Relation::Replacement(_))) {
         return;
     }
-    let body = match &ev.content.msgtype {
-        MessageType::Text(t) => t.body.trim().to_owned(),
-        MessageType::Notice(n) => n.body.trim().to_owned(),
-        MessageType::Emote(e) => e.body.trim().to_owned(),
-        MessageType::Image(i) => i.body.trim().to_owned(),
-        MessageType::File(f) => f.body.trim().to_owned(),
-        MessageType::Audio(a) => a.body.trim().to_owned(),
-        MessageType::Video(v) => v.body.trim().to_owned(),
-        MessageType::Gallery(g) => g.body.trim().to_owned(),
-        _ => return,
+    let Some(body) = media::message_notification_body(&ev.content.msgtype) else {
+        return;
     };
     // A forward (MSC4553) notifies with the content it carries, not the
     // "Forwarded from ..." fallback of its top-level body.
@@ -2162,6 +2239,39 @@ fn spawn_notification(
     let mut tasks = tasks.lock();
     while tasks.try_join_next().is_some() {}
     tasks.spawn(fut);
+}
+
+/// Notification-handler body for poll start events.
+async fn handle_poll_notification(
+    question: String,
+    (sender, event_id, ts): (
+        matrix_sdk::ruma::OwnedUserId,
+        matrix_sdk::ruma::OwnedEventId,
+        matrix_sdk::ruma::MilliSecondsSinceUnixEpoch,
+    ),
+    raw_event_json: String,
+    room: Room,
+    client: Client,
+    h: Arc<Mutex<SendHandler>>,
+    session_start_ms: u64,
+) {
+    let body = question.trim();
+    if body.is_empty() {
+        return;
+    }
+    media::emit_notification(
+        &client,
+        room,
+        &sender,
+        body,
+        event_id.as_str(),
+        ts.get().into(),
+        session_start_ms,
+        None,
+        &raw_event_json,
+        &h,
+    )
+    .await;
 }
 
 /// Notification-handler body for `m.sticker` events.

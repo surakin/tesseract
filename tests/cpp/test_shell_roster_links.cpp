@@ -418,10 +418,10 @@ TEST_CASE("extended profile results: panel, own profile and pronouns", "[shell][
                                           R"({"exists":true,"tz":"Europe/Oslo"})");
     CHECK(f.s.pending_user_profiles_.empty());
 
-    // Own profile is fetched for ourselves and applied when nothing is pending.
+    // Own profile is fetched for ourselves and matched by its request.
     f.s.fetch_own_extended_profile_async_();
     f.s.handle_extended_profile_ready_ui_(
-        9999, R"({"exists":true,"tz":"Asia/Tokyo","status_text":"busy"})");
+        f.s.next_request_id_ - 1, R"({"exists":true,"tz":"Asia/Tokyo","status_text":"busy"})");
     CHECK(f.s.own_extended_profile_.tz == "Asia/Tokyo");
     CHECK(f.s.own_extended_profile_.status_text == "busy");
     f.s.push_own_status_to_strip_();

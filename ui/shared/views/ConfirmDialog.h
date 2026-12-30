@@ -84,6 +84,11 @@ public:
     void arrange(tk::LayoutCtx&, tk::Rect bounds) override;
     void paint_before_children(tk::PaintCtx&) override;
     bool on_pointer_down(tk::Point local) override;
+    // Modal: the wheel must not scroll what is behind it.
+    bool on_wheel(tk::Point, float, float, bool = false) override
+    {
+        return visible();
+    }
     void on_pointer_up(tk::Point local, bool inside_self) override;
     void on_theme_changed(const tk::Theme& t) override;
 

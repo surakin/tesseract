@@ -191,6 +191,7 @@ private:
         // Source it was started from, kept so the GC can wake it later.
         VideoSourceInfo info;
         std::uint64_t last_seen_gen = 0;
+        bool loaded = false; // the player has been given its bytes
     };
     std::unordered_map<std::string, InlinePlayer> players_;
     // Rows whose player the GC retired for being off-screen; touch() revives

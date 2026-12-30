@@ -59,8 +59,16 @@ inline TileCoord lat_lon_to_tile(double lat, double lon, int zoom)
     return {zoom, x, y};
 }
 
+/// A position in world pixels. Double: at zoom 19 the world is 1.3e8 px wide,
+/// where a float only has 8 px steps.
+struct WorldPx
+{
+    double x = 0.0;
+    double y = 0.0;
+};
+
 /// World-pixel position of a lat/lon at `zoom` (tile size = 256 px).
-inline tk::Point lat_lon_to_world_px(double lat, double lon, int zoom)
+inline WorldPx lat_lon_to_world_px(double lat, double lon, int zoom)
 {
     zoom = std::max(0, std::min(zoom, kMaxZoom));
     const double n = static_cast<double>(1 << zoom) * 256.0;
@@ -70,15 +78,15 @@ inline tk::Point lat_lon_to_world_px(double lat, double lon, int zoom)
     double fx = (lon + 180.0) / 360.0 * n;
     double fy =
         (1.0 - std::log(std::tan(lat_r) + 1.0 / std::cos(lat_r)) / std::numbers::pi) / 2.0 * n;
-    return {static_cast<float>(fx), static_cast<float>(fy)};
+    return {fx, fy};
 }
 
 /// Inverse of lat_lon_to_world_px.
-inline std::pair<double, double> world_px_to_lat_lon(float px, float py, int zoom)
+inline std::pair<double, double> world_px_to_lat_lon(double px, double py, int zoom)
 {
     const double n = static_cast<double>(1 << zoom) * 256.0;
-    double fx = static_cast<double>(px) / n;
-    double fy = static_cast<double>(py) / n;
+    double fx = px / n;
+    double fy = py / n;
     double lon = fx * 360.0 - 180.0;
     double merc_y = std::numbers::pi * (1.0 - 2.0 * fy);
     double lat =
@@ -88,26 +96,26 @@ inline std::pair<double, double> world_px_to_lat_lon(float px, float py, int zoo
 
 /// Top-left pixel position of a tile within `map_rect`, given the viewport.
 /// `viewport_px` is lat_lon_to_world_px(vp.lat, vp.lon, vp.zoom).
-inline tk::Point tile_pixel_origin(TileCoord t, tk::Point viewport_px, tk::Rect map_rect)
+inline tk::Point tile_pixel_origin(TileCoord t, WorldPx viewport_px, tk::Rect map_rect)
 {
-    float tile_world_x = static_cast<float>(t.x) * 256.0f;
-    float tile_world_y = static_cast<float>(t.y) * 256.0f;
-    float map_cx = map_rect.x + map_rect.w * 0.5f;
-    float map_cy = map_rect.y + map_rect.h * 0.5f;
-    return {map_cx + (tile_world_x - viewport_px.x), map_cy + (tile_world_y - viewport_px.y)};
+    // Subtract before narrowing, while the difference is still exact.
+    const double map_cx = map_rect.x + map_rect.w * 0.5f;
+    const double map_cy = map_rect.y + map_rect.h * 0.5f;
+    return {static_cast<float>(map_cx + (t.x * 256.0 - viewport_px.x)),
+            static_cast<float>(map_cy + (t.y * 256.0 - viewport_px.y))};
 }
 
 /// All tile coordinates needed to fill `map_rect` at the viewport zoom.
 inline std::vector<TileCoord> tiles_in_view(MapViewport vp, tk::Rect map_rect)
 {
     const int max_idx = (1 << vp.zoom) - 1;
-    tk::Point vp_px = lat_lon_to_world_px(vp.lat, vp.lon, vp.zoom);
+    const WorldPx vp_px = lat_lon_to_world_px(vp.lat, vp.lon, vp.zoom);
     float half_w = map_rect.w * 0.5f;
     float half_h = map_rect.h * 0.5f;
-    int x0 = static_cast<int>(std::floor((vp_px.x - half_w) / 256.0f));
-    int x1 = static_cast<int>(std::floor((vp_px.x + half_w) / 256.0f));
-    int y0 = static_cast<int>(std::floor((vp_px.y - half_h) / 256.0f));
-    int y1 = static_cast<int>(std::floor((vp_px.y + half_h) / 256.0f));
+    int x0 = static_cast<int>(std::floor((vp_px.x - half_w) / 256.0));
+    int x1 = static_cast<int>(std::floor((vp_px.x + half_w) / 256.0));
+    int y0 = static_cast<int>(std::floor((vp_px.y - half_h) / 256.0));
+    int y1 = static_cast<int>(std::floor((vp_px.y + half_h) / 256.0));
     x0 = std::max(0, x0);
     x1 = std::min(max_idx, x1);
     y0 = std::max(0, y0);

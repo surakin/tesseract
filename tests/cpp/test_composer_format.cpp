@@ -389,3 +389,22 @@ TEST_CASE("formatting around a pill never replaces it", "[composer][format][view
     CHECK(area.groups_begun == 1);
     CHECK(area.groups_ended == 1);
 }
+
+TEST_CASE("code block between two fenced blocks leaves their fences alone", "[composer][format]")
+{
+    CHECK(apply("```\na\n```\n{foo}\n```\nb\n```", F::CodeBlock) ==
+          "```\na\n```\n```\n{foo}\n```\n```\nb\n```");
+}
+
+TEST_CASE("removing a link with parentheses in its URL removes all of it", "[composer][format]")
+{
+    CHECK(apply("[{x}](https://en.wikipedia.org/wiki/Foo_(bar)) y", F::Link) == "{x} y");
+}
+
+TEST_CASE("the recording waveform shows the newest bars once it is full", "[composer][voice]")
+{
+    using tesseract::views::ComposeBar;
+    CHECK(ComposeBar::first_waveform_bar(10, 500.0f) == 0);
+    CHECK(ComposeBar::first_waveform_bar(150, 500.0f) == 50);
+    CHECK(ComposeBar::first_waveform_bar(3, 0.0f) == 3);
+}

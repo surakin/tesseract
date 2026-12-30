@@ -1,5 +1,7 @@
 #include "image_send.h"
 
+#include "tk/image_sniff.h"
+
 #include "views/image_animation.h"
 
 namespace tesseract
@@ -41,7 +43,12 @@ PreparedImage prepare_image_for_send(std::vector<std::uint8_t> bytes, std::strin
             auto enc = encode(bytes.data(), bytes.size(), /*compress=*/false);
             if (!enc.bytes.empty())
             {
-                p.mime = std::move(enc.mime);
+                // The bytes say what they are; hosts label what they don't
+                // know as PNG, so an unrecognised type stays the caller's.
+                if (const auto sniffed = tk::sniff_image_mime(bytes); !sniffed.empty())
+                {
+                    p.mime = std::string(sniffed);
+                }
                 p.width = enc.width;
                 p.height = enc.height;
             }

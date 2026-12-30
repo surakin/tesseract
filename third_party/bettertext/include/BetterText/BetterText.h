@@ -87,6 +87,9 @@ BETTERTEXT_API BOOL BetterTextGetSelection(HWND control, BetterTextSelection* se
 
 BETTERTEXT_API BOOL BetterTextUndo(HWND control);
 BETTERTEXT_API BOOL BetterTextRedo(HWND control);
+// Edits between the two calls undo and redo as one step. They nest.
+BETTERTEXT_API void BetterTextBeginUndoGroup(HWND control);
+BETTERTEXT_API void BetterTextEndUndoGroup(HWND control);
 BETTERTEXT_API BOOL BetterTextCanUndo(HWND control);
 BETTERTEXT_API BOOL BetterTextCanRedo(HWND control);
 

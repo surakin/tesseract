@@ -173,7 +173,8 @@ bool Win32TrayIcon::add_icon_()
     nid.cbSize = sizeof(nid);
     nid.hWnd = hwnd_;
     nid.uID = kIconId;
-    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
+    // Version 4 hides the standard tooltip unless NIF_SHOWTIP asks for it.
+    nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
     nid.uCallbackMessage = WM_TESSERACT_TRAY;
     nid.hIcon = displayed_overlay_ ? displayed_overlay_ : hIcon_;
     std::copy(tooltip_.begin(), tooltip_.end(), nid.szTip);
@@ -238,7 +239,7 @@ void Win32TrayIcon::set_tooltip(const std::string& text)
     nid.cbSize = sizeof(nid);
     nid.hWnd = hwnd_;
     nid.uID = kIconId;
-    nid.uFlags = NIF_TIP;
+    nid.uFlags = NIF_TIP | NIF_SHOWTIP;
     std::copy(tooltip_.begin(), tooltip_.end(), nid.szTip);
     nid.szTip[tooltip_.size()] = L'\0';
     Shell_NotifyIconW(NIM_MODIFY, &nid);
@@ -384,11 +385,6 @@ HICON Win32TrayIcon::make_overlay_icon_(UINT32 dot_color_argb) const
 
 void Win32TrayIcon::set_unread(bool has_unread, bool has_highlight)
 {
-    if (!added_)
-    {
-        return;
-    }
-
     UINT32 dot = 0;
     if (has_highlight)
     {
@@ -407,6 +403,17 @@ void Win32TrayIcon::set_unread(bool has_unread, bool has_highlight)
         {
             return; // leave the previous icon untouched on failure
         }
+    }
+
+    if (!added_)
+    {
+        // Not in the tray yet: add_icon_ shows this one when it gets there.
+        if (displayed_overlay_)
+        {
+            DestroyIcon(displayed_overlay_);
+        }
+        displayed_overlay_ = new_icon;
+        return;
     }
 
     NOTIFYICONDATAW nid{};

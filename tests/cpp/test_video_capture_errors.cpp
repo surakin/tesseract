@@ -417,3 +417,14 @@ TEST_CASE("selfie overlay shows camera errors instead of vanishing", "[camera_wi
         REQUIRE(w.error() == Error::PermissionDenied);
     }
 }
+
+TEST_CASE("reopening the lobby for an audio call stops the camera", "[call_lobby]")
+{
+    FakeFactory factory;
+    CallLobbyView lobby;
+    lobby.open("!room:x", "call#default", CallType::Video);
+    REQUIRE(factory.running == 1);
+    lobby.open("!room:x", "call#default", CallType::Audio);
+    CHECK_FALSE(lobby.camera_enabled());
+    CHECK(factory.running == 0);
+}

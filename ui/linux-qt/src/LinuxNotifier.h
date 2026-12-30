@@ -2,6 +2,7 @@
 #include <tesseract/notifier.h>
 #include "platform/linux/linux_notification_reply.h"
 #include <QObject>
+#include <QStringList>
 #include <functional>
 #include <string>
 
@@ -22,7 +23,7 @@ public:
                              std::function<void(std::string, std::string, std::string)> on_activate,
                              std::function<void(std::string, std::string, std::string)> on_reply,
                              QObject* parent = nullptr);
-    ~LinuxNotifierQt() override = default;
+    ~LinuxNotifierQt() override;
     void notify(const tesseract::Notification& n) override;
 
 private slots:
@@ -47,6 +48,8 @@ private:
     // Probed once per notifier, asynchronously; false (no inline reply) until
     // the answer arrives.
     bool legacy_reply_supported_ = false;
+    // Notification pictures on disk, oldest first.
+    QStringList picture_files_;
     bool portal_reply_supported_ = false;
     // Notification-id <-> room/event correlation and pending activation
     // tokens, shared verbatim with LinuxNotifierGtk — see its definition for

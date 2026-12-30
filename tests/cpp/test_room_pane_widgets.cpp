@@ -540,8 +540,9 @@ TEST_CASE("the forward picker confirms, tracks each request and reports failures
     CHECK(f.fwd->is_open()); // one still pending
     CHECK_FALSE(f.pane().handle_forward_failed_(first, "again"));
     CHECK(f.pane().handle_forward_done_(first + 1));
-    CHECK_FALSE(f.fwd->is_open()); // all resolved: closed
+    CHECK(f.fwd->is_open()); // all resolved, but the failure stays on screen
 
+    f.fwd->close();
     const int hidden = f.field_hide;
     CHECK(hidden >= 1); // closing the picker hid its native field
     f.fwd->on_close();

@@ -53,6 +53,10 @@ public:
     ParticipantTile();
 
     void set_state(State s);
+    const State& state() const
+    {
+        return state_;
+    }
 
     // Update only the video buffer without touching metadata (display_name,
     // audio_muted, etc.). Takes ownership of the shared_ptr so no second

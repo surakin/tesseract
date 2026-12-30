@@ -1,3 +1,4 @@
+#include "tk/text_util.h"
 #include <catch2/catch_test_macros.hpp>
 
 #include "tk/anim_decode_session.h"
@@ -407,6 +408,23 @@ TEST_CASE("sniff_image_mime: anything else is refused, not labelled", "[image-sn
     CHECK(tk::sniff_image_mime({}).empty());
 }
 
+TEST_CASE("utf8_preview never splits a character", "[text_util]")
+{
+    CHECK(tk::utf8_preview("short", 120) == "short");
+    CHECK(tk::utf8_preview("abcdef", 3) == "abc\xe2\x80\xa6");
+    // Byte 3 is inside the two-byte "é".
+    CHECK(tk::utf8_preview("ab\xc3\xa9yz", 3) == "ab\xe2\x80\xa6");
+}
+
+TEST_CASE("case-insensitive name matching covers non-Latin scripts", "[text_util]")
+{
+    CHECK(tk::ci_contains("\xd0\x9a\xd0\xb8\xd1\x97\xd0\xb2", "\xd0\xba\xd0\xb8\xd1\x97\xd0\xb2"));
+    CHECK(tk::ci_contains("\xc3\x89lectronique", "\xc3\xa9lectro"));
+    CHECK(tk::ci_contains("\xce\x91\xce\x98\xce\x97\xce\x9d\xce\x91", "\xce\xb8\xce\xb7"));
+    CHECK(tk::ci_contains("Plain ASCII", "ascii"));
+    CHECK_FALSE(tk::ci_contains("\xc3\x97", "\xc3\xb7")); // x and division signs
+}
+
 TEST_CASE("a large animation is decoded smaller so its frames fit the budget", "[anim]")
 {
     // Small ones are left alone.
@@ -483,4 +501,54 @@ TEST_CASE("decode_size_allowed: a BMP or TIFF of unclear size is refused", "[ima
     CHECK_FALSE(tk::decode_size_allowed(bigtiff, false));
     const std::vector<std::uint8_t> stub = {'B', 'M', 0, 0};
     CHECK_FALSE(tk::decode_size_allowed(stub, false));
+}
+
+TEST_CASE("image sniff: JPEG EXIF orientations that swap width and height", "[image-sniff]")
+{
+    const auto jpeg = [](int orientation, bool little)
+    {
+        std::vector<std::uint8_t> tiff;
+        const auto put16 = [&](int v)
+        {
+            tiff.push_back(static_cast<std::uint8_t>(little ? v : v >> 8));
+            tiff.push_back(static_cast<std::uint8_t>(little ? v >> 8 : v));
+        };
+        const auto put32 = [&](int v)
+        {
+            put16(little ? v & 0xFFFF : v >> 16);
+            put16(little ? v >> 16 : v & 0xFFFF);
+        };
+        tiff.insert(tiff.end(), 2, little ? 'I' : 'M');
+        put16(42);
+        put32(8);
+        put16(1); // one entry: Orientation, SHORT
+        put16(0x0112);
+        put16(3);
+        put32(1);
+        put16(orientation);
+        put16(0);
+        put32(0);
+        std::vector<std::uint8_t> out{0xFF, 0xD8, 0xFF, 0xE1};
+        const auto len = 2 + 6 + tiff.size();
+        out.push_back(static_cast<std::uint8_t>(len >> 8));
+        out.push_back(static_cast<std::uint8_t>(len));
+        for (const char c : {'E', 'x', 'i', 'f', '\0', '\0'})
+        {
+            out.push_back(static_cast<std::uint8_t>(c));
+        }
+        out.insert(out.end(), tiff.begin(), tiff.end());
+        out.insert(out.end(), {0xFF, 0xD9});
+        return out;
+    };
+    for (const bool little : {true, false})
+    {
+        CHECK_FALSE(tk::exif_swaps_axes(jpeg(1, little)));
+        CHECK_FALSE(tk::exif_swaps_axes(jpeg(3, little)));
+        CHECK(tk::exif_swaps_axes(jpeg(6, little)));
+        CHECK(tk::exif_swaps_axes(jpeg(8, little)));
+    }
+    auto cut = jpeg(6, true);
+    cut.resize(20);
+    CHECK_FALSE(tk::exif_swaps_axes(cut));
+    CHECK_FALSE(tk::exif_swaps_axes(bytes_of("GIF89a")));
 }

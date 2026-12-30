@@ -496,10 +496,11 @@ public:
     void accept_invite_async(std::uint64_t request_id, const std::string& room_id);
 
     /// Non-blocking decline. Fire-and-forget; no callback.
-    void decline_invite_async(const std::string& room_id);
+    void decline_invite_async(std::uint64_t request_id, const std::string& room_id);
 
     /// Non-blocking block-invite. Fire-and-forget; no callback.
-    void block_invite_async(const std::string& room_id, const std::string& inviter_user_id);
+    void block_invite_async(std::uint64_t request_id, const std::string& room_id,
+                            const std::string& inviter_user_id);
 
     // ------------------------------------------------------------------
     // Room knocking (MSC2403)
@@ -549,13 +550,13 @@ public:
 
     /// Non-blocking decline: kicks the requester from `room_id` with an
     /// optional reason. Fire-and-forget; no callback.
-    void decline_knock_request_async(const std::string& room_id, const std::string& user_id,
-                                     const std::string& reason);
+    void decline_knock_request_async(std::uint64_t request_id, const std::string& room_id,
+                                     const std::string& user_id, const std::string& reason);
 
     /// Non-blocking decline-and-ban: bans the requester from `room_id` with
     /// an optional reason. Fire-and-forget; no callback.
-    void decline_and_ban_knock_request_async(const std::string& room_id, const std::string& user_id,
-                                             const std::string& reason);
+    void decline_and_ban_knock_request_async(std::uint64_t request_id, const std::string& room_id,
+                                             const std::string& user_id, const std::string& reason);
 
     // ------------------------------------------------------------------
     // Timeline subscription (Step 2)
@@ -1533,11 +1534,12 @@ public:
     /// `IEventHandler::on_room_media_page(request_id, …)`. Seeds the index
     /// from the local SDK event-cache store on the first call for a room (no
     /// network); later calls are a plain indexed SQLite read. `before_ts_ms
-    /// == 0` requests the newest page; otherwise the page strictly older than
-    /// that timestamp (pass the previous page's oldest `ts_ms`). `limit` caps
+    /// == 0` requests the newest page; otherwise the page what comes after the
+    /// previous page's last row (pass its `ts_ms` and event id). `limit` caps
     /// the page size.
     void load_room_media_page(std::uint64_t request_id, const std::string& room_id,
-                              std::uint64_t before_ts_ms, std::uint32_t limit);
+                              std::uint64_t before_ts_ms, const std::string& before_event_id,
+                              std::uint32_t limit);
 
     /// `COUNT(*)` of a room's indexed image/video. 0 until the room's gallery
     /// has been opened once (which triggers the seed). Synchronous; a single

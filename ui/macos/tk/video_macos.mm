@@ -467,8 +467,9 @@ public:
     {
         if (player_)
         {
-            player_.rate = static_cast<float>(rate_);
+            // -play resets the rate to 1, so set it afterwards.
             [player_ play];
+            player_.rate = static_cast<float>(rate_);
         }
         start_timer();
     }
@@ -638,6 +639,11 @@ private:
                 [raw->player_ seekToTime:kCMTimeZero];
                 raw->player_.rate = static_cast<float>(raw->rate_);
             }
+            else
+            {
+                // Each tick repaints the window: stop once there's no more.
+                raw->stop_timer();
+            }
             if (raw->on_progress)
             {
                 raw->on_progress();
@@ -652,6 +658,7 @@ private:
         };
         delegate_.onError = [raw]()
         {
+            raw->stop_timer();
             if (raw->on_error)
             {
                 raw->on_error();

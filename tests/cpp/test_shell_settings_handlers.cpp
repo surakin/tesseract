@@ -527,3 +527,43 @@ TEST_CASE("a proxy change while signed in never touches the login view",
     CHECK_FALSE(s.take_login_recheck_());
     Settings::instance().proxy_mode = Settings::ProxyMode::System;
 }
+
+TEST_CASE("settings: turning notifications off reaches every account's push connector",
+          "[shell][settings]")
+{
+    struct Connector final : tesseract::IUpConnector
+    {
+        explicit Connector(std::vector<bool>& seen) : seen_(seen)
+        {
+        }
+        void start(tesseract::Client*, const std::string&) override
+        {
+        }
+        void stop() override
+        {
+        }
+        void logout() override
+        {
+        }
+        void set_enabled(bool enabled) override
+        {
+            seen_.push_back(enabled);
+        }
+        std::vector<bool>& seen_;
+    };
+    tesseract::test::SettingsGuard guard;
+    std::vector<bool> first;
+    std::vector<bool> second;
+    SettingsShell s;
+    for (auto* seen : {&first, &second})
+    {
+        auto a = std::make_shared<tesseract::AccountSession>();
+        a->user_id = seen == &first ? "@a:x" : "@b:x";
+        a->up_connector = std::make_unique<Connector>(*seen);
+        s.account_manager_.add_account(std::move(a));
+    }
+    Settings::instance().notifications_enabled = false;
+    changed(s, tesseract::views::SettingKey::Notifications);
+    CHECK(first == std::vector<bool>{false});
+    CHECK(second == std::vector<bool>{false});
+}

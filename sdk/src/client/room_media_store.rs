@@ -188,25 +188,28 @@ fn row_from_sql(r: &rusqlite::Row<'_>) -> rusqlite::Result<RoomMediaRow> {
     })
 }
 
-/// Newest-first page. `before_ts_ms == 0` → newest page; otherwise strictly
-/// older than that timestamp (the cursor is the oldest `ts_ms` of the prior
-/// page). `(ts_ms, event_id)` compound ordering keeps paging deterministic when
+/// Newest-first page. `before_ts_ms == 0` → newest page; otherwise what sorts
+/// after the prior page's last row, `(before_ts_ms, before_event_id)`. `(ts_ms, event_id)` compound ordering keeps paging deterministic when
 /// several events share a millisecond.
 pub(crate) fn query_page(
     conn: &Connection,
     room_id: &str,
     before_ts_ms: i64,
+    before_event_id: &str,
     limit: i64,
 ) -> Vec<RoomMediaRow> {
     let sql = format!(
         "SELECT event_id, {VALUE_COLS} FROM room_media \
-         WHERE room_id = ?1 AND (?2 = 0 OR ts_ms < ?2) \
+         WHERE room_id = ?1 AND (?2 = 0 OR ts_ms < ?2 OR (ts_ms = ?2 AND event_id < ?4)) \
          ORDER BY ts_ms DESC, event_id DESC LIMIT ?3"
     );
     let Ok(mut stmt) = conn.prepare(&sql) else {
         return Vec::new();
     };
-    let Ok(rows) = stmt.query_map(params![room_id, before_ts_ms, limit], row_from_sql) else {
+    let Ok(rows) = stmt.query_map(
+        params![room_id, before_ts_ms, limit, before_event_id],
+        row_from_sql,
+    ) else {
         return Vec::new();
     };
     rows.filter_map(Result::ok).collect()
@@ -650,6 +653,7 @@ mod live {
             request_id: u64,
             room_id: &str,
             before_ts_ms: u64,
+            before_event_id: &str,
             limit: u32,
         ) {
             let handler = self.handler.clone();
@@ -657,6 +661,7 @@ mod live {
             let client = self.client.clone();
             let room_id = room_id.to_owned();
             let before = before_ts_ms as i64;
+            let before_event_id = before_event_id.to_owned();
             let limit = limit.clamp(1, 500) as i64;
 
             self.rt.spawn(async move {
@@ -682,7 +687,7 @@ mod live {
                     let g = db.lock();
                     match g.as_ref() {
                         Some(c) => (
-                            query_page(c, &room_id, before, limit),
+                            query_page(c, &room_id, before, &before_event_id, limit),
                             count_for_room(c, &room_id) as u64,
                         ),
                         None => (Vec::new(), 0),
@@ -741,7 +746,7 @@ mod tests {
         upsert(&conn, "!r:x", &img("$a", 100));
         upsert(&conn, "!r:x", &img("$b", 200));
 
-        let page = query_page(&conn, "!r:x", 0, 10);
+        let page = query_page(&conn, "!r:x", 0, "", 10);
         let ids: Vec<_> = page.iter().map(|r| r.event_id.as_str()).collect();
         assert_eq!(ids, ["$c", "$b", "$a"]); // newest first
         assert_eq!(page[0].media_w, 100);
@@ -756,7 +761,7 @@ mod tests {
         updated.caption = "hi".into();
         upsert(&conn, "!r:x", &updated);
         assert_eq!(count_for_room(&conn, "!r:x"), 1);
-        assert_eq!(query_page(&conn, "!r:x", 0, 10)[0].caption, "hi");
+        assert_eq!(query_page(&conn, "!r:x", 0, "", 10)[0].caption, "hi");
     }
 
     #[test]
@@ -765,15 +770,27 @@ mod tests {
         for i in 0..5 {
             upsert(&conn, "!r:x", &img(&format!("$e{i}"), (i as i64 + 1) * 100));
         }
-        let first = query_page(&conn, "!r:x", 0, 2);
+        let first = query_page(&conn, "!r:x", 0, "", 2);
         assert_eq!(first.len(), 2);
         assert_eq!(first[0].ts_ms, 500);
         let cursor = first.last().unwrap().ts_ms; // 400
-        let second = query_page(&conn, "!r:x", cursor, 2);
+        let second = query_page(&conn, "!r:x", cursor, &first.last().unwrap().event_id, 2);
         assert_eq!(
             second.iter().map(|r| r.ts_ms).collect::<Vec<_>>(),
             [300, 200]
         );
+    }
+
+    #[test]
+    fn paging_does_not_skip_rows_sharing_a_timestamp() {
+        let conn = db();
+        for id in ["$a", "$b", "$c"] {
+            upsert(&conn, "!r:x", &img(id, 100));
+        }
+        let first = query_page(&conn, "!r:x", 0, "", 2);
+        let last = first.last().unwrap();
+        let second = query_page(&conn, "!r:x", last.ts_ms, &last.event_id, 2);
+        assert_eq!(second.len(), 1);
     }
 
     #[test]

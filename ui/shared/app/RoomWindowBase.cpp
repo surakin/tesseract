@@ -221,6 +221,22 @@ void RoomWindowBase::save_popout_geometry_(int x, int y, int w, int h, int dpi)
     }
 }
 
+void RoomWindowBase::save_popout_maximized_()
+{
+    for (auto& e : Settings::instance().popout_windows)
+    {
+        if (e.room_id == room_id_ && (e.user_id.empty() || e.user_id == owner_user_id_) &&
+            !e.geometry.maximized)
+        {
+            e.geometry.maximized = true;
+            if (shell_)
+            {
+                shell_->save_settings_debounced_();
+            }
+        }
+    }
+}
+
 void RoomWindowBase::remove_popout_from_settings_()
 {
     auto& pops = Settings::instance().popout_windows;

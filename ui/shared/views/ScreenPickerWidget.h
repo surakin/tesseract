@@ -36,6 +36,8 @@ public:
     void paint_before_children(tk::PaintCtx&) override;
     bool on_pointer_down(tk::Point local) override;
     void on_pointer_drag(tk::Point local) override;
+    bool on_pointer_move(tk::Point local) override;
+    void on_pointer_leave() override;
     void on_pointer_up(tk::Point local, bool inside_self) override;
     bool on_wheel(tk::Point local, float dx, float dy, bool is_touchpad = false) override;
 
@@ -60,6 +62,12 @@ public:
         return visible();
     }
 
+protected:
+    tk::Rect viewport() const override
+    {
+        return grid_rect_;
+    }
+
 private:
     struct TileThumb
     {
@@ -67,6 +75,8 @@ private:
         std::uint32_t w = 0, h = 0;
         std::unique_ptr<tk::Image> image; // lazily built in paint()
     };
+
+    int tile_at_(tk::Point local) const;
 
     float content_height() const override
     {

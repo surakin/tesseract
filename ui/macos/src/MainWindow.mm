@@ -44,6 +44,7 @@
 #include <tesseract/image_meta.h>
 #include "app/jxl_decode.h"
 #include "tk/image_sniff.h"
+#include "tk/text_util.h"
 #include "tk/theme.h"
 #include "util.h"
 #include "views/BrandView.h"
@@ -361,55 +362,64 @@ void MainWindow::decode_video_first_frame_(std::vector<std::uint8_t> bytes,
         done({});
         return;
     }
-    // Runs the AVAssetImageGenerator decode + JPEG-encode against `bytes` and
-    // invokes `done(jpeg)` (empty jpeg on any failure, including a truncated
-    // prefix AVFoundation can't parse).
-    // Called on the UI thread — do the AVFoundation work directly.
-    NSString* tmpDir = NSTemporaryDirectory();
-    NSString* tmpPath = [tmpDir
-        stringByAppendingPathComponent:[NSString stringWithFormat:@"vtmp_%@.mp4",
-                                                                  [[NSUUID UUID] UUIDString]]];
-    NSData* data = [NSData dataWithBytes:bytes.data() length:bytes.size()];
-    [data writeToFile:tmpPath atomically:YES];
-    NSURL* url = [NSURL fileURLWithPath:tmpPath];
-    AVURLAsset* asset = [AVURLAsset URLAssetWithURL:url options:nil];
-    AVAssetImageGenerator* gen = [[AVAssetImageGenerator alloc] initWithAsset:asset];
-    gen.appliesPreferredTrackTransform = YES;
-    CMTime t = CMTimeMake(0, 1);
-    NSError* err = nil;
+    // Off the UI thread: a file without its index up front is written and
+    // decoded whole. `done` may be called from any thread.
+    run_async_(
+        [bytes = std::move(bytes), done = std::move(done)]() mutable
+        {
+            @autoreleasepool
+            {
+                // Runs the AVAssetImageGenerator decode + JPEG-encode against `bytes` and
+                // invokes `done(jpeg)` (empty jpeg on any failure, including a truncated
+                // prefix AVFoundation can't parse).
+                NSString* tmpDir = NSTemporaryDirectory();
+                NSString* tmpPath = [tmpDir
+                    stringByAppendingPathComponent:[NSString stringWithFormat:@"vtmp_%@.mp4",
+                                                                              [[NSUUID UUID]
+                                                                                  UUIDString]]];
+                NSData* data = [NSData dataWithBytes:bytes.data() length:bytes.size()];
+                [data writeToFile:tmpPath atomically:YES];
+                NSURL* url = [NSURL fileURLWithPath:tmpPath];
+                AVURLAsset* asset = [AVURLAsset URLAssetWithURL:url options:nil];
+                AVAssetImageGenerator* gen = [[AVAssetImageGenerator alloc] initWithAsset:asset];
+                gen.appliesPreferredTrackTransform = YES;
+                CMTime t = CMTimeMake(0, 1);
+                NSError* err = nil;
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
-    CGImageRef frame = [gen copyCGImageAtTime:t actualTime:nil error:&err];
+                CGImageRef frame = [gen copyCGImageAtTime:t actualTime:nil error:&err];
 #pragma clang diagnostic pop
-    [[NSFileManager defaultManager] removeItemAtPath:tmpPath error:nil];
-    if (!frame)
-    {
-        done({});
-        return;
-    }
-    // CGImage → JPEG bytes (same ImageIO recipe as host_macos.mm's
-    // encode_for_send).
-    CFMutableDataRef out_data = CFDataCreateMutable(nullptr, 0);
-    CGImageDestinationRef dst = CGImageDestinationCreateWithData(
-        out_data, (__bridge CFStringRef)UTTypeJPEG.identifier, 1, nullptr);
-    std::vector<std::uint8_t> jpeg;
-    if (dst)
-    {
-        NSDictionary* opts = @{
-            (NSString*)kCGImageDestinationLossyCompressionQuality : @0.85,
-        };
-        CGImageDestinationAddImage(dst, frame, (__bridge CFDictionaryRef)opts);
-        if (CGImageDestinationFinalize(dst))
-        {
-            const std::uint8_t* p = CFDataGetBytePtr(out_data);
-            CFIndex len = CFDataGetLength(out_data);
-            jpeg.assign(p, p + len);
-        }
-        CFRelease(dst);
-    }
-    CFRelease(out_data);
-    CGImageRelease(frame);
-    done(std::move(jpeg));
+                [[NSFileManager defaultManager] removeItemAtPath:tmpPath error:nil];
+                if (!frame)
+                {
+                    done({});
+                    return;
+                }
+                // CGImage → JPEG bytes (same ImageIO recipe as host_macos.mm's
+                // encode_for_send).
+                CFMutableDataRef out_data = CFDataCreateMutable(nullptr, 0);
+                CGImageDestinationRef dst = CGImageDestinationCreateWithData(
+                    out_data, (__bridge CFStringRef)UTTypeJPEG.identifier, 1, nullptr);
+                std::vector<std::uint8_t> jpeg;
+                if (dst)
+                {
+                    NSDictionary* opts = @{
+                        (NSString*)kCGImageDestinationLossyCompressionQuality : @0.85,
+                    };
+                    CGImageDestinationAddImage(dst, frame, (__bridge CFDictionaryRef)opts);
+                    if (CGImageDestinationFinalize(dst))
+                    {
+                        const std::uint8_t* p = CFDataGetBytePtr(out_data);
+                        CFIndex len = CFDataGetLength(out_data);
+                        jpeg.assign(p, p + len);
+                    }
+                    CFRelease(dst);
+                }
+                CFRelease(out_data);
+                CGImageRelease(frame);
+                done(std::move(jpeg));
+            }
+        });
 }
 
 void MainWindow::probe_drop_video_(std::uint32_t pending_gen, std::vector<std::uint8_t> bytes,
@@ -427,6 +437,10 @@ void MainWindow::probe_drop_video_(std::uint32_t pending_gen, std::vector<std::u
                                                    stringWithFormat:@"tesseract_drop_%@",
                                                                     [[NSUUID UUID] UUIDString]]];
             NSData* nsdata = [NSData dataWithBytes:bytes.data() length:bytes.size()];
+            tmpPath = [tmpPath
+                stringByAppendingString:@(tesseract::shell_helpers::media_file_extension(bytes,
+                                                                                         ".mp4")
+                                              .c_str())];
             [nsdata writeToFile:tmpPath atomically:NO];
             NSURL* url = [NSURL fileURLWithPath:tmpPath];
 
@@ -504,6 +518,10 @@ void MainWindow::probe_drop_audio_(std::uint32_t pending_gen, std::vector<std::u
                                                    stringWithFormat:@"tesseract_drop_%@",
                                                                     [[NSUUID UUID] UUIDString]]];
             NSData* nsdata = [NSData dataWithBytes:bytes.data() length:bytes.size()];
+            tmpPath = [tmpPath
+                stringByAppendingString:@(tesseract::shell_helpers::media_file_extension(bytes,
+                                                                                         ".m4a")
+                                              .c_str())];
             [nsdata writeToFile:tmpPath atomically:NO];
             NSURL* url = [NSURL fileURLWithPath:tmpPath];
 
@@ -553,9 +571,9 @@ void MainWindow::pick_image_file_(std::function<void(std::vector<uint8_t>, std::
 {
     NSOpenPanel* panel = [NSOpenPanel openPanel];
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= 110000
-    panel.allowedContentTypes = @[ UTTypeImage ];
+    panel.allowedContentTypes = @[ UTTypePNG, UTTypeJPEG, UTTypeGIF, UTTypeWebP ];
 #else
-    panel.allowedFileTypes = @[ @"public.image" ];
+    panel.allowedFileTypes = @[ @"png", @"jpg", @"jpeg", @"gif", @"webp" ];
 #endif
     panel.canChooseFiles = YES;
     panel.allowsMultipleSelection = NO;
@@ -569,6 +587,13 @@ void MainWindow::pick_image_file_(std::function<void(std::vector<uint8_t>, std::
         {
             return;
         }
+        // Same cap as the other shells, checked before the file is read.
+        NSNumber* size = nil;
+        [url getResourceValue:&size forKey:NSURLFileSizeKey error:nil];
+        if (size.unsignedLongLongValue > 64ull * 1024 * 1024)
+        {
+            return;
+        }
         NSData* data = [NSData dataWithContentsOfURL:url];
         if (!data || data.length == 0)
         {
@@ -576,19 +601,12 @@ void MainWindow::pick_image_file_(std::function<void(std::vector<uint8_t>, std::
         }
         std::vector<uint8_t> bytes(static_cast<const uint8_t*>(data.bytes),
                                    static_cast<const uint8_t*>(data.bytes) + data.length);
-        std::string mime = "image/jpeg";
-        NSString* ext = url.pathExtension.lowercaseString;
-        if ([ext isEqualToString:@"png"])
+        // By content, not extension.
+        const std::string mime{tk::sniff_image_mime(bytes)};
+        if (mime != "image/png" && mime != "image/jpeg" && mime != "image/gif" &&
+            mime != "image/webp")
         {
-            mime = "image/png";
-        }
-        else if ([ext isEqualToString:@"gif"])
-        {
-            mime = "image/gif";
-        }
-        else if ([ext isEqualToString:@"webp"])
-        {
-            mime = "image/webp";
+            return;
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             auto callback = std::move(cb);
@@ -682,7 +700,9 @@ bool MainWindow::decode_image_streamed_windowed_(
 
 std::int64_t MainWindow::monotonic_ms_()
 {
-    return static_cast<std::int64_t>([[NSDate date] timeIntervalSince1970] * 1000.0);
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
 }
 
 void MainWindow::start_anim_tick_()
@@ -773,7 +793,7 @@ void MainWindow::deliver_notification_(const std::string& user_id, const tessera
     {
         content.subtitle = [NSString stringWithUTF8String:n.room_name.c_str()] ?: @"";
     }
-    std::string preview = n.body.size() > 120 ? n.body.substr(0, 120) + "\xe2\x80\xa6" : n.body;
+    const std::string preview = tk::utf8_preview(n.body, 120);
     content.body = [NSString stringWithUTF8String:preview.c_str()] ?: @"";
     content.sound = [UNNotificationSound defaultSound];
     content.threadIdentifier = [NSString stringWithUTF8String:n.room_id.c_str()] ?: @"";
@@ -1713,7 +1733,12 @@ void MainWindow::schedule_spotlight_reindex_()
     {
         return;
     }
-    [spotlight_reindex_timer_ invalidate];
+    // A pending timer is left alone: restarting it on every update could put
+    // the reindex off for as long as the account stays busy.
+    if (spotlight_reindex_timer_.valid)
+    {
+        return;
+    }
     std::weak_ptr<bool> alive = weak_flag();
     spotlight_reindex_timer_ =
         [NSTimer scheduledTimerWithTimeInterval:5.0
@@ -2266,6 +2291,12 @@ void MainWindow::install_key_monitor_()
                                              key.shift = shift;
                                              main_app_->dispatch_key_down(key);
                                          };
+                                         // The monitor sees every window's keys, and each
+                                         // main window installs one.
+                                         if (event.window != ctrl_.window)
+                                         {
+                                             return event;
+                                         }
                                          const NSEventModifierFlags flags = event.modifierFlags;
                                          if (event.type == NSEventTypeFlagsChanged)
                                          {
@@ -2424,6 +2455,7 @@ bool MainWindow::window_should_close(NSWindow* sender)
     if (!is_pinned_window_ && account_manager_.window_count() > 1)
     {
         primary_window_closed = true;
+        release_hidden_window_();
         [sender orderOut:nil];
         return false;
     }
@@ -3006,6 +3038,7 @@ void MainWindow::start_platform_services_ui_()
 
 void MainWindow::on_signed_out_ui_(const LogoutResult& result)
 {
+    MacSpotlightSearch::request_wipe();
     reindex_spotlight_now();
     if (!result.has_remaining)
     {

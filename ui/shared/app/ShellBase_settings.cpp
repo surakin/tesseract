@@ -552,8 +552,17 @@ void ShellBase::apply_send_presence_()
     }
     else
     {
-        notify_presence_logout_();
-        presence_tracker_.reset();
+        // Not notify_presence_logout_(): that one blocks, which only sign-out
+        // needs.
+        if (presence_tracker_)
+        {
+            presence_tracker_->on_state_change = nullptr;
+            presence_tracker_.reset();
+            if (client_)
+            {
+                client_->set_presence_async(PresenceState::Offline);
+            }
+        }
     }
 }
 
@@ -610,15 +619,15 @@ void ShellBase::apply_show_deleted_messages_()
 
 void ShellBase::apply_show_membership_events_()
 {
-    if (client_)
+    const bool show = tesseract::Settings::instance().show_room_join_leave_events;
+    for (const auto& sess : account_manager_.accounts())
     {
-        client_->set_show_membership_events(
-            tesseract::Settings::instance().show_room_join_leave_events);
-        if (!current_room_id_.empty())
+        if (sess && sess->client)
         {
-            client_->subscribe_room(current_room_id_);
+            sess->client->set_show_membership_events(show);
         }
     }
+    resubscribe_open_rooms_();
 }
 
 void ShellBase::apply_show_state_events_()
@@ -786,6 +795,16 @@ void ShellBase::handle_setting_changed_(views::SettingKey key)
             login_recheck_pending_ = true;
         }
         break;
+    case K::Notifications:
+        // Every account has its own UnifiedPush connector.
+        for (const auto& sess : account_manager_.accounts())
+        {
+            if (sess->up_connector)
+            {
+                sess->up_connector->set_enabled(s.notifications_enabled);
+            }
+        }
+        break;
     case K::Fonts:
         apply_fonts_();
         break;
@@ -904,13 +923,6 @@ void ShellBase::apply_setting_to_window_(views::SettingKey key)
     case K::Fonts:
         apply_fonts_ui_();
         request_relayout_();
-        break;
-    case K::Notifications:
-        // Each window's active account owns its own UnifiedPush connector.
-        if (settings_controller_)
-        {
-            settings_controller_->set_notifications_enabled(s.notifications_enabled);
-        }
         break;
     case K::MediaPreviews:
     case K::InviteAvatars:
@@ -1390,20 +1402,15 @@ void ShellBase::set_current_scale_(float scale)
     // maybe_notify_visible_range_); a scale change doesn't alter which
     // messages are visible, so without this reset the diff would see no
     // change and never re-request the images just evicted above.
-    if (main_app_ && main_app_->room_view())
+    // The caches are shared, so every window asks again, pop-outs included.
+    for (ShellBase* w : account_manager_.all_windows())
     {
-        if (auto* ml = main_app_->room_view()->message_list())
+        if (w != this)
         {
-            ml->reset_visible_avatar_tracking();
-        }
-        if (auto* tv = main_app_->room_view()->thread_view())
-        {
-            if (auto* tml = tv->message_list())
-            {
-                tml->reset_visible_avatar_tracking();
-            }
+            w->reset_visible_media_tracking_();
         }
     }
+    reset_visible_media_tracking_();
     request_relayout_();
 }
 
@@ -1540,6 +1547,20 @@ void ShellBase::ensure_history_export_controller_()
         {
             if (history_export_controller_)
             {
+                // Only one export runs at a time: say which, rather than offer
+                // an Export button that does nothing.
+                if (history_export_controller_->active())
+                {
+                    const std::string busy = history_export_controller_->active_room_id();
+                    auto* d = main_app_->export_history_dialog();
+                    if (d && busy != room_id)
+                    {
+                        const RoomInfo* ri = room_by_id_(busy);
+                        d->open_busy_elsewhere(busy, (ri && !ri->name.empty()) ? ri->name : busy,
+                                               history_export_controller_->last_progress());
+                        return;
+                    }
+                }
                 history_export_controller_->query_resume(std::move(room_id));
             }
         };
@@ -1595,6 +1616,7 @@ void ShellBase::ensure_history_export_controller_()
         history_export_controller_->on_started =
             [this](std::string room_id, std::string /*out_path*/)
         {
+            history_export_room_ = room_id;
             on_persistent_status_activate_ = [this, room_id]()
             {
                 navigate_to_room_(room_id);
@@ -1622,7 +1644,8 @@ void ShellBase::ensure_history_export_controller_()
         };
         history_export_controller_->on_progress = [this](const tesseract::RoomExportProgress& p)
         {
-            if (auto* d = main_app_ ? main_app_->export_history_dialog() : nullptr)
+            if (auto* d = main_app_ ? main_app_->export_history_dialog() : nullptr;
+                d && d->room_id() == p.room_id) // not another room's dialog
             {
                 d->show_progress(p);
             }
@@ -1634,7 +1657,8 @@ void ShellBase::ensure_history_export_controller_()
             [this](bool ok, bool cancelled, std::string out_path, std::uint64_t events_written,
                    std::string error)
         {
-            if (auto* d = main_app_ ? main_app_->export_history_dialog() : nullptr)
+            if (auto* d = main_app_ ? main_app_->export_history_dialog() : nullptr;
+                d && d->room_id() == history_export_room_)
             {
                 d->show_finished(ok, cancelled, std::move(out_path), events_written,
                                  std::move(error));
@@ -1738,10 +1762,34 @@ void ShellBase::stage_room_settings_avatar_upload_(
 
     target->set_avatar_busy(true);
 
-    pick_image_file_(
-        [this, c, weak_acting = std::weak_ptr<AccountSession>(acting), room_id,
-         target](std::vector<uint8_t> bytes, std::string mime) mutable
+    // The pickers don't call back on cancel, they just drop the callback: clear
+    // the spinner when that happens.
+    auto unanswered = std::shared_ptr<bool>(
+        new bool(true),
+        [this, alive = weak_flag(), weak_target = tk::track(target)](bool* flag)
         {
+            const bool clear = *flag;
+            delete flag;
+            auto view = weak_target.lock();
+            if (clear && view && !alive.expired())
+            {
+                view->set_avatar_busy(false);
+                request_repaint_();
+            }
+        });
+
+    pick_image_file_(
+        [this, unanswered, c, weak_acting = std::weak_ptr<AccountSession>(acting), room_id,
+         weak_target = tk::track(target)](std::vector<uint8_t> bytes, std::string mime) mutable
+        {
+            // A pop-out's view dies with its window, which the picker may outlive.
+            auto held = weak_target.lock();
+            if (!held)
+            {
+                return;
+            }
+            auto* target = held.get();
+            *unanswered = false; // handled below
             if (bytes.empty())
             {
                 // Cancelled — clear the busy indicator. Arrives asynchronously
@@ -1766,7 +1814,7 @@ void ShellBase::stage_room_settings_avatar_upload_(
             // happens only inside apply_room_settings_ at commit time (see
             // RoomSettingsChanges::avatar_upload).
             run_async_(
-                [this, room_id, target, gen, shared_bytes, mime]()
+                [this, room_id, weak_target, gen, shared_bytes, mime]()
                 {
                     DecodedImage decoded = decode_image_(*shared_bytes, 256, 256);
                     std::shared_ptr<tk::Image> preview;
@@ -1779,10 +1827,11 @@ void ShellBase::stage_room_settings_avatar_upload_(
                         preview = std::shared_ptr<tk::Image>(std::move(decoded.frames.front()));
                     }
                     post_to_ui_alive_(
-                        [this, room_id, target, gen, shared_bytes, mime,
+                        [this, room_id, weak_target, gen, shared_bytes, mime,
                          preview = std::move(preview)]() mutable
                         {
-                            if (!target->is_open() || target->room_id() != room_id ||
+                            auto target = weak_target.lock();
+                            if (!target || !target->is_open() || target->room_id() != room_id ||
                                 target->open_generation() != gen)
                             {
                                 return; // dialog closed/switched/reopened meanwhile

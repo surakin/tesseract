@@ -111,6 +111,9 @@ public:
     // Append one newly-arrived live event (e.g. someone just posted an image
     // while the gallery is open). No-op if `row` is not Image/Video.
     void append_live_media(MessageRowData row);
+    // The timeline dropped `event_id`, or changed it (a redaction, an edit).
+    void remove_media(const std::string& event_id);
+    void update_media(const MessageRowData& row);
 
     // Set by the shell once pagination for the open room is confirmed
     // exhausted. Drives the "No media in this room yet" vs "Loading media…"
@@ -204,6 +207,7 @@ private:
     std::string room_id_;
     std::string room_name_;
     tk::CachedTextLayout title_layout_;
+    float title_w_ = 0.0f;
     // The video-cell "▶" badge glyph is identical content on every cell —
     // built once and reused, rather than re-shaped per cell per paint.
     tk::CachedTextLayout video_badge_glyph_;

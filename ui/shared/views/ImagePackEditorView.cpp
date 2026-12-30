@@ -43,6 +43,19 @@ void ImagePackSectionList::set_editing_name(std::optional<std::size_t> pack_idx)
     editing_name_ = pack_idx;
 }
 
+void ImagePackSectionList::scroll_to_tile(std::size_t pack_idx, std::size_t tile_idx)
+{
+    const auto layout = compute_layout_(bounds_.w);
+    if (bounds_.h <= 0.0f || pack_idx >= layout.size() || tile_idx >= layout[pack_idx].tiles.size())
+    {
+        return;
+    }
+    const tk::Rect& r = layout[pack_idx].tiles[tile_idx];
+    scroll_y_ =
+        std::clamp(scroll_y_, r.bottom() - bounds_.h, std::max(r.y, r.bottom() - bounds_.h));
+    clamp_scroll();
+}
+
 void ImagePackSectionList::refresh()
 {
     clamp_scroll();
@@ -689,13 +702,25 @@ ImagePackEditorView::ImagePackEditorView()
             {
                 commit_editing_shortcode();
             });
+        // Leaving the field keeps what was typed (clicking Save is one way
+        // out of it); only Escape drops it.
         shortcode->set_on_focus_changed(
             [this](bool focused)
             {
                 if (!focused)
                 {
-                    cancel_editing_shortcode();
+                    commit_editing_shortcode();
                 }
+            });
+        shortcode->push_popup_nav(
+            [this](tk::NavKey k)
+            {
+                if (k != tk::NavKey::Escape)
+                {
+                    return false;
+                }
+                cancel_editing_shortcode();
+                return true;
             });
         shortcode_field_ = add_child(std::move(shortcode));
 
@@ -836,6 +861,11 @@ void ImagePackEditorView::close()
 void ImagePackEditorView::set_available_packs(std::vector<tesseract::ImagePack> packs)
 {
     if (!open_)
+    {
+        return;
+    }
+    // As UserPackEditor::set_images(): staged changes outlive a pack update.
+    if (dirty_ || committing_)
     {
         return;
     }
@@ -1002,6 +1032,16 @@ void ImagePackEditorView::set_editing_shortcode_text(std::string text)
     packs_[p].images[t].shortcode = std::move(text);
 }
 
+// The hidden paste target only takes focus when it appears, so hand focus back
+// after naming something: the next paste must still arrive.
+void ImagePackEditorView::refocus_paste_catcher_()
+{
+    if (paste_catcher_ && paste_catcher_->visible())
+    {
+        paste_catcher_->set_focused(true);
+    }
+}
+
 void ImagePackEditorView::commit_editing_shortcode()
 {
     if (!editing_)
@@ -1012,6 +1052,7 @@ void ImagePackEditorView::commit_editing_shortcode()
     editing_.reset();
     list_->set_editing(std::nullopt);
     layout_changed_();
+    refocus_paste_catcher_();
 }
 
 void ImagePackEditorView::cancel_editing_shortcode()
@@ -1028,6 +1069,7 @@ void ImagePackEditorView::cancel_editing_shortcode()
     editing_.reset();
     list_->set_editing(std::nullopt);
     layout_changed_();
+    refocus_paste_catcher_();
 }
 
 void ImagePackEditorView::begin_editing_shortcode_(std::size_t pack_idx, std::size_t tile_idx)
@@ -1037,6 +1079,8 @@ void ImagePackEditorView::begin_editing_shortcode_(std::size_t pack_idx, std::si
         return;
     }
     editing_ = {pack_idx, tile_idx};
+    // The name field must not end up off screen.
+    list_->scroll_to_tile(pack_idx, tile_idx);
     editing_shortcode_original_ = packs_[pack_idx].images[tile_idx].shortcode;
     if (shortcode_field_)
     {
@@ -1091,6 +1135,7 @@ void ImagePackEditorView::commit_editing_pack_name()
     editing_pack_name_.reset();
     list_->set_editing_name(std::nullopt);
     layout_changed_();
+    refocus_paste_catcher_();
 }
 
 void ImagePackEditorView::begin_editing_pack_name_(std::size_t pack_idx)

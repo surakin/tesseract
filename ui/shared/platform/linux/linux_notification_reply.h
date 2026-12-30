@@ -42,6 +42,16 @@ inline constexpr std::uint32_t kPortalReplyMinVersion = 2;
 // own reply widget (unlike the legacy kInlineReplyAction's ignored label),
 // so it should be localized via tk::tr() at the call site.
 inline constexpr const char* kPortalImCategory = "im.received";
+
+// The sender, plus the room unless it is a direct chat named after them.
+inline std::string notification_title(const std::string& sender, const std::string& room_name)
+{
+    if (room_name.empty() || room_name == sender)
+    {
+        return sender;
+    }
+    return sender + " (" + room_name + ")";
+}
 inline constexpr const char* kPortalReplyPurpose = "im.reply-with-text";
 // Our own action id for the reply button. Deliberately NOT prefixed with
 // "app." — that prefix means "exported, activate via ActivateAction()",

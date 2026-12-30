@@ -97,6 +97,8 @@ public:
     // Cancel a running grant. Call before the client is torn down or the app
     // quits; the destructor calls it too.
     void shutdown();
+    // What the Cancel button does: stop the flow and ask to be closed.
+    void cancel();
     ~QRGrantView() override;
 
     // NOT the same contract as tk::EnableWeakSelf-backed alive_token()

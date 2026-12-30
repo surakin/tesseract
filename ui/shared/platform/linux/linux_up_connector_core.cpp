@@ -236,6 +236,28 @@ void write_private(const std::filesystem::path& path, const std::string& content
 
 } // namespace
 
+std::string connector_bus_name(std::string_view profile_suffix)
+{
+    std::string name = "im.gnomos.Tesseract";
+    if (!profile_suffix.empty())
+    {
+        // A bus name element takes only letters, digits and '_'.
+        name += '.';
+        for (const char c : profile_suffix)
+        {
+            const bool ok =
+                (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+            name += ok ? c : '_';
+        }
+    }
+    return name;
+}
+
+bool is_distributor_name(std::string_view name)
+{
+    return name.starts_with("org.unifiedpush.Distributor.");
+}
+
 bool PusherCore::begin(tesseract::Client* client, const std::string& user_id)
 {
     if (client_)
@@ -370,13 +392,18 @@ void PusherCore::on_new_endpoint(const std::string& endpoint)
         return;
     }
     gateway_url_ = std::move(*gateway);
+    if (!pushkey_.empty() && pushkey_ != endpoint)
+    {
         unregister_(pushkey_);
+    }
+    pushkey_ = endpoint;
     if (!enabled_)
     {
-        return; // user disabled notifications; keep the endpoint cached
+        // Notifications are off. Keep the endpoint for later, and remove what
+        // an earlier run may have registered under it.
+        unregister_(pushkey_);
+        return;
     }
-    client_->register_pusher(token_, kPusherAppId, kPusherAppName, kPusherDeviceName, gateway_url_,
-                             kPusherLang);
     register_();
 }
 
@@ -395,7 +422,6 @@ void PusherCore::set_enabled(bool enabled)
     {
         if (!gateway_url_.empty())
         {
-            client_->register_pusher(token_, kPusherAppId, kPusherAppName, kPusherDeviceName,
             register_();
         }
     }
@@ -403,18 +429,19 @@ void PusherCore::set_enabled(bool enabled)
     {
         // remove_pusher is idempotent on the homeserver, so calling it when
         // no pusher exists is harmless.
-        client_->remove_pusher(token_, kPusherAppId);
+        if (!pushkey_.empty())
+        {
             unregister_(pushkey_);
+        }
     }
 }
 
 void PusherCore::remove_pusher()
 {
-    if (!client_)
+    if (!client_ || pushkey_.empty())
     {
         return;
     }
-    client_->remove_pusher(token_, kPusherAppId);
     unregister_(pushkey_);
 }
 

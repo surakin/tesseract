@@ -61,7 +61,29 @@ std::string anchor_for(const MentionSeg& m)
         out += "@room\">@room</a>";
         return out;
     }
-    html_escape_to(m.user_id, out);
+    // Characters that would end or change the link; the SDK side decodes them.
+    std::string id;
+    for (const char c : m.user_id)
+    {
+        switch (c)
+        {
+        case '%':
+            id += "%25";
+            break;
+        case '?':
+            id += "%3F";
+            break;
+        case '#':
+            id += "%23";
+            break;
+        case ' ':
+            id += "%20";
+            break;
+        default:
+            id += c;
+        }
+    }
+    html_escape_to(id, out);
     out += "\">";
     html_escape_to(m.display_name, out);
     out += "</a>";

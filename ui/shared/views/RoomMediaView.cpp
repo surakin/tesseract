@@ -618,6 +618,37 @@ void RoomMediaView::append_live_media(MessageRowData row)
     }
 }
 
+void RoomMediaView::remove_media(const std::string& event_id)
+{
+    if (event_id.empty())
+    {
+        return;
+    }
+    const std::string cell_prefix = event_id + "#"; // gallery cells
+    const auto removed =
+        std::erase_if(items_,
+                      [&](const MessageRowData& it)
+                      {
+                          return it.event_id == event_id || it.event_id.starts_with(cell_prefix);
+                      });
+    if (removed && list_)
+    {
+        list_->preserve_top_through(
+            [this]
+            {
+                rebuild_rows_();
+            });
+    }
+}
+
+void RoomMediaView::update_media(const MessageRowData& row)
+{
+    if (!is_media_row(row) && row.kind != MessageRowData::Kind::Gallery)
+    {
+        remove_media(row.event_id);
+    }
+}
+
 bool RoomMediaView::content_fills_viewport() const
 {
     return list_ && list_->content_height() >= list_->bounds().h;
@@ -841,7 +872,9 @@ tk::Size RoomMediaView::measure(tk::LayoutCtx&, tk::Size constraints)
 
 void RoomMediaView::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
 {
-    tk::Widget::arrange(lc, bounds);
+    // Not the base arrange: laying the list out at full height first moves a
+    // bottom-anchored list, and near the top the second pass can't move it back.
+    bounds_ = bounds;
 
     if (close_btn_)
     {
@@ -915,11 +948,17 @@ void RoomMediaView::paint(tk::PaintCtx& ctx)
     cv.fill_rect(header_rect, pal.chrome_bg);
     cv.fill_rect({bounds_.x, bounds_.y + kHeaderH - 1.0f, bounds_.w, 1.0f}, pal.separator);
 
-    if (!title_layout_)
+    const float title_button =
+        show_all_btn_ && show_all_btn_->visible() ? show_all_btn_->bounds().w + kCloseInset : 0.0f;
+    const float title_w =
+        std::max(0.0f, bounds_.w - kPadX * 2.0f - kCloseSz - kCloseInset - title_button);
+    if (!title_layout_ || title_w != title_w_)
     {
+        title_w_ = title_w;
         tk::TextStyle st{};
         st.role = tk::FontRole::Title;
         st.trim = tk::TextTrim::Ellipsis;
+        st.max_width = title_w;
         title_layout_ =
             ctx.factory.build_text(tk::trf(tk::tr("Media \xE2\x80\x94 {0}"), {room_name_}), st);
     }

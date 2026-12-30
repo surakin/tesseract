@@ -6,6 +6,7 @@
 #include "tesseract/version.h"
 
 // cxx-generated header (produced by corrosion_add_cxxbridge)
+#include "crash_prune.h"
 #include "ffi_convert.h"
 
 #include <backward.hpp>
@@ -54,6 +55,9 @@ std::atomic<bool> g_enabled{false};
 std::once_flag g_install_once;
 fs::path g_crash_file_path;
 int g_saved_stderr_fd = -1;
+#if defined(_WIN32)
+bool g_stderr_redirected = false;
+#endif
 std::ofstream g_cerr_crash_file;
 std::streambuf* g_saved_cerr_rdbuf = nullptr;
 
@@ -108,30 +112,10 @@ fs::path compute_crash_file_path()
 
 void prune_old_crash_files()
 {
-    std::error_code ec;
-    std::vector<fs::directory_entry> files;
-    for (const auto& entry : fs::directory_iterator(crash_dir(), ec))
+    for (const auto& path : detail::crash_files_to_prune(crash_dir(), kMaxCrashFiles))
     {
-        if (entry.is_regular_file())
-        {
-            files.push_back(entry);
-        }
-    }
-    if (files.size() <= kMaxCrashFiles)
-    {
-        return;
-    }
-
-    std::sort(files.begin(), files.end(),
-              [](const fs::directory_entry& a, const fs::directory_entry& b)
-              {
-                  return a.last_write_time() < b.last_write_time();
-              });
-    std::size_t to_remove = files.size() - kMaxCrashFiles;
-    for (std::size_t i = 0; i < to_remove; ++i)
-    {
-        std::error_code remove_ec;
-        fs::remove(files[i].path(), remove_ec);
+        std::error_code ec;
+        fs::remove(path, ec);
     }
 }
 
@@ -213,22 +197,28 @@ void write_metadata_header(const fs::path& path)
 void redirect_stderr_to(const fs::path& path)
 {
 #if defined(_WIN32)
-    int fd = _fileno(stderr);
-    g_saved_stderr_fd = _dup(fd);
-    FILE* reopened = nullptr;
-    (void)_wfreopen_s(&reopened, path.wstring().c_str(), L"a", stderr);
+    // freopen closes stderr even when it fails, so try the file first.
+    if (std::ofstream(path, std::ios::app).is_open())
+    {
+        g_saved_stderr_fd = _dup(_fileno(stderr)); // -1: there was none
+        FILE* reopened = nullptr;
+        g_stderr_redirected = _wfreopen_s(&reopened, path.wstring().c_str(), L"a", stderr) == 0;
+    }
 #else
     // Stderr from here on holds room ids, URLs and errors. Create the file
     // owner-only, rather than with the process umask, before redirecting.
+    // Only a file that opened replaces fd 2.
     if (int cfd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0600); cfd >= 0)
     {
         (void)::fchmod(cfd, 0600);
-        ::close(cfd);
+        const int fd = fileno(stderr);
+        if (cfd != fd)
+        {
+            g_saved_stderr_fd = dup(fd);
+            (void)dup2(cfd, fd);
+            ::close(cfd);
+        }
     }
-    int fd = fileno(stderr);
-    g_saved_stderr_fd = dup(fd);
-    FILE* reopened = freopen(path.string().c_str(), "a", stderr);
-    (void)reopened;
 #endif
 
     g_cerr_crash_file.open(path, std::ios::app);
@@ -247,14 +237,26 @@ void restore_stderr()
     }
     g_cerr_crash_file.close();
 
+#if defined(_WIN32)
+    if (!g_stderr_redirected)
+    {
+        return;
+    }
+    g_stderr_redirected = false;
+    if (g_saved_stderr_fd < 0)
+    {
+        // A GUI process starts without a stderr: let go of the file.
+        FILE* reopened = nullptr;
+        (void)_wfreopen_s(&reopened, L"NUL", L"a", stderr);
+        return;
+    }
+    _dup2(g_saved_stderr_fd, _fileno(stderr));
+    _close(g_saved_stderr_fd);
+#else
     if (g_saved_stderr_fd < 0)
     {
         return;
     }
-#if defined(_WIN32)
-    _dup2(g_saved_stderr_fd, _fileno(stderr));
-    _close(g_saved_stderr_fd);
-#else
     dup2(g_saved_stderr_fd, fileno(stderr));
     close(g_saved_stderr_fd);
 #endif

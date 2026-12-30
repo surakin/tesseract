@@ -14,6 +14,7 @@
 #include "tk/canvas.h"
 #include "tk/theme.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -30,6 +31,11 @@ namespace tesseract::shell_helpers
 // strip is off every screen work area; returns it unchanged otherwise.
 Settings::WindowGeometry clamp_to_screens(const Settings::WindowGeometry& saved, int default_w,
                                           int default_h, const std::vector<tk::Rect>& screens);
+
+// A file extension (with the dot) for a video or audio file, from its first
+// bytes; `fallback` when unknown. For APIs that pick a parser by extension.
+std::string media_file_extension(const std::vector<std::uint8_t>& bytes,
+                                 const std::string& fallback);
 
 // (any unread, any highlight) across every account's rooms.
 std::pair<bool, bool>
@@ -63,6 +69,15 @@ std::vector<std::string> alias_server_via(const std::string& alias);
 
 // "A is typing…" / "A and B are typing…" / "A, B and N others are typing…".
 std::string format_typing_text(const std::vector<std::string>& names);
+
+// Whether to send a typing notice now. The server drops one after 4 seconds,
+// so it has to be repeated while the typing goes on.
+inline bool typing_notice_due(bool active, bool typing,
+                              std::chrono::steady_clock::time_point last_sent,
+                              std::chrono::steady_clock::time_point now)
+{
+    return typing != active || (typing && now - last_sent >= std::chrono::seconds(3));
+}
 
 tesseract::Settings::MediaPreviews mode_to_settings(tesseract::MediaPreviewConfig::Mode m);
 tesseract::PresenceState to_client_presence(PresenceTracker::State s);

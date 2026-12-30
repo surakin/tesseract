@@ -114,7 +114,8 @@ private:
     RoomPane* pane_;
     views::RoomView* room_view_;
     Options options_;
-    bool typing_active_ = false;        // typing-notice debounce
+    bool typing_active_ = false; // typing-notice debounce
+    std::chrono::steady_clock::time_point typing_sent_{};
     bool anim_partial_repaint_ = false; // the strip has the shared anim cache
 
     std::unique_ptr<tk::PopupSurfaceHandle> mention_popup_;

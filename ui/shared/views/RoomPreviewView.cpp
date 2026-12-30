@@ -105,7 +105,7 @@ void RoomPreviewView::set_summary(const tesseract::RoomSummary& s)
     reset_layouts_();
     if (join_btn_)
     {
-        join_btn_->set_enabled(s.join_rule != "ban");
+        join_btn_->set_enabled(s.membership != "ban");
         // Cosmetic only — fire_join_() still calls on_join() unconditionally;
         // ShellBase::join_room_command_ is what actually redirects
         // knock-required rooms to a knock request.
@@ -126,7 +126,7 @@ void RoomPreviewView::set_state(State s)
     state_ = s;
     if (join_btn_)
     {
-        join_btn_->set_enabled(s == State::Idle && summary_ && summary_->join_rule != "ban");
+        join_btn_->set_enabled(s == State::Idle && summary_ && summary_->membership != "ban");
     }
 }
 

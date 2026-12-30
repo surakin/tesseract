@@ -33,6 +33,7 @@ GifController::~GifController()
 bool GifController::on_text_changed(const std::string& text)
 {
     auto query = engine_.match(text);
+    matched_ = query.has_value();
     if (!query)
     {
         hide();
@@ -163,17 +164,23 @@ bool GifController::on_nav(tk::NavKey nk)
 
 bool GifController::on_submit()
 {
-    if (!visible_ || !popup_)
+    if (matched_ && hooks_.text && !engine_.match(hooks_.text()))
+    {
+        matched_ = false;
+        hide();
+    }
+    if (!matched_)
     {
         return false;
     }
-    const tesseract::GifResult* sel = popup_->selected();
-    if (!sel)
+    if (visible_ && popup_)
     {
-        return false;
+        if (const tesseract::GifResult* sel = popup_->selected())
+        {
+            accept(*sel);
+        }
     }
-    accept(*sel);
-    return true;
+    return true; // never send the "/gif …" text itself
 }
 
 void GifController::accept(const tesseract::GifResult& gif)
@@ -233,6 +240,9 @@ void GifController::repaint_selection_() const
 
 void GifController::hide()
 {
+    // Visible or not: a search still waiting or in flight is no longer wanted.
+    ++debounce_seq_;
+    request_seq_ = 0;
     if (!visible_)
     {
         return;

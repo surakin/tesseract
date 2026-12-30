@@ -333,6 +333,11 @@ public:
 
     bool begin_stream(std::string_view /*mime*/, std::uint64_t /*total_size_hint*/) override
     {
+#if QT_VERSION < QT_VERSION_CHECK(6, 5, 0)
+        // Qt 6.4's GStreamer backend ends a stream that has no data yet, so
+        // play from a complete buffer instead.
+        return false;
+#endif
         player_.stop();
         player_.setSourceDevice(nullptr);
         if (stream_device_)

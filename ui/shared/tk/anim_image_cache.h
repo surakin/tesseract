@@ -249,6 +249,8 @@ private:
         // append_frame_locked_() checks this flag to REPLACE that
         // placeholder instead of appending after it.
         bool restarting = false;
+        // Held on a frame waiting for the decoder; the time waited is not owed.
+        bool stalled = false;
         // True while playback is frozen (e.g. low-power mode, not
         // hovered): advance() skips this entry entirely — no deadline
         // check, no window trim/restart — so current_frame() keeps

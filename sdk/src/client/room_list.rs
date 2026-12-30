@@ -219,6 +219,26 @@ enum Moderation {
 #[cfg(not(test))]
 const SUMMARY_DEADLINE: std::time::Duration = std::time::Duration::from_secs(20);
 
+/// Report a fire-and-forget room action's outcome.
+#[cfg(not(test))]
+fn deliver_room_action(
+    handler: &Option<std::sync::Arc<parking_lot::Mutex<super::SendHandler>>>,
+    request_id: u64,
+    result: Result<(), String>,
+) {
+    let (ok, message) = match &result {
+        Ok(()) => (true, ""),
+        Err(e) => {
+            tracing::warn!("room action failed: {e}");
+            (false, e.as_str())
+        }
+    };
+    if let Some(h) = handler {
+        h.lock()
+            .on_room_action_complete(request_id, ok, "", message);
+    }
+}
+
 impl ClientFfi {
     /// See the FFI declaration: one joined room's info, ignoring the
     /// tombstone-hiding filter.
@@ -1164,7 +1184,7 @@ impl ClientFfi {
     pub fn accept_invite_async(&self, _request_id: u64, _room_id: &str) {}
 
     #[cfg(not(test))]
-    pub fn decline_invite_async(&self, room_id: &str) {
+    pub fn decline_invite_async(&self, request_id: u64, room_id: &str) {
         let Some(client) = self.client.clone() else {
             return;
         };
@@ -1176,6 +1196,7 @@ impl ClientFfi {
         #[cfg(debug_assertions)]
         let in_flight_urls = Arc::clone(&self.in_flight_urls);
         let handler_for_guard = self.handler.clone();
+        let handler = self.handler.clone();
         self.rt.spawn(async move {
             let _guard = super::InFlightGuard::new(
                 &in_flight,
@@ -1185,17 +1206,18 @@ impl ClientFfi {
                 #[cfg(debug_assertions)]
                 "room_list/decline_invite".to_string(),
             );
-            if let Some(room) = client.get_room(&room_id_parsed) {
-                let _ = room.leave().await;
-            }
+            let result = match client.get_room(&room_id_parsed) {
+                Some(room) => room.leave().await.map_err(|e| e.to_string()),
+            };
+            deliver_room_action(&handler, request_id, result);
         });
     }
 
     #[cfg(test)]
-    pub fn decline_invite_async(&self, _room_id: &str) {}
+    pub fn decline_invite_async(&self, _request_id: u64, _room_id: &str) {}
 
     #[cfg(not(test))]
-    pub fn block_invite_async(&self, room_id: &str, inviter_user_id: &str) {
+    pub fn block_invite_async(&self, request_id: u64, room_id: &str, inviter_user_id: &str) {
         let Some(client) = self.client.clone() else {
             return;
         };
@@ -1210,6 +1232,7 @@ impl ClientFfi {
         #[cfg(debug_assertions)]
         let in_flight_urls = Arc::clone(&self.in_flight_urls);
         let handler_for_guard = self.handler.clone();
+        let handler = self.handler.clone();
         self.rt.spawn(async move {
             let _guard = super::InFlightGuard::new(
                 &in_flight,
@@ -1219,15 +1242,21 @@ impl ClientFfi {
                 #[cfg(debug_assertions)]
                 "room_list/block_invite".to_string(),
             );
-            if let Some(room) = client.get_room(&room_id_parsed) {
-                let _ = room.leave().await;
-            }
-            let _ = client.account().ignore_user(&uid).await;
+            let left = match client.get_room(&room_id_parsed) {
+                Some(room) => room.leave().await.map_err(|e| e.to_string()),
+            };
+            // Ignore the sender even when leaving failed.
+            let ignored = client
+                .account()
+                .ignore_user(&uid)
+                .await
+                .map_err(|e| e.to_string());
+            deliver_room_action(&handler, request_id, left.and(ignored));
         });
     }
 
     #[cfg(test)]
-    pub fn block_invite_async(&self, _room_id: &str, _inviter_user_id: &str) {}
+    pub fn block_invite_async(&self, _request_id: u64, _room_id: &str, _inviter_user_id: &str) {}
 
     // ------------------------------------------------------------------
     // Knock request actions (MSC2403, admin side) — accept/decline mirror
@@ -1299,7 +1328,13 @@ impl ClientFfi {
     /// Spawns as a tokio task; no callback — failures are logged internally,
     /// mirroring `decline_invite_async`.
     #[cfg(not(test))]
-    pub fn decline_knock_request_async(&self, room_id: &str, user_id: &str, reason: &str) {
+    pub fn decline_knock_request_async(
+        &self,
+        request_id: u64,
+        room_id: &str,
+        user_id: &str,
+        reason: &str,
+    ) {
         let Some(client) = self.client.clone() else {
             return;
         };
@@ -1315,6 +1350,7 @@ impl ClientFfi {
         #[cfg(debug_assertions)]
         let in_flight_urls = Arc::clone(&self.in_flight_urls);
         let handler_for_guard = self.handler.clone();
+        let handler = self.handler.clone();
         self.rt.spawn(async move {
             let _guard = super::InFlightGuard::new(
                 &in_flight,
@@ -1324,21 +1360,38 @@ impl ClientFfi {
                 #[cfg(debug_assertions)]
                 "room_list/decline_knock".to_string(),
             );
-            if let Some(room) = client.get_room(&room_id_parsed) {
-                let _ = room.kick_user(&uid, reason_owned.as_deref()).await;
-            }
+            let result = match client.get_room(&room_id_parsed) {
+                Some(room) => room
+                    .kick_user(&uid, reason_owned.as_deref())
+                    .await
+                    .map_err(|e| e.to_string()),
+            };
+            deliver_room_action(&handler, request_id, result);
         });
     }
 
     #[cfg(test)]
-    pub fn decline_knock_request_async(&self, _room_id: &str, _user_id: &str, _reason: &str) {}
+    pub fn decline_knock_request_async(
+        &self,
+        _request_id: u64,
+        _room_id: &str,
+        _user_id: &str,
+        _reason: &str,
+    ) {
+    }
 
     /// Non-blocking decline-and-ban: bans `user_id` from `room_id` with an
     /// optional reason (the same effect as matrix-sdk's
     /// `KnockRequest::decline_and_ban()`). Spawns as a tokio task; no
-    /// callback — failures are logged internally.
+    /// callback — the outcome arrives as `on_room_action_complete`.
     #[cfg(not(test))]
-    pub fn decline_and_ban_knock_request_async(&self, room_id: &str, user_id: &str, reason: &str) {
+    pub fn decline_and_ban_knock_request_async(
+        &self,
+        request_id: u64,
+        room_id: &str,
+        user_id: &str,
+        reason: &str,
+    ) {
         let Some(client) = self.client.clone() else {
             return;
         };
@@ -1354,6 +1407,7 @@ impl ClientFfi {
         #[cfg(debug_assertions)]
         let in_flight_urls = Arc::clone(&self.in_flight_urls);
         let handler_for_guard = self.handler.clone();
+        let handler = self.handler.clone();
         self.rt.spawn(async move {
             let _guard = super::InFlightGuard::new(
                 &in_flight,
@@ -1363,15 +1417,20 @@ impl ClientFfi {
                 #[cfg(debug_assertions)]
                 "room_list/decline_and_ban_knock".to_string(),
             );
-            if let Some(room) = client.get_room(&room_id_parsed) {
-                let _ = room.ban_user(&uid, reason_owned.as_deref()).await;
-            }
+            let result = match client.get_room(&room_id_parsed) {
+                Some(room) => room
+                    .ban_user(&uid, reason_owned.as_deref())
+                    .await
+                    .map_err(|e| e.to_string()),
+            };
+            deliver_room_action(&handler, request_id, result);
         });
     }
 
     #[cfg(test)]
     pub fn decline_and_ban_knock_request_async(
         &self,
+        _request_id: u64,
         _room_id: &str,
         _user_id: &str,
         _reason: &str,
@@ -2045,7 +2104,31 @@ impl ClientFfi {
                 deliver(false, "room not found");
                 return;
             };
-            match room.update_power_levels(vec![(&uid, int)]).await {
+            // Edit the server's copy: the cached one can lag another admin's
+            // change, which writing it back would revert.
+            let content = async {
+                use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
+                use matrix_sdk::ruma::events::room::power_levels::RoomPowerLevelsEventContent;
+                use matrix_sdk::ruma::events::StateEventType;
+                let request = get_state_event_for_key::v3::Request::new(
+                    room_id_parsed.clone(),
+                    StateEventType::RoomPowerLevels,
+                    String::new(),
+                );
+                let response = client.send(request).await.map_err(|e| e.to_string())?;
+                serde_json::from_str::<RoomPowerLevelsEventContent>(response.event_or_content.get())
+                    .map_err(|e| e.to_string())
+            };
+            let mut content = match content.await {
+                Ok(c) => c,
+                Err(e) => return deliver(false, &e),
+            };
+            if int == content.users_default {
+                content.users.remove(&uid);
+            } else {
+                content.users.insert(uid, int);
+            }
+            match room.send_state_event(content).await {
                 Ok(_) => deliver(true, ""),
                 Err(e) => deliver(false, &e.to_string()),
             }
@@ -2808,14 +2891,17 @@ impl ClientFfi {
             "room_list/set_display_name".to_string(),
         );
 
-        let mut content = match self.rt.block_on(room.get_member(user_id)) {
-            Ok(Some(m)) => match m.event().as_sync() {
-                Some(e) => e.as_original().map(|o| o.content.clone()),
-                None => None,
-            }
-            .unwrap_or_else(|| RoomMemberEventContent::new(MembershipState::Join)),
-            _ => RoomMemberEventContent::new(MembershipState::Join),
+        // Our own membership is always stored; asking the server for the
+        // member list could fail, and a blank event would drop the rest.
+        let member = match self.rt.block_on(room.get_member_no_sync(user_id)) {
+            Ok(Some(m)) => m,
+            Err(e) => return err(e.to_string()),
         };
+        let mut content = match member.event().as_sync() {
+            Some(e) => e.as_original().map(|o| o.content.clone()),
+            None => None,
+        }
+        .unwrap_or_else(|| RoomMemberEventContent::new(MembershipState::Join));
 
         content.displayname = if name.is_empty() {
             None
@@ -2895,14 +2981,17 @@ impl ClientFfi {
         #[cfg(not(debug_assertions))]
         let _ = label;
 
-        let mut content = match self.rt.block_on(room.get_member(user_id)) {
-            Ok(Some(m)) => match m.event().as_sync() {
-                Some(e) => e.as_original().map(|o| o.content.clone()),
-                None => None,
-            }
-            .unwrap_or_else(|| RoomMemberEventContent::new(MembershipState::Join)),
-            _ => RoomMemberEventContent::new(MembershipState::Join),
+        // Our own membership is always stored; asking the server for the
+        // member list could fail, and a blank event would drop the rest.
+        let member = match self.rt.block_on(room.get_member_no_sync(user_id)) {
+            Ok(Some(m)) => m,
+            Err(e) => return err(e.to_string()),
         };
+        let mut content = match member.event().as_sync() {
+            Some(e) => e.as_original().map(|o| o.content.clone()),
+            None => None,
+        }
+        .unwrap_or_else(|| RoomMemberEventContent::new(MembershipState::Join));
 
         content.avatar_url = avatar;
 

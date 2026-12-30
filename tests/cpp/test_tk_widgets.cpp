@@ -1365,6 +1365,59 @@ TEST_CASE("font_role_pt scales relative to body base", "[font_role]")
     CHECK(tk::font_role_pt(tk::FontRole::InlineEmoji, 3) == 6); // clamped
 }
 
+TEST_CASE("MainAppWidget: a modal dialog blocks window shortcuts", "[tk][widget][key]")
+{
+    auto app_owner = tk::create_root_widget<MainAppWidget>(nullptr);
+    MainAppWidget& app = *app_owner;
+    int fired = 0;
+    app.on_quick_switch_shortcut = app.on_message_search_shortcut = app.on_find_in_room_shortcut =
+        app.on_history_back_shortcut = [&]
+    {
+        ++fired;
+    };
+    app.confirm_dialog()->open({.title = "Sure?"}, [] {});
+
+    KeyEvent quick{};
+    quick.key = Key::Character;
+    quick.text = "k";
+    quick.ctrl = true;
+    app.dispatch_key_down(quick);
+    KeyEvent find = quick;
+    find.text = "f";
+    app.dispatch_key_down(find);
+    for (const auto& c :
+         tesseract::views::shortcut(tesseract::views::ShortcutId::HistoryBack).chords)
+    {
+        app.dispatch_key_down(tk::to_key_event(c));
+    }
+    CHECK(fired == 0);
+}
+
+TEST_CASE("MainAppWidget: Escape cancels the screen-share picker", "[tk][widget][key]")
+{
+    auto app_owner = tk::create_root_widget<MainAppWidget>(nullptr);
+    MainAppWidget& app = *app_owner;
+    int cancelled = 0;
+    app.mount_screen_picker(
+        {{"screen-0", "Display", false}}, [](std::string) {},
+        [&]
+        {
+            ++cancelled;
+            app.unmount_screen_picker();
+        });
+    CHECK(app.dispatch_key_down({Key::Escape}));
+    CHECK(cancelled == 1);
+    CHECK_FALSE(app.screen_picker_open());
+}
+
+TEST_CASE("open modal cards keep the wheel to themselves", "[tk][widget]")
+{
+    auto app_owner = tk::create_root_widget<MainAppWidget>(nullptr);
+    MainAppWidget& app = *app_owner;
+    app.confirm_dialog()->open({.title = "Sure?"}, [] {});
+    CHECK(app.confirm_dialog()->on_wheel({1, 1}, 0, 40, false));
+}
+
 TEST_CASE("SwitchButton keeps a long label trimmed after it changes", "[tk][widget][switch]")
 {
     TkWidgetsStage st;

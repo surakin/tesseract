@@ -178,3 +178,12 @@ TEST_CASE("is_known_map_url refuses a Google path that leaves /maps", "[map_tile
     CHECK_FALSE(is_known_map_url("https://maps.google.com/maps\\..\\url"));
     CHECK_FALSE(is_known_map_url("https://google.com/mapsearch"));
 }
+
+TEST_CASE("a small drag still moves the map at the deepest zoom", "[map_tiles]")
+{
+    using namespace tesseract::views;
+    const auto px = lat_lon_to_world_px(51.5, 30.0, 19);
+    const auto [lat, lon] = world_px_to_lat_lon(px.x + 1.0, px.y, 19);
+    const auto moved = lat_lon_to_world_px(lat, lon, 19);
+    CHECK(std::abs(moved.x - px.x - 1.0) < 0.01);
+}

@@ -2738,13 +2738,18 @@ pub mod ffi {
         /// the result via `on_room_action_complete(request_id, ok, room_id, message)`.
         fn accept_invite_async(self: &ClientFfi, request_id: u64, room_id: &str);
 
-        /// Non-blocking decline. Spawns `room.leave()` as a tokio task;
-        /// no callback — failures are logged internally.
-        fn decline_invite_async(self: &ClientFfi, room_id: &str);
+        /// Non-blocking decline. Spawns `room.leave()` as a tokio task; the
+        /// outcome arrives as `on_room_action_complete`.
+        fn decline_invite_async(self: &ClientFfi, request_id: u64, room_id: &str);
 
         /// Non-blocking block-invite. Spawns leave + ignore_user as a tokio
-        /// task; no callback — failures are logged internally.
-        fn block_invite_async(self: &ClientFfi, room_id: &str, inviter_user_id: &str);
+        /// task; the outcome arrives as `on_room_action_complete`.
+        fn block_invite_async(
+            self: &ClientFfi,
+            request_id: u64,
+            room_id: &str,
+            inviter_user_id: &str,
+        );
 
         // ----- Room knocking (MSC2403) -----
 
@@ -2795,10 +2800,10 @@ pub mod ffi {
 
         /// Non-blocking decline: kicks `user_id` from `room_id` with an
         /// optional reason (the same effect as `KnockRequest::decline()`).
-        /// Spawns as a tokio task; no callback — failures are logged
-        /// internally, mirroring `decline_invite_async`.
+        /// The outcome arrives as `on_room_action_complete`.
         fn decline_knock_request_async(
             self: &ClientFfi,
+            request_id: u64,
             room_id: &str,
             user_id: &str,
             reason: &str,
@@ -2806,10 +2811,11 @@ pub mod ffi {
 
         /// Non-blocking decline-and-ban: bans `user_id` from `room_id` with
         /// an optional reason (the same effect as
-        /// `KnockRequest::decline_and_ban()`). Spawns as a tokio task; no
-        /// callback — failures are logged internally.
+        /// `KnockRequest::decline_and_ban()`). The outcome arrives as
+        /// `on_room_action_complete`.
         fn decline_and_ban_knock_request_async(
             self: &ClientFfi,
+            request_id: u64,
             room_id: &str,
             user_id: &str,
             reason: &str,
@@ -4024,13 +4030,14 @@ pub mod ffi {
         /// from the local SDK event-cache store on the first call for a room
         /// (no network); later calls are a plain indexed SQLite read.
         /// `before_ts_ms == 0` requests the newest page; otherwise the page
-        /// strictly older than that timestamp (pass the previous page's oldest
-        /// `ts_ms`). Non-blocking; runs on a worker thread.
+        /// what comes after the previous page's last row (pass its `ts_ms` and
+        /// `event_id`). Non-blocking; runs on a worker thread.
         fn load_room_media_page_async(
             self: &ClientFfi,
             request_id: u64,
             room_id: &str,
             before_ts_ms: u64,
+            before_event_id: &str,
             limit: u32,
         );
 

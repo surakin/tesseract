@@ -12,9 +12,15 @@
 #include <string>
 #include <utility>
 
+@interface AppDelegate ()
+- (void)_raiseMainWindow;
+@end
+
 @implementation AppDelegate
 {
     MainWindowController* _windowController;
+    // matrix: links received before _windowController existed.
+    NSMutableArray<NSString*>* _pendingLinks;
     // Parsed command line, handed over by main() (see ui/shared/app/Launch.h).
     tesseract::LaunchPlan _launchPlan;
     // Best-effort "was I launched by the login-item mechanism" signal —
@@ -67,12 +73,33 @@ static NSString* const kActivateUriKey = @"uri";
 static NSString* const kActivateActionKey = @"action";
 static NSString* const kActivateRoomKey = @"room_id";
 
+// A link that launches the app arrives before there is a window: keep it.
+- (void)_openLink:(NSString*)link
+{
+    if (_windowController)
+    {
+        [_windowController openMatrixLink:link];
+        return;
+    }
+    if (!_pendingLinks)
+    {
+        _pendingLinks = [NSMutableArray array];
+    }
+    [_pendingLinks addObject:link];
+}
+
 - (void)handleActivateRequest:(NSNotification*)note
 {
-    // Same recipe as a Dock-icon reopen with no visible windows.
-    [self applicationShouldHandleReopen:NSApp hasVisibleWindows:NO];
+    [self _raiseMainWindow];
 
-    NSDictionary* info = note.userInfo;
+    // The request travels as the object string: a sandboxed sender may not
+    // attach a userInfo dictionary.
+    NSData* payload = [note.object isKindOfClass:NSString.class]
+                          ? [(NSString*)note.object dataUsingEncoding:NSUTF8StringEncoding]
+                          : nil;
+    id parsed =
+        payload ? [NSJSONSerialization JSONObjectWithData:payload options:0 error:nil] : nil;
+    NSDictionary* info = [parsed isKindOfClass:NSDictionary.class] ? parsed : nil;
     NSString* uri =
         [info[kActivateUriKey] isKindOfClass:NSString.class] ? info[kActivateUriKey] : nil;
     NSString* action =
@@ -81,7 +108,7 @@ static NSString* const kActivateRoomKey = @"room_id";
         [info[kActivateRoomKey] isKindOfClass:NSString.class] ? info[kActivateRoomKey] : nil;
     if (uri.length > 0)
     {
-        [_windowController openMatrixLink:uri];
+        [self _openLink:uri];
     }
     if (action.length > 0)
     {
@@ -153,10 +180,12 @@ static NSString* const kActivateRoomKey = @"room_id";
             {
                 info[kActivateRoomKey] = [NSString stringWithUTF8String:a.room_id->c_str()];
             }
+            NSData* json = [NSJSONSerialization dataWithJSONObject:info options:0 error:nil];
             [NSDistributedNotificationCenter.defaultCenter
                 postNotificationName:activateRequestNotificationName()
-                              object:nil
-                            userInfo:info
+                              object:[[NSString alloc] initWithData:json
+                                                           encoding:NSUTF8StringEncoding]
+                            userInfo:nil
                   deliverImmediately:YES];
         }
         [NSApp terminate:nil];
@@ -203,6 +232,11 @@ static NSString* const kActivateRoomKey = @"room_id";
         }
 #endif
         [_windowController beginLogin];
+        for (NSString* link in _pendingLinks)
+        {
+            [_windowController openMatrixLink:link];
+        }
+        _pendingLinks = nil;
         // Command-line launch intents, same as a forwarded request. Both are
         // held by the shell until there is something to act on.
         if (launch.matrix_uri)
@@ -299,6 +333,9 @@ static void TkApplyShortcut(NSMenuItem* item, tesseract::views::ShortcutId id)
                                         action:@selector(addRoomMenuAction:)
                                  keyEquivalent:@""],
                     tesseract::views::ShortcutId::AddRoom);
+    [fileMenu addItemWithTitle:TkTr("Close Window")
+                        action:@selector(performClose:)
+                 keyEquivalent:@"w"];
     fileItem.submenu = fileMenu;
     [mainMenu addItem:fileItem];
 
@@ -397,7 +434,7 @@ static void TkApplyShortcut(NSMenuItem* item, tesseract::views::ShortcutId id)
 {
     for (NSURL* url in urls)
     {
-        [_windowController openMatrixLink:[url absoluteString]];
+        [self _openLink:[url absoluteString]];
     }
 }
 
@@ -439,10 +476,19 @@ static void TkApplyShortcut(NSMenuItem* item, tesseract::views::ShortcutId id)
 - (BOOL)applicationShouldHandleReopen:(NSApplication*)sender
                     hasVisibleWindows:(BOOL)hasVisibleWindows
 {
+    [self _raiseMainWindow];
+    // A Dock click that only brings the app forward keeps the room being read.
+    if (!hasVisibleWindows)
+    {
+        [_windowController navigateToUnread];
+    }
+    return YES;
+}
+
+- (void)_raiseMainWindow
+{
     [_windowController.window makeKeyAndOrderFront:nil];
     [NSApp activateIgnoringOtherApps:YES];
-    [_windowController navigateToUnread];
-    return YES;
 }
 
 // First-responder pass-through: when no other responder handles

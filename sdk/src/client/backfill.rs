@@ -1091,17 +1091,12 @@ pub(super) async fn room_is_bridged(
     }
     let cached = {
         let guard = db.lock();
-        guard.as_ref().and_then(|conn| {
-            conn.query_row(
-                "SELECT is_bridged FROM bridge_status WHERE room_id = ?1",
-                rusqlite::params![room.room_id().as_str()],
-                |row| row.get::<_, i32>(0),
-            )
-            .ok()
-        })
+        guard
+            .as_ref()
+            .and_then(|conn| cached_bridge(conn, room.room_id().as_str(), unix_now_secs()))
     };
-    if let Some(bridged) = cached {
-        return bridged != 0;
+    if let Some((bridged, true)) = cached {
+        return bridged;
     }
     let room_id = room.room_id().to_owned();
     match fetch_bridge_status(client, &room_id).await {
@@ -1109,35 +1104,51 @@ pub(super) async fn room_is_bridged(
             store_bridge_status(db, &room_id, &status);
             status.bridged
         }
-        None => false,
+        // Better an old answer than none.
+        None => cached.is_some_and(|(bridged, _)| bridged),
     }
 }
 
-/// The subset of `ids` with no usable `bridge_status` row. A recorded answer
-/// is kept: only a successful lookup writes a row, so there is no stale "not
-/// bridged" from a failed fetch to expire.
+/// How long a recorded bridge answer is trusted: a bridge can be added to, or
+/// removed from, a room at any time and local state does not say so.
+const BRIDGE_STATUS_TTL_SECS: i64 = 24 * 3600;
+
+/// The `bridge_status` row of a room as (bridged, still fresh).
+fn cached_bridge(conn: &rusqlite::Connection, room_id: &str, now: i64) -> Option<(bool, bool)> {
+    conn.query_row(
+        "SELECT is_bridged, cap_threads IS NOT NULL, checked_at \
+         FROM bridge_status WHERE room_id = ?1",
+        rusqlite::params![room_id],
+        |row| {
+            let bridged = row.get::<_, i32>(0)? != 0;
+            // A bridged row from before `cap_threads` existed is re-fetched.
+            let complete = !bridged || row.get::<_, bool>(1)?;
+            let checked = row.get::<_, Option<i64>>(2)?.unwrap_or(0);
+            Ok((
+                bridged,
+                complete && now.saturating_sub(checked) < BRIDGE_STATUS_TTL_SECS,
+            ))
+        },
+    )
+    .ok()
+}
+
+/// The subset of `ids` with no fresh `bridge_status` row.
 #[cfg(not(test))]
 fn uncached_bridge_rooms(
     app_cache_db: &parking_lot::Mutex<Option<rusqlite::Connection>>,
     ids: Vec<matrix_sdk::ruma::OwnedRoomId>,
 ) -> Vec<matrix_sdk::ruma::OwnedRoomId> {
     let guard = app_cache_db.lock();
+    let now = unix_now_secs();
     ids.into_iter()
         .filter(|id| {
-            guard
-                .as_ref()
-                .and_then(|conn| {
-                    conn.query_row(
-                        // A bridged row cached before `cap_threads` existed has
-                        // NULL there; treat it as uncached so it's re-fetched once.
-                        "SELECT 1 FROM bridge_status WHERE room_id = ?1 \
-                         AND (is_bridged = 0 OR cap_threads IS NOT NULL)",
-                        rusqlite::params![id.as_str()],
-                        |_| Ok(()),
-                    )
-                    .ok()
-                })
-                .is_none()
+            !matches!(
+                guard
+                    .as_ref()
+                    .and_then(|conn| cached_bridge(conn, id.as_str(), now)),
+                Some((_, true))
+            )
         })
         .collect()
 }
@@ -1917,15 +1928,20 @@ pub(super) async fn backfill_room_silent(
     // Scope the items borrow so it ends before the get_member_no_sync await.
     // Also capture the most-recent event's timestamp (any event type) so it
     // can be stored in last_activity_ts even for rooms with no previewable event.
-    let (preview_data, latest_ts) = {
+    let (preview_data, (latest_ts, activity_ts)) = {
         let items = timeline.items().await;
         let mut found: Option<(LatestPreview, Option<String>, matrix_sdk::ruma::OwnedUserId)> =
             None;
         let mut first_ts: u64 = 0;
+        // Only a message makes a room active; see ACTIVITY_EVENT_TYPES.
+        let mut activity_ts: u64 = 0;
         for item in items.iter().rev() {
             if let TimelineItemKind::Event(ev) = item.kind() {
                 if first_ts == 0 {
                     first_ts = u64::from(ev.timestamp().0);
+                }
+                if activity_ts == 0 && is_activity_content(ev.content()) {
+                    activity_ts = u64::from(ev.timestamp().0);
                 }
                 if found.is_none() {
                     let mut preview = preview_from_timeline_content(ev.content());
@@ -1953,12 +1969,12 @@ pub(super) async fn backfill_room_silent(
                         found = Some((preview, profile_name, sender_id));
                     }
                 }
-                if first_ts != 0 && found.is_some() {
+                if activity_ts != 0 && found.is_some() {
                     break;
                 }
             }
         }
-        (found, first_ts)
+        (found, (first_ts, activity_ts))
     };
 
     if latest_ts == 0 {
@@ -1987,8 +2003,19 @@ pub(super) async fn backfill_room_silent(
         sticker_url: preview.sticker_url,
         thumbnail_url: preview.thumbnail_url,
         sender_name,
-        timestamp_ms: latest_ts,
+        timestamp_ms: activity_ts,
     }))
+}
+
+/// The timeline side of [`ACTIVITY_EVENT_TYPES`].
+#[cfg(not(test))]
+fn is_activity_content(content: &TimelineItemContent) -> bool {
+    matches!(
+        content,
+        TimelineItemContent::MsgLike(_)
+            | TimelineItemContent::CallInvite
+            | TimelineItemContent::RtcNotification { .. }
+    )
 }
 
 #[cfg(test)]
@@ -2676,5 +2703,29 @@ mod db_mode_tests {
                 .mode();
             assert_eq!(mode & 0o777, 0o600, "{name}");
         }
+    }
+
+    use super::cached_bridge;
+
+    #[test]
+    fn a_bridge_answer_goes_stale() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE bridge_status (room_id TEXT PRIMARY KEY, is_bridged INTEGER, \
+             cap_threads INTEGER, checked_at INTEGER);\
+             INSERT INTO bridge_status VALUES ('!a:h', 1, 0, 1000000);\
+             INSERT INTO bridge_status VALUES ('!old:h', 0, NULL, NULL);",
+        )
+        .unwrap();
+        assert_eq!(cached_bridge(&conn, "!a:h", 1000010), Some((true, true)));
+        assert_eq!(
+            cached_bridge(&conn, "!a:h", 1000000 + 25 * 3600),
+            Some((true, false))
+        );
+        assert_eq!(
+            cached_bridge(&conn, "!old:h", 1000000),
+            Some((false, false))
+        );
+        assert_eq!(cached_bridge(&conn, "!none:h", 1000000), None);
     }
 }

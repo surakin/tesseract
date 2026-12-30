@@ -95,6 +95,7 @@ struct ProfileShell : tesseract::test::TestShellBase
     using ShellBase::find_existing_dm_;
     using ShellBase::handle_account_prefs_updated_ui_;
     using ShellBase::handle_extended_profile_ready_ui_;
+    using ShellBase::own_profile_requests_;
     using ShellBase::handle_own_profile_changed_ui_;
     using ShellBase::handle_presence_changed_ui_;
     using ShellBase::handle_profile_field_change_;
@@ -333,6 +334,10 @@ TEST_CASE("own extended profile is replaced only by a valid fetch", "[shell][pro
 {
     ProfileShell s;
     s.own_extended_profile_.pronouns = {{"en", "she/her", "feminine"}};
+    // A reply nobody is waiting for is not yours.
+    s.handle_extended_profile_ready_ui_(99, R"({"exists":true,"tz":"Somewhere/Else"})");
+    CHECK(s.own_extended_profile_.tz.empty());
+    s.own_profile_requests_ = {1, 2};
     s.handle_extended_profile_ready_ui_(1,
                                         R"({"exists":false})"); // stale-keeping: pronouns non-empty
     CHECK(s.own_extended_profile_.pronouns.size() == 1);
@@ -540,4 +545,14 @@ TEST_CASE("the user context menu lists the canonical items in order", "[shell][p
         found_name |= it.label.find("Me Myself") != std::string::npos;
     }
     CHECK(found_name);
+}
+
+TEST_CASE("a failed profile fetch keeps the bio and status of a user with no pronouns",
+          "[shell][profile][fields]")
+{
+    ProfileShell s;
+    s.own_extended_profile_.biography = "hi";
+    s.own_profile_requests_ = {1};
+    s.handle_extended_profile_ready_ui_(1, R"({"exists":false})");
+    CHECK(s.own_extended_profile_.biography == "hi");
 }

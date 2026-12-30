@@ -111,6 +111,7 @@ add_executable(tesseract_tests
     cpp/test_launch_proxy.cpp
     cpp/test_launchable_url.cpp
     cpp/test_single_instance.cpp
+    cpp/test_xml_text.cpp
     cpp/test_timezone.cpp
     cpp/test_pending_send.cpp
     cpp/test_compose_bar_media.cpp
@@ -125,6 +126,7 @@ add_executable(tesseract_tests
     cpp/test_map_tiles.cpp
     cpp/test_location_events.cpp
     cpp/test_poll.cpp
+    cpp/test_pointer_composite.cpp
     cpp/test_markdown.cpp
     cpp/test_mentions.cpp
     cpp/test_picker_image_cache.cpp
@@ -222,6 +224,8 @@ add_executable(tesseract_tests
     cpp/test_composer_popups.cpp
     cpp/test_maintenance.cpp
     cpp/test_shell_helpers.cpp
+    cpp/test_crash_prune.cpp
+    cpp/test_startup_odds.cpp
     cpp/test_call_session.cpp
     cpp/test_client_sessionless.cpp
     cpp/test_client_discovery.cpp

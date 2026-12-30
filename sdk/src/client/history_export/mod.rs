@@ -615,6 +615,8 @@ const MAX_THREAD_ROUNDS: usize = 10_000;
 /// Every root of the room's threads, from the server. Best-effort: a server
 /// without the endpoint leaves the thread summaries on the roots themselves.
 #[cfg(not(test))]
+async fn thread_roots(room: &Room) -> HashMap<String, Option<u64>> {
+    let mut roots = HashMap::new();
     let mut from = None;
     for _ in 0..MAX_THREAD_ROUNDS {
         let mut opts = matrix_sdk::room::ListThreadsOptions::default();
@@ -626,6 +628,13 @@ const MAX_THREAD_ROUNDS: usize = 10_000;
                 break;
             }
         };
+        roots.extend(page.chunk.iter().filter_map(|e| {
+            let id = e.event_id()?.to_string();
+            let latest = serde_json::from_str(e.raw().json().get())
+                .ok()
+                .and_then(|v| latest_reply_ts(&v));
+            Some((id, latest))
+        }));
         from = page.prev_batch_token;
         if from.is_none() {
             break;
@@ -641,6 +650,7 @@ async fn thread_replies(
     ctx: &ExportCtx,
     root: &str,
     me: Option<&matrix_sdk::ruma::UserId>,
+) -> Result<ThreadEvents, String> {
     let thread_id: OwnedEventId = root.parse().map_err(|e| format!("invalid root id: {e}"))?;
     let room = ctx.room.clone();
     let inner_handle = ctx.rt_handle.clone();
@@ -672,14 +682,62 @@ async fn thread_replies(
 
     let room_id = ctx.room_id.to_string();
     let mut out = Vec::new();
+    let mut root_event = None;
     for item in timeline.items().await.iter() {
         let TimelineItemKind::Event(e) = item.kind() else {
             continue;
         };
+        let is_root = e.event_id().is_some_and(|id| id.as_str() == root);
         let converted =
             super::timeline_convert::timeline_item_to_ffi(item, &room_id, &ctx.room, me).await;
         if let Some(ev) = converted.filter(|ev| !skip_in_export(ev)) {
+            if is_root {
+                root_event = Some(ev);
+            } else {
+                out.push(ev);
+            }
         }
+    }
+    Ok((root_event, out))
+}
+
+/// A thread's root and its replies.
+#[cfg(not(test))]
+type ThreadEvents = (
+    Option<crate::ffi::TimelineEvent>,
+    Vec<crate::ffi::TimelineEvent>,
+);
+
+/// `thread_replies`, tried again after a short pause: a rate limit or a
+/// dropped connection shouldn't cost the thread.
+#[cfg(not(test))]
+async fn thread_replies_retrying(
+    ctx: &ExportCtx,
+    root: &str,
+    me: Option<&matrix_sdk::ruma::UserId>,
+) -> Result<ThreadEvents, String> {
+    match thread_replies(ctx, root, me).await {
+        Ok(events) => Ok(events),
+        Err(e) => {
+            tracing::warn!("history export: thread failed: {e}, retrying once");
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            thread_replies(ctx, root, me).await
+        }
+    }
+}
+
+/// The line that stands in for replies that couldn't be loaded.
+#[cfg(not(test))]
+fn thread_gap(root: &str, timestamp: u64, labels: &Labels) -> crate::ffi::TimelineEvent {
+    crate::ffi::TimelineEvent {
+        event_id: format!("{root}-gap"),
+        sender_name: "Tesseract".to_owned(),
+        body: labels
+            .get(labels::ExportLabel::ThreadRepliesMissing)
+            .to_owned(),
+        msg_type: "m.notice".to_owned(),
+        timestamp,
+        ..super::timeline_convert::ffi_event_defaults()
     }
 }
 
@@ -706,15 +764,38 @@ enum WindowOutcome {
 enum MediaOutcomeForEvent {
     Saved(String),
     TooLarge,
+    /// Per `gallery_items` entry, the saved path of each image that was.
+    Gallery(Vec<Option<String>>),
 }
 
-/// Drops events older than `stop_at_ts_ms` from the front of an
-/// oldest-first event vec (mutating in place), returning whether the
-/// cutoff was crossed anywhere in this batch. `stop_at_ts_ms == 0` means
-/// "no cutoff" — never crosses, vec left untouched. Not `#[cfg(not(test))]`
-/// like the rest of this module, since it's pure `Vec` manipulation with no
-/// timeline/client dependency — unlike `run_window`, safe (and worth) unit
-/// testing directly.
+/// How many of the oldest events must all be too old before the walk ends: one
+/// event with a stray old timestamp (bridge backfill) is not the range's end.
+const STOP_RUN: usize = 20;
+
+/// Whether the oldest `STOP_RUN` of these oldest-first timestamps (0 = virtual
+/// item, ignored) are all older than the cutoff.
+fn oldest_run_is_older(timestamps: impl Iterator<Item = u64>, stop_at_ts_ms: u64) -> bool {
+    let mut run = timestamps.filter(|&t| t != 0).take(STOP_RUN).peekable();
+    run.peek().is_some() && run.all(|t| t < stop_at_ts_ms)
+}
+
+/// The timestamp of a thread root's latest reply, from the summary the server
+/// bundles with it.
+fn latest_reply_ts(event: &serde_json::Value) -> Option<u64> {
+    event
+        .get("unsigned")?
+        .get("m.relations")?
+        .get("m.thread")?
+        .get("latest_event")?
+        .get("origin_server_ts")?
+        .as_u64()
+}
+
+/// Whether a thread can hold replies at or after `since`. Unknown means yes.
+fn may_have_replies_since(latest: Option<u64>, since: u64) -> bool {
+    latest.is_none_or(|t| t >= since)
+}
+
 /// The thread roots, oldest activity first, that a start date left out of the
 /// main walk but whose threads may still have replies in the range.
 fn older_roots(
@@ -748,26 +829,26 @@ fn older_roots(
     older.into_iter().map(|(_, id)| id.clone()).collect()
 }
 
+/// Removes events older than `stop_at_ts_ms` from an oldest-first vec (and the
+/// virtual items before the first one kept), returning whether the walk has
+/// reached the end of the range. `stop_at_ts_ms == 0` means "no cutoff". Not
+/// `#[cfg(not(test))]`: pure `Vec` manipulation, unit tested below.
 fn apply_stop_at_ts_ms(events: &mut Vec<crate::ffi::TimelineEvent>, stop_at_ts_ms: u64) -> bool {
     if stop_at_ts_ms == 0 {
         return false;
     }
-    let crossed = events
-        .iter()
-        .any(|ev| ev.timestamp != 0 && ev.timestamp < stop_at_ts_ms);
-    if crossed {
-        // Find the first real (non-virtual) event at or after the cutoff
-        // and drop everything before it — the too-old prefix, plus any
-        // virtual items (date separators etc.) that fell within it.
-        // `unwrap_or(len)` drops the whole batch when every real event in
-        // it is too old.
-        let keep_from = events
-            .iter()
-            .position(|ev| ev.timestamp != 0 && ev.timestamp >= stop_at_ts_ms)
-            .unwrap_or(events.len());
-        events.drain(0..keep_from);
-    }
-    crossed
+    let reached = oldest_run_is_older(events.iter().map(|e| e.timestamp), stop_at_ts_ms);
+    let mut kept_any = false;
+    events.retain(|ev| {
+        let keep = if ev.timestamp == 0 {
+            kept_any
+        } else {
+            ev.timestamp >= stop_at_ts_ms
+        };
+        kept_any |= keep;
+        keep
+    });
+    reached
 }
 
 /// Rows the export leaves out: modelled state events (`m.state`) carry no
@@ -790,6 +871,26 @@ mod skip_in_export_tests {
         assert!(skip_in_export(&row("m.state")));
         assert!(!skip_in_export(&row("m.text")));
         assert!(!skip_in_export(&row("m.room.member")));
+    }
+}
+
+#[cfg(test)]
+mod older_thread_tests {
+    use super::{latest_reply_ts, may_have_replies_since};
+
+    #[test]
+    fn latest_reply_time_comes_from_the_bundled_summary() {
+        let root = serde_json::json!({"unsigned": {"m.relations": {"m.thread": {
+            "latest_event": {"origin_server_ts": 500}, "count": 2}}}});
+        assert_eq!(latest_reply_ts(&root), Some(500));
+        assert_eq!(latest_reply_ts(&serde_json::json!({})), None);
+    }
+
+    #[test]
+    fn only_threads_known_to_be_older_are_left_out() {
+        assert!(may_have_replies_since(Some(400), 400));
+        assert!(may_have_replies_since(None, 400));
+        assert!(!may_have_replies_since(Some(399), 400));
     }
 }
 
@@ -822,11 +923,11 @@ mod apply_stop_at_ts_ms_tests {
     }
 
     #[test]
-    fn drops_the_too_old_prefix_and_keeps_the_in_range_suffix() {
+    fn drops_the_too_old_events_and_keeps_the_rest() {
         // Oldest-first: 100/200 predate the 400 cutoff, 500/600 don't.
         let mut events = vec![ev(100), ev(200), ev(500), ev(600)];
         let crossed = apply_stop_at_ts_ms(&mut events, 400);
-        assert!(crossed);
+        assert!(!crossed);
         assert_eq!(
             events.iter().map(|e| e.timestamp).collect::<Vec<_>>(),
             vec![500, 600]
@@ -848,7 +949,7 @@ mod apply_stop_at_ts_ms_tests {
         // the next real event after it.
         let mut events = vec![ev(100), ev(0), ev(500)];
         let crossed = apply_stop_at_ts_ms(&mut events, 400);
-        assert!(crossed);
+        assert!(!crossed);
         assert_eq!(
             events.iter().map(|e| e.timestamp).collect::<Vec<_>>(),
             vec![500]
@@ -856,10 +957,21 @@ mod apply_stop_at_ts_ms_tests {
     }
 
     #[test]
+    fn a_long_run_of_old_events_ends_the_walk_but_one_stray_does_not() {
+        let mut run: Vec<_> = (0..25).map(|_| ev(100)).collect();
+        run.push(ev(500));
+        assert!(apply_stop_at_ts_ms(&mut run, 400));
+        assert_eq!(run.len(), 1);
+        let mut stray = vec![ev(500), ev(100), ev(600)];
+        assert!(!apply_stop_at_ts_ms(&mut stray, 400));
+        assert_eq!(stray.len(), 2);
+    }
+
+    #[test]
     fn boundary_timestamp_exactly_at_cutoff_is_kept() {
         let mut events = vec![ev(300), ev(400)];
         let crossed = apply_stop_at_ts_ms(&mut events, 400);
-        assert!(crossed);
+        assert!(!crossed);
         assert_eq!(
             events.iter().map(|e| e.timestamp).collect::<Vec<_>>(),
             vec![400]
@@ -890,6 +1002,7 @@ async fn run_window(
     room_created_ts_ms: u64,
     avatar_cache: &mut HashMap<String, Option<String>>,
     media_names_used: &mut HashSet<String>,
+    roots: &HashMap<String, Option<u64>>,
 ) -> WindowOutcome {
     if let Some(id) = seed_seen {
         seen.insert(id.to_string());
@@ -995,10 +1108,12 @@ async fn run_window(
         // over-fetches by (pagination returns in EXPORT_BATCH-sized
         // rounds, so the overshoot is at most one round's worth).
         if ctx.options.stop_at_ts_ms != 0 {
-            if let Some(t) = approx_oldest_from_this_round {
-                if t < ctx.options.stop_at_ts_ms {
-                    break;
-                }
+            let timestamps = items_snapshot.iter().filter_map(|item| match item.kind() {
+                TimelineItemKind::Event(e) => Some(u64::from(e.timestamp().get())),
+                TimelineItemKind::Virtual(_) => None,
+            });
+            if oldest_run_is_older(timestamps, ctx.options.stop_at_ts_ms) {
+                break;
             }
         }
     }
@@ -1040,6 +1155,10 @@ async fn run_window(
     // Optional stop-at-timestamp: once reached, everything *before* this
     // point in the (oldest-first) vec is excluded — those events are older
     // than the requested range — and the walk halts here.
+    let unfiltered: Vec<(String, bool)> = window_events_vec
+        .iter()
+        .map(|ev| (ev.event_id.clone(), ev.is_thread_root))
+        .collect();
     let hit_stop = apply_stop_at_ts_ms(&mut window_events_vec, ctx.options.stop_at_ts_ms);
 
     // Thread pass: each root is followed by its replies, so that the image and
@@ -1047,11 +1166,21 @@ async fn run_window(
     let mut reply_ids: HashSet<String> = HashSet::new();
     let mut with_threads = Vec::with_capacity(window_events_vec.len());
     for ev in window_events_vec {
+        let root =
+            (ev.is_thread_root || roots.contains_key(&ev.event_id)).then(|| ev.event_id.clone());
+        let timestamp = ev.timestamp;
         with_threads.push(ev);
         let Some(root) = root.filter(|id| !id.is_empty()) else {
             continue;
         };
         written_roots.insert(root.clone());
+        let replies = match thread_replies_retrying(ctx, &root, me.as_deref()).await {
+            Ok((_, replies)) => replies,
+            Err(e) => {
+                tracing::warn!("history export: skipping a thread's replies: {e}");
+                with_threads.push(thread_gap(&root, timestamp, labels));
+                continue;
+            }
         };
         for reply in replies {
                 reply_ids.insert(reply.event_id.clone());
@@ -1059,6 +1188,16 @@ async fn run_window(
             }
         }
     }
+    // A start date drops old roots, but their threads may have replies inside
+    // the range. Those go in first, each under its root for context.
+    let stop_at = ctx.options.stop_at_ts_ms;
+    if hit_stop {
+        let kept: HashSet<&str> = with_threads.iter().map(|e| e.event_id.as_str()).collect();
+        let dropped: HashSet<&str> = unfiltered
+            .iter()
+            .map(|(id, _)| id.as_str())
+            .filter(|id| !kept.contains(id))
+            .collect();
         let older = older_roots(
             roots,
             &unfiltered,
@@ -1068,7 +1207,35 @@ async fn run_window(
             written_roots,
             stop_at,
         );
+        let mut rows = Vec::new();
         for root in older {
+            if ctx.cancel.load(Ordering::Relaxed) || ctx.stop.load(Ordering::Relaxed) {
+                break;
+            }
+            match thread_replies_retrying(ctx, &root, me.as_deref()).await {
+                Ok((root_event, replies)) => {
+                    let in_range: Vec<_> = replies
+                        .into_iter()
+                        .filter(|r| r.timestamp >= stop_at && seen.insert(&r.event_id))
+                        .collect();
+                    if in_range.is_empty() {
+                        continue;
+                    }
+                    rows.extend(root_event);
+                    for reply in in_range {
+                        reply_ids.insert(reply.event_id.clone());
+                        rows.push(reply);
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!("history export: skipping a thread's replies: {e}");
+                    rows.push(thread_gap(&root, stop_at, labels));
+                }
+            }
+        }
+        rows.append(&mut with_threads);
+        with_threads = rows;
+    }
     let window_events_vec = with_threads;
 
     // Image pass: collect descriptors from this window only, so memory
@@ -1081,6 +1248,20 @@ async fn run_window(
     if let Some(dir) = media_dir {
         let mut descriptors = Vec::new();
         for ev in &window_events_vec {
+            for (i, item) in ev.gallery_items.iter().enumerate() {
+                let source = if !item.source_encrypted_json.is_empty() {
+                    &item.source_encrypted_json
+                } else {
+                    &item.source_url
+                };
+                if item.itemtype == "m.image" && !source.is_empty() {
+                    descriptors.push(ImageDescriptor {
+                        event_id: format!("{}\n{i}", ev.event_id),
+                        source: source.clone(),
+                        original_name: format::gallery_item_name(item),
+                    });
+                }
+            }
             if !matches!(ev.msg_type.as_str(), "m.image" | "m.sticker") {
                 continue;
             }
@@ -1124,6 +1305,37 @@ async fn run_window(
             )
             .await;
             for (desc, outcome) in outcomes {
+                // "<event>\n<index>": one image of a gallery.
+                if let Some((event_id, index)) = desc.event_id.split_once('\n') {
+                    let path = match outcome {
+                        ImageOutcome::Saved { rel_path } => {
+                            images_downloaded += 1;
+                            Some(format!("media/{rel_path}"))
+                        }
+                        ImageOutcome::TooLarge | ImageOutcome::Skipped => {
+                            images_skipped += 1;
+                            None
+                        }
+                        ImageOutcome::Failed => {
+                            images_failed += 1;
+                            None
+                        }
+                    };
+                    let count = window_events_vec
+                        .iter()
+                        .find(|e| e.event_id == event_id)
+                        .map_or(0, |e| e.gallery_items.len());
+                    let entry = media_outcomes
+                        .entry(event_id.to_owned())
+                        .or_insert_with(|| MediaOutcomeForEvent::Gallery(vec![None; count]));
+                    if let MediaOutcomeForEvent::Gallery(paths) = entry {
+                        if let Some(slot) = index.parse().ok().and_then(|i: usize| paths.get_mut(i))
+                        {
+                            *slot = path;
+                        }
+                    }
+                    continue;
+                }
                 match outcome {
                     ImageOutcome::Saved { rel_path } => {
                         images_downloaded += 1;
@@ -1195,6 +1407,12 @@ async fn run_window(
         }
     }
 
+    // Cancelled during the downloads: writing now would bake "unavailable"
+    // images into a segment that a resume keeps.
+    if ctx.cancel.load(Ordering::Relaxed) {
+        return WindowOutcome::Cancelled;
+    }
+
     if let Err(e) = segment_writer.begin_segment() {
         return WindowOutcome::Failed(e.to_string());
     }
@@ -1220,6 +1438,7 @@ async fn run_window(
         let attachment = match media_outcomes.get(&ev.event_id) {
             Some(MediaOutcomeForEvent::Saved(path)) => AttachmentState::Saved(path.as_str()),
             Some(MediaOutcomeForEvent::TooLarge) => AttachmentState::TooLarge,
+            Some(MediaOutcomeForEvent::Gallery(paths)) => AttachmentState::Gallery(paths),
             None => AttachmentState::None,
         };
         let avatar_path = avatar_cache.get(&ev.sender).and_then(|p| p.as_deref());

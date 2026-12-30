@@ -149,6 +149,7 @@ public:
 protected:
     bool eventFilter(QObject* obj, QEvent* event) override;
     void keyPressEvent(QKeyEvent* ev) override;
+    void note_geometry_();
     void resizeEvent(QResizeEvent* ev) override;
     void moveEvent(QMoveEvent* ev) override;
     void closeEvent(QCloseEvent* ev) override;
@@ -157,6 +158,13 @@ protected:
     void hideEvent(QHideEvent* ev) override;
     std::vector<tk::Rect> get_screen_work_areas_() const override;
     void set_window_geometry_(const tesseract::Settings::WindowGeometry& g) override;
+
+public:
+    // Quit for real, past the hide-to-tray handling.
+    void quitApplication()
+    {
+        do_quit_();
+    }
 
 private slots:
     void onUserStripContextMenu(const QPoint& pos);
@@ -209,6 +217,7 @@ private:
     void on_room_list_state_ui_() override;
     void on_inflight_ui_() override;
     void on_low_power_mode_ui_(bool active) override;
+    void request_notification_attention_() override;
     void refreshLowPowerIcon_();
     bool tray_available_() const override;
     void open_app_settings_ui_() override
@@ -355,8 +364,9 @@ private:
     // panel + lightbox overlays).
     tk::qt6::Surface* mainAppSurface_ = nullptr;
 
-    bool explicitly_quitting_ =
-        false; // set before quit actions to bypass hide-to-tray in closeEvent
+    // Set before quit actions to bypass hide-to-tray in closeEvent; shared by
+    // every window, or the others would cancel the quit.
+    static inline bool explicitly_quitting_ = false;
     // Restore to maximized (not plain windowed) when leaving media-viewer
     // full-screen if that's how the window was before.
     bool fs_was_maximized_ = false;
@@ -396,12 +406,6 @@ private:
     }
     void hide_main_window_for_tray_() override;
     void show_main_window_for_tray_(const std::string& token) override;
-
-    // Listens for activation requests forwarded by a later launch of either
-    // Linux backend (Qt/GTK share the same lock + socket protocol — see
-    // ui/shared/platform/single_instance.h) and raises this window.
-    std::unique_ptr<tk::ActivationListener> activationListener_;
-    QSocketNotifier* activationNotifier_ = nullptr;
 
     QStackedWidget* contentStack_ = nullptr;
     tk::qt6::Surface* brandingSurface_ = nullptr;

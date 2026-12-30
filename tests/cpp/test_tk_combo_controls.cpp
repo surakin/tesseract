@@ -199,6 +199,10 @@ TEST_CASE("ComboBox wheel over the closed button cycles the selection", "[tk][co
     CHECK(cb->on_wheel({5, 5}, 0, 1)); // already last: consumed, selection unchanged
     CHECK(seen == std::vector<std::string>{"2", "3"});
 
+    // A touchpad swipe scrolls the page, not the value.
+    CHECK_FALSE(cb->on_wheel({5, 5}, 0, -4, /*is_touchpad=*/true));
+    CHECK(seen.size() == 2);
+
     // While expanded the wheel is not handled.
     cb->on_pointer_down({5, 5});
     cb->on_pointer_up({5, 5}, true);
@@ -520,4 +524,23 @@ TEST_CASE("ComboBox without a host does not stay expanded when asked to open", "
     auto cb = create_root_widget<ComboBox>(nullptr);
     CHECK(cb->access_default_action());
     CHECK_FALSE(cb->is_expanded());
+}
+
+TEST_CASE("ComboBox: a long option list does not grow past a scrollable dropdown", "[tk][combobox]")
+{
+    ComboStage s;
+    auto cb = tk::create_root_widget<tk::ComboBox>(&s.host);
+    std::vector<tk::ComboBox::Option> opts;
+    for (int i = 0; i < 40; ++i)
+    {
+        opts.push_back({"Option " + std::to_string(i), std::to_string(i)});
+    }
+    cb->set_options(opts);
+    s.layout(*cb);
+    cb->access_default_action();
+    REQUIRE(s.host.popups_created.size() == 1);
+    CHECK(s.host.popups_created[0]->last_size.h <= 320.0f);
+    auto* rows = dynamic_cast<tk::WidgetRowAccessibility*>(s.host.popups_created[0]->root());
+    REQUIRE(rows != nullptr);
+    CHECK(rows->access_row_count() == 40); // all still there
 }

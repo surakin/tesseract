@@ -64,6 +64,42 @@ std::string gallery_caption_or_fallback(const std::string& caption, std::size_t 
                    {std::to_string(item_count)});
 }
 
+std::string media_file_extension(const std::vector<std::uint8_t>& bytes,
+                                 const std::string& fallback)
+{
+    const std::string_view head(reinterpret_cast<const char*>(bytes.data()),
+                                std::min<std::size_t>(bytes.size(), 16));
+    const auto at = [&](std::size_t pos, std::string_view magic)
+    {
+        return head.size() >= pos + magic.size() && head.substr(pos, magic.size()) == magic;
+    };
+    if (at(4, "ftyp"))
+    {
+        return at(8, "qt  ") ? ".mov" : at(8, "M4A ") ? ".m4a" : ".mp4";
+    }
+    if (at(0, "ID3") || at(0, "\xff\xfb") || at(0, "\xff\xf3"))
+    {
+        return ".mp3";
+    }
+    if (at(0, "RIFF"))
+    {
+        return at(8, "AVI ") ? ".avi" : ".wav";
+    }
+    if (at(0, "fLaC"))
+    {
+        return ".flac";
+    }
+    if (at(0, "OggS"))
+    {
+        return ".ogg";
+    }
+    if (at(0, "caff"))
+    {
+        return ".caf";
+    }
+    return fallback;
+}
+
 Settings::WindowGeometry clamp_to_screens(const Settings::WindowGeometry& saved, int default_w,
                                           int default_h, const std::vector<tk::Rect>& screens)
 {

@@ -4730,7 +4730,8 @@ std::vector<tk::DeviceListing> Host::enumerate_audio_outputs() const
 
 std::vector<tk::DeviceListing> Host::enumerate_cameras() const
 {
-    return tk::enumerate_gst_devices("Video/Source", "video/x-raw");
+    // Some webcams offer MJPEG only.
+    return tk::enumerate_gst_devices("Video/Source", "video/x-raw;image/jpeg");
 }
 
 } // namespace tk::gtk4

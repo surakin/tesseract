@@ -18,6 +18,7 @@
 #include <optional>
 #include <span>
 
+#include <QPainter>
 #include <QtCore/QDebug>
 #include <QtCore/QHash>
 #include <QtGui/QFontDatabase>
@@ -2991,6 +2992,15 @@ public:
             img = img.scaled(kMaxW, kMaxH, Qt::KeepAspectRatio, Qt::SmoothTransformation);
         }
 
+        // JPEG has no alpha, and transparent pixels would come out black.
+        if (img.hasAlphaChannel())
+        {
+            QImage flat(img.size(), QImage::Format_RGB32);
+            flat.fill(Qt::white);
+            QPainter(&flat).drawImage(0, 0, img);
+            img = flat;
+        }
+
         QByteArray dst;
         QBuffer dst_buf(&dst);
         dst_buf.open(QIODevice::WriteOnly);
@@ -3701,7 +3711,7 @@ void Surface::showEvent(QShowEvent* e)
     QWidget::showEvent(e);
     if (!screen_changed_connected_)
     {
-        if (QWindow* win = windowHandle())
+        if (QWindow* win = window()->windowHandle())
         {
             screen_changed_connected_ = true;
             connect(win, &QWindow::screenChanged, this,
@@ -3953,7 +3963,8 @@ std::vector<tk::DeviceListing> Host::enumerate_cameras() const
 {
     // Enumeration is shared with the GTK4 shell — see
     // ui/shared/platform/linux/gst_device_listing.cpp.
-    return tk::enumerate_gst_devices("Video/Source", "video/x-raw");
+    // Some webcams offer MJPEG only.
+    return tk::enumerate_gst_devices("Video/Source", "video/x-raw;image/jpeg");
 }
 
 QString build_menu_qss(const Theme& t)

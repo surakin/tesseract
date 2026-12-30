@@ -18,6 +18,8 @@
 #include "app/ShellBase.h"
 #include "settings_guard.h"
 #include "shell_test_double.h"
+#include "views/MainAppWidget.h"
+#include "view_test_util.h"
 
 #include <tesseract/account_session.h>
 #include <tesseract/client.h>
@@ -42,6 +44,12 @@ struct AsShell : tesseract::test::TestShellBase
 {
     AsShell() = default;
     using TestShellBase::stop_shared_sync_on_close_;
+    using ShellBase::main_app_;
+    std::vector<std::string> forgotten_keys;
+    void forget_stored_recovery_key_(const std::string& uid) override
+    {
+        forgotten_keys.push_back(uid);
+    }
     explicit AsShell(tesseract::AccountManager& am) : TestShellBase(am)
     {
     }
@@ -1423,4 +1431,68 @@ TEST_CASE("signing out destroys the notifier on the UI thread", "[shell][account
     REQUIRE(s.account_manager_.wait_until_drained("@a:x", std::chrono::seconds(10)));
 
     CHECK(destroyed_on == std::this_thread::get_id());
+}
+
+TEST_CASE("relogin: the user can remove an account whose session ended",
+          "[shell][account_switch][logout]")
+{
+    tesseract::test::SettingsGuard guard;
+    const auto indexed = [](const std::string& uid)
+    {
+        const auto ids = tesseract::SessionStore::load_index().user_ids;
+        return std::find(ids.begin(), ids.end(), uid) != ids.end();
+    };
+    for (const bool active : {true, false})
+    {
+        for (const int variant : {0, 1, 2, 3, 4, 5}) // remove, keep, Escape
+        {
+            const int choice = variant % 3;
+            const bool unsaved = variant >= 3;
+            const bool remove = choice == 0;
+            CAPTURE(active, choice, unsaved);
+            auto app = tk::create_root_widget<tesseract::views::MainAppWidget>(nullptr);
+            AsShell s;
+            s.main_app_ = app.get();
+            auto& pending = tesseract::Settings::instance().recovery_key_unsaved;
+            pending.clear();
+            if (unsaved)
+            {
+                pending = {"@a:x", "@b:x"};
+            }
+            s.account_manager_.add_account(as_acct("@a:x"));
+            s.account_manager_.add_account(as_acct("@b:x"));
+            REQUIRE(s.switch_active_account_impl_("@a:x"));
+            tesseract::SessionStore::AccountIndex index;
+            index.user_ids = {"@a:x", "@b:x"};
+            index.active_user_id = "@a:x";
+            tesseract::SessionStore::save_index(index);
+            const std::string uid = active ? "@a:x" : "@b:x";
+
+            s.base_relogin(uid);
+            REQUIRE(app->confirm_dialog()->is_open());
+            if (remove)
+            {
+                app->confirm_dialog()->confirm();
+            }
+            else if (choice == 1)
+            {
+                app->confirm_dialog()->cancel();
+            }
+            else
+            {
+                tk::KeyEvent escape;
+                escape.key = tk::Key::Escape;
+                REQUIRE(app->on_key_down(escape));
+            }
+
+            CHECK(s.account_manager_.find(uid) == nullptr);
+            CHECK(indexed(uid) == !remove);
+            // As at any sign-out: a saved key goes, the only copy of an unsaved
+            // one stays. An account that just keeps its data is left alone.
+            CHECK(!s.forgotten_keys.empty() == (!unsaved && (remove || active)));
+            CHECK(tesseract::Settings::instance().recovery_key_unsaved.contains(uid) == unsaved);
+            REQUIRE(s.account_manager_.wait_until_drained(uid, std::chrono::seconds(10)));
+            s.drain_workers();
+        }
+    }
 }

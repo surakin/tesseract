@@ -196,6 +196,13 @@ public:
         return true;
     }
 
+    // True while the user is working in this window. Default false: the
+    // notification is then shown.
+    virtual bool is_focused() const
+    {
+        return false;
+    }
+
     // Platform overrides.
     virtual void bring_to_front() = 0;
     virtual void close_window() = 0;
@@ -257,6 +264,8 @@ protected:
     // Pass dpi=GetDpiForWindow(hwnd) on Win32 so that geometry can be
     // rescaled correctly when restored on a monitor at a different DPI.
     void save_popout_geometry_(int x, int y, int w, int h, int dpi = 0);
+    // Instead of the above while maximized (see save_window_maximized_).
+    void save_popout_maximized_();
 
     // Like get_saved_popout_geometry_ but rescales w/h from the saved DPI
     // to target_dpi before clamping. Pass target_dpi=0 to skip rescaling

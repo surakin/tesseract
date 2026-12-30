@@ -198,14 +198,15 @@ fn strip(bytes: &[u8], ext: &FileExtension) -> Option<Vec<u8>> {
 }
 
 /// Orientation tag (2..=8); None when absent, upright (1) or unreadable.
+/// Only the EXIF block and only that tag are read, so an XMP segment ahead of
+/// it or a malformed other entry doesn't lose the rotation.
 fn read_orientation(bytes: &[u8], ext: &FileExtension) -> Option<u16> {
-    let md = Metadata::new_from_vec(&bytes.to_vec(), ext.clone()).ok()?;
-    md.get_tag(&ExifTag::Orientation(Vec::new()))
-        .find_map(|t| match t {
-            ExifTag::Orientation(v) => v.first().copied(),
-            _ => None,
-        })
-        .filter(|o| (2..=8).contains(o))
+    let bytes = Bytes::copy_from_slice(bytes);
+    let exif = match ext {
+        FileExtension::JPEG => Jpeg::from_bytes(bytes).ok()?.exif()?,
+        _ => WebP::from_bytes(bytes).ok()?.exif()?,
+    };
+    tiff_orientation(exif.strip_prefix(b"Exif\0\0").unwrap_or(&exif))
 }
 
 fn strip_jpeg(bytes: &[u8]) -> Option<Vec<u8>> {
@@ -2173,7 +2174,14 @@ mod tests {
         assert_eq!(ids[0], *b"VP8X");
         assert!(ids.contains(b"ANIM"));
         assert_eq!(ids.iter().filter(|i| **i == *b"ANMF").count(), 3);
-        assert!(!ids.contains(b"XMP ") && !ids.contains(b"EXIF"));
+        assert!(!ids.contains(b"XMP "));
+        // All that is left of the EXIF block is the rotation.
+        let exif = WebP::from_bytes(Bytes::copy_from_slice(&out))
+            .unwrap()
+            .exif()
+            .expect("orientation kept");
+        let exif = exif.strip_prefix(b"Exif\0\0").unwrap_or(&exif);
+        assert_eq!(tiff_orientation(exif), Some(6));
         let flags = vp8x_flags(&out);
         assert!(flags & 0x02 != 0, "animation flag lost: {flags:#x}");
         assert!(flags & 0x04 == 0, "XMP flag still set: {flags:#x}");
@@ -2269,5 +2277,26 @@ mod tests {
         cs.extend_from_slice(&tile);
         cs.extend_from_slice(&[0xFF, 0xD9]);
         assert!(strip_j2k_comments(&cs).is_none());
+    }
+
+    #[test]
+    fn jpeg_orientation_survives_an_xmp_segment_before_the_exif_one() {
+        let mut jpeg = Jpeg::from_bytes(Bytes::from(jpeg_fixture())).unwrap();
+        let mut exif = b"Exif\0\0".to_vec();
+        // One entry IFD0: Orientation (274) SHORT = 6, then an entry whose
+        // format is not a TIFF type, which stricter readers reject.
+        exif.extend_from_slice(b"MM\0*\0\0\0\x08\0\x02");
+        exif.extend_from_slice(&[0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, 6, 0, 0]);
+        exif.extend_from_slice(&[0x01, 0x0F, 0, 99, 0, 0, 0, 1, 0, 0, 0, 0]);
+        exif.extend_from_slice(&[0, 0, 0, 0]);
+        jpeg.segments_mut().insert(
+            3,
+            JpegSegment::new_with_contents(markers::APP1, Bytes::from(exif)),
+        );
+        let bytes = jpeg.encoder().bytes().to_vec();
+        let out = strip_for_upload(&bytes, "image/jpeg", StripScope::Image);
+        let kept = Jpeg::from_bytes(Bytes::from(out.to_vec())).unwrap();
+        let kept = kept.exif().expect("orientation kept");
+        assert_eq!(tiff_orientation(&kept), Some(6));
     }
 }

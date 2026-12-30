@@ -124,7 +124,7 @@ TEST_CASE("sessionless Client: fire-and-forget calls are harmless no-ops", "[cli
     CHECK_NOTHROW(c.start_encryption_sync());
     CHECK_NOTHROW(c.cancel_oauth());
     CHECK_NOTHROW(c.cancel_qr_grant());
-    CHECK_NOTHROW(c.decline_invite_async(kRoom));
+    CHECK_NOTHROW(c.decline_invite_async(1, kRoom));
     CHECK_NOTHROW(c.unsubscribe_room_knock_requests(kRoom));
     CHECK_NOTHROW(c.unsubscribe_room(kRoom));
     CHECK_NOTHROW(c.unsubscribe_room_threads(kRoom));

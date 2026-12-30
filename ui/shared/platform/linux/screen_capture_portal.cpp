@@ -389,6 +389,16 @@ private:
                                   g_variant_new_string(next_token().c_str()));
             g_variant_builder_add(&opts, "{sv}", "types", g_variant_new_uint32(7u));
             g_variant_builder_add(&opts, "{sv}", "multiple", g_variant_new_boolean(FALSE));
+            // Show the mouse pointer in the picture (cursor_mode 2, Embedded).
+            // Asking for a mode the portal does not offer is an error.
+            if (GVariant* modes = g_dbus_proxy_get_cached_property(proxy, "AvailableCursorModes"))
+            {
+                if (g_variant_get_uint32(modes) & 2u)
+                {
+                    g_variant_builder_add(&opts, "{sv}", "cursor_mode", g_variant_new_uint32(2u));
+                }
+                g_variant_unref(modes);
+            }
 
             GVariant* res =
                 portal_request(glib_ctx, ctx.cancel, proxy, conn, "SelectSources",
@@ -956,19 +966,24 @@ namespace tk
 
 std::unique_ptr<ScreenCapture> make_screen_capture_portal()
 {
-    // Probe portal availability without auto-starting the service.
-    GDBusProxy* test = g_dbus_proxy_new_for_bus_sync(
-        G_BUS_TYPE_SESSION,
-        static_cast<GDBusProxyFlags>(G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START_AT_CONSTRUCTION |
-                                     G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES |
-                                     G_DBUS_PROXY_FLAGS_DO_NOT_CONNECT_SIGNALS),
-        nullptr, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
-        "org.freedesktop.portal.ScreenCast", nullptr, nullptr);
-    if (!test)
+    // A proxy is created whether or not the interface exists, so read its
+    // version: no portal, or one without ScreenCast, fails.
+    GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SESSION, nullptr, nullptr);
+    if (!bus)
     {
         return nullptr;
     }
-    g_object_unref(test);
+    GVariant* version = g_dbus_connection_call_sync(
+        bus, "org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
+        "org.freedesktop.DBus.Properties", "Get",
+        g_variant_new("(ss)", "org.freedesktop.portal.ScreenCast", "version"), nullptr,
+        G_DBUS_CALL_FLAGS_NONE, 3000, nullptr, nullptr);
+    g_object_unref(bus);
+    if (!version)
+    {
+        return nullptr;
+    }
+    g_variant_unref(version);
     return std::make_unique<ScreenCapturePortal>();
 }
 

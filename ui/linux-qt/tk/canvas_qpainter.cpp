@@ -3,6 +3,8 @@
 #include "app/jxl_decode.h"
 #include "tk/image_sniff.h"
 
+#include <QImageReader>
+#include <QBuffer>
 #include <QtWidgets/QApplication>
 
 #include <QtGui/QBrush>
@@ -1004,15 +1006,28 @@ public:
         QTextCursor cur(doc_.get());
         cur.setPosition(qt_start);
         cur.setPosition(qt_end, QTextCursor::KeepAnchor);
-        return cur.selectedText().replace(QChar(0x2029), '\n').toStdString();
+        return cur.selectedText()
+            .replace(QChar(0x2029), '\n')
+            .replace(QChar(0x2028), '\n')
+            .toStdString();
     }
 
 private:
+    // As toPlainText(), but keeping non-breaking spaces: it turns them into
+    // one-byte spaces, which shifts every byte offset after them.
+    QString offset_text() const
+    {
+        QString text = doc_->toRawText();
+        text.replace(QChar(0x2029), '\n');
+        text.replace(QChar(0x2028), '\n');
+        return text;
+    }
+
     // QTextDocument uses UTF-16 positions internally (one code unit per
     // BMP character, two for supplementary). Convert to/from UTF-8 byte offset.
     int qt_pos_to_utf8_byte(int qt_pos) const
     {
-        QString plain = doc_->toPlainText();
+        const QString plain = offset_text();
         if (qt_pos <= 0)
         {
             return 0;
@@ -1027,7 +1042,7 @@ private:
         {
             return 0;
         }
-        QByteArray utf8 = doc_->toPlainText().toUtf8();
+        const QByteArray utf8 = offset_text().toUtf8();
         int clamped = std::min(byte_offset, static_cast<int>(utf8.size()));
         return QString::fromUtf8(utf8.constData(), clamped).size();
     }
@@ -1131,8 +1146,15 @@ public:
         {
             return nullptr;
         }
-        QImage img;
-        if (!img.loadFromData(bytes.data(), static_cast<int>(bytes.size())))
+        // Through a reader: loadFromData ignores the EXIF orientation.
+        QByteArray data = QByteArray::fromRawData(reinterpret_cast<const char*>(bytes.data()),
+                                                  static_cast<qsizetype>(bytes.size()));
+        QBuffer buffer(&data);
+        buffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&buffer);
+        reader.setAutoTransform(true);
+        QImage img = reader.read();
+        if (img.isNull())
         {
             return nullptr;
         }

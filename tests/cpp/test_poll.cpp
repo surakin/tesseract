@@ -476,3 +476,22 @@ TEST_CASE("a poll cannot be forwarded", "[poll][accessibility]")
     CHECK(called);
     CHECK_FALSE(can_forward);
 }
+
+TEST_CASE("CreatePollDialog focuses the question, then each newly added option", "[poll][dialog]")
+{
+    StubHost host;
+    auto dlg = tk::create_root_widget<CreatePollDialog>(&host);
+    auto surface = TestSurface::create(800, 600);
+    tk::LayoutCtx lc{surface->factory(), tk::Theme::light()};
+    auto relayout = [&]
+    {
+        dlg->measure(lc, {800, 600});
+        dlg->arrange(lc, {0, 0, 800, 600});
+    };
+    dlg->open([](PollDraft) {});
+    relayout();
+    CHECK(dlg->question_field()->has_focus());
+    dlg->enter_in_option(dlg->option_count() - 1);
+    relayout();
+    CHECK(dlg->option_field(dlg->option_count() - 1)->has_focus());
+}

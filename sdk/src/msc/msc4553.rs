@@ -30,6 +30,9 @@ const HTML_FORMAT: &str = "org.matrix.custom.html";
 /// Event content over this size drops the HTML fallback (the event limit is
 /// 65536 bytes, which also covers the envelope).
 const MAX_CONTENT_BYTES: usize = 60_000;
+/// The same for an encrypted room, where the ciphertext is base64 (4/3 of the
+/// content) and has its own envelope.
+const MAX_ENCRYPTED_CONTENT_BYTES: usize = 46_000;
 
 /// A parsed `forwarded` object.
 pub(crate) struct Forwarded {
@@ -144,7 +147,22 @@ pub(crate) fn origin_matches(fwd: &Forwarded, origin: &Value) -> bool {
         && origin["event_id"].as_str() == Some(event_id)
         && origin
             .get("content")
-            .is_some_and(|c| without_relations(c.clone()) == without_relations(shown.clone()))
+            // A forward carries the content without its reply fallback and
+            // persona keys, so compare the original the same way.
+            .is_some_and(|c| {
+                let mut c = c.clone();
+                let is_reply = c["m.relates_to"].get("m.in_reply_to").is_some();
+                if let Some(obj) = c.as_object_mut() {
+                    strip_for_copy(obj, is_reply);
+                }
+                let mut shown = shown.clone();
+                if let Some(obj) = shown.as_object_mut() {
+                    strip_for_copy(obj, false);
+                }
+                without_relations(c) == without_relations(shown)
+            })
+}
+
 /// Sender-written HTML made safe to put inside our blockquote: re-serialized,
 /// so it cannot close the quote and pose as the forwarder's own words.
 fn quotable_html(html: &str) -> String {
@@ -200,7 +218,13 @@ pub(crate) fn origin_of(envelope: &Value) -> Origin {
 pub(crate) fn build_forward(
     envelope: &Value,
     fallback: Option<&FallbackCtx>,
+    encrypted: bool,
 ) -> Result<(String, Value), String> {
+    let max_bytes = if encrypted {
+        MAX_ENCRYPTED_CONTENT_BYTES
+    } else {
+        MAX_CONTENT_BYTES
+    };
     let event_type = match envelope["type"].as_str() {
         Some(t @ ("m.room.message" | "m.sticker")) => t,
         Some("m.room.encrypted") => {
@@ -242,14 +266,14 @@ pub(crate) fn build_forward(
     top.insert(UNSTABLE_KEY.into(), forwarded);
 
     let mut content = Value::Object(top);
-    if has_html_fallback && serialized_len(&content) > MAX_CONTENT_BYTES {
+    if has_html_fallback && serialized_len(&content) > max_bytes {
         if let Some(obj) = content.as_object_mut() {
             obj.remove("format");
             obj.remove("formatted_body");
         }
     }
-    if serialized_len(&content) > MAX_CONTENT_BYTES {
         return Err("this message is too large to forward".into());
+    if serialized_len(&content) > max_bytes {
     }
     Ok((event_type.to_owned(), content))
 }
@@ -280,19 +304,24 @@ fn original_content(envelope: &Value, event_type: &str) -> Result<Value, String>
     let replies = |c: &Value| c["m.relates_to"].get("m.in_reply_to").is_some();
     let is_reply = replies(&content) || replies(&envelope["content"]);
     if let Some(obj) = content.as_object_mut() {
-        for key in [UNSTABLE_KEY, LEGACY_KEY, STABLE_KEY] {
-            obj.remove(key);
-        }
-        // The forwarder sends it, not the original's persona.
-        msc4144::remove_keys(obj);
-        if is_reply {
-            strip_reply_fallback(obj);
-        }
+        strip_for_copy(obj, is_reply);
     }
     if is_valid_content(&content, event_type) {
         Ok(content)
     } else {
         Err("this message has no content that can be forwarded".into())
+    }
+}
+
+/// What a forward leaves out of the content it copies.
+fn strip_for_copy(obj: &mut Map<String, Value>, is_reply: bool) {
+    for key in [UNSTABLE_KEY, LEGACY_KEY, STABLE_KEY] {
+        obj.remove(key);
+    }
+    // The forwarder sends it, not the original's persona.
+    msc4144::remove_keys(obj);
+    if is_reply {
+        strip_reply_fallback(obj);
     }
 }
 
@@ -484,7 +513,7 @@ mod tests {
     }
 
     fn forward(env: &Value, ctx: &FallbackCtx) -> (String, Value) {
-        build_forward(env, Some(ctx)).unwrap()
+        build_forward(env, Some(ctx), false).unwrap()
     }
 
     fn claimed(sender: &str, event_id: &str, content: Value) -> Forwarded {
@@ -561,7 +590,7 @@ mod tests {
 
     /// A forward with no text fallback, as sent into a bridged room.
     fn forward_bare(env: &Value) -> (String, Value) {
-        build_forward(env, None).unwrap()
+        build_forward(env, None, false).unwrap()
     }
 
     // ---- parse ----
@@ -1077,14 +1106,14 @@ mod tests {
             json!({ "msgtype": "m.text", "body": "a".repeat(35_000) }),
         );
         assert_eq!(
-            build_forward(&env, None).unwrap_err(),
             "this message is too large to forward"
+            build_forward(&env, None, false).unwrap_err(),
         );
         let env = envelope(
             "m.room.message",
             json!({ "msgtype": "m.text", "body": "a".repeat(25_000) }),
         );
-        assert!(build_forward(&env, None).is_ok());
+        assert!(build_forward(&env, None, false).is_ok());
     }
 
     // ---- sticker and other types ----
@@ -1125,11 +1154,11 @@ mod tests {
     #[test]
     fn unsupported_types_are_refused() {
         let enc = json!({ "type": "m.room.encrypted", "content": {} });
-        assert!(build_forward(&enc, Some(&ctx())).is_err());
+        assert!(build_forward(&enc, Some(&ctx()), false).is_err());
         let poll = json!({ "type": "m.poll.start", "content": {} });
-        assert!(build_forward(&poll, Some(&ctx())).is_err());
+        assert!(build_forward(&poll, Some(&ctx()), false).is_err());
         let bad = envelope("m.room.message", json!({ "body": "no msgtype" }));
-        assert!(build_forward(&bad, Some(&ctx())).is_err());
+        assert!(build_forward(&bad, Some(&ctx()), false).is_err());
     }
 
     // ---- forwards of forwards ----
@@ -1351,8 +1380,8 @@ mod tests {
             json!({ "msgtype": "m.text", "body": text }),
         );
         assert_eq!(
-            build_forward(&env, Some(&ctx())).unwrap_err(),
             "this message is too large to forward"
+            build_forward(&env, Some(&ctx()), false).unwrap_err(),
         );
     }
 
@@ -1434,5 +1463,27 @@ mod tests {
         assert!(fallback_may_be_forward("message forwarded by Bob"));
         assert!(!fallback_may_be_forward("hello there"));
         assert!(!fallback_may_be_forward(""));
+    }
+
+    #[test]
+    fn origin_matches_a_reply_whose_fallback_the_forward_dropped() {
+        let origin_content = json!({
+            "msgtype": "m.text",
+            "body": "> <@b:x> hi\n\nhello",
+            "m.relates_to": { "m.in_reply_to": { "event_id": "$q" } },
+        });
+        let origin = envelope("m.room.message", origin_content);
+        let shown = json!({ "msgtype": "m.text", "body": "hello" });
+        assert!(origin_matches(&claimed(ALICE, "$e1", shown), &origin));
+    }
+
+    #[test]
+    fn a_forward_into_an_encrypted_room_leaves_room_for_the_ciphertext() {
+        let env = envelope(
+            "m.room.message",
+            json!({ "msgtype": "m.text", "body": "a".repeat(25_000) }),
+        );
+        assert!(build_forward(&env, None, false).is_ok());
+        assert!(build_forward(&env, None, true).is_err());
     }
 }

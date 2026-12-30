@@ -39,6 +39,7 @@ public:
     // scroll_to_top(), minimal version: no smooth-scroll, just a jump).
     void scroll_to_top()
     {
+        kinetic_.cancel();
         scroll_y_ = 0.0f;
     }
 
@@ -58,6 +59,17 @@ public:
     void on_pointer_up(Point local, bool inside_self) override;
 
 protected:
+    // A momentum step moves the child too, which happens in arrange().
+    bool apply_scroll_delta(float dy) override
+    {
+        const bool moved = ScrollableBase::apply_scroll_delta(dy);
+        if (moved && on_layout_changed)
+        {
+            on_layout_changed();
+        }
+        return moved;
+    }
+
     float content_height() const override
     {
         return content_h_;

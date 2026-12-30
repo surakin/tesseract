@@ -13,9 +13,11 @@ TEST_CASE("HistoryExportController: build_labels has the exact count the Rust si
           "[history_export][controller]")
 {
     // Must track history_export::labels::ExportLabel::COUNT (34) on the
+    // Must track history_export::labels::ExportLabel::COUNT (37) on the
     // Rust side exactly — a mismatch silently misattributes prose to the
     // wrong slot rather than failing loudly, so both sides pin the count.
     CHECK(HistoryExportController::build_labels().size() == 34);
+    CHECK(HistoryExportController::build_labels().size() == 37);
 }
 
 TEST_CASE("HistoryExportController: build_labels has no empty entries",

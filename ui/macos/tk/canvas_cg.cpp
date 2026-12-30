@@ -635,6 +635,25 @@ private:
 //  CTLayout — tk::TextLayout
 // ─────────────────────────────────────────────────────────────────────────
 
+// The line whose box holds `y` (CTFrame coordinates, y up): the first, from the
+// top, whose descent bottom lies below the point. Nearest baseline would give
+// the line above for the top of every line.
+CFIndex line_at_y(CFArrayRef lines, const std::vector<CGPoint>& origins, CGFloat y)
+{
+    const CFIndex n = CFArrayGetCount(lines);
+    for (CFIndex i = 0; i < n; ++i)
+    {
+        CGFloat descent = 0;
+        CTLineGetTypographicBounds(static_cast<CTLineRef>(CFArrayGetValueAtIndex(lines, i)),
+                                   nullptr, &descent, nullptr);
+        if (origins[static_cast<std::size_t>(i)].y - descent <= y)
+        {
+            return i;
+        }
+    }
+    return n - 1;
+}
+
 class CTLayout : public TextLayout
 {
 public:
@@ -810,17 +829,7 @@ public:
             CTFrameGetLineOrigins(frame_, CFRangeMake(0, n), origins.data());
             // Convert layout-local Y-down to CTFrame Y-up.
             CGFloat ctframe_y = static_cast<CGFloat>(measured_.h - local.y);
-            CFIndex best_line = 0;
-            CGFloat best_dist = std::abs(origins[0].y - ctframe_y);
-            for (CFIndex i = 1; i < n; ++i)
-            {
-                CGFloat d = std::abs(origins[i].y - ctframe_y);
-                if (d < best_dist)
-                {
-                    best_dist = d;
-                    best_line = i;
-                }
-            }
+            const CFIndex best_line = line_at_y(lines, origins, ctframe_y);
             CTLineRef line = static_cast<CTLineRef>(CFArrayGetValueAtIndex(lines, best_line));
             CFRange lr = CTLineGetStringRange(line);
             CGFloat lx = static_cast<CGFloat>(local.x) - origins[best_line].x;
@@ -915,17 +924,7 @@ public:
             CTFrameGetLineOrigins(frame_, CFRangeMake(0, n), origins.data());
             // Convert tk Y-down to CTFrame Y-up.
             CGFloat ct_y = static_cast<CGFloat>(measured_.h - local.y);
-            CFIndex best = 0;
-            CGFloat best_dist = std::abs(origins[0].y - ct_y);
-            for (CFIndex i = 1; i < n; ++i)
-            {
-                CGFloat d = std::abs(origins[i].y - ct_y);
-                if (d < best_dist)
-                {
-                    best_dist = d;
-                    best = i;
-                }
-            }
+            const CFIndex best = line_at_y(lines, origins, ct_y);
             CTLineRef line = static_cast<CTLineRef>(CFArrayGetValueAtIndex(lines, best));
             CGPoint pt = CGPointMake(static_cast<CGFloat>(local.x) - origins[best].x, 0);
             cf_idx = CTLineGetStringIndexForPosition(line, pt);
@@ -1644,6 +1643,12 @@ CGImageRef scale_cgimage(CGImageRef src, int max_w, int max_h)
     return scaled;
 }
 
+namespace
+{
+CGImageRef create_thumbnail_at_native_size(CGImageSourceRef src, std::size_t index,
+                                           CFIndex native_dim); // defined below
+} // namespace
+
 class CGFactory : public CanvasFactory
 {
 public:
@@ -1678,7 +1683,20 @@ public:
         {
             return nullptr;
         }
-        CGImageRef img = CGImageSourceCreateImageAtIndex(src.get(), 0, nullptr);
+        // The thumbnail generator applies the EXIF orientation;
+        // CGImageSourceCreateImageAtIndex returns the stored pixels.
+        CFIndex native_dim = 0;
+        for (CFStringRef key : {kCGImagePropertyPixelWidth, kCGImagePropertyPixelHeight})
+        {
+            CFIndex v = 0;
+            auto* n = props.get() ? static_cast<CFNumberRef>(CFDictionaryGetValue(props.get(), key))
+                                  : nullptr;
+            if (n && CFNumberGetValue(n, kCFNumberCFIndexType, &v) && v > native_dim)
+            {
+                native_dim = v;
+            }
+        }
+        CGImageRef img = create_thumbnail_at_native_size(src.get(), 0, native_dim);
         if (!img)
         {
             return nullptr;
@@ -2351,7 +2369,8 @@ decode_image_bytes(std::span<const std::uint8_t> bytes, int max_w, int max_h,
     const std::size_t count =
         std::min<std::size_t>(CGImageSourceGetCount(src.get()), tk::kAnimDecodeMaxFrames);
 
-    if (count > 1)
+    // Multi-picture stills (MPO JPEG, ICO, TIFF) are not animations.
+    if (count > 1 && tk::bytes_may_be_animated(bytes))
     {
         // Decode smaller when all the frames would not fit in memory.
         {
@@ -2556,7 +2575,7 @@ DecodedFrames decode_image_bytes_windowed(
 
     const std::size_t count =
         std::min<std::size_t>(CGImageSourceGetCount(src.get()), tk::kAnimDecodeMaxFrames);
-    if (count <= 1)
+    if (count <= 1 || !tk::bytes_may_be_animated(bytes))
     {
         return d; // not animated — caller falls back to the still decode
     }

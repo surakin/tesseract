@@ -138,6 +138,18 @@ public:
     void set_error(std::string err);
     void enter_uia(std::string fallback_url, std::string session);
     void clear_uia();
+    bool in_uia() const
+    {
+        return uia_;
+    }
+    const std::string& uia_url() const
+    {
+        return uia_fallback_url_;
+    }
+    const std::string& uia_session() const
+    {
+        return uia_session_;
+    }
 
     tk::Size measure(tk::LayoutCtx&, tk::Size constraints) override;
     void arrange(tk::LayoutCtx&, tk::Rect bounds) override;
@@ -906,6 +918,15 @@ void DevicesSection::enter_uia_state(const std::string& device_id, std::string f
     }
 }
 
+bool DevicesSection::in_uia_state_for_testing(const std::string& device_id) const
+{
+    return std::any_of(rows_.begin(), rows_.end(),
+                       [&](const DeviceRow* row)
+                       {
+                           return row && row->device_id() == device_id && row->in_uia();
+                       });
+}
+
 void DevicesSection::clear_uia_state(const std::string& device_id)
 {
     for (auto* row : rows_)
@@ -936,6 +957,20 @@ float DevicesSection::list_max_height_for_testing() const
 
 void DevicesSection::rebuild_()
 {
+    // A sign-out waiting for its browser confirmation keeps its buttons across
+    // a reload: its slot stays held until it is confirmed or cancelled.
+    struct Pending
+    {
+        std::string id, url, session;
+    };
+    std::vector<Pending> pending;
+    for (auto* row : rows_)
+    {
+        if (row && row->in_uia())
+        {
+            pending.push_back({row->device_id(), row->uia_url(), row->uia_session()});
+        }
+    }
     // Repopulate the list's content VBox; scroll is re-clamped on the next layout.
     list_->content()->clear_children();
     rows_.clear();
@@ -982,6 +1017,10 @@ void DevicesSection::rebuild_()
                 }
             });
         rows_.push_back(list_->content()->add_child(std::move(row)));
+    }
+    for (auto& u : pending)
+    {
+        enter_uia_state(u.id, std::move(u.url), std::move(u.session));
     }
 }
 

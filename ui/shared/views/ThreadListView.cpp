@@ -1,6 +1,7 @@
 #include "ThreadListView.h"
 
 #include "icons.h"
+#include "sdk_text.h"
 #include "text_util.h"
 #include "thread_unread.h"
 #include "tk/i18n.h"
@@ -275,6 +276,11 @@ void ThreadListView::refresh_mark_all_enabled_()
 void ThreadListView::set_threads(std::vector<tesseract::ThreadInfo> threads)
 {
     threads_ = std::move(threads);
+    for (auto& t : threads_)
+    {
+        t.root_body = sdk_text::localize(t.root_body);
+        t.latest_body = sdk_text::localize(t.latest_body);
+    }
     // Ascending by most-recent activity: oldest first, newest LAST (at the
     // bottom) to match the message timeline. Older threads load via upward
     // pagination, so they sort in above the current top.

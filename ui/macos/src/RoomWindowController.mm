@@ -42,6 +42,10 @@ public:
     MacRoomWindow(tesseract::ShellBase* shell, const std::string& room_id);
     ~MacRoomWindow() override;
 
+    bool is_focused() const override
+    {
+        return !window_closed_ && controller_ && controller_.window.isKeyWindow && NSApp.isActive;
+    }
     bool is_visible() const override
     {
         return !window_closed_ && controller_ && controller_.window.isVisible &&

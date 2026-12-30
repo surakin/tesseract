@@ -265,15 +265,15 @@ void collect_access_children(Widget* w, std::vector<AccessNode>& out)
         return;
     }
 
+    // A list or grid can also have real children (header buttons, a search
+    // field), so these fall through to the walk below.
     if (auto* list = dynamic_cast<ListView*>(w))
     {
         collect_list_rows(list, out);
-        return;
     }
-    if (auto* grid = dynamic_cast<GridView*>(w))
+    else if (auto* grid = dynamic_cast<GridView*>(w))
     {
         collect_grid_cells(grid, out);
-        return;
     }
     auto* rows = dynamic_cast<WidgetRowAccessibility*>(w);
     if (rows && !rows->access_rows_after_children())

@@ -76,6 +76,7 @@ struct SpacesShell : tesseract::test::TestShellBase
     using ShellBase::request_remove_room_from_space_;
     using ShellBase::rooms_;
     using ShellBase::server_info_;
+    using ShellBase::event_account_;
     using ShellBase::space_children_cache_;
     using ShellBase::space_root_shown_id_;
     using ShellBase::unjoined_fetch_;
@@ -263,18 +264,16 @@ TEST_CASE("looking up one space leaves another space's fetch state alone", "[she
     CHECK(s.unjoined_fetch_retry_["!inflight"].attempts == 2);
 }
 
-TEST_CASE("nameless summary stubs are pruned from the cache", "[shell][spaces]")
+TEST_CASE("a nameless room's summary is kept and shown by its alias or id", "[shell][spaces]")
 {
     SpacesShell s;
-    tesseract::RoomSummary stub;
-    stub.room_id = "!stub";
-    tesseract::RoomSummary real;
-    real.room_id = "!real";
-    real.name = "Real";
-    s.unjoined_summaries_cache_["!space"] = {stub, real};
+    auto& fetch = s.unjoined_fetch_["!space"];
+    fetch.gen = ++s.unjoined_fetch_gen_counter_;
+    s.pending_summaries_[7] = {"!space", "!c", fetch.gen};
+    s.handle_space_child_summary_ready_ui_(7, R"({"room_id":"!c","name":""})");
     const auto& out = s.get_cached_unjoined_summaries_("!space");
-    REQUIRE(out.size() == 1);
-    CHECK(out[0].room_id == "!real");
+    REQUIRE(out.size() == 1); // kept: dropping it would ask for it again
+    CHECK(out[0].name == "!c");
 }
 
 TEST_CASE("a fetched summary is cached and replaces an older copy", "[shell][spaces]")
@@ -616,4 +615,49 @@ TEST_CASE("an unjoined-room summary only reaches the sidebar section for the spa
     // A result for the space the sidebar is in does show up.
     arrive(3, "!sp", "!z");
     CHECK(rl->unjoined_room_count() == 1);
+}
+
+TEST_CASE("a space badge counts rooms in its sub-spaces", "[shell][spaces]")
+{
+    SpacesShell s;
+    auto outer = space_room("!outer", true);
+    auto inner = space_room("!inner", true);
+    auto room = space_room("!room");
+    room.notification_count = 2;
+    room.unread_count = 2;
+    s.rooms_ = {outer, inner, room};
+    s.space_children_cache_["!outer"] = {"!inner", "!room"};
+    s.space_children_cache_["!inner"] = {"!room", "!outer"}; // shared child and a cycle
+    auto display = s.rooms_;
+    display[0].notification_count = 0;
+    s.apply_space_child_counts_(display);
+    CHECK(display[0].notification_count == 2);
+    CHECK(display[0].unread_count == 2);
+}
+
+TEST_CASE("switching pinned spaces keeps the Home list's collapsed sections",
+          "[shell][spaces][pin]")
+{
+    PinFixture f;
+    f.s.pin_space_("!sp");
+    f.s.pin_space_("!other");
+    auto* list = f.app->room_list_view();
+    list->set_section_collapsed(tesseract::views::RoomListView::kSecRooms, true);
+    f.s.select_picker_space_("!sp");
+    f.s.select_picker_space_("!other");
+    REQUIRE_FALSE(f.s.space_nav_frames_.empty());
+    CHECK(f.s.space_nav_frames_.front().collapsed[tesseract::views::RoomListView::kSecRooms]);
+}
+
+TEST_CASE("server info from another account is dropped", "[shell][spaces]")
+{
+    SpacesShell s;
+    auto b = std::make_shared<tesseract::AccountSession>();
+    b->user_id = "@b:x";
+    s.active_account_ = b;
+    s.event_account_ = "@a:x";
+    tesseract::ServerInfo info;
+    info.homeserver_url = "https://a.invalid";
+    s.handle_server_info_async_ready_ui_(1, info);
+    CHECK(s.server_info_.homeserver_url.empty());
 }

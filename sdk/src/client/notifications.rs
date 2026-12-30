@@ -63,25 +63,16 @@ impl ClientFfi {
     // Hint that a push notification arrived for a room. Subscribes the server
     // to that room (plus all already-open rooms) so the next sliding-sync
     // cycle delivers fresh state before the regular sync loop catches up.
-    // The hint is ephemeral: the next subscribe_room/unsubscribe_room call
-    // will re-sync the subscription set from self.timelines.
+    // The hint is ephemeral: the next recompute of the set drops the extra room.
     pub fn hint_push_room(&self, room_id: &str) -> OpResult {
-        let Some(svc) = self.sync_service.clone() else {
+        if self.sync_service.is_none() {
             return err("sync not started");
-        };
+        }
         let push_id: OwnedRoomId = match room_id.parse() {
             Ok(id) => id,
             Err(e) => return err(format!("invalid room id: {e}")),
         };
-        let mut ids: Vec<OwnedRoomId> = self.timelines.read().keys().cloned().collect();
-        if !ids.contains(&push_id) {
-            ids.push(push_id);
-        }
-        self.rt.spawn(async move {
-            let refs: Vec<&matrix_sdk::ruma::RoomId> =
-                ids.iter().map(OwnedRoomId::as_ref).collect();
-            svc.room_list_service().set_room_subscriptions(&refs).await;
-        });
+        self.push_room_subscriptions(Some(push_id));
         ok("")
     }
 }

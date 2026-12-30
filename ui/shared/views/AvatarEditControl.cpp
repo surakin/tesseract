@@ -22,8 +22,9 @@ void AvatarEditControl::set_geometry(tk::Point centre, float diameter)
 
 void AvatarEditControl::set_avatar_url(std::string mxc_url)
 {
+    const bool changed = avatar_url_ != mxc_url;
     avatar_url_ = std::move(mxc_url);
-    if (avatar_url_.empty())
+    if (changed || avatar_url_.empty())
     {
         local_preview_.reset();
     }

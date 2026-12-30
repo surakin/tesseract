@@ -1044,7 +1044,14 @@ public:
             return nullptr;
         }
 
-        cairo_surface_t* surface = pixbuf_to_image_surface(pb);
+        // The loader hands over the stored pixels: turn them as the EXIF
+        // orientation says.
+        GdkPixbuf* turned = gdk_pixbuf_apply_embedded_orientation(pb);
+        cairo_surface_t* surface = pixbuf_to_image_surface(turned ? turned : pb);
+        if (turned)
+        {
+            g_object_unref(turned);
+        }
         g_object_unref(loader);
         if (!surface)
         {

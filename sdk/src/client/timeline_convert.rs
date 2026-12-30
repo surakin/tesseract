@@ -563,6 +563,26 @@ pub(super) fn resanitized_formatted_body_from_json(
     )
 }
 
+/// The row for an `m.location` message. One whose URI can't be read is shown
+/// as its text: a pin at 0°, 0° would look like a real place.
+fn location_event(body: &str, geo_uri: &str) -> TimelineEvent {
+    let Some((lat, lon)) = parse_geo_uri(geo_uri) else {
+        return TimelineEvent {
+            body: body.to_owned(),
+            msg_type: "m.text".to_owned(),
+            ..ffi_event_defaults()
+        };
+    };
+    TimelineEvent {
+        body: body.to_owned(),
+        msg_type: "m.location".to_owned(),
+        location_lat: lat,
+        location_lon: lon,
+        location_description: body.to_owned(),
+        ..ffi_event_defaults()
+    }
+}
+
 /// Parse a `geo:lat,lon` or `geo:lat,lon,alt` URI.
 /// Returns `(lat, lon)` or `None` on parse failure.
 pub(crate) fn parse_geo_uri(uri: &str) -> Option<(f64, f64)> {
@@ -1867,17 +1887,7 @@ fn message_type_fields(
                 ..ffi_event_defaults()
             }
         }
-        MessageType::Location(l) => {
-            let (lat, lon) = parse_geo_uri(l.geo_uri()).unwrap_or((0.0, 0.0));
-            TimelineEvent {
-                body: l.body.clone(),
-                msg_type: "m.location".to_owned(),
-                location_lat: lat,
-                location_lon: lon,
-                location_description: l.body.clone(),
-                ..ffi_event_defaults()
-            }
-        }
+        MessageType::Location(l) => location_event(&l.body, l.geo_uri()),
         MessageType::Gallery(g) => {
             let fallback = g
                 .formatted
@@ -4537,5 +4547,20 @@ mod profile_tests {
         let source: Value = serde_json::from_str(&f.profile_avatar_encrypted_json).unwrap();
         assert_eq!(source["file"]["url"], "mxc://x/enc");
         assert_eq!(source["file"]["iv"], "AAAAAAAAAAAAAAAAAAAAAA");
+    }
+}
+
+#[cfg(test)]
+mod location_event_tests {
+    use super::location_event;
+
+    #[test]
+    fn a_location_that_cannot_be_read_is_shown_as_text() {
+        let good = location_event("here", "geo:51.5,-0.1");
+        assert_eq!(good.msg_type, "m.location");
+        assert_eq!(good.location_lat, 51.5);
+        let bad = location_event("here", "geo:abc");
+        assert_eq!(bad.msg_type, "m.text");
+        assert_eq!(bad.body, "here");
     }
 }

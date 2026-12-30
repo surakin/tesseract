@@ -338,6 +338,8 @@ private:
             }
             g_free(debug);
         }
+        // Dropping a message makes it ours to release.
+        gst_message_unref(msg);
         return GST_BUS_DROP;
     }
 

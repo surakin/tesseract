@@ -262,3 +262,17 @@ TEST_CASE("a photo preparation runs once, whoever asks first", "[image_send]")
     CHECK(job.get().bytes.size() == host.compressed_size);
     CHECK(host.compress_calls == 1);
 }
+
+TEST_CASE("prepare_image_for_send: the original is labelled by its bytes", "[image-send]")
+{
+    FakeHost host; // like Win32 and macOS, calls every other format image/png
+    Bytes webp{'R', 'I', 'F', 'F', 24, 0, 0, 0, 'W', 'E', 'B', 'P', 'V', 'P', '8', ' '};
+    webp.resize(32);
+    auto p = tesseract::prepare_image_for_send(webp, "image/webp", "a.webp", 1, 1, false, false,
+                                               host.fn(), host.ok());
+    CHECK(p.mime == "image/webp");
+    // Unknown bytes keep the caller's type.
+    p = tesseract::prepare_image_for_send(still(64), "image/heic", "a.heic", 1, 1, false, false,
+                                          host.fn(), host.ok());
+    CHECK(p.mime == "image/heic");
+}

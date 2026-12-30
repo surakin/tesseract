@@ -406,7 +406,7 @@ RoomWindow::RoomWindow(MainWindow* parent, const std::string& room_id)
     // the matching fix and full explanation.
     SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-    ShowWindow(hwnd_, SW_SHOW);
+    ShowWindow(hwnd_, saved.maximized ? SW_SHOWMAXIMIZED : SW_SHOW);
     UpdateWindow(hwnd_);
 
     // Defensive: size the surface to the client area explicitly so it's
@@ -478,6 +478,8 @@ void RoomWindow::update_window_title_(const std::string& name)
     if (hwnd_)
     {
         SetWindowTextW(hwnd_, utf8_to_wstr(name).c_str());
+        // The custom caption doesn't repaint by itself.
+        title_bar_.invalidate_strip(hwnd_);
     }
 }
 
@@ -816,10 +818,17 @@ LRESULT RoomWindow::handle_msg_(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             // drag ends. Flush it synchronously too so both land in the
             // same frame.
             UpdateWindow(hwnd);
-            RECT wrc{};
-            GetWindowRect(hwnd, &wrc);
-            save_popout_geometry_(wrc.left, wrc.top, wrc.right - wrc.left, wrc.bottom - wrc.top,
-                                  static_cast<int>(GetDpiForWindow(hwnd)));
+            if (IsZoomed(hwnd))
+            {
+                save_popout_maximized_();
+            }
+            else
+            {
+                RECT wrc{};
+                GetWindowRect(hwnd, &wrc);
+                save_popout_geometry_(wrc.left, wrc.top, wrc.right - wrc.left, wrc.bottom - wrc.top,
+                                      static_cast<int>(GetDpiForWindow(hwnd)));
+            }
         }
         return 0;
 
@@ -827,10 +836,17 @@ LRESULT RoomWindow::handle_msg_(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     {
         if (!IsIconic(hwnd))
         {
-            RECT wrc{};
-            GetWindowRect(hwnd, &wrc);
-            save_popout_geometry_(wrc.left, wrc.top, wrc.right - wrc.left, wrc.bottom - wrc.top,
-                                  static_cast<int>(GetDpiForWindow(hwnd)));
+            if (IsZoomed(hwnd))
+            {
+                save_popout_maximized_();
+            }
+            else
+            {
+                RECT wrc{};
+                GetWindowRect(hwnd, &wrc);
+                save_popout_geometry_(wrc.left, wrc.top, wrc.right - wrc.left, wrc.bottom - wrc.top,
+                                      static_cast<int>(GetDpiForWindow(hwnd)));
+            }
         }
         return 0;
     }

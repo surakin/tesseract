@@ -127,3 +127,23 @@ TEST_CASE("wrapped lines count: a few very long lines collapse when narrow",
     AccessNode t = f.tree();
     CHECK(access_test::find_named(t, "Expand code block") != nullptr);
 }
+
+TEST_CASE("a reset of the same room keeps an expanded code block", "[message_list][code_collapse]")
+{
+    const auto row = code_collapse_row("$a", 30, true);
+    CodeCollapseFixture f(row);
+    AccessNode t = f.tree();
+    const AccessNode* expand = access_test::find_named(t, "Expand code block");
+    REQUIRE(expand != nullptr);
+    CHECK(invoke_default_action(*expand));
+    f.relayout();
+    const float expanded = f.v.content_height();
+
+    f.v.set_messages({row}, false);
+    f.relayout();
+    CHECK(f.v.content_height() == expanded);
+
+    f.v.set_messages({row}, true);
+    f.relayout();
+    CHECK(f.v.content_height() < expanded);
+}

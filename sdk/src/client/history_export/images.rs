@@ -247,7 +247,14 @@ fn sanitize_component(s: &str) -> String {
         .collect();
     let trimmed = cleaned.trim().trim_matches('.');
     // Truncation can end on a dot or space, which Windows silently strips.
-    let capped: String = trimmed.chars().take(120).collect();
+    // Name limits count bytes (255 on ext4 and APFS); leave room for a suffix.
+    let mut capped = String::new();
+    for c in trimmed.chars() {
+        if capped.len() + c.len_utf8() > 200 || capped.chars().count() == 120 {
+            break;
+        }
+        capped.push(c);
+    }
     let capped = capped.trim_end_matches(['.', ' ']).to_string();
     if capped.is_empty() {
         return "file".to_string();
@@ -434,5 +441,12 @@ mod tests {
         // A name like ".jpg" has nothing before the dot to treat as a
         // basename, so it's not a real "extension" to preserve.
         assert_eq!(insert_disambiguator(".jpg", 1), ".jpg-1");
+    }
+
+    #[test]
+    fn long_non_ascii_names_fit_a_filesystem_name() {
+        let name = sanitize_component(&"\u{4f60}".repeat(120));
+        assert!(name.len() <= 200, "{} bytes", name.len());
+        assert!(!name.is_empty());
     }
 }

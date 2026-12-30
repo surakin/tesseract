@@ -59,6 +59,10 @@ public:
     void open(std::string room_id, std::string room_display_name);
 
     // Skips straight to BusyElsewhere: another room's export is active.
+    const std::string& room_id() const
+    {
+        return room_id_;
+    }
     void open_busy_elsewhere(std::string busy_room_id, std::string busy_room_display_name,
                              const tesseract::RoomExportProgress& last_progress);
 
@@ -123,6 +127,11 @@ public:
     void arrange(tk::LayoutCtx&, tk::Rect bounds) override;
     void paint_before_children(tk::PaintCtx&) override;
     bool on_pointer_down(tk::Point local) override;
+    // Modal: the wheel must not scroll what is behind it.
+    bool on_wheel(tk::Point, float, float, bool = false) override
+    {
+        return visible();
+    }
     void on_pointer_up(tk::Point local, bool inside_self) override;
 
     // Pure: no Client, no UI calls — safe to unit-test directly (see

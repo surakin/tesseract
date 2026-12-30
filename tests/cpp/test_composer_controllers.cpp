@@ -834,3 +834,30 @@ TEST_CASE("GifController: debounce firing after destruction is safe", "[composer
         CHECK_NOTHROW(d.second());
     }
 }
+
+TEST_CASE("GifController: an erased command's search is dropped", "[composer_controllers][gif]")
+{
+    GifRig r;
+    r.build();
+    r.ctl->on_text_changed("/gif cats");
+    r.fire_last_delayed(); // the search is in flight
+    r.ctl->on_text_changed("hello");
+    CHECK_FALSE(r.deliver({cc_gif("a")}));
+    CHECK_FALSE(r.ctl->visible());
+
+    // ...and so is one still waiting out its debounce.
+    r.ctl->on_text_changed("/gif dogs");
+    r.ctl->on_text_changed("hello");
+    r.fire_last_delayed();
+    CHECK_FALSE(r.deliver({cc_gif("b")}));
+}
+
+TEST_CASE("GifController holds Enter while the composer has a /gif command", "[composer][gif]")
+{
+    GifRig r;
+    r.build();
+    REQUIRE(r.ctl->on_text_changed("/gif cats"));
+    CHECK(r.ctl->on_submit()); // results not in yet: the command is not sent
+    r.ctl->on_text_changed("hello");
+    CHECK_FALSE(r.ctl->on_submit());
+}

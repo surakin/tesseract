@@ -115,7 +115,7 @@ TEST_CASE("SettingsController: avatar upload flow with a picker result",
     CHECK_FALSE(r.picker_called);
 
     r.picker_cb({1, 2, 3}, "image/png");
-    CHECK(previews == 1);
+    CHECK(previews == 2); // shown, then withdrawn
     CHECK(results == 1);
     CHECK_FALSE(last_ok); // no session: the upload fails
     CHECK(changed == 0);

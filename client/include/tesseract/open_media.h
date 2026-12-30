@@ -25,6 +25,11 @@ std::optional<std::filesystem::path> new_open_media_path(const std::string& file
 std::optional<std::filesystem::path> write_open_media_file(const std::string& filename,
                                                            const std::vector<std::uint8_t>& bytes);
 
+/// Marks a file that came from someone else as downloaded (Mark-of-the-Web on
+/// Windows, quarantine on macOS), so the OS warns before running it.
+/// Best-effort; does nothing elsewhere.
+void mark_as_downloaded(const std::filesystem::path& path);
+
 /// Deletes everything under `open_media_dir()`. Best-effort: files an external
 /// app still holds open (Windows) are skipped and swept on the next call.
 void purge_open_media_dir();

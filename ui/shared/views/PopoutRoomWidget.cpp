@@ -95,6 +95,7 @@ bool PopoutRoomWidget::on_key_down(const tk::KeyEvent& event)
     }
     if (confirm_dialog_ && confirm_dialog_->is_open())
     {
+        confirm_dialog_->cancel();
         return true;
     }
     // The viewer and the forward picker cover the panels; the window's own key

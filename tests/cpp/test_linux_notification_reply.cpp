@@ -130,6 +130,14 @@ TEST_CASE("NotificationCorrelation legacy and portal maps are independent",
     CHECK(c.find_portal("1")->room_id == "!portal:x");
 }
 
+TEST_CASE("a room notification's title names the room", "[linux_notify]")
+{
+    using tesseract::linux_notify::notification_title;
+    CHECK(notification_title("Alex", "Gardening") == "Alex (Gardening)");
+    CHECK(notification_title("Alex", "Alex") == "Alex"); // direct message
+    CHECK(notification_title("Alex", "") == "Alex");
+}
+
 TEST_CASE("portal notification ids are separate for each account", "[linux_notify]")
 {
     using tesseract::linux_portal::portal_notification_id;

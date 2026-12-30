@@ -258,6 +258,7 @@ private:
     // correctly once the outer call finishes and a real arrange() runs.
     void ensure_native_();
     bool creating_native_ = false;
+    bool focus_when_arranged_ = false;
 
     std::unique_ptr<NativeTextField> field_;
     float min_height_;

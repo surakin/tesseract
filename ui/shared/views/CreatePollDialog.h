@@ -14,6 +14,7 @@
 #include "tk/text_field.h"
 #include "tk/widget.h"
 
+#include <optional>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -128,6 +129,7 @@ private:
     class OptionsColumn; // defined in the .cpp
 
     void add_row_();
+    std::optional<tk::Color> field_color_; // for rows added after the theme pass
     void relabel_rows_();
     void refresh_state_();
     void submit_();
@@ -135,6 +137,7 @@ private:
 
     bool open_ = false;
     // Row to scroll into view at the next arrange() (npos = none).
+    tk::TextField* focus_after_arrange_ = nullptr;
     std::size_t reveal_row_ = static_cast<std::size_t>(-1);
     std::function<void(PollDraft)> on_create_;
 

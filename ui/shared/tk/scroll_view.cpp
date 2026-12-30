@@ -43,6 +43,7 @@ void ScrollView::paint(PaintCtx& ctx)
     {
         return;
     }
+    step_kinetic(); // momentum, and the end of a touchpad gesture
     {
         ClipScope clip(ctx.canvas, bounds_);
         child_->paint(ctx);
@@ -56,13 +57,7 @@ bool ScrollView::on_wheel(Point, float, float dy, bool is_touchpad)
     {
         return false;
     }
-    const float prev = scroll_y_;
-    const bool consumed = on_wheel_scroll(dy, is_touchpad);
-    if (scroll_y_ != prev && on_layout_changed)
-    {
-        on_layout_changed();
-    }
-    return consumed;
+    return on_wheel_scroll(dy, is_touchpad);
 }
 
 bool ScrollView::on_pointer_down(Point local)

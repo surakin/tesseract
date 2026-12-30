@@ -97,6 +97,7 @@ public:
     std::function<void(const std::string& url)> on_open_url;
     // Fires when Retry is pressed in the Failed state.
     std::function<void()> on_retry;
+    std::function<void()> on_close;
     // Fires when the overlay opens or closes, so the shell re-queries rect
     // accessors and hides the native text controls it covers.
     std::function<void()> on_layout_changed;

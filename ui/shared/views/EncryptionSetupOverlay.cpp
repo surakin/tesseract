@@ -374,8 +374,8 @@ void EncryptionSetupOverlay::advance_progress(uint8_t step, const std::string& r
 {
     if (step == 7) // an existing key backup on the server: ask before replacing it
     {
-        replace_backup_pending_ = true;
         advance_step_(Step::Intro);
+        replace_backup_pending_ = true; // after: a step change disarms it
         error_msg_ = tk::tr("This account already has key storage on the server. "
                             "Replacing it can make older messages unreadable on your "
                             "other devices. Only continue if you can't use your old "
@@ -453,6 +453,11 @@ void EncryptionSetupOverlay::update_progress_label_(uint8_t step, uint32_t backe
 void EncryptionSetupOverlay::advance_step_(Step next)
 {
     error_msg_.clear();
+    // The warning leaves the screen, so the next press must not replace.
+    if (next != Step::Progress)
+    {
+        replace_backup_pending_ = false;
+    }
     step_ = next;
     if (next == Step::Progress || next == Step::ResetApproving)
     {
@@ -1165,38 +1170,11 @@ void EncryptionSetupOverlay::paint(tk::PaintCtx& ctx)
     // The links and option cards are hidden *after* the step below has
     // placed the ones it uses (not hidden-then-reshown like the buttons
     // just below), so a focused link doesn't flicker invisible every frame.
-    std::vector<tk::Button*> placed;
-    if (primary_button_)
-    {
-        primary_button_->set_visible(false);
-    }
-    if (copy_button_)
-    {
-        copy_button_->set_visible(false);
-    }
-    if (save_button_)
-    {
-        save_button_->set_visible(false);
-    }
-    if (key_saved_cb_)
-    {
-        key_saved_cb_->set_visible(false);
-    }
-    if (keep_on_device_cb_)
-    {
-        keep_on_device_cb_->set_visible(false);
-    }
-    // Unlike the buttons above (stateless canvas widgets — redundant
-    // set_visible() is harmless), the text fields wrap a real native OS
-    // control. Hiding one that's about to stay the active field for this
-    // exact step and immediately reshowing it below would be a genuine
-    // hide→show round trip within a single paint() call — on Qt that silently
-    // drops real keyboard focus on the hide and never restores it on the
-    // reshow (see tk::TextField::set_visible's own same-value guard, which
-    // only catches *identical* repeated calls, not this two-call sequence).
-    // So only hide the fields that AREN'T staying active; the step-specific
-    // code below still unconditionally calls set_visible(true) on the active
-    // ones, which is a same-value no-op when they already were.
+    std::vector<tk::Widget*> placed;
+    // Buttons and checkboxes are only hidden at the end, if this step did not
+    // place them: hiding and reshowing one asks for another relayout, forever.
+    // The text fields wrap a native control, which would also lose keyboard
+    // focus, so those that aren't staying active are hidden here.
     const bool key_field_wanted = step_ == Step::EnterKey;
     const bool passphrase_fields_wanted = step_ == Step::PassphraseEntry;
     if (!passphrase_fields_wanted)
@@ -1225,6 +1203,7 @@ void EncryptionSetupOverlay::paint(tk::PaintCtx& ctx)
         {
             return;
         }
+        placed.push_back(primary_button_);
         primary_button_->set_visible(true);
         if (primary_button_->label() != label)
         {
@@ -1804,6 +1783,7 @@ void EncryptionSetupOverlay::paint(tk::PaintCtx& ctx)
         {
             key_saved_cb_->set_checked(key_saved_checked_);
             key_saved_cb_->set_visible(true);
+            placed.push_back(key_saved_cb_);
             key_saved_cb_->arrange(lc, {cx, row_y + kEncryptionSetupBtnH + 12.0f, cw, 24.0f});
             key_saved_cb_->paint(ctx);
         }
@@ -1815,6 +1795,7 @@ void EncryptionSetupOverlay::paint(tk::PaintCtx& ctx)
             const float ky = row_y + kEncryptionSetupBtnH + 12.0f + 24.0f + 12.0f;
             keep_on_device_cb_->set_checked(keep_on_device_checked_);
             keep_on_device_cb_->set_visible(true);
+            placed.push_back(keep_on_device_cb_);
             keep_on_device_cb_->arrange(lc, {cx, ky, cw, 24.0f});
             keep_on_device_cb_->paint(ctx);
             const std::string why =
@@ -1957,10 +1938,14 @@ void EncryptionSetupOverlay::paint(tk::PaintCtx& ctx)
     }
     }
 
-    for (tk::Button* btn :
-         {skip_link_, passphrase_link_, back_link_, lost_link_, reject_link_, remove_key_link_,
-          turn_off_link_, static_cast<tk::Button*>(device_card_),
-          static_cast<tk::Button*>(key_card_)})
+    for (tk::Widget* btn :
+         {static_cast<tk::Widget*>(primary_button_), static_cast<tk::Widget*>(copy_button_),
+          static_cast<tk::Widget*>(save_button_), static_cast<tk::Widget*>(key_saved_cb_),
+          static_cast<tk::Widget*>(keep_on_device_cb_), static_cast<tk::Widget*>(skip_link_),
+          static_cast<tk::Widget*>(passphrase_link_), static_cast<tk::Widget*>(back_link_),
+          static_cast<tk::Widget*>(lost_link_), static_cast<tk::Widget*>(reject_link_),
+          static_cast<tk::Widget*>(remove_key_link_), static_cast<tk::Widget*>(turn_off_link_),
+          static_cast<tk::Widget*>(device_card_), static_cast<tk::Widget*>(key_card_)})
     {
         if (btn && std::find(placed.begin(), placed.end(), btn) == placed.end())
         {

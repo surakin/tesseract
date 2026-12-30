@@ -6,6 +6,9 @@
 namespace tesseract::linux_portal
 {
 
+// The serialised form of a GBytesIcon, for a notification's "icon".
+inline constexpr const char* kBytesIconTag = "bytes";
+
 // XDG portal notification IDs must match [a-zA-Z0-9_-]+. Matrix room IDs
 // contain '!', ':' and '.' which are invalid — map them to '_'.
 // Returns "_" when the result would otherwise be empty.

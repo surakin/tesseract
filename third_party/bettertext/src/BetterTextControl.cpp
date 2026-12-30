@@ -1060,6 +1060,15 @@ HRESULT CreateLayout(ControlState* state, IDWriteTextLayout** layout) {
     if (SUCCEEDED(hr) && (!state->resolved_images.empty() || !state->resolved_sources.empty())) {
         for (const auto& info : state->document.ImageAtoms()) {
             auto found = state->resolved_images.find(info.uri);
+            if (found == state->resolved_images.end()) {
+                if (const auto src = state->resolved_sources.find(info.uri);
+                    src != state->resolved_sources.end()) {
+                    const std::wstring uri = info.uri;
+                    const Microsoft::WRL::ComPtr<IWICBitmapSource> pixels = src->second;
+                    StoreResolvedImage(state, uri.c_str(), pixels.Get());
+                    found = state->resolved_images.find(info.uri);
+                }
+            }
             if (found == state->resolved_images.end() || !found->second) {
                 continue;  // not resolved yet — keeps rendering as U+FFFC tofu
             }
@@ -2034,7 +2043,18 @@ void PasteClipboardText(ControlState* state) {
     CloseClipboard();
 }
 
-void DeleteSelectionOrRange(ControlState* state, bool backward, bool word = false) {
+void DeleteSelectionOrRange(ControlState* state, bool backward, bool word = false);
+
+// Nothing selected, or a masked secret: nothing to cut.
+void CutSelection(ControlState* state) {
+    if (state->password_mode || SelectionStart(*state) == SelectionEnd(*state)) {
+        return;
+    }
+    CopySelectionToClipboard(state);
+    DeleteSelectionOrRange(state, false);
+}
+
+void DeleteSelectionOrRange(ControlState* state, bool backward, bool word) {
     if (state->read_only) {
         return;
     }
@@ -2187,6 +2207,19 @@ void MoveCaretVertically(ControlState* state, int direction, bool extend) {
     MoveCaret(state, target, extend, true);
 }
 
+// Double-click: the word under `pos`, without the spaces after it.
+void SelectWordAt(ControlState* state, int64_t pos) {
+    const int64_t length = static_cast<int64_t>(state->document.Length());
+    const int64_t start = PrevWordBoundary(state, std::min(pos + 1, length));
+    int64_t end = NextWordBoundary(state, start);
+    const std::wstring text = state->document.PlainText();
+    while (end > start && end <= static_cast<int64_t>(text.size()) &&
+           std::iswspace(text[static_cast<size_t>(end - 1)])) {
+        --end;
+    }
+    state->selection = { start, end };
+}
+
 bool CtrlDown() {
     return (GetKeyState(VK_CONTROL) & 0x8000) != 0;
 }
@@ -2213,8 +2246,7 @@ LRESULT HandleKeyDown(ControlState* state, WPARAM key) {
             PasteClipboardText(state);
             return 0;
         case L'X':
-            CopySelectionToClipboard(state);
-            DeleteSelectionOrRange(state, false);
+            CutSelection(state);
             return 0;
         case L'Z':
             BetterTextUndo(state->hwnd);
@@ -2228,6 +2260,13 @@ LRESULT HandleKeyDown(ControlState* state, WPARAM key) {
     }
 
     switch (key) {
+    case VK_INSERT:
+        if (shift) {
+            PasteClipboardText(state);
+        } else if (ctrl) {
+            CopySelectionToClipboard(state);
+        }
+        return 0;
     case VK_LEFT:
         MoveCaret(state, ctrl ? PrevWordBoundary(state, state->selection.caret)
                               : PrevClusterBoundary(state, state->selection.caret), shift);
@@ -2252,6 +2291,10 @@ LRESULT HandleKeyDown(ControlState* state, WPARAM key) {
         DeleteSelectionOrRange(state, true, ctrl);
         return 0;
     case VK_DELETE:
+        if (shift && !ctrl) {
+            CutSelection(state);
+            return 0;
+        }
         DeleteSelectionOrRange(state, false, ctrl);
         return 0;
     default:
@@ -2282,6 +2325,16 @@ LRESULT HandleChar(ControlState* state, WPARAM ch) {
     } else {
         return 0;
     }
+    // Insert a surrogate pair at once, so one undo removes the character.
+    if (IsHighSurrogate(buffer[0])) {
+        state->pending_high_surrogate = buffer[0];
+        return 0;
+    }
+    if (IsLowSurrogate(buffer[0]) && state->pending_high_surrogate) {
+        buffer[1] = buffer[0];
+        buffer[0] = state->pending_high_surrogate;
+    }
+    state->pending_high_surrogate = 0;
     BetterTextInsertText(state->hwnd, buffer);
     UpdateScrollInfo(state);
     EnsureCaretVisibleHorizontally(state);
@@ -2330,8 +2383,10 @@ void UpdateImeCompositionWindowPos(ControlState* state) {
     }
     COMPOSITIONFORM form{};
     form.dwStyle = CFS_POINT;
-    form.ptCurrentPos.x = static_cast<LONG>(state->padding_x_dip - state->scroll_x + x);
-    form.ptCurrentPos.y = static_cast<LONG>(state->padding_y_dip - state->scroll_y + y);
+    // Client pixels; the layout works in DIPs.
+    const float scale = DipScale(state->hwnd);
+    form.ptCurrentPos.x = static_cast<LONG>((state->padding_x_dip - state->scroll_x + x) * scale);
+    form.ptCurrentPos.y = static_cast<LONG>((state->padding_y_dip - state->scroll_y + y) * scale);
     ImmSetCompositionWindow(context, &form);
     ImmReleaseContext(state->hwnd, context);
 }
@@ -2417,6 +2472,21 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
         return state ? HandleKeyDown(state, wparam) : 0;
     case WM_CHAR:
         return state ? HandleChar(state, wparam) : 0;
+    case WM_PASTE:
+        if (state) {
+            PasteClipboardText(state);
+        }
+        return 0;
+    case WM_COPY:
+        if (state) {
+            CopySelectionToClipboard(state);
+        }
+        return 0;
+    case WM_CUT:
+        if (state && !state->read_only) {
+            CutSelection(state);
+        }
+        return 0;
     case WM_SYSCHAR:
         if (state && CtrlDown()) {
             return HandleChar(state, wparam);
@@ -2449,8 +2519,20 @@ LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpara
             SetFocus(hwnd);
             SetCapture(hwnd);
             state->dragging = true;
-            state->selection = { pos, pos };
             const int64_t pos = HitTestMouse(state, lparam);
+            const LONG now = GetMessageTime();
+            const bool twice = pos == state->last_click_pos &&
+                               static_cast<UINT>(now - state->last_click_time) <= GetDoubleClickTime();
+            state->last_click_time = now;
+            state->last_click_pos = twice ? -1 : pos;
+            if (ShiftDown()) {
+                state->selection.caret = pos;
+            } else if (twice) {
+                SelectWordAt(state, pos);
+                state->dragging = false;
+            } else {
+                state->selection = { pos, pos };
+            }
             state->ResetVerticalCaretX();
             EnsureCaretVisibleHorizontally(state);
             EnsureCaretVisibleVertically(state);
@@ -2554,6 +2636,7 @@ void ResetRenderResources(ControlState* state) {
         state->device_context->SetTarget(nullptr);
     }
     state->target_bitmap.Reset();
+    state->resolved_images.clear(); // bound to the old device
     state->caret_brush.Reset();
     state->selection_brush.Reset();
     state->foreground_brush.Reset();
@@ -2785,6 +2868,10 @@ bool ReadCaptureBGRA(ControlState* state, uint8_t* buffer, int buffer_size, int*
 void StoreResolvedImage(ControlState* state, const wchar_t* uri, IWICBitmapSource* bitmap) {
     if (!state || !uri || !bitmap || FAILED(EnsureFactories(state))) {
         return;
+    }
+    state->resolved_sources[uri] = bitmap;
+    if (!state->device_context) {
+        return; // built from the source at the next paint
     }
     if (!state->wic_factory) {
         CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,

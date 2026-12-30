@@ -1,5 +1,6 @@
 #include <vector>
 #include <functional>
+#include <tesseract/client.h>
 #include <tesseract/session_store.h>
 #include <filesystem>
 #include <catch2/catch_test_macros.hpp>
@@ -95,6 +96,15 @@ TEST_CASE("extract_push_room_id rejects malformed payloads", "[linux_up]")
     CHECK_FALSE(extract_push_room_id(""));
 }
 
+TEST_CASE("the pusher is registered under the full endpoint", "[linux_up]")
+{
+    tesseract::Client client;
+    tesseract::up::PusherCore core;
+    REQUIRE(core.begin(&client, "@alice:example.org"));
+    core.on_new_endpoint("https://ntfy.example.org/upAbC123?up=1");
+    CHECK(core.pushkey() == "https://ntfy.example.org/upAbC123?up=1");
+}
+
 TEST_CASE("pusher requests run on the given executor, one at a time", "[linux_up]")
 {
     tesseract::Client client;
@@ -175,6 +185,39 @@ TEST_CASE("the distributor token is random, private and kept per account", "[lin
     const auto perms =
         fs::status(tesseract::SessionStore::account_dir(user) / "up_token").permissions();
     CHECK((perms & (fs::perms::group_all | fs::perms::others_all)) == fs::perms::none);
+}
+
+TEST_CASE("each profile owns its own connector bus name", "[linux_up]")
+{
+    using tesseract::up::connector_bus_name;
+    CHECK(connector_bus_name("") == "im.gnomos.Tesseract");
+    CHECK(connector_bus_name("-work") == "im.gnomos.Tesseract._work");
+    CHECK(connector_bus_name("-a b.c") == "im.gnomos.Tesseract._a_b_c");
+}
+
+TEST_CASE("only names with the distributor prefix are distributors", "[linux_up]")
+{
+    using tesseract::up::is_distributor_name;
+    CHECK(is_distributor_name("org.unifiedpush.Distributor.ntfy"));
+    CHECK_FALSE(is_distributor_name("org.freedesktop.Notifications"));
+    CHECK_FALSE(is_distributor_name(":1.42"));
+}
+
+TEST_CASE("an endpoint arriving while notifications are off is unregistered", "[linux_up]")
+{
+    tesseract::Client client;
+    tesseract::up::PusherCore core;
+    std::vector<std::function<void()>> jobs;
+    core.set_runner(
+        [&jobs](std::function<void()> fn)
+        {
+            jobs.push_back(std::move(fn));
+        });
+    core.set_enabled(false);
+    REQUIRE(core.begin(&client, "@alice:example.org"));
+    // An earlier run may have registered it.
+    core.on_new_endpoint("https://ntfy.example.org/upAbC123?up=1");
+    CHECK(jobs.size() == 1);
 }
 
 TEST_CASE("replacing the guessable token removes its pusher from the homeserver, once",

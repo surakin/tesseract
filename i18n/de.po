@@ -7826,6 +7826,15 @@ msgstr "Alle anzeigen"
 msgid "Click to show"
 msgstr "Zum Anzeigen klicken"
 
+msgid "Failed to send the sticker: {0}"
+msgstr "Sticker konnte nicht gesendet werden: {0}"
+
+msgid "Mentioned"
+msgstr "Erwähnt"
+
+msgid "Muted"
+msgstr "Stummgeschaltet"
+
 msgid "Save sticker?"
 msgstr "Sticker speichern?"
 
@@ -7847,6 +7856,36 @@ msgstr "Die Datei wurde nicht angehängt, weil du den Raum gewechselt hast"
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Der Schlüsselbund konnte nicht aktualisiert werden, daher sind dort möglicherweise noch Anmeldedaten für {0} gespeichert."
 
+msgid "Couldn't record from the microphone."
+msgstr "Aufnahme über das Mikrofon nicht möglich."
+
+msgid "Couldn't send your location: {0}"
+msgstr "Dein Standort konnte nicht gesendet werden: {0}"
+
+msgid "Couldn't save the images: {0}"
+msgstr "Die Bilder konnten nicht gespeichert werden: {0}"
+
+msgid "Couldn't load this image."
+msgstr "Dieses Bild konnte nicht geladen werden."
+
+msgid "decline invite"
+msgstr "Einladung ablehnen"
+
+msgid "block the sender"
+msgstr "Absender blockieren"
+
+msgid "decline join request"
+msgstr "Beitrittsanfrage ablehnen"
+
+msgid "ban user"
+msgstr "Benutzer bannen"
+
+msgid "Screen sharing is not available. Check that Tesseract has screen recording permission."
+msgstr "Die Bildschirmfreigabe ist nicht verfügbar. Prüfe, ob Tesseract den Bildschirm aufnehmen darf."
+
+msgid "Close Window"
+msgstr "Fenster schließen"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "Raum hinzufügen"
@@ -7854,6 +7893,24 @@ msgstr "Raum hinzufügen"
 #: ui/shared/views
 msgid "Insert an emoji"
 msgstr "Emoji einfügen"
+
+msgid "Session expired"
+msgstr "Sitzung abgelaufen"
+
+msgid "The server signed out {0}. You can keep its data on this computer, including encryption keys, for the next sign-in, or remove the account."
+msgstr "Der Server hat {0} abgemeldet. Du kannst die Daten auf diesem Computer, einschließlich der Verschlüsselungsschlüssel, für die nächste Anmeldung behalten oder das Konto entfernen."
+
+msgid "Remove account"
+msgstr "Konto entfernen"
+
+msgid "Keep data"
+msgstr "Daten behalten"
+
+msgid "Some replies in a thread couldn't be loaded"
+msgstr "Einige Antworten in einem Thread konnten nicht geladen werden"
+
+msgid "{0} · {1} · {2}"
+msgstr "{0} · {1} · {2}"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} wurde behalten: Die gespeicherte Anmeldung kann nicht gelesen werden. Entsperre den Schlüsselbund und versuche es erneut."

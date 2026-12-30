@@ -79,6 +79,11 @@ bool SlashCommandController::on_text_changed(const std::string& text, int cursor
     {
         return false;
     }
+    if (hooks_.suppressed && hooks_.suppressed())
+    {
+        hide();
+        return false;
+    }
 
     if (active_bot_command_)
     {
@@ -105,7 +110,8 @@ bool SlashCommandController::on_text_changed(const std::string& text, int cursor
     auto bot_cmds =
         hooks_.bot_commands ? hooks_.bot_commands() : std::vector<tesseract::CommandDescription>{};
     auto items = engine_.lookup(m->prefix, bot_cmds);
-    if (items.empty())
+    const bool unmatched = items.empty();
+    if (unmatched)
     {
         // No prefix match — show the full command list instead of hiding, so
         // the user can still browse/pick one.
@@ -120,6 +126,10 @@ bool SlashCommandController::on_text_changed(const std::string& text, int cursor
         return false;
     }
     popup_->set_suggestions(std::move(items)); // preselects row 0
+    if (unmatched)
+    {
+        popup_->set_selected_index(-1); // Enter sends what was typed
+    }
     if (hooks_.show)
     {
         hooks_.show(text_area_->cursor_rect(), popup_->visible_rows());
@@ -200,7 +210,17 @@ bool SlashCommandController::on_submit()
     int sel = popup_->selected_index();
     if (sel >= 0 && std::cmp_less(sel, popup_->total_rows()))
     {
-        accept(popup_->suggestion_at(sel));
+        const auto chosen = popup_->suggestion_at(sel);
+        // A command without arguments runs on accept, so part of its name is
+        // completed first rather than run.
+        const std::string full = "/" + chosen.name;
+        if (chosen.is_builtin && chosen.args_hint.empty() && text_area_ &&
+            text_area_->text() != full)
+        {
+            text_area_->replace_range(0, static_cast<int>(text_area_->text().size()), full);
+            return true;
+        }
+        accept(chosen);
         return true;
     }
     hide();

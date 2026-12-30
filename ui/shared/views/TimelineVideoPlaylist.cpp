@@ -47,7 +47,11 @@ void TimelineVideoPlaylist::drop(const std::string& event_id)
     {
         return;
     }
-    retire_(event_id, std::move(it->second.player));
+    // One still waiting for its bytes has nothing to resume.
+    if (it->second.loaded)
+    {
+        retire_(event_id, std::move(it->second.player));
+    }
     players_.erase(it);
 }
 
@@ -56,7 +60,10 @@ void TimelineVideoPlaylist::clear()
     gc_sleeping_.clear();
     for (auto& [eid, entry] : players_)
     {
-        retire_(eid, std::move(entry.player));
+        if (entry.loaded)
+        {
+            retire_(eid, std::move(entry.player));
+        }
     }
     players_.clear();
 }
@@ -115,6 +122,7 @@ void TimelineVideoPlaylist::ensure_playing(const VideoSourceInfo& info)
             player->resume();
         }
         players_[info.event_id] = {std::move(player), false, info, gen_};
+        players_[info.event_id].loaded = true;
         return;
     }
 
@@ -168,6 +176,7 @@ void TimelineVideoPlaylist::ensure_playing(const VideoSourceInfo& info)
                                      players_.erase(eid);
                                      return;
                                  }
+                                 it->second.loaded = true;
                                  auto& p = *it->second.player;
                                  p.play(bytes.data(), bytes.size(), mime);
                                  if (!autoplay)
@@ -192,6 +201,12 @@ void TimelineVideoPlaylist::touch(const std::string& event_id)
     if (auto it = players_.find(event_id); it != players_.end())
     {
         it->second.last_seen_gen = gen_;
+        // Off screen when the window came back: resume now it is seen.
+        if (it->second.was_playing_before_suspend && it->second.player)
+        {
+            it->second.was_playing_before_suspend = false;
+            it->second.player->resume();
+        }
         return;
     }
     auto sleeping = gc_sleeping_.find(event_id);

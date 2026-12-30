@@ -173,3 +173,9 @@ TEST_CASE("mentions: plain composer text spells mentions as raw IDs")
                                     emoticon("wave", "mxc://x/y")};
     CHECK(plain_composer_text(segs) == "/dm @alice:example.org :wave:");
 }
+
+TEST_CASE("mentions: a user id with link characters is percent-encoded")
+{
+    const auto r = build_mention_message({mention("@a?b#c%:x.org", "A")});
+    CHECK(contains_mentions(r.formatted_body, "https://matrix.to/#/@a%3Fb%23c%25:x.org"));
+}

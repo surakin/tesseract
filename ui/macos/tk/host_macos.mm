@@ -462,6 +462,10 @@ tk::KeyEvent translate_key_event(NSEvent* event)
 @end
 
 @implementation TKSurfaceView
+{
+    // A Control-click was taken as a right click: its mouseUp is not a release.
+    BOOL _controlClick;
+}
 
 - (instancetype)initWithFrame:(NSRect)frame
 {
@@ -618,6 +622,12 @@ tk::KeyEvent translate_key_event(NSEvent* event)
 
 - (void)mouseDown:(NSEvent*)e
 {
+    _controlClick = (e.modifierFlags & NSEventModifierFlagControl) != 0;
+    if (_controlClick)
+    {
+        [self rightMouseDown:e];
+        return;
+    }
     if (self.hostPtr)
     {
         self.hostPtr->on_pointer_down([self tkLocationFromEvent:e]);
@@ -642,6 +652,11 @@ tk::KeyEvent translate_key_event(NSEvent* event)
 
 - (void)mouseUp:(NSEvent*)e
 {
+    if (_controlClick)
+    {
+        _controlClick = NO;
+        return;
+    }
     if (self.hostPtr)
     {
         self.hostPtr->on_pointer_up([self tkLocationFromEvent:e]);
@@ -2231,6 +2246,9 @@ void NSTextViewNative::set_text(std::string t)
     NSAttributedString* as =
         [[NSAttributedString alloc] initWithString:s attributes:composer_text_attributes(view_)];
     [view_.textStorage setAttributedString:as];
+    // New content, not an edit: Cmd+Z must not bring the old text (another
+    // room's draft) back.
+    [view_.undoManager removeAllActions];
     // Re-run emoji sizing the same way a user edit does (textDidChange:),
     // so restored drafts match typed text for emoji too.
     reformat_emoji_runs();
@@ -3066,52 +3084,11 @@ bool NSTextViewNative::maybe_handle_paste()
         return false;
     }
 
-    if (on_image_paste_)
-    {
-        // Prefer pre-encoded payloads to avoid a TIFF → PNG re-encode.
-        NSDictionary<NSPasteboardType, NSString*>* type_to_mime = @{
-            NSPasteboardTypePNG : @"image/png",
-            (NSPasteboardType) @"public.jpeg" : @"image/jpeg",
-            (NSPasteboardType) @"public.webp" : @"image/webp",
-        };
-        for (NSPasteboardType pt in type_to_mime)
-        {
-            NSData* d = [pb dataForType:pt];
-            if (d.length > 0)
-            {
-                std::vector<std::uint8_t> bytes(static_cast<const std::uint8_t*>(d.bytes),
-                                                static_cast<const std::uint8_t*>(d.bytes) +
-                                                    d.length);
-                std::string mime = [type_to_mime[pt] UTF8String];
-                on_image_paste_(std::move(bytes), std::move(mime));
-                return true;
-            }
-        }
-
-        // Fallback: TIFF (default screenshot format) → PNG re-encode.
-        NSData* tiff = [pb dataForType:NSPasteboardTypeTIFF];
-        if (tiff.length > 0)
-        {
-            NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithData:tiff];
-            if (rep)
-            {
-                NSData* png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-                if (png.length > 0)
-                {
-                    std::vector<std::uint8_t> bytes(static_cast<const std::uint8_t*>(png.bytes),
-                                                    static_cast<const std::uint8_t*>(png.bytes) +
-                                                        png.length);
-                    on_image_paste_(std::move(bytes), "image/png");
-                    return true;
-                }
-            }
-        }
-    }
-
     // Files copied in Finder ("Copy", not a drag) advertise file URLs on
     // the general pasteboard rather than an image type — same read this
     // widget's Host::ingest_native_file_drop uses for a real drag, minus
-    // the position-based dispatch (paste has no drop point).
+    // the position-based dispatch (paste has no drop point). Checked before
+    // the image types: Finder also puts the file's icon on the pasteboard.
     if (on_file_paste_)
     {
         NSArray<NSURL*>* urls = all_file_urls(pb);
@@ -3154,6 +3131,48 @@ bool NSTextViewNative::maybe_handle_paste()
             return true;
         }
     }
+    if (on_image_paste_)
+    {
+        // Prefer pre-encoded payloads to avoid a TIFF → PNG re-encode.
+        NSDictionary<NSPasteboardType, NSString*>* type_to_mime = @{
+            NSPasteboardTypePNG : @"image/png",
+            (NSPasteboardType) @"public.jpeg" : @"image/jpeg",
+            (NSPasteboardType) @"public.webp" : @"image/webp",
+        };
+        for (NSPasteboardType pt in type_to_mime)
+        {
+            NSData* d = [pb dataForType:pt];
+            if (d.length > 0)
+            {
+                std::vector<std::uint8_t> bytes(static_cast<const std::uint8_t*>(d.bytes),
+                                                static_cast<const std::uint8_t*>(d.bytes) +
+                                                    d.length);
+                std::string mime = [type_to_mime[pt] UTF8String];
+                on_image_paste_(std::move(bytes), std::move(mime));
+                return true;
+            }
+        }
+
+        // Fallback: TIFF (default screenshot format) → PNG re-encode.
+        NSData* tiff = [pb dataForType:NSPasteboardTypeTIFF];
+        if (tiff.length > 0)
+        {
+            NSBitmapImageRep* rep = [[NSBitmapImageRep alloc] initWithData:tiff];
+            if (rep)
+            {
+                NSData* png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+                if (png.length > 0)
+                {
+                    std::vector<std::uint8_t> bytes(static_cast<const std::uint8_t*>(png.bytes),
+                                                    static_cast<const std::uint8_t*>(png.bytes) +
+                                                        png.length);
+                    on_image_paste_(std::move(bytes), "image/png");
+                    return true;
+                }
+            }
+        }
+    }
+
     return false;
 }
 

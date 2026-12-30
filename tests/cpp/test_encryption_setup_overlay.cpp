@@ -1289,3 +1289,32 @@ TEST_CASE("Fresh: dismissing the replace-backup prompt forgets it", "[encryption
     ov->set_visible(false);
     CHECK_FALSE(ov->replace_backup_pending());
 }
+
+TEST_CASE("an idle overlay does not ask for a relayout on every paint", "[encryption][overlay]")
+{
+    EncryptionSetupOverlayStage st;
+    TestHost host{nullptr};
+    auto ov =
+        tk::create_root_widget<EncryptionSetupOverlay>(&host, EncryptionSetupOverlay::Mode::Fresh);
+    st.run(*ov, {0, 0, 800, 600});
+    const int before = host.relayout_count;
+    auto pc = st.paint_ctx();
+    ov->paint(pc);
+    ov->paint(pc);
+    CHECK(host.relayout_count == before);
+}
+
+TEST_CASE("Fresh: leaving the replace-backup warning disarms it", "[encryption][overlay]")
+{
+    EncryptionSetupOverlayStage st;
+    auto ov = tk::create_root_widget<EncryptionSetupOverlay>(nullptr,
+                                                             EncryptionSetupOverlay::Mode::Fresh);
+    st.run(*ov, {0, 0, 800, 600});
+    ov->on_enable_recovery = [](std::string) {};
+    ov->simulate_primary_action();
+    ov->advance_progress(7, "", 0, 0);
+    REQUIRE(ov->replace_backup_pending());
+    ov->simulate_select_passphrase_mode();
+    ov->simulate_back();
+    CHECK_FALSE(ov->replace_backup_pending());
+}

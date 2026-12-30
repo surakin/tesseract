@@ -688,9 +688,9 @@ void RoomView::wire_message_list_callbacks_(MessageListView* ml)
         opts.destructive = false;
         confirm_provider_(std::move(opts), std::move(fire));
     };
-    ml->on_add_reaction_requested = [this](const std::string& event_id, tk::Rect anchor)
+    ml->on_add_reaction_requested = [this, ml](const std::string& event_id, tk::Rect anchor)
     {
-        show_emoji_picker_(anchor, /*for_reaction=*/true, event_id);
+        show_emoji_picker_(anchor, /*for_reaction=*/true, event_id, ml);
     };
     ml->on_receipt_overflow_clicked =
         [this, ml](const std::string&, tk::Rect anchor, std::vector<tesseract::ReadReceipt> hidden)
@@ -1163,6 +1163,7 @@ void RoomView::wire_internal_callbacks()
         // immediately, without waiting for the SDK to echo the state event back.
         if (room_id == current_room_info_.id && header_)
         {
+            topic_before_save_ = current_room_info_;
             current_room_info_.topic = t;
             current_room_info_.topic_html = {};
             header_->set_room(current_room_info_);
@@ -1637,6 +1638,7 @@ void RoomView::show_room_info()
     {
         user_profile_panel_->close();
     }
+    close_call_lobby_(); // it is painted over the panel but takes no input then
     room_info_panel_->set_media_count(media_count_());
     room_info_panel_->open(current_room_info_);
     if (on_room_info_opened)
@@ -1819,7 +1821,7 @@ tk::Rect RoomView::clamp_picker_rect_(tk::Rect anchor, float w, float h) const
 }
 
 void RoomView::show_emoji_picker_(tk::Rect anchor, bool for_reaction,
-                                  const std::string& reaction_event_id)
+                                  const std::string& reaction_event_id, MessageListView* list)
 {
     if (!emoji_picker_)
     {
@@ -1848,9 +1850,19 @@ void RoomView::show_emoji_picker_(tk::Rect anchor, bool for_reaction,
     emoji_picker_->set_visible(true);
     emoji_picker_visible_ = true;
 
-    if (message_list_)
+    // Lock the list the reaction was asked for: the timeline or the thread.
+    if (!list)
     {
-        message_list_->set_hover_locked(for_reaction);
+        list = message_list_;
+    }
+    if (reaction_locked_ml_)
+    {
+        reaction_locked_ml_->set_hover_locked(false);
+    }
+    reaction_locked_ml_ = for_reaction ? list : nullptr;
+    if (list)
+    {
+        list->set_hover_locked(for_reaction);
     }
 
     if (auto* sf = emoji_picker_->search_field())
@@ -1987,6 +1999,11 @@ void RoomView::hide_pickers_()
         receipt_popup_locked_ml_ = nullptr;
     }
     pending_reaction_event_id_.clear();
+    if (reaction_locked_ml_)
+    {
+        reaction_locked_ml_->set_hover_locked(false);
+        reaction_locked_ml_ = nullptr;
+    }
     if (message_list_)
     {
         message_list_->set_hover_locked(false);
@@ -2337,7 +2354,7 @@ void RoomView::set_call_banner(const std::string& room_id, const std::string& ca
 
 void RoomView::clear_call_banner()
 {
-    if (!call_banner_ || !call_banner_->visible())
+    if (!call_banner_ || !call_banner_->own_visible())
     {
         return;
     }
@@ -2414,7 +2431,7 @@ RoomView::mount_call_panel(views::CallOverlayWidget::Mode initial_mode, PostDela
     {
         unmount_call_panel();
     }
-    auto w = std::make_unique<views::CallOverlayWidget>();
+    auto w = tk::create_widget<views::CallOverlayWidget>(this);
     w->set_post_delayed(std::move(post_delayed));
     w->set_repaint_requester(std::move(repaint_requester));
     w->set_avatar_provider(std::move(avatar_provider));
@@ -2664,6 +2681,22 @@ bool RoomView::scroll_to_event_id(const std::string& id)
 
 // ── Room / message state ───────────────────────────────────────────────────
 
+void RoomView::topic_save_failed(const std::string& attempted)
+{
+    // Unless a room update has replaced the optimistic topic since.
+    if (header_ && current_room_info_.id == topic_before_save_.id &&
+        current_room_info_.topic == attempted)
+    {
+        current_room_info_.topic = topic_before_save_.topic;
+        current_room_info_.topic_html = topic_before_save_.topic_html;
+        header_->set_room(current_room_info_);
+    }
+    if (room_info_panel_)
+    {
+        room_info_panel_->topic_save_failed(attempted);
+    }
+}
+
 void RoomView::set_room(const tesseract::RoomInfo& info)
 {
     if (host())
@@ -2745,7 +2778,11 @@ void RoomView::set_room(const tesseract::RoomInfo& info)
         // room's emoticon/sticker packs — not part of DatePickerView's
         // precedent (RoomHeader::set_room doesn't close it either), but
         // clearly correct here.
-        if (emoji_picker_visible_ || sticker_picker_visible_)
+        if (header_overflow_menu_ && header_overflow_menu_->is_open())
+        {
+            header_overflow_menu_->close();
+        }
+        if (emoji_picker_visible_ || sticker_picker_visible_ || receipt_popup_visible_)
         {
             hide_pickers_();
         }
@@ -2835,6 +2872,19 @@ void RoomView::set_room(const tesseract::RoomInfo& info)
     }
 }
 
+void RoomView::close_call_lobby_()
+{
+    if (!call_lobby_ || !call_lobby_->is_open())
+    {
+        return;
+    }
+    if (call_lobby_->on_cancel)
+    {
+        call_lobby_->on_cancel();
+    }
+    call_lobby_->close();
+}
+
 void RoomView::clear_room()
 {
     has_room_ = false;
@@ -2847,15 +2897,39 @@ void RoomView::clear_room()
     {
         replaced_banner_->set_visible(false);
     }
-    if (call_lobby_ && call_lobby_->is_open())
-    {
-        if (call_lobby_->on_cancel)
-        {
-            call_lobby_->on_cancel();
-        }
-        call_lobby_->close();
-    }
+    close_call_lobby_();
     close_room_search();
+    // Left open they would still take clicks, unseen. The knock panel first:
+    // closing it brings the info panel back.
+    if (knock_requests_panel_ && knock_requests_panel_->is_open())
+    {
+        knock_requests_panel_->close();
+    }
+    if (room_settings_view_ && room_settings_view_->is_open())
+    {
+        room_settings_view_->close();
+    }
+    if (room_media_view_ && room_media_view_->is_open())
+    {
+        room_media_view_->close();
+    }
+    if (invite_dialog_ && invite_dialog_->is_open())
+    {
+        invite_dialog_->close();
+    }
+    if (power_level_dialog_ && power_level_dialog_->is_open())
+    {
+        power_level_dialog_->close();
+    }
+    if (user_profile_panel_ && user_profile_panel_->is_open())
+    {
+        user_profile_panel_->close();
+    }
+    if (room_info_panel_ && room_info_panel_->is_open())
+    {
+        room_info_panel_->close();
+    }
+    current_room_info_ = {}; // the next set_room() is a room change again
     if (compose_bar_)
     {
         compose_bar_->set_enabled(false);

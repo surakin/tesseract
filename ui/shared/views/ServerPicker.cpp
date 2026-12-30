@@ -35,6 +35,7 @@ ServerPicker::ServerPicker()
 void ServerPicker::set_servers(std::vector<std::string> servers)
 {
     servers_ = std::move(servers);
+    entries_changed_(); // an open list holds indices into the old one
 }
 
 std::size_t ServerPicker::entry_count_() const

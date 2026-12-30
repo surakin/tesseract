@@ -36,6 +36,13 @@ std::string sanitize_token(const std::string& user_id);
 // Returns nullopt when the endpoint is rejected.
 std::optional<std::string> normalize_gateway_url(const std::string& endpoint);
 
+// The D-Bus name the connector owns. A named profile has its own, so its
+// pushes don't go to (or get blocked by) the default instance.
+std::string connector_bus_name(std::string_view profile_suffix);
+
+// UnifiedPush distributors own a name under this prefix.
+bool is_distributor_name(std::string_view name);
+
 // Extracts notification.room_id from a Matrix push payload; nullopt if the
 // payload isn't JSON or the field is missing, non-string or empty.
 std::optional<std::string> extract_push_room_id(std::string_view payload);
@@ -67,6 +74,13 @@ public:
     const std::string& retired_token() const
     {
         return retired_token_;
+    }
+
+    // What the homeserver sends the gateway to say where to deliver: the full
+    // endpoint. Empty until the distributor supplies one.
+    const std::string& pushkey() const
+    {
+        return pushkey_;
     }
 
     // Where the homeserver requests run. They are blocking, so a connector
@@ -109,6 +123,7 @@ private:
     // re-enable after the user toggled notifications off can re-register the
     // pusher without waiting for a fresh distributor callback.
     std::string gateway_url_;
+    std::string pushkey_;
     bool enabled_ = true;
 };
 

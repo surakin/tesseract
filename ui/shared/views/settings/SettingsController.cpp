@@ -28,6 +28,7 @@ SettingsController::~SettingsController()
 
 void SettingsController::set_client(tesseract::Client* client, std::shared_ptr<void> client_owner)
 {
+    const bool changed = client != client_;
     client_ = client;
     client_owner_ = std::move(client_owner);
     avatar_in_flight_.store(false);
@@ -37,6 +38,10 @@ void SettingsController::set_client(tesseract::Client* client, std::shared_ptr<v
     {
         std::lock_guard<std::mutex> lock(device_ops_mu_);
         device_ops_in_flight_.clear();
+    }
+    if (changed && on_client_changed)
+    {
+        on_client_changed();
     }
 }
 
@@ -161,10 +166,13 @@ void SettingsController::upload_avatar()
             // (not gated on) the upload below — the account avatar has no
             // staging/cancel concept, so unlike the room-avatar path both
             // happen immediately.
+            // UI thread: set when the upload fails, so a preview that decodes
+            // late does not show a picture the server never got.
+            auto failed = std::make_shared<bool>(false);
             if (decode_avatar_preview_)
             {
                 run_async_(
-                    [this, client_snap, shared_bytes, decode = decode_avatar_preview_,
+                    [this, client_snap, shared_bytes, failed, decode = decode_avatar_preview_,
                      owner = client_owner_, ui = ui_poster(post_to_ui_)]()
                     {
                         if (!ui.owner_alive()) // owner gone before the job started
@@ -173,9 +181,9 @@ void SettingsController::upload_avatar()
                         }
                         auto preview = decode(*shared_bytes);
                         ui(
-                            [this, client_snap, preview = std::move(preview)]() mutable
+                            [this, client_snap, failed, preview = std::move(preview)]() mutable
                             {
-                                if (client_snap != client_)
+                                if (*failed || client_snap != client_)
                                 {
                                     return;
                                 }
@@ -188,8 +196,8 @@ void SettingsController::upload_avatar()
             }
 
             run_async_(
-                [this, client_snap, shared_bytes, mime = std::move(mime), owner = client_owner_,
-                 ui = ui_poster(post_to_ui_)]() mutable
+                [this, client_snap, shared_bytes, failed, mime = std::move(mime),
+                 owner = client_owner_, ui = ui_poster(post_to_ui_)]() mutable
                 {
                     if (!ui.owner_alive()) // owner gone before the job started
                     {
@@ -197,12 +205,20 @@ void SettingsController::upload_avatar()
                     }
                     auto result = client_snap->upload_avatar(*shared_bytes, mime);
                     ui(
-                        [this, client_snap, result = std::move(result)]()
+                        [this, client_snap, failed, result = std::move(result)]()
                         {
                             avatar_in_flight_.store(false);
                             if (client_snap != client_)
                             {
                                 return;
+                            }
+                            if (!result.ok)
+                            {
+                                *failed = true;
+                                if (on_avatar_preview)
+                                {
+                                    on_avatar_preview({}); // back to the real one
+                                }
                             }
                             if (on_avatar_result)
                             {
@@ -687,12 +703,8 @@ void SettingsController::save_user_pack_changes(tesseract::views::UserPackEditor
                 std::string url = img.existing_url;
                 if (url.empty())
                 {
-                    // shortcode/body/info, and favorite is synced separately
-                    // below since save_sticker_to_user_pack doesn't take it.
-                    if (img.favorite)
                     if (img.pending_bytes.empty())
                     {
-                        note(c->toggle_favorite_sticker(img.existing_url));
                         continue;
                     }
                     auto upload = c->upload_media(img.pending_bytes, img.pending_mime);

@@ -9,6 +9,7 @@
 #include "font_config.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cassert>
 #include <chrono>
 #include <cstdint>
@@ -332,6 +333,11 @@ class Image
 {
 public:
     virtual ~Image() = default;
+    // Distinct for every image made, unlike its address: for cache keys.
+    std::uint64_t serial() const
+    {
+        return serial_;
+    }
     virtual int width() const = 0;
     virtual int height() const = 0;
     // Approximate resident size of the decoded pixels (and any cached
@@ -346,6 +352,14 @@ public:
     virtual void trim_derived() const
     {
     }
+
+private:
+    static std::uint64_t next_serial_()
+    {
+        static std::atomic<std::uint64_t> n{0};
+        return ++n;
+    }
+    std::uint64_t serial_ = next_serial_();
 };
 
 // Shared handle to a decoded image. The image cache hands these out so many

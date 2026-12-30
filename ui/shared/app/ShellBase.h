@@ -583,6 +583,9 @@ protected:
     // Destroys the call window and pop-outs. A shell whose windows reach into
     // its own members calls this from its destructor; else ~ShellBase does.
     void destroy_secondary_windows_();
+    // For a window that is hidden instead of closed: hang up its call and close
+    // its pop-outs, which would otherwise live on with nothing to show for them.
+    void release_hidden_window_();
     void remember_upload_draft_(std::uint64_t request_id, std::shared_ptr<UploadDraft> draft);
     // Put a failed attachment send back where it came from, like
     // report_unsent_message_ does for text: the sender's pop-out or the main
@@ -628,6 +631,7 @@ protected:
     // installs the folder picker (pick_folder_) and the export dialog's
     // callbacks.
     std::unique_ptr<tesseract::HistoryExportController> history_export_controller_;
+    std::string history_export_room_; // whose export is running or last ran
 
     std::unique_ptr<Client> pending_login_client_;
     // Pending login clients replaced by reset_pending_login_client_() while a
@@ -889,6 +893,7 @@ protected:
     std::vector<SpaceNavFrame> space_nav_frames_;
 
     bool compose_typing_active_ = false;
+    std::chrono::steady_clock::time_point compose_typing_sent_{};
     bool relayout_scheduled_ = false; // a coalesced relayout flush is pending
 
     // ── Image caches ──────────────────────────────────────────────────────────
@@ -964,7 +969,16 @@ protected:
     std::unordered_map<std::string, std::vector<std::uint8_t>> voice_bytes_cache_;
     std::unordered_set<std::string> voice_bytes_in_flight_;
     std::unordered_set<std::string> voice_waveform_in_flight_;
+    // Waveforms computed this session, for rows rebuilt since (the event itself
+    // carries none).
+    std::unordered_map<std::string, std::vector<std::uint16_t>> computed_waveforms_;
+    // Hands a row the waveform already computed for `src`, if there is one.
+    void reuse_computed_waveform_(const std::string& src, const std::string& room_id,
+                                  const std::string& event_id);
     std::unordered_set<std::string> video_thumb_in_flight_;
+    // Videos no frame could be taken from. Retrying would download the video
+    // again on every repaint.
+    std::unordered_set<std::string> video_thumb_failed_;
     // Dedup guard for fetch_reply_details, keyed by event_id — not room_id,
     // so unlike pagination_/last_sent_receipt_ it can't be pruned when a
     // room ages out of the warm-subscription LRU. RoomPane::ensure_reply_details_()
@@ -1005,6 +1019,8 @@ protected:
     // whichever dispatches first blocks the other for the window.
     static constexpr std::int64_t kDecodePendingWindowMs = 8000;
     std::unordered_map<std::string, std::int64_t> media_decode_pending_until_ms_;
+    // Where the bytes now being decoded came from, by decode key.
+    std::unordered_map<std::string, tk::CacheKey> decoding_disk_keys_;
     // Single-flight guard for the pre-paint prefetch's disk-only decode tasks
     // (run_media_prefetch_impl_). Deliberately SEPARATE from
     // media_fetches_in_flight_: the prefetch never touches the network, so if
@@ -1198,6 +1214,20 @@ protected:
         return id;
     }
 
+    // Call before request_stop(): what it ends comes back empty, and must not
+    // be remembered as a failed fetch or preview.
+    void abort_pending_media_()
+    {
+        for (auto& [_, req] : pending_media_)
+        {
+            req.aborted = true;
+        }
+    }
+    // True while the completion of an aborted request runs.
+    bool media_result_aborted_ = false;
+    // When a failed URL preview may be asked for again.
+    std::unordered_map<std::string, std::chrono::steady_clock::time_point> url_preview_retry_after_;
+
     // Abort and drop every pending media request in `group_id` (room switch,
     // or a RoomPane's own video-viewer cancel-on-close/cancel-before-reopen).
     // Runs each dropped request's on_cancel so its dedup key is freed and the
@@ -1326,7 +1356,14 @@ protected:
     std::unordered_map<std::uint64_t, std::string> pending_security_state_requests_;
     // request_id → UserProfilePanel* for in-flight get_extended_profile_async
     // (user panel case). Absence = own-profile fetch.
-    std::unordered_map<std::uint64_t, views::UserProfilePanel*> pending_user_profiles_;
+    struct PendingPanelProfile
+    {
+        views::UserProfilePanel* panel = nullptr;
+        std::string user_id; // the panel may show someone else by the reply
+    };
+    std::unordered_map<std::uint64_t, PendingPanelProfile> pending_user_profiles_;
+    // Requests for your own extended profile.
+    std::unordered_set<std::uint64_t> own_profile_requests_;
     // request_id → {panel, user} for in-flight get_mutual_rooms_async (MSC2666).
     struct MutualRoomsRequest
     {
@@ -1579,6 +1616,9 @@ protected:
     // true = backward paginate, false = forward paginate.
     std::unordered_map<std::uint64_t, std::pair<std::string, bool>> pending_paginates_;
     static inline std::atomic<std::uint64_t> next_paginate_id_{1};
+    // For a forward pagination: how the pane that asked for it goes back to the
+    // live timeline once there is nothing newer.
+    std::unordered_map<std::uint64_t, std::function<void()>> paginate_live_callbacks_;
 
     // request_id -> the RoomPane that issued a paginate_media_view_back_async
     // request (main_room_pane_ or a pop-out's own pane_). Every RoomPane
@@ -1607,7 +1647,11 @@ public:
         AcceptKnock,
         LeaveSpace,
         AddSpaceChild,
-        RemoveSpaceChild
+        RemoveSpaceChild,
+        DeclineInvite,
+        BlockInvite,
+        DeclineKnock,
+        BanKnock
     };
     struct PendingRoomAction
     {
@@ -1616,6 +1660,10 @@ public:
         // Only populated for AddSpaceChild/RemoveSpaceChild — the space
         // being mutated (room_id above is the child room, not the space).
         std::string space_id;
+        // Only populated for DeclineInvite/BlockInvite: the invite taken off
+        // the list ahead of the answer, and whose list it was.
+        std::optional<InviteInfo> invite{};
+        std::string user_id{};
     };
 
 protected:
@@ -2238,6 +2286,8 @@ protected:
     // The user cancelled the login view: return to the account the add-account
     // flow started from, or re-arm the sign-in screen when there is none.
     void on_login_cancelled_();
+    // A finished sign-in is being added: too late for Cancel.
+    bool login_finalizing_ = false;
 
     // Show the login view in `mode`: create it if needed, bind it to
     // pending_login_client_, reset it and put its page on screen
@@ -2463,6 +2513,10 @@ protected:
     // their resize/move handlers instead of writing the setting directly.
     void save_window_geometry_(int x, int y, int w, int h, int dpi = 0);
 
+    // Instead of save_window_geometry_ while the window is maximized: remembers
+    // that, and keeps the rect it will return to.
+    void save_window_maximized_();
+    Settings::WindowGeometry* window_geometry_slot_();
     // The saved geometry for this window (see save_window_geometry_), unclamped.
     Settings::WindowGeometry saved_window_geometry_() const;
 
@@ -3743,6 +3797,10 @@ protected:
     // other account is forgotten and dropped from the stored index, without
     // disturbing the foreground one.
     virtual void request_relogin_(const std::string& user_id);
+    // Signs out an account the server ended. Its data is kept for the next
+    // sign-in unless `remove` is true.
+    void sign_out_expired_account_(const std::string& user_id, bool remove);
+    bool remove_expired_account_ = false;
     // The account the "Session expired" dialog is asking about.
     std::string relogin_prompt_uid_;
 
@@ -3974,6 +4032,8 @@ protected:
 
     // Start/stop local screen capture and the LiveKit screen track.
     void start_screen_share_();
+    // Test seam for the platform capture backend.
+    virtual std::unique_ptr<tk::ScreenCapture> make_screen_capture_();
     void stop_screen_share_();
     // A capture ended on its own (see tk::ScreenCapture::set_failure_callback).
     // Ignored unless `serial` is the share that is currently running.
@@ -4742,10 +4802,8 @@ protected:
     {
     }
     /// An overlay closed: give keyboard focus back to the compose field (or
-    /// the window). Default: nothing to restore.
-    virtual void restore_focus_after_overlay_()
-    {
-    }
+    /// the window).
+    virtual void restore_focus_after_overlay_();
 
     bool main_content_ready_ = false;
     LaunchAction pending_launch_action_ = LaunchAction::None;
@@ -5035,6 +5093,8 @@ protected:
     // that sender's existing rows in every window showing the room and
     // refreshes the member list behind the room info panel.
     void note_member_event_(const std::string& room_id, const tesseract::Event& ev);
+    // Timestamp of the profile change last applied, per room and member.
+    std::unordered_map<std::string, std::uint64_t> member_profile_applied_ms_;
     /// Re-reads display prefs in every message list (main, thread, popouts).
     void refresh_all_message_lists_display_prefs_();
 
@@ -5473,6 +5533,8 @@ protected:
     // the new mode (stills fetched under low power become animations again).
     void on_avatar_animation_mode_changed_(bool evict);
     void evict_avatar_caches_();
+    // Make every message list of this window ask for its visible media again.
+    void reset_visible_media_tracking_();
 
     // Non-blocking voice/audio byte provider for the playback path.
     std::vector<std::uint8_t> voice_bytes_or_fetch_(const std::string& token,
@@ -5540,6 +5602,8 @@ protected:
     // media_viewer_ image_provider (main window and pop-outs
     // alike), via RoomPane::shell_image_.
     const tk::Image* viewer_image_lookup_(const std::string& mxc);
+    // True once the viewer's image for `mxc` can't be fetched or decoded.
+    bool viewer_image_failed_(const std::string& mxc) const;
 
     // Shared async media pipeline used by the ensure_* helpers.
     void fetch_media_pipeline_(std::string cache_key, tk::CacheKey disk_key,

@@ -46,7 +46,6 @@ AddRoomView::AddRoomView()
     create_view_ = add_child(std::move(cr));
 
     auto dr = tk::create_widget<RoomDirectoryView>(this);
-    dr->set_title_visible(false);
     dr->set_visible(false);
     dr->on_cancel = [this]
     {
@@ -90,6 +89,10 @@ void AddRoomView::open(Tab initial_tab)
     {
         tab_view_->set_selected_index(tab_index(active_tab_));
     }
+    if (create_view_)
+    {
+        create_view_->reset();
+    }
 
     if (active_tab_ == Tab::Join)
     {
@@ -118,7 +121,6 @@ void AddRoomView::open(Tab initial_tab)
         }
         if (create_view_)
         {
-            create_view_->reset();
             create_view_->set_visible(true);
         }
     }
@@ -227,7 +229,8 @@ void AddRoomView::set_active_tab(Tab t)
         }
         if (join_view_)
         {
-            join_view_->open();
+            // Back on the tab: keep what was typed or is being looked up.
+            join_view_->is_open() ? join_view_->set_visible(true) : join_view_->open();
         }
     }
     else if (t == Tab::Create)
@@ -242,7 +245,6 @@ void AddRoomView::set_active_tab(Tab t)
         }
         if (create_view_)
         {
-            create_view_->reset();
             create_view_->set_visible(true);
         }
     }

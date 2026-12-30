@@ -280,3 +280,18 @@ TEST_CASE("TabBar accessibility rows", "[tk][tab_bar][accessibility]")
     CHECK(sel == "!c");
     CHECK_FALSE(s.bar->access_activate_widget_row(7));
 }
+
+TEST_CASE("TabBar keeps the active tab in view across a rebuild", "[tk][tab_bar]")
+{
+    TabBarStage s;
+    s.layout(400);
+    for (int i = 0; i < 8; ++i)
+    {
+        s.bar->add_tab("!r" + std::to_string(i), "Room " + std::to_string(i), nullptr);
+    }
+    s.bar->set_active("!r7"); // before any layout, as the shell does
+    s.layout(400);
+    const Rect active = s.bar->access_rect_for_widget_row(7);
+    CHECK(active.x >= 0.f);
+    CHECK(active.x + active.w <= 400.5f);
+}

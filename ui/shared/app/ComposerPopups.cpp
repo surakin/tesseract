@@ -1,3 +1,4 @@
+#include "app/shell_helpers.h"
 #include "app/ComposerPopups.h"
 
 #include "app/RoomPane.h"
@@ -30,9 +31,11 @@ ComposerPopups::ComposerPopups(tk::Host& host, tk::TextArea* text_area, RoomPane
             else
             {
                 const bool typing = !s.empty();
-                if (typing != typing_active_)
+                const auto now = std::chrono::steady_clock::now();
+                if (shell_helpers::typing_notice_due(typing_active_, typing, typing_sent_, now))
                 {
                     typing_active_ = typing;
+                    typing_sent_ = now;
                     pane_->send_typing_notice_(typing);
                 }
             }
@@ -278,6 +281,10 @@ ComposerPopups::ComposerPopups(tk::Host& host, tk::TextArea* text_area, RoomPane
             refresh_(gif_popup_.get(), /*layout=*/false);
         };
         pane_->wire_gif_hooks_(gh);
+        gh.text = [this]
+        {
+            return text_area_->text();
+        };
         gif_controller_ = std::make_unique<views::GifController>(gif_popup_widget_, std::move(gh));
     }
 
@@ -323,6 +330,10 @@ ComposerPopups::ComposerPopups(tk::Host& host, tk::TextArea* text_area, RoomPane
             refresh_(sticker_popup_.get(), /*layout=*/false);
         };
         pane_->wire_sticker_hooks_(sh);
+        sh.text = [this]
+        {
+            return text_area_->text();
+        };
         sticker_controller_ =
             std::make_unique<views::StickerController>(sticker_popup_widget_, std::move(sh));
         pane_->shell_set_sticker_strip_repaint_(this, pane_->guarded(

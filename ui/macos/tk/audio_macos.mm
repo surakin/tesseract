@@ -349,11 +349,9 @@ public:
         }
 
         player_.delegate = delegate_;
-        // enableRate must be set before prepareToPlay.
-        if (rate_ != 1.0f)
-        {
-            player_.enableRate = YES;
-        }
+        // enableRate must be set before prepareToPlay, and the speed may be
+        // changed while playing.
+        player_.enableRate = YES;
         if (![player_ prepareToPlay])
         {
             [player_ stop];

@@ -7830,6 +7830,14 @@ msgstr "Tout afficher"
 msgid "Click to show"
 msgstr "Cliquer pour afficher"
 
+msgid "Failed to send the sticker: {0}"
+
+msgid "Mentioned"
+msgstr "Mentionné"
+
+msgid "Muted"
+msgstr "En sourdine"
+
 msgid "Save sticker?"
 msgstr "Enregistrer l’autocollant ?"
 
@@ -7851,6 +7859,36 @@ msgstr "Le fichier n’a pas été joint, car vous avez changé de salon"
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Le trousseau de clés n’a pas pu être mis à jour : il contient peut-être encore les informations de connexion de {0}."
 
+msgid "Couldn't record from the microphone."
+msgstr "Impossible d’enregistrer depuis le microphone."
+
+msgid "Couldn't send your location: {0}"
+msgstr "Impossible d’envoyer votre position : {0}"
+
+msgid "Couldn't save the images: {0}"
+msgstr "Impossible d’enregistrer les images : {0}"
+
+msgid "Couldn't load this image."
+msgstr "Impossible de charger cette image."
+
+msgid "decline invite"
+msgstr "refuser l’invitation"
+
+msgid "block the sender"
+msgstr "bloquer l’expéditeur"
+
+msgid "decline join request"
+msgstr "refuser la demande d’adhésion"
+
+msgid "ban user"
+msgstr "bannir l’utilisateur"
+
+msgid "Screen sharing is not available. Check that Tesseract has screen recording permission."
+msgstr "Le partage d’écran n’est pas disponible. Vérifiez que Tesseract est autorisé à enregistrer l’écran."
+
+msgid "Close Window"
+msgstr "Fermer la fenêtre"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "Ajouter un salon"
@@ -7858,6 +7896,24 @@ msgstr "Ajouter un salon"
 #: ui/shared/views
 msgid "Insert an emoji"
 msgstr "Insérer un émoji"
+
+msgid "Session expired"
+msgstr "Session expirée"
+
+msgid "The server signed out {0}. You can keep its data on this computer, including encryption keys, for the next sign-in, or remove the account."
+msgstr "Le serveur a déconnecté {0}. Vous pouvez conserver ses données sur cet ordinateur, y compris les clés de chiffrement, pour la prochaine connexion, ou supprimer le compte."
+
+msgid "Remove account"
+msgstr "Supprimer le compte"
+
+msgid "Keep data"
+msgstr "Conserver les données"
+
+msgid "Some replies in a thread couldn't be loaded"
+msgstr "Certaines réponses d’un fil n’ont pas pu être chargées"
+
+msgid "{0} · {1} · {2}"
+msgstr "{0} · {1} · {2}"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} a été conservé : impossible de lire sa connexion enregistrée. Déverrouillez le trousseau, puis réessayez."

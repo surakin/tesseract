@@ -876,7 +876,7 @@ bool ExportHistoryDialog::on_pointer_down(tk::Point local)
     const tk::Point w{local.x + bounds().x, local.y + bounds().y};
     if (rect_contains(card_rect_, w))
     {
-        return false;
+        return true; // modal: nothing behind the card may see it
     }
     press_backdrop_ = true;
     return true;

@@ -24,7 +24,7 @@ void LocationMapPanner::paint(const MessageRowData& m, tk::PaintCtx& ctx, tk::Re
     tk::ClipScope clip(ctx.canvas, map_rect, 8.0f);
 
     const auto& vp = m.map_viewport;
-    tk::Point vp_px = lat_lon_to_world_px(vp.lat, vp.lon, vp.zoom);
+    const WorldPx vp_px = lat_lon_to_world_px(vp.lat, vp.lon, vp.zoom);
     auto tiles = tiles_in_view(vp, map_rect);
 
     // Draw tiles (or a placeholder if not yet loaded).
@@ -111,11 +111,11 @@ void LocationMapPanner::paint(const MessageRowData& m, tk::PaintCtx& ctx, tk::Re
     // Location pin — white outer disc + red inner disc, centred on the
     // pin coordinate. Use fill_rounded_rect with radius = diameter/2.
     {
-        tk::Point pin_px = lat_lon_to_world_px(m.location_lat, m.location_lon, vp.zoom);
+        const WorldPx pin_px = lat_lon_to_world_px(m.location_lat, m.location_lon, vp.zoom);
         float map_cx = map_rect.x + map_rect.w * 0.5f;
         float map_cy = map_rect.y + map_rect.h * 0.5f;
-        float pin_sx = map_cx + (pin_px.x - vp_px.x);
-        float pin_sy = map_cy + (pin_px.y - vp_px.y);
+        float pin_sx = map_cx + static_cast<float>(pin_px.x - vp_px.x);
+        float pin_sy = map_cy + static_cast<float>(pin_px.y - vp_px.y);
 
         constexpr float kPinOuter = 18.0f;
         constexpr float kPinInner = 12.0f;

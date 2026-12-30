@@ -502,6 +502,7 @@ private:
 
     tk::CachedTextLayout title_layout_;
     tk::CachedTextLayout commit_error_layout_;
+    tk::Rect commit_error_rect_{};
 
     // Index of the "Media" tab within tabs_, in add_tab() order (General=0,
     // Media=1, Security=2, Permissions=3, Moderation=4, Emojis & Stickers=

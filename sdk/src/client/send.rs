@@ -379,13 +379,14 @@ pub(super) fn build_media_reply(
         return Ok(Some(Reply {
             event_id: id,
             enforce_thread: EnforceThread::Unthreaded,
-            add_mentions: AddMentions::No,
+            add_mentions: AddMentions::Yes,
         }));
     }
-    let (target, within) = if reply_event_id.is_empty() {
-        (thread_root, ReplyWithinThread::No)
+    // Only a real reply mentions its author; the thread fallback doesn't.
+    let (target, within, add_mentions) = if reply_event_id.is_empty() {
+        (thread_root, ReplyWithinThread::No, AddMentions::No)
     } else {
-        (reply_event_id, ReplyWithinThread::Yes)
+        (reply_event_id, ReplyWithinThread::Yes, AddMentions::Yes)
     };
     let id = target
         .parse()
@@ -393,7 +394,7 @@ pub(super) fn build_media_reply(
     Ok(Some(Reply {
         event_id: id,
         enforce_thread: EnforceThread::Threaded(within),
-        add_mentions: AddMentions::No,
+        add_mentions,
     }))
 }
 
@@ -572,7 +573,8 @@ pub(crate) fn derive_mentions(
                 out.push_str(inner); // strip the sentinel anchor
             }
             Some(target) => {
-                if let Ok(uid) = UserId::parse(target) {
+                // The composer percent-encodes `?`, `#`, `%` and spaces.
+                if let Ok(uid) = UserId::parse(crate::matrix_uri::percent_decode(target)) {
                     user_ids.insert(uid);
                 }
                 out.push_str(open_tag);
@@ -591,14 +593,82 @@ pub(crate) fn derive_mentions(
     (finish(user_ids, room), out)
 }
 
-/// Assemble a `Mentions` from collected ids/room flag, or `None` when empty.
+/// Whom a reply to `event_id` should mention: its sender, unless that is us.
+///
+/// Bounded: an event outside the local cache is a network fetch, and an offline
+/// or slow reply must still be queued. The event came from the server, so only
+/// a user the room already knows as a member is mentioned, never an arbitrary
+/// id it names.
+#[cfg(not(test))]
+async fn reply_author(
+    room: &matrix_sdk::Room,
+    event_id: &matrix_sdk::ruma::EventId,
+    own_id: Option<&matrix_sdk::ruma::UserId>,
+) -> Option<matrix_sdk::ruma::OwnedUserId> {
+    let author = tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        room.event(event_id, None),
+    )
+    .await
+    .ok()
+    .and_then(|r| r.ok())
+    .and_then(|ev| {
+        ev.raw()
+            .get_field::<matrix_sdk::ruma::OwnedUserId>("sender")
+            .ok()
+            .flatten()
+    })?;
+    if Some(&*author) == own_id {
+        return None;
+    }
+    matches!(room.get_member_no_sync(&author).await, Ok(Some(_))).then_some(author)
+}
+
+/// A sticker reply's content with its `m.mentions`: the sticker content type
+/// has no field for them.
+fn sticker_reply_content(
+    content: impl serde::Serialize,
+    author: Option<matrix_sdk::ruma::OwnedUserId>,
+) -> serde_json::Value {
+    let mut value = serde_json::to_value(content).unwrap_or_default();
+    if let Some(map) = value.as_object_mut() {
+        let users: Vec<_> = author.into_iter().collect();
+        let mentions = if users.is_empty() {
+            serde_json::json!({})
+        } else {
+            serde_json::json!({ "user_ids": users })
+        };
+        map.insert("m.mentions".to_owned(), mentions);
+    }
+    value
+}
+
+/// Queue a reply that is an `m.sticker`, mentioning the author it replies to.
+#[cfg(not(test))]
+async fn queue_sticker_reply(
+    room: &matrix_sdk::Room,
+    content: impl serde::Serialize,
+    reply_to: &matrix_sdk::ruma::EventId,
+) -> Result<(), String> {
+    let client = room.client();
+    let author = reply_author(room, reply_to, client.user_id()).await;
+    let raw = matrix_sdk::ruma::serde::Raw::new(&sticker_reply_content(content, author))
+        .map_err(|e| e.to_string())?
+        .cast_unchecked();
+    room.send_queue()
+        .send_raw(raw, "m.sticker".to_owned())
+        .await
+        .map(drop)
+        .map_err(|e| e.to_string())
+}
+
+/// Assemble a `Mentions` from collected ids/room flag.
 fn finish(
     user_ids: std::collections::BTreeSet<matrix_sdk::ruma::OwnedUserId>,
     room: bool,
 ) -> Option<matrix_sdk::ruma::events::Mentions> {
-    if user_ids.is_empty() && !room {
-        return None;
-    }
+    // Sent even when empty: without `m.mentions` recipients fall back to the
+    // legacy rules that ping on a display name or "@room" in the text.
     let mut m = matrix_sdk::ruma::events::Mentions::new();
     m.user_ids = user_ids;
     m.room = room;
@@ -641,6 +711,11 @@ pub(crate) fn build_thread_message_content(
 // ---------------------------------------------------------------------------
 // ClientFfi send methods
 // ---------------------------------------------------------------------------
+
+/// A width or height for event info: 0 means unknown, which is left out.
+fn dimension(px: u32) -> Option<matrix_sdk::ruma::UInt> {
+    (px != 0).then(|| matrix_sdk::ruma::UInt::from(px))
+}
 
 impl ClientFfi {
     /// Find the matrix-sdk-ui `Timeline` that currently carries `event_id`
@@ -1068,30 +1143,8 @@ impl ClientFfi {
         let own_id = client.user_id().map(|u| u.to_owned());
         match self.block_on_send(async move {
             // Mention the author being replied to, as Element does, so the reply
-            // notifies them even when the text has no pill. Our own messages are not mentioned.
-            // Bounded: an event outside the local cache is a network fetch, and
-            // an offline or slow reply must still be queued.
-            let author = tokio::time::timeout(
-                std::time::Duration::from_secs(2),
-                room.event(&event_id, None),
-            )
-            .await
-            .ok()
-            .and_then(|r| r.ok())
-            .and_then(|ev| {
-                ev.raw()
-                    .get_field::<matrix_sdk::ruma::OwnedUserId>("sender")
-                    .ok()
-                    .flatten()
-            });
-            // The event came from the server, so only a user the room already
-            // knows as a member is mentioned, never an arbitrary id it names.
-            let author = match author {
-                Some(a) if Some(&a) != own_id.as_ref() => {
-                    matches!(room.get_member_no_sync(&a).await, Ok(Some(_))).then_some(a)
-                }
-                _ => None,
-            };
+            // notifies them even when the text has no pill.
+            let author = reply_author(&room, &event_id, own_id.as_deref()).await;
             if let Some(author) = author {
                 content
                     .mentions
@@ -1707,8 +1760,8 @@ impl ClientFfi {
             } else {
                 None
             },
-            height: UInt::new(height as u64),
-            width: UInt::new(width as u64),
+            height: dimension(height),
+            width: dimension(width),
             size: UInt::new(bytes.len() as u64),
             blurhash: None,
         });
@@ -2288,8 +2341,8 @@ impl ClientFfi {
                 } else {
                     None
                 },
-                height: UInt::new(height as u64),
-                width: UInt::new(width as u64),
+                height: dimension(height),
+                width: dimension(width),
                 size: UInt::new(bytes.len() as u64),
                 blurhash: None,
             });
@@ -2466,8 +2519,8 @@ impl ClientFfi {
                 let (attachment_info, thumbnail) = match item.kind.as_str() {
                     "image" => (
                         AttachmentInfo::Image(BaseImageInfo {
-                            width: UInt::new(item.width as u64),
-                            height: UInt::new(item.height as u64),
+                            width: dimension(item.width),
+                            height: dimension(item.height),
                             size,
                             blurhash: None,
                             is_animated: Some(item.is_animated),
@@ -2489,8 +2542,8 @@ impl ClientFfi {
                             AttachmentInfo::Video(BaseVideoInfo {
                                 duration: (item.duration_ms > 0)
                                     .then(|| Duration::from_millis(item.duration_ms)),
-                                height: UInt::new(item.height as u64),
-                                width: UInt::new(item.width as u64),
+                                height: dimension(item.height),
+                                width: dimension(item.width),
                                 size,
                                 blurhash: None,
                             }),
@@ -3652,16 +3705,28 @@ impl ClientFfi {
         // feature).
         let _ = StickerMediaSource::Plain(uri.clone()); // keep import path used
         let mut content = StickerEventContent::new(body.to_owned(), info, uri);
+        let mut reply_to = None;
         if !reply_event_id.is_empty() {
             let id: matrix_sdk::ruma::OwnedEventId = match reply_event_id.parse() {
                 Ok(id) => id,
                 Err(e) => return err(format!("invalid reply event id: {e}")),
             };
-            content.relates_to = Some(Relation::Reply(Reply::new(InReplyTo::new(id))));
+            content.relates_to = Some(Relation::Reply(Reply::new(InReplyTo::new(id.clone()))));
+            reply_to = Some(id);
         }
 
-            Some(Ok(_)) => ok(""),
-            Some(Err(e)) => err(e.to_string()),
+        match self.block_on_send(async move {
+            match reply_to {
+                Some(id) => queue_sticker_reply(&room, content, &id).await,
+                None => room
+                    .send(content)
+                    .await
+                    .map(drop)
+                    .map_err(|e| e.to_string()),
+            }
+        }) {
+            Some(Ok(())) => ok(""),
+            Some(Err(e)) => err(e),
             None => err("cancelled"),
         }
     }
@@ -3723,6 +3788,22 @@ impl ClientFfi {
         };
         let info = Self::parse_image_info(info_json);
 
+        // A reply mentions its author, which the typed content can't carry.
+        if let Some(reply_id) = reply_id.clone() {
+            let room = try_op!(client
+                .get_room(&room_id_parsed)
+                .ok_or_else(|| err("room not found")));
+            let mut content = StickerEventContent::new(body.to_owned(), info, uri);
+            content.relates_to = Some(Relation::Thread(Thread::reply(root, reply_id.clone())));
+            return match self
+                .block_on_send(async move { queue_sticker_reply(&room, content, &reply_id).await })
+            {
+                Some(Ok(())) => ok(""),
+                Some(Err(e)) => err(e),
+                None => err("cancelled"),
+            };
+        }
+
         // Prefer the subscribed thread timeline so the local echo fires via
         // on_thread_inserted (not the room timeline, which would show the
         // sticker in the main message list instead of the thread view).
@@ -3747,11 +3828,7 @@ impl ClientFfi {
             // hit this because they route through Room::make_reply_event
             // instead. Building the relation ourselves removes that
             // dependency entirely.
-            content.relates_to = Some(Relation::Thread(if let Some(reply_id) = reply_id {
-                Thread::reply(root, reply_id)
-            } else {
-                Thread::without_fallback(root)
-            }));
+            content.relates_to = Some(Relation::Thread(Thread::without_fallback(root)));
             return match self.block_on_send(async move { timeline.send(content.into()).await }) {
                 Some(Ok(_)) => ok(""),
                 Some(Err(e)) => err(e.to_string()),
@@ -3764,10 +3841,6 @@ impl ClientFfi {
             .get_room(&room_id_parsed)
             .ok_or_else(|| err("room not found")));
         let info_val = serde_json::to_value(&info).unwrap_or(serde_json::json!({}));
-        let (in_reply_target, is_falling_back) = match reply_id.as_ref() {
-            Some(id) => (id.as_str(), false),
-            None => (thread_root, true),
-        };
         let content = serde_json::json!({
             "body": body,
             "url": image_url,
@@ -3775,9 +3848,10 @@ impl ClientFfi {
             "m.relates_to": {
                 "rel_type": "m.thread",
                 "event_id": thread_root,
-                "m.in_reply_to": { "event_id": in_reply_target },
-                "is_falling_back": is_falling_back
-            }
+                "m.in_reply_to": { "event_id": thread_root },
+                "is_falling_back": true
+            },
+            "m.mentions": {}
         });
         match self.block_on_send(async move { room.send_raw("m.sticker", content).await }) {
             Some(Ok(_)) => ok(""),
@@ -3894,7 +3968,12 @@ impl ClientFfi {
                         } else {
                             Some(forward_fallback_ctx(&source_room, &envelope).await)
                         };
-                        crate::msc::msc4553::build_forward(&envelope, ctx.as_ref())?
+                        let encrypted = target_room
+                            .latest_encryption_state()
+                            .await
+                            .map_err(|e| e.to_string())?
+                            .is_encrypted();
+                        crate::msc::msc4553::build_forward(&envelope, ctx.as_ref(), encrypted)?
                     }
                     _ => forwardable_content(&envelope)?,
                 };
@@ -4244,7 +4323,7 @@ mod helper_tests {
     fn derive_mentions_ignores_room_and_event_permalinks() {
         let html = r#"<a href="https://matrix.to/#/!room:x.org">r</a><a href="https://matrix.to/#/#alias:x.org">a</a>"#;
         let (m, out) = derive_mentions(html);
-        assert!(m.is_none());
+        assert!(m.is_some_and(|m| m.user_ids.is_empty() && !m.room));
         assert_eq!(out, html);
     }
 
@@ -4268,14 +4347,14 @@ mod helper_tests {
     fn derive_mentions_invalid_user_id_adds_no_mention_but_keeps_anchor() {
         let html = r#"<a href="https://matrix.to/#/@not a user">x</a>"#;
         let (m, out) = derive_mentions(html);
-        assert!(m.is_none());
+        assert!(m.is_some_and(|m| m.user_ids.is_empty() && !m.room));
         assert_eq!(out, html);
     }
 
     #[test]
     fn derive_mentions_unterminated_open_tag_is_preserved() {
         let (m, out) = derive_mentions("text <a href=\"x\"");
-        assert!(m.is_none());
+        assert!(m.is_some_and(|m| m.user_ids.is_empty() && !m.room));
         assert_eq!(out, "text <a href=\"x\"");
     }
 
@@ -4292,7 +4371,7 @@ mod helper_tests {
     #[test]
     fn derive_mentions_empty_input() {
         let (m, out) = derive_mentions("");
-        assert!(m.is_none());
+        assert!(m.is_some_and(|m| m.user_ids.is_empty() && !m.room));
         assert_eq!(out, "");
     }
 
@@ -4315,7 +4394,9 @@ mod helper_tests {
         let in_reply = t.in_reply_to.as_ref().expect("fallback in_reply_to");
         assert_eq!(in_reply.event_id, root());
         assert!(t.is_falling_back);
-        assert!(msg.mentions.is_none());
+        assert!(msg
+            .mentions
+            .is_some_and(|m| m.user_ids.is_empty() && !m.room));
     }
 
     #[test]
@@ -4343,6 +4424,33 @@ mod helper_tests {
         let formatted = t.formatted.expect("html body").body;
         assert!(formatted.contains("@room") && !formatted.contains("matrix.to/#/@room"));
         assert!(formatted.contains("matrix.to/#/@a:x.org"));
+    }
+
+    #[test]
+    fn a_media_reply_mentions_the_author_but_a_thread_fallback_does_not() {
+        use matrix_sdk::ruma::events::room::message::AddMentions;
+        let mentions = |reply: &str, root: &str| {
+            matches!(
+                build_media_reply(reply, root)
+                    .unwrap()
+                    .unwrap()
+                    .add_mentions,
+                AddMentions::Yes
+            )
+        };
+        assert!(mentions("$e:x.org", ""));
+        assert!(mentions("$e:x.org", "$root:x.org"));
+        assert!(!mentions("", "$root:x.org"));
+    }
+
+    #[test]
+    fn a_sticker_reply_carries_the_author_mention() {
+        let author = matrix_sdk::ruma::user_id!("@a:x.org").to_owned();
+        let v = sticker_reply_content(serde_json::json!({ "body": "s" }), Some(author));
+        assert_eq!(v["m.mentions"]["user_ids"], serde_json::json!(["@a:x.org"]));
+        assert_eq!(v["body"], "s");
+        let v = sticker_reply_content(serde_json::json!({}), None);
+        assert_eq!(v["m.mentions"], serde_json::json!({}));
     }
 
     // -- build_media_reply ---------------------------------------------------
@@ -4738,7 +4846,7 @@ mod caption_tests {
         let (c, m) = build_caption("hello", "").unwrap();
         assert_eq!(c.body, "hello");
         assert!(c.formatted.is_none());
-        assert!(m.is_none());
+        assert!(m.is_some_and(|m| m.user_ids.is_empty() && !m.room));
     }
 
     #[test]
@@ -4746,7 +4854,7 @@ mod caption_tests {
         let (c, m) = build_caption("**hi**", "<strong>hi</strong>").unwrap();
         assert_eq!(c.body, "**hi**");
         assert_eq!(c.formatted.unwrap().body, "<strong>hi</strong>");
-        assert!(m.is_none());
+        assert!(m.is_some_and(|m| m.user_ids.is_empty() && !m.room));
     }
 
     #[test]
@@ -4779,11 +4887,11 @@ mod caption_tests {
     }
 
     #[test]
-    fn apply_caption_html_without_mentions_omits_them() {
+    fn apply_caption_html_without_mentions_attaches_an_empty_set() {
         let mut content = json!({ "body": "**hi**" });
         apply_caption_html(&mut content, "**hi**", "<strong>hi</strong>");
         assert_eq!(content["formatted_body"], "<strong>hi</strong>");
-        assert!(content.get("m.mentions").is_none());
+        assert_eq!(content["m.mentions"], json!({}));
     }
 
     #[test]
@@ -4792,5 +4900,16 @@ mod caption_tests {
         apply_caption_html(&mut content, "hi", "");
         apply_caption_html(&mut content, "", "<b>x</b>");
         assert_eq!(content, json!({ "body": "hi" }));
+    }
+}
+
+#[cfg(test)]
+mod encoded_mention_tests {
+    #[test]
+    fn a_percent_encoded_user_id_is_mentioned() {
+        let (mentions, _) =
+            super::derive_mentions(r#"<a href="https://matrix.to/#/@a%3Fb:x.org">A</a>"#);
+        let ids = mentions.expect("a mention").user_ids;
+        assert_eq!(ids.iter().next().map(|u| u.as_str()), Some("@a?b:x.org"));
     }
 }

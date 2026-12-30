@@ -320,11 +320,34 @@ SpaceChildRoomGrid::~SpaceChildRoomGrid() = default;
 
 void SpaceChildRoomGrid::set_children(std::vector<ChildRoomEntry> children)
 {
+    // The list is re-sorted on updates: follow the selected room, not its
+    // place, or Delete would act on another one.
+    std::string selected;
+    if (grid_ && grid_->selected_index() >= 0)
+    {
+        if (const auto* e = entry_at_(static_cast<std::size_t>(grid_->selected_index())))
+        {
+            selected = e->info.id;
+        }
+    }
     children_ = std::move(children);
     adapter_->reset_requested();
     if (grid_)
     {
         grid_->invalidate_data();
+        if (!selected.empty())
+        {
+            int now = -1;
+            for (std::size_t i = 0; const auto* e = entry_at_(i); ++i)
+            {
+                if (e->info.id == selected)
+                {
+                    now = static_cast<int>(i);
+                    break;
+                }
+            }
+            grid_->set_selected_index(now);
+        }
     }
 }
 

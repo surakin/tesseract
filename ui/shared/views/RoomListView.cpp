@@ -394,6 +394,84 @@ public:
                                                                : tk::Role::ListItem;
     }
 
+    std::string cursor_key(std::size_t index) const override
+    {
+        if (index >= owner_.items_.size())
+        {
+            return {};
+        }
+        const auto& item = owner_.items_[index];
+        const auto i = static_cast<std::size_t>(std::max(0, item.room_idx));
+        switch (item.kind)
+        {
+        case Item::Kind::Header:
+            return "header:" + std::to_string(item.section);
+        case Item::Kind::Invite:
+            return owner_.invites_ && i < owner_.invites_->size() ? (*owner_.invites_)[i].room_id
+                                                                  : std::string{};
+        case Item::Kind::SpaceUnjoined:
+            return i < owner_.space_unjoined_rooms_.size() ? owner_.space_unjoined_rooms_[i].room_id
+                                                           : std::string{};
+        case Item::Kind::Knock:
+            return owner_.my_knocks_ && i < owner_.my_knocks_->size()
+                       ? (*owner_.my_knocks_)[i].room_id
+                       : std::string{};
+        case Item::Kind::Room:
+            break;
+        }
+        const auto& rooms = owner_.section_rooms_[item.section];
+        return i < rooms.size() ? rooms[i]->id : std::string{};
+    }
+
+    std::string access_description_for_row(std::size_t index) const override
+    {
+        if (index >= owner_.items_.size())
+        {
+            return {};
+        }
+        const auto& item = owner_.items_[index];
+        if (item.kind != Item::Kind::Room)
+        {
+            return {};
+        }
+        const auto& rooms = owner_.section_rooms_[item.section];
+        if (item.room_idx < 0 || std::cmp_greater_equal(item.room_idx, rooms.size()))
+        {
+            return {};
+        }
+        const auto& room = *rooms[item.room_idx];
+        std::string out;
+        const auto add = [&out](const std::string& part)
+        {
+            if (!part.empty())
+            {
+                out += (out.empty() ? std::string() : tk::tr(", ")) + part;
+            }
+        };
+        if (room.highlight_count > 0)
+        {
+            add(tk::tr("Mentioned"));
+        }
+        else if (unread_style_for(room.notification_count, room.highlight_count, room.unread_count,
+                                  room.muted) != UnreadStyle::None)
+        {
+            add(tk::tr("Unread"));
+        }
+        if (room.muted)
+        {
+            add(tk::tr("Muted"));
+        }
+        if (room.has_active_call)
+        {
+            add(tk::tr("Call in progress"));
+        }
+        if (!owner_.compact_ && !room.last_message_kind.empty())
+        {
+            add(preview_text_for(room));
+        }
+        return out;
+    }
+
     std::string access_name_for_row(std::size_t index) const override
     {
         if (index >= owner_.items_.size())
@@ -442,12 +520,23 @@ public:
             // on_unjoined_room_summary_needed's own doc comment.
             return s.name.empty() ? tk::tr("Loading…") : s.name;
         }
+        if (item.kind == Item::Kind::Knock)
+        {
+            if (!owner_.my_knocks_ || item.room_idx < 0 ||
+                std::cmp_greater_equal(item.room_idx, owner_.my_knocks_->size()))
+            {
+                return {};
+            }
+            const auto& k = (*owner_.my_knocks_)[static_cast<std::size_t>(item.room_idx)];
+            return k.room_name.empty() ? k.room_id : k.room_name;
+        }
         const auto& rooms = owner_.section_rooms_[item.section];
         if (item.room_idx < 0 || std::cmp_greater_equal(item.room_idx, rooms.size()))
         {
             return {};
         }
-        return rooms[item.room_idx]->name;
+        const auto& room = *rooms[item.room_idx];
+        return room.name.empty() ? room.id : room.name; // as painted
     }
 
     tk::AccessState access_state_for_row(std::size_t index) const override
@@ -1871,6 +1960,15 @@ void RoomListView::set_icon_only(bool on)
         return;
     }
     icon_only_ = on;
+    // There is no search field to show or clear a filter in.
+    if (on && !search_text_.empty())
+    {
+        search_text_.clear();
+        if (search_field_)
+        {
+            search_field_->set_text("");
+        }
+    }
     if (!on)
     {
         icon_only_hover_room_.clear();
@@ -1964,6 +2062,8 @@ void RoomListView::set_section_collapsed(int section, bool collapsed)
     {
         list_->invalidate_data();
     }
+    // The selected room is on another row now.
+    set_selected_room(selected_room_id_cache_);
     if (on_scroll)
     {
         on_scroll();
@@ -2045,8 +2145,10 @@ int RoomListView::item_index_for_room_(const std::string& id) const
 
 void RoomListView::set_selected_room(const std::string& room_id)
 {
+    const bool refresh = room_id == selected_room_id_cache_;
     selected_room_id_cache_ = room_id;
-    if (!list_)
+    // A room-list update re-applies the open room: leave the user's cursor.
+    if (!list_ || (refresh && list_->has_keyboard_cursor()))
     {
         return;
     }
@@ -2856,6 +2958,11 @@ std::string RoomListView::room_id_at_(tk::Point local) const
 bool RoomListView::on_right_click(tk::Point local)
 {
     if (!room_context_menu_)
+    {
+        return false;
+    }
+    // The pinned section header covers the row under it.
+    if (sticky_band_contains_(sticky_header_(), {bounds_.x + local.x, bounds_.y + local.y}))
     {
         return false;
     }

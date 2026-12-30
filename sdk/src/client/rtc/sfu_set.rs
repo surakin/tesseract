@@ -32,7 +32,7 @@ const DROP_GRACE: Duration = Duration::from_secs(10);
 /// Most foreign SFUs one call will connect to. Their URLs come from other
 /// members' state events, so a member could otherwise make us dial an
 /// unbounded number of servers.
-const MAX_REMOTE_SFUS: usize = 4;
+const MAX_REMOTE_SFUS: usize = 16;
 
 /// Whether a remote member's advertised `livekit_service_url` may receive our
 /// OpenID token: plain https, no credentials in the URL, and not an

@@ -689,44 +689,46 @@ bool ShellBase::begin_silent_recovery_setup_(const std::shared_ptr<AccountSessio
 void ShellBase::run_silent_enable_recovery_(std::shared_ptr<AccountSession> sess)
 {
     // Progress (and the key) arrive through handle_enable_recovery_progress_ui_.
-    run_async_mut_("silent-recovery-setup",
-                   [this, sess]()
+    // Not the mutating pool: this waits until every room key is uploaded, and
+    // sends and room opens would queue behind it.
+    run_async_("silent-recovery-setup",
+               [this, sess]()
+               {
+                   if (!sess || !sess->client)
                    {
-                       if (!sess || !sess->client)
-                       {
-                           return;
-                       }
-                       // Respect a "turn backup off" made in any client: enable() would
-                       // overwrite that marker on the server. If it can't be read, don't
-                       // risk it now; a later sync tick tries again.
-                       const auto opted_out = sess->client->backup_disabled_by_user();
-                       if (!opted_out || *opted_out)
-                       {
-                           post_to_ui_alive_(
-                               [this, uid = sess->user_id, declined = opted_out.has_value()]()
-                               {
-                                   if (declined)
-                                   {
-                                       silent_recovery_declined_(uid);
-                                   }
-                                   else
-                                   {
-                                       silent_recovery_failed_(uid);
-                                   }
-                               });
-                           return;
-                       }
-                       const auto res = sess->client->enable_recovery(std::string());
-                       if (res.ok)
-                       {
-                           return;
-                       }
+                       return;
+                   }
+                   // Respect a "turn backup off" made in any client: enable() would
+                   // overwrite that marker on the server. If it can't be read, don't
+                   // risk it now; a later sync tick tries again.
+                   const auto opted_out = sess->client->backup_disabled_by_user();
+                   if (!opted_out || *opted_out)
+                   {
                        post_to_ui_alive_(
-                           [this, uid = sess->user_id]()
+                           [this, uid = sess->user_id, declined = opted_out.has_value()]()
                            {
-                               silent_recovery_failed_(uid);
+                               if (declined)
+                               {
+                                   silent_recovery_declined_(uid);
+                               }
+                               else
+                               {
+                                   silent_recovery_failed_(uid);
+                               }
                            });
-                   });
+                       return;
+                   }
+                   const auto res = sess->client->enable_recovery(std::string());
+                   if (res.ok)
+                   {
+                       return;
+                   }
+                   post_to_ui_alive_(
+                       [this, uid = sess->user_id]()
+                       {
+                           silent_recovery_failed_(uid);
+                       });
+               });
 }
 
 void ShellBase::handle_silent_recovery_progress_(const std::string& uid, uint8_t step,

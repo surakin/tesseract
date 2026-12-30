@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "tk/list_view.h"
 #include "view_test_util.h"
 #include "views/SpaceChildRoomGrid.h"
 
@@ -189,4 +190,16 @@ TEST_CASE("a drag released in the child grid it started in does nothing", "[tk][
     s.host.dispatch_pointer_move({60, 42}); // over its own list
     s.host.dispatch_pointer_up({60, 40});
     CHECK(adds == 0);
+}
+
+TEST_CASE("SpaceChildRoomGrid keeps the same room selected across updates",
+          "[tk][view][space_grid]")
+{
+    ScgStage s;
+    auto* grid = vt::find_all<tk::GridView>(*s.grid).at(0);
+    grid->set_selected_index(0); // Alpha
+    s.grid->set_children({scg_entry("!b:x", "Beta"), scg_entry("!a:x", "Alpha")});
+    CHECK(grid->selected_index() == 1);
+    s.grid->set_children({scg_entry("!b:x", "Beta")}); // Alpha gone
+    CHECK(grid->selected_index() == -1);
 }

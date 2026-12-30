@@ -15,7 +15,13 @@ namespace
 // (see MainWindow::logout_active_account_ui_).
 constexpr const char* kDomainIdentifier = "im.gnomos.tesseract.search";
 constexpr std::size_t kMaxIndexed = 500;
+bool g_wipe_pending = true; // UI thread only
 } // namespace
+
+void MacSpotlightSearch::request_wipe()
+{
+    g_wipe_pending = true;
+}
 
 MacSpotlightSearch::MacSpotlightSearch(tesseract::AccountManager& account_manager)
     : account_manager_(account_manager)
@@ -40,6 +46,20 @@ void MacSpotlightSearch::reindex()
     new_ids.reserve(results.size());
 
     NSString* domain = [NSString stringWithUTF8String:kDomainIdentifier];
+    if (g_wipe_pending)
+    {
+        // The index runs requests in order, so this lands before the new items.
+        g_wipe_pending = false;
+        indexed_ids_.clear();
+        [[CSSearchableIndex defaultSearchableIndex]
+            deleteSearchableItemsWithDomainIdentifiers:@[ domain ]
+                                     completionHandler:^(NSError* error) {
+                                         if (error)
+                                         {
+                                             NSLog(@"MacSpotlightSearch: wipe failed: %@", error);
+                                         }
+                                     }];
+    }
     for (const auto& r : results)
     {
         new_ids.insert(r.id);

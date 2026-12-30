@@ -1684,10 +1684,10 @@ fn participant_info(
     pubs.retain(|_, pub_| media_accepted(require_e2ee, pub_.encryption_type()));
     let is_audio_muted = !pubs
         .values()
-        .any(|pub_| pub_.kind() == TrackKind::Audio && !pub_.is_muted());
+        .any(|pub_| is_microphone(pub_.kind(), pub_.source()) && !pub_.is_muted());
     let is_video_muted = !pubs
         .values()
-        .any(|pub_| pub_.kind() == TrackKind::Video && !pub_.is_muted());
+        .any(|pub_| is_camera(pub_.kind(), pub_.source()) && !pub_.is_muted());
     let is_screen_sharing = pubs
         .values()
         .any(|pub_| pub_.source() == TrackSource::Screenshare && !pub_.is_muted());
@@ -1710,14 +1710,24 @@ fn participant_info(
     }
 }
 
+/// A screen share's audio and picture say nothing about the microphone or
+/// camera. A publication without a source still counts.
+fn is_microphone(kind: TrackKind, source: TrackSource) -> bool {
+    kind == TrackKind::Audio && source != TrackSource::ScreenshareAudio
+}
+
+fn is_camera(kind: TrackKind, source: TrackSource) -> bool {
+    kind == TrackKind::Video && source != TrackSource::Screenshare
+}
+
 fn local_participant_info(p: &LocalParticipant) -> RtcParticipantInfo {
     let pubs = p.track_publications();
     let is_audio_muted = !pubs
         .values()
-        .any(|pub_| pub_.kind() == TrackKind::Audio && !pub_.is_muted());
+        .any(|pub_| is_microphone(pub_.kind(), pub_.source()) && !pub_.is_muted());
     let is_video_muted = !pubs
         .values()
-        .any(|pub_| pub_.kind() == TrackKind::Video && !pub_.is_muted());
+        .any(|pub_| is_camera(pub_.kind(), pub_.source()) && !pub_.is_muted());
     let is_screen_sharing = pubs
         .values()
         .any(|pub_| pub_.source() == TrackSource::Screenshare && !pub_.is_muted());
@@ -1809,6 +1819,18 @@ fn yuv_to_rgba_pixel(y: u8, u: u8, v: u8) -> [u8; 4] {
     [r, g, b, 255]
 }
 
+/// BT.601 limited-range YUV → RGBA: what WebRTC video decoders hand out.
+#[inline(always)]
+fn limited_yuv_to_rgba_pixel(y: u8, u: u8, v: u8) -> [u8; 4] {
+    let c = 298 * (i32::from(y) - 16) + 128;
+    let d = i32::from(u) - 128;
+    let e = i32::from(v) - 128;
+    let r = ((c + 409 * e) >> 8).clamp(0, 255) as u8;
+    let g = ((c - 100 * d - 208 * e) >> 8).clamp(0, 255) as u8;
+    let b = ((c + 516 * d) >> 8).clamp(0, 255) as u8;
+    [r, g, b, 255]
+}
+
 fn i420_planes_to_rgba(
     y_plane: &[u8],
     u_plane: &[u8],
@@ -1842,7 +1864,7 @@ fn i420_planes_to_rgba(
 /// a pixel, so a frame claiming more is dropped instead of allocated.
 const MAX_REMOTE_FRAME_PIXELS: usize = 3840 * 2160;
 
-/// Software I420 -> RGBA conversion (BT.601 full-range) of a received frame.
+/// Software I420 -> RGBA conversion (BT.601 limited range) of a received frame.
 /// Returns None if the frame buffer isn't I420, or is too large or too short
 /// for its claimed size.
 fn i420_to_rgba(frame: &BoxVideoFrame) -> Option<Vec<u8>> {
@@ -1877,7 +1899,7 @@ fn remote_i420_to_rgba(
     for row in 0..h {
         for col in 0..w {
             let c = (row / 2) * cw + (col / 2);
-            let rgb = yuv_to_rgba_pixel(y_data[row * w + col], u_data[c], v_data[c]);
+            let rgb = limited_yuv_to_rgba_pixel(y_data[row * w + col], u_data[c], v_data[c]);
             let idx = (row * w + col) * 4;
             rgba[idx..idx + 4].copy_from_slice(&rgb);
         }
@@ -2073,6 +2095,17 @@ mod participant_filter_tests {
 #[cfg(test)]
 mod helper_tests {
     use super::*;
+
+    #[test]
+    fn a_screen_share_is_neither_camera_nor_microphone() {
+        assert!(!is_camera(TrackKind::Video, TrackSource::Screenshare));
+        assert!(!is_microphone(
+            TrackKind::Audio,
+            TrackSource::ScreenshareAudio
+        ));
+        assert!(is_camera(TrackKind::Video, TrackSource::Camera));
+        assert!(is_microphone(TrackKind::Audio, TrackSource::Unknown));
+    }
     use std::sync::Mutex;
 
     #[tokio::test]
@@ -2237,6 +2270,14 @@ mod helper_tests {
         assert_eq!(yuv_to_rgba_pixel(255, 128, 128), [255, 255, 255, 255]);
         assert_eq!(yuv_to_rgba_pixel(0, 128, 128), [0, 0, 0, 255]);
         assert_eq!(yuv_to_rgba_pixel(128, 128, 128), [128, 128, 128, 255]);
+    }
+
+    #[test]
+    fn received_frames_are_read_as_limited_range() {
+        let grey =
+            |y: u8| remote_i420_to_rgba(2, 2, &[y; 4], &[128], &[128]).unwrap()[..3].to_vec();
+        assert_eq!(grey(16), [0, 0, 0]);
+        assert_eq!(grey(235), [255, 255, 255]);
     }
 
     #[test]

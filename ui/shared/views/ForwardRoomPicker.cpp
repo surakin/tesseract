@@ -81,7 +81,7 @@ public:
         return kRowH;
     }
 
-    void paint_row(std::size_t index, tk::PaintCtx& ctx, tk::Rect bounds, bool /*selected*/,
+    void paint_row(std::size_t index, tk::PaintCtx& ctx, tk::Rect bounds, bool selected,
                    bool hovered) override
     {
         const auto* room = owner_.room_at_(index);
@@ -101,7 +101,7 @@ public:
         {
             ctx.canvas.fill_rect(bounds, ctx.theme.palette.sidebar_selected);
         }
-        else if (hovered)
+        else if (hovered || selected) // selected = the keyboard cursor
         {
             ctx.canvas.fill_rect(bounds, ctx.theme.palette.sidebar_hover);
             tk::paint_hc_hover_outline(ctx.canvas, ctx.theme, bounds);
@@ -178,6 +178,12 @@ ForwardRoomPicker::ForwardRoomPicker() : adapter_(std::make_unique<Adapter>(*thi
         field->set_on_submit(
             [this]
             {
+                // With nothing checked, Enter checks the highlighted room.
+                if (selected_ids_.empty() && list_ && list_->selected_index() >= 0)
+                {
+                    toggle_row_(static_cast<std::size_t>(list_->selected_index()));
+                    return;
+                }
                 confirm();
             });
         field->set_visible(false);
@@ -326,6 +332,16 @@ void ForwardRoomPicker::toggle_row_(std::size_t index)
         selected_order_.push_back(*room);
     }
     refilter_();
+    // The toggled room moved: the cursor goes with it.
+    for (std::size_t i = 0; list_ && i < row_count_(); ++i)
+    {
+        const auto* r = room_at_(i);
+        if (r && r->id == id)
+        {
+            list_->set_selected_index(static_cast<int>(i));
+            break;
+        }
+    }
 }
 
 ForwardRoomPicker::~ForwardRoomPicker() = default;

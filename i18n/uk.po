@@ -8428,6 +8428,14 @@ msgstr "Показати все"
 msgid "Click to show"
 msgstr "Натисніть, щоб показати"
 
+msgid "Failed to send the sticker: {0}"
+
+msgid "Mentioned"
+msgstr "Вас згадали"
+
+msgid "Muted"
+msgstr "Без сповіщень"
+
 msgid "Save sticker?"
 msgstr "Зберегти стікер?"
 
@@ -8449,6 +8457,36 @@ msgstr "Файл не прикріплено, бо ви перейшли в ін
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Не вдалося оновити сховище ключів, тому в ньому могли залишитися дані входу для {0}."
 
+msgid "Couldn't record from the microphone."
+msgstr "Не вдалося записати з мікрофона."
+
+msgid "Couldn't send your location: {0}"
+msgstr "Не вдалося надіслати ваше місцезнаходження: {0}"
+
+msgid "Couldn't save the images: {0}"
+msgstr "Не вдалося зберегти зображення: {0}"
+
+msgid "Couldn't load this image."
+msgstr "Не вдалося завантажити це зображення."
+
+msgid "decline invite"
+msgstr "відхилити запрошення"
+
+msgid "block the sender"
+msgstr "заблокувати відправника"
+
+msgid "decline join request"
+msgstr "відхилити запит на приєднання"
+
+msgid "ban user"
+msgstr "заблокувати користувача"
+
+msgid "Screen sharing is not available. Check that Tesseract has screen recording permission."
+msgstr "Демонстрація екрана недоступна. Перевірте, чи має Tesseract дозвіл на запис екрана."
+
+msgid "Close Window"
+msgstr "Закрити вікно"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "Додати кімнату"
@@ -8456,6 +8494,24 @@ msgstr "Додати кімнату"
 #: ui/shared/views
 msgid "Insert an emoji"
 msgstr "Вставити емодзі"
+
+msgid "Session expired"
+msgstr "Сеанс завершився"
+
+msgid "The server signed out {0}. You can keep its data on this computer, including encryption keys, for the next sign-in, or remove the account."
+msgstr "Сервер завершив сеанс {0}. Ви можете зберегти дані на цьому комп’ютері, зокрема ключі шифрування, для наступного входу або вилучити обліковий запис."
+
+msgid "Remove account"
+msgstr "Вилучити обліковий запис"
+
+msgid "Keep data"
+msgstr "Зберегти дані"
+
+msgid "Some replies in a thread couldn't be loaded"
+msgstr "Не вдалося завантажити деякі відповіді в гілці"
+
+msgid "{0} · {1} · {2}"
+msgstr "{0} · {1} · {2}"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} збережено: не вдається прочитати збережені дані входу. Розблокуйте сховище ключів і повторіть спробу."

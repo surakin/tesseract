@@ -6192,6 +6192,15 @@ msgstr "Vis alle"
 msgid "Click to show"
 msgstr "Klikk for å vise"
 
+msgid "Failed to send the sticker: {0}"
+msgstr "Kunne ikke sende klistremerket: {0}"
+
+msgid "Mentioned"
+msgstr "Nevnt"
+
+msgid "Muted"
+msgstr "Dempet"
+
 msgid "Save sticker?"
 msgstr "Lagre klistremerket?"
 
@@ -6213,6 +6222,36 @@ msgstr "Filen ble ikke lagt ved fordi du byttet rom"
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Nøkkelringen kunne ikke oppdateres, så den kan fortsatt inneholde innloggingsopplysninger for {0}."
 
+msgid "Couldn't record from the microphone."
+msgstr "Kunne ikke ta opp fra mikrofonen."
+
+msgid "Couldn't send your location: {0}"
+msgstr "Kunne ikke sende posisjonen din: {0}"
+
+msgid "Couldn't save the images: {0}"
+msgstr "Kunne ikke lagre bildene: {0}"
+
+msgid "Couldn't load this image."
+msgstr "Kunne ikke laste inn dette bildet."
+
+msgid "decline invite"
+msgstr "avslå invitasjonen"
+
+msgid "block the sender"
+msgstr "blokkere avsenderen"
+
+msgid "decline join request"
+msgstr "avslå forespørselen om å bli med"
+
+msgid "ban user"
+msgstr "utestenge brukeren"
+
+msgid "Screen sharing is not available. Check that Tesseract has screen recording permission."
+msgstr "Skjermdeling er ikke tilgjengelig. Kontroller at Tesseract har tillatelse til skjermopptak."
+
+msgid "Close Window"
+msgstr "Lukk vindu"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "Legg til et rom"
@@ -6220,6 +6259,24 @@ msgstr "Legg til et rom"
 #: ui/shared/views
 msgid "Insert an emoji"
 msgstr "Sett inn en emoji"
+
+msgid "Session expired"
+msgstr "Økten er utløpt"
+
+msgid "The server signed out {0}. You can keep its data on this computer, including encryption keys, for the next sign-in, or remove the account."
+msgstr "Serveren logget ut {0}. Du kan beholde dataene på denne datamaskinen, inkludert krypteringsnøklene, til neste pålogging, eller fjerne kontoen."
+
+msgid "Remove account"
+msgstr "Fjern konto"
+
+msgid "Keep data"
+msgstr "Behold data"
+
+msgid "Some replies in a thread couldn't be loaded"
+msgstr "Noen svar i en tråd kunne ikke lastes inn"
+
+msgid "{0} · {1} · {2}"
+msgstr "{0} · {1} · {2}"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "{0} ble beholdt: den lagrede påloggingen kan ikke leses. Lås opp nøkkelringen og prøv igjen."

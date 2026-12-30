@@ -376,6 +376,63 @@ bool bytes_may_be_animated(std::span<const std::uint8_t> bytes)
     return false;
 }
 
+bool exif_swaps_axes(std::span<const std::uint8_t> b)
+{
+    const auto be16 = [&b](std::size_t at)
+    {
+        return static_cast<std::size_t>(b[at] << 8 | b[at + 1]);
+    };
+    if (b.size() < 4 || b[0] != 0xFF || b[1] != 0xD8)
+    {
+        return false;
+    }
+    for (std::size_t at = 2; at + 4 <= b.size() && b[at] == 0xFF;)
+    {
+        const std::uint8_t marker = b[at + 1];
+        const std::size_t length = be16(at + 2);
+        if (marker == 0xDA || marker == 0xD9 || length < 2 || length > b.size() - at - 2)
+        {
+            break;
+        }
+        const auto segment = b.subspan(at + 4, length - 2);
+        at += 2 + length;
+        constexpr std::uint8_t kExif[] = {'E', 'x', 'i', 'f', 0, 0};
+        if (marker != 0xE1 || segment.size() < 14 ||
+            !std::equal(std::begin(kExif), std::end(kExif), segment.begin()))
+        {
+            continue;
+        }
+        const auto tiff = segment.subspan(6);
+        const bool little = tiff[0] == 'I';
+        const auto u16 = [&](std::size_t p)
+        {
+            return static_cast<std::uint32_t>(little ? tiff[p] | tiff[p + 1] << 8
+                                                     : tiff[p] << 8 | tiff[p + 1]);
+        };
+        const auto u32 = [&](std::size_t p)
+        {
+            return little ? u16(p) | u16(p + 2) << 16 : u16(p) << 16 | u16(p + 2);
+        };
+        const std::size_t ifd = u32(4);
+        if (ifd > tiff.size() - 2)
+        {
+            return false;
+        }
+        const std::size_t count = u16(ifd);
+        for (std::size_t i = 0; i < count && ifd + 2 + (i + 1) * 12 <= tiff.size(); ++i)
+        {
+            const std::size_t entry = ifd + 2 + i * 12;
+            if (u16(entry) == 0x0112)
+            {
+                const std::uint32_t orientation = u16(entry + 8);
+                return orientation >= 5 && orientation <= 8;
+            }
+        }
+        return false;
+    }
+    return false;
+}
+
 std::optional<ImageDims> probe_image_dimensions(std::span<const std::uint8_t> b)
 {
     if (b.size() >= 24 && std::memcmp(b.data(), "\x89PNG\r\n\x1a\n", 8) == 0 &&

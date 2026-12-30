@@ -29,6 +29,19 @@ void ListView::set_adapter(ListAdapter* adapter)
 
 void ListView::invalidate_data(bool container_may_resize)
 {
+    // The rows may have moved: take the keyboard cursor along.
+    if (adapter_ && !cursor_key_.empty())
+    {
+        const std::size_t n = adapter_->count();
+        for (std::size_t row = 0; row < n; ++row)
+        {
+            if (adapter_->cursor_key(row) == cursor_key_)
+            {
+                selected_index_ = static_cast<int>(row);
+                break;
+            }
+        }
+    }
     heights_dirty_ = true;
     has_dirty_range_ = false;
     if (container_may_resize && host())
@@ -253,6 +266,7 @@ void ListView::consume_scroll_anchor_()
 
 void ListView::set_selected_index(int idx, bool force)
 {
+    cursor_key_.clear();
     if (idx == selected_index_ && !force)
     {
         return;
@@ -266,11 +280,13 @@ void ListView::set_selected_index(int idx, bool force)
 
 void ListView::scroll_to_top()
 {
+    stop_wheel_motion();
     scroll_y_ = 0;
     stick_to_bottom_ = false;
 }
 void ListView::scroll_to_bottom()
 {
+    stop_wheel_motion();
     stick_to_bottom_ = true;
     // Snap eagerly: hosts repaint without re-running arrange, so deferring
     // the snap to the next arrange() means the click does nothing visible
@@ -283,6 +299,7 @@ void ListView::scroll_to_bottom()
 
 void ListView::scroll_to_index(int idx, bool align_top)
 {
+    stop_wheel_motion();
     if (!adapter_ || idx < 0 || static_cast<std::size_t>(idx) >= adapter_->count())
     {
         return;
@@ -940,6 +957,7 @@ float ListView::scroll_fraction() const
 
 void ListView::scroll_to_offset(float t)
 {
+    stop_wheel_motion();
     float max_s = std::max(0.f, content_height() - bounds_.h);
     scroll_y_ = t * max_s;
     clamp_scroll();
@@ -1492,6 +1510,15 @@ int ListView::next_selectable_(int from, int dir) const
     return -1;
 }
 
+void ListView::move_cursor_(int idx)
+{
+    set_selected_index(idx);
+    if (adapter_ && idx >= 0)
+    {
+        cursor_key_ = adapter_->cursor_key(static_cast<std::size_t>(idx));
+    }
+}
+
 bool ListView::on_key_down(const KeyEvent& e)
 {
     // Gated on has_focus() — see GridView::on_key_down's comment above; same
@@ -1508,7 +1535,7 @@ bool ListView::on_key_down(const KeyEvent& e)
         {
             return false; // already at the edge — let it bubble
         }
-        set_selected_index(next);
+        move_cursor_(next);
         reveal_index(next);
         return true;
     }
@@ -1520,7 +1547,7 @@ bool ListView::on_key_down(const KeyEvent& e)
         {
             return false;
         }
-        set_selected_index(next);
+        move_cursor_(next);
         reveal_index(next);
         return true;
     }
@@ -1545,7 +1572,7 @@ bool ListView::on_key_down(const KeyEvent& e)
         {
             return false; // at the edge — let the scroll fallback have it
         }
-        set_selected_index(target);
+        move_cursor_(target);
         reveal_index(target);
         return true;
     }

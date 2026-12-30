@@ -1,4 +1,5 @@
 #include "LinuxUpConnectorQt.h"
+#include <tesseract/paths.h>
 #include <tesseract/client.h>
 #include <QDBusAbstractAdaptor>
 #include <QDBusConnection>
@@ -61,6 +62,12 @@ public:
 
     bool acquire();
 
+    static QString bus_name()
+    {
+        return QString::fromStdString(
+            tesseract::up::connector_bus_name(tesseract::profile_suffix()));
+    }
+
     void release()
     {
         if (--ref_ <= 0)
@@ -70,8 +77,7 @@ public:
             {
                 QDBusConnection::sessionBus().unregisterObject(
                     QStringLiteral("/org/unifiedpush/Connector"));
-                QDBusConnection::sessionBus().interface()->unregisterService(
-                    QStringLiteral("im.gnomos.Tesseract"));
+                QDBusConnection::sessionBus().interface()->unregisterService(bus_name());
                 delete host_;
                 host_ = nullptr;
                 active_ = false;
@@ -100,9 +106,9 @@ public:
         }
         for (const QString& svc : names.value())
         {
-            if (svc.startsWith(QChar(':')))
+            if (!tesseract::up::is_distributor_name(svc.toStdString()))
             {
-                continue; // skip unique names
+                continue; // don't call into unrelated services
             }
             QDBusInterface iface(svc, QStringLiteral("/org/unifiedpush/Distributor"),
                                  QStringLiteral("org.freedesktop.DBus.Introspectable"),
@@ -192,8 +198,8 @@ public:
         QDBusInterface dist(svc, QStringLiteral("/org/unifiedpush/Distributor"),
                             QStringLiteral("org.unifiedpush.Distributor1"),
                             QDBusConnection::sessionBus());
-        dist.asyncCall(QStringLiteral("Register"), QStringLiteral("im.gnomos.Tesseract"),
-                       QString::fromStdString(token), QStringLiteral("Tesseract"));
+        dist.asyncCall(QStringLiteral("Register"), bus_name(), QString::fromStdString(token),
+                       QStringLiteral("Tesseract"));
     }
 
     static void distributor_unregister(const QString& svc, const std::string& token)
@@ -254,7 +260,7 @@ bool UpSharedBusQt::acquire()
         return active_;
     }
     auto reg = QDBusConnection::sessionBus().interface()->registerService(
-        QStringLiteral("im.gnomos.Tesseract"), QDBusConnectionInterface::DontQueueService,
+        bus_name(), QDBusConnectionInterface::DontQueueService,
         QDBusConnectionInterface::DontAllowReplacement);
     active_ = reg.isValid() && reg.value() == QDBusConnectionInterface::ServiceRegistered;
     if (active_)
@@ -263,6 +269,10 @@ bool UpSharedBusQt::acquire()
         new UpConnector1Adaptor(host_, this);
         QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/unifiedpush/Connector"),
                                                      host_, QDBusConnection::ExportAdaptors);
+    }
+    else
+    {
+        ref_ = 0; // the caller won't release; ask for the name again next time
     }
     return active_;
 }

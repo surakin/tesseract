@@ -80,3 +80,40 @@ TEST_CASE("LinuxAutostart writes and removes the .desktop file", "[linux_autosta
     // Idempotent: removing an already-absent entry still succeeds.
     CHECK(autostart.set_enabled(false));
 }
+
+TEST_CASE("LinuxAutostart starts an AppImage by its own path, quoted", "[linux_autostart]")
+{
+    ScopedConfigHome home;
+    // APPDIR is the mount the running binary lives in.
+    const auto appdir = fs::read_symlink("/proc/self/exe").parent_path();
+    ::setenv("APPIMAGE", "/home/x/My Apps/Tess.AppImage", 1);
+    ::setenv("APPDIR", appdir.c_str(), 1);
+    LinuxAutostart autostart("tesseract-matrix-test");
+    REQUIRE(autostart.set_enabled(true));
+    ::unsetenv("APPIMAGE");
+    ::unsetenv("APPDIR");
+
+    std::ifstream in(tesseract::config_dir().parent_path() / "autostart" /
+                     ("tesseract-matrix-test" + tesseract::profile_suffix() + ".desktop"));
+    std::stringstream ss;
+    ss << in.rdbuf();
+    CHECK(ss.str().find("Exec=\"/home/x/My Apps/Tess.AppImage\" --autostart") != std::string::npos);
+}
+
+TEST_CASE("LinuxAutostart ignores the AppImage that merely launched it", "[linux_autostart]")
+{
+    ScopedConfigHome home;
+    // Inherited from a parent process that is itself an AppImage.
+    ::setenv("APPIMAGE", "/home/x/Other.AppImage", 1);
+    ::setenv("APPDIR", "/tmp/.mount_OtherXyz", 1);
+    LinuxAutostart autostart("tesseract-matrix-test");
+    REQUIRE(autostart.set_enabled(true));
+    ::unsetenv("APPIMAGE");
+    ::unsetenv("APPDIR");
+
+    std::ifstream in(tesseract::config_dir().parent_path() / "autostart" /
+                     ("tesseract-matrix-test" + tesseract::profile_suffix() + ".desktop"));
+    std::stringstream ss;
+    ss << in.rdbuf();
+    CHECK(ss.str().find("Other.AppImage") == std::string::npos);
+}

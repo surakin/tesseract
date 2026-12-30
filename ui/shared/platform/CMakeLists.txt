@@ -23,6 +23,7 @@ if(NOT TESSERACT_UI STREQUAL "win32")
     # Plain POSIX (flock): used on macOS and Linux.
     list(APPEND _platform_sources
         single_instance.h
+        xml_text.h
         single_instance.cpp
     )
 endif()
@@ -139,7 +140,7 @@ if(TESSERACT_UI STREQUAL "win32")
         target_compile_options(tesseract_platform PRIVATE /utf-8)
     endif()
     target_link_libraries(tesseract_platform PUBLIC
-        mf mfplat mfreadwrite mfuuid shlwapi ole32 shell32 d3d11 dxgi windowsapp)
+        mf mfplat mfreadwrite mfuuid shlwapi ole32 shell32 d3d11 dxgi dwmapi windowsapp)
 elseif(TESSERACT_UI STREQUAL "macos")
     # The shells compile with target-wide -fobjc-arc; do the same per file here.
     # The PCH is built without ARC and ObjC++ can't share a unity blob with the

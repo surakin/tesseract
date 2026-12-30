@@ -43,6 +43,7 @@ void ShellBase::run_media_fetch_(MediaFetchSpec spec)
                            if (s->should_deliver_ && !s->should_deliver_())
                            {
                                s->erase_inflight_();
+                               media_decode_pending_until_ms_.erase(s->priority_key);
                                return;
                            }
                            // Disk miss → non-blocking network fetch. The completion
@@ -90,9 +91,10 @@ void ShellBase::run_media_fetch_(MediaFetchSpec spec)
                                },
                                // on_cancel (room switch): free the dedup key so a
                                // re-entry re-requests this media.
-                               [s]
+                               [this, s]
                                {
                                    s->erase_inflight_();
+                                   media_decode_pending_until_ms_.erase(s->priority_key);
                                },
                                s->priority_key);
                            s->start_fetch_(id);
@@ -140,6 +142,10 @@ bool ShellBase::serve_screenshot_media_(std::uint64_t request_id, const std::str
 void ShellBase::note_media_fetch_failed_(const std::string& key,
                                          const std::shared_ptr<AccountSession>& sess)
 {
+    if (media_result_aborted_)
+    {
+        return;
+    }
     auto& e = media_fetch_failed_[key];
     e.attempts = std::min<std::uint32_t>(e.attempts + 1, 7);
     const auto delay = std::min<std::chrono::seconds>(
@@ -825,8 +831,8 @@ void ShellBase::fetch_media_pipeline_(std::string cache_key, tk::CacheKey disk_k
         }
         on_media_bytes_ready_(deliver_key, out_kind, {});
     };
-    spec.deliver_ = [this, cache_key, out_kind, animated, deliver_key, gen = avatar_mode_gen_,
-                     sess](std::vector<std::uint8_t>&& bytes)
+    spec.deliver_ = [this, cache_key, out_kind, animated, deliver_key, disk_key,
+                     gen = avatar_mode_gen_, sess](std::vector<std::uint8_t>&& bytes)
     {
         note_media_fetch_ok_(cache_key, sess);
         // Fetched under a different avatar animation mode than the current one
@@ -847,6 +853,7 @@ void ShellBase::fetch_media_pipeline_(std::string cache_key, tk::CacheKey disk_k
             deliver_animated_avatar_(cache_key, out_kind, std::move(bytes));
             return;
         }
+        decoding_disk_keys_.insert_or_assign(deliver_key.id, disk_key);
         on_media_bytes_ready_(deliver_key, out_kind, std::move(bytes));
     };
     run_media_fetch_(std::move(spec));
@@ -1188,6 +1195,7 @@ void ShellBase::clear_all_caches_(
                     account_manager_.image_cache().clear();
                     account_manager_.anim_cache().clear();
                     media_decode_failed_.clear();
+                    video_thumb_failed_.clear();
                     media_fetch_failed_.clear();
                     url_previews_.clear();
                     url_preview_data_.clear();
@@ -1195,6 +1203,8 @@ void ShellBase::clear_all_caches_(
                     blurhash_attempted_.clear();
                     tile_fetch_failed_.clear();
                     voice_bytes_cache_.clear();
+                    computed_waveforms_.clear();
+                    voice_waveform_in_flight_.clear();
                     // The media-fetch backoff table lives in app_cache.db, which
                     // clear_caches() now deletes wholesale — no separate clear needed.
 

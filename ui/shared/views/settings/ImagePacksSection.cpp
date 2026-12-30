@@ -70,6 +70,9 @@ ImagePacksSection::ImagePacksSection(SettingBinder& binder)
             }
         });
     save_btn_->set_enabled(false);
+    auto save_error = tk::create_widget<tk::Label>(this, "");
+    save_error->set_visible(false);
+    save_error_ = user_pack_group_->add_widget(std::move(save_error));
 
     auto* known_group = add_group(tk::tr("Subscribed Packs"));
     known_group->set_layout_hints({.fill_main = true});
@@ -109,13 +112,14 @@ void ImagePacksSection::set_user_pack_saving(bool saving)
     save_btn_->set_enabled(!saving && user_pack_->has_changes());
 }
 
-void ImagePacksSection::set_user_pack_save_result(bool /*ok*/, std::string /*error*/)
+void ImagePacksSection::set_user_pack_save_result(bool ok, std::string error)
 {
     // On success the host follows with a fresh set_user_pack_images() call
-    // (the new baseline), which itself resets has_changes() to false and
-    // re-disables the Save button via refresh_save_button_() above — no
-    // extra work needed here beyond re-checking the button in case of
-    // failure, where the staged edits (and thus has_changes()) survive.
+    // (the new baseline), which itself re-disables the Save button. A failure
+    // keeps the staged edits and says why.
+    save_error_->set_text(ok ? std::string{}
+                             : tk::trf(tk::tr("Couldn't save the images: {0}"), {error}));
+    save_error_->set_visible(!ok);
     refresh_save_button_();
 }
 

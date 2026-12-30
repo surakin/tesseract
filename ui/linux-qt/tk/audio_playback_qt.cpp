@@ -15,9 +15,11 @@
 #include <QIODevice>
 #include <QMediaDevices>
 #include <QPointer>
+#include <QThread>
 
 #include <cstring>
 #include <memory>
+#include <vector>
 
 namespace
 {
@@ -51,11 +53,44 @@ public:
         fmt_.setSampleRate(48000);
         fmt_.setChannelCount(1);
         fmt_.setSampleFormat(QAudioFormat::Int16);
-        build_sink_();
+        // The sink lives on a thread of its own: Qt objects may only be used
+        // on their own thread, and frames arrive on an SDK worker.
+        context_.moveToThread(&thread_);
+        thread_.start();
+    }
+
+    ~AudioPlaybackQt() override
+    {
+        QMetaObject::invokeMethod(
+            &context_,
+            [this]
+            {
+                io_.clear();
+                sink_.reset();
+                context_.moveToThread(nullptr);
+            },
+            Qt::BlockingQueuedConnection);
+        thread_.quit();
+        thread_.wait();
     }
 
     void push_frame(const std::int16_t* samples, std::size_t sample_count,
                     std::uint32_t sample_rate, std::uint32_t num_channels) override
+    {
+        QMetaObject::invokeMethod(
+            &context_,
+            [this, frame = std::vector<std::int16_t>(samples, samples + sample_count), sample_rate,
+             num_channels]
+            {
+                write_(frame.data(), frame.size(), sample_rate, num_channels);
+            },
+            Qt::QueuedConnection);
+    }
+
+private:
+    // On thread_.
+    void write_(const std::int16_t* samples, std::size_t sample_count, std::uint32_t sample_rate,
+                std::uint32_t num_channels)
     {
         // Re-open with new format if the stream parameters change mid-call.
         if (static_cast<int>(sample_rate) != fmt_.sampleRate() ||
@@ -84,7 +119,6 @@ public:
         io->write(bytes, len);
     }
 
-private:
     // A started sink is Active or Idle (nothing queued yet); Stopped or an error means it is gone.
     bool healthy_() const
     {
@@ -117,6 +151,8 @@ private:
     std::unique_ptr<QAudioSink> sink_;
     QPointer<QIODevice> io_; // owned by sink_; Qt may delete it behind our back
     tk::SinkRebuildPolicy rebuild_;
+    QThread thread_;
+    QObject context_; // moved to thread_; queued frames target it
 };
 
 } // namespace

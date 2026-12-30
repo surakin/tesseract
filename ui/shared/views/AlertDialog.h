@@ -56,6 +56,11 @@ public:
     // Backdrop clicks are intentionally ignored — the user must choose an
     // action. on_pointer_down still consumes events so nothing behind leaks.
     bool on_pointer_down(tk::Point local) override;
+    // Modal: the wheel must not scroll what is behind it.
+    bool on_wheel(tk::Point, float, float, bool = false) override
+    {
+        return visible();
+    }
 
     // Accessibility: a modal Dialog named by its (canvas-painted) title and
     // described by its body; the buttons attach under it. While open,

@@ -329,3 +329,15 @@ TEST_CASE("ThreadListView::paint re-masks the header strip over scrolled row con
     CHECK(close(px.g, bg.g));
     CHECK(close(px.b, bg.b));
 }
+
+TEST_CASE("ThreadListView decodes the SDK's preview codes", "[thread_list]")
+{
+    ThreadListView v;
+    auto t = make_thread("$a", 1, 1000);
+    t.root_body = "\x01image";
+    t.latest_body = "\x01"
+                    "deleted";
+    v.set_threads({t});
+    CHECK(v.threads()[0].root_body.find('\x01') == std::string::npos);
+    CHECK(v.threads()[0].latest_body.find('\x01') == std::string::npos);
+}

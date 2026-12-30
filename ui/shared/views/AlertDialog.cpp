@@ -92,12 +92,25 @@ void AlertDialog::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
 
     backdrop_rect_ = bounds;
 
-    const float body_estimate = opts_.body.empty() ? 0.0f : 64.0f;
-    const float card_h = kCardPad * 2 + kTitleH +
-                         (opts_.body.empty() ? 0.0f : (kTitleGap + body_estimate)) + kBodyGap +
-                         kBtnH;
-
     const float card_w = std::min(kCardW, bounds.w);
+    float body_h = 0.0f;
+    if (!opts_.body.empty())
+    {
+        if (!body_layout_)
+        {
+            tk::TextStyle st{};
+            st.role = tk::FontRole::Body;
+            st.wrap = true;
+            st.max_width = card_w - kCardPad * 2.0f;
+            body_layout_ = lc.factory.build_text(opts_.body, st);
+        }
+        if (body_layout_)
+        {
+            body_h = body_layout_->measure().h;
+        }
+    }
+    const float card_h = kCardPad * 2 + kTitleH +
+                         (opts_.body.empty() ? 0.0f : (kTitleGap + body_h)) + kBodyGap + kBtnH;
     const float clamped_h = std::min(card_h, bounds.h);
     card_rect_ = {bounds.x + (bounds.w - card_w) * 0.5f, bounds.y + (bounds.h - clamped_h) * 0.5f,
                   card_w, clamped_h};

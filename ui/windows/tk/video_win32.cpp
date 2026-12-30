@@ -171,6 +171,11 @@ public:
         error_ = std::move(cb);
     }
 
+    void set_finished(std::function<void()> cb)
+    {
+        finished_ = std::move(cb);
+    }
+
     ULONG STDMETHODCALLTYPE AddRef() override
     {
         return ++ref_;
@@ -219,12 +224,17 @@ public:
         else
         {
             auto cb = progress_;
+            auto done = event == MF_MEDIA_ENGINE_EVENT_ENDED ? finished_ : nullptr;
             post_(
-                [alive = std::move(alive), cb = std::move(cb)]()
+                [alive = std::move(alive), cb = std::move(cb), done = std::move(done)]()
                 {
                     if (*alive && cb)
                     {
                         cb();
+                    }
+                    if (*alive && done)
+                    {
+                        done();
                     }
                 });
         }
@@ -236,6 +246,7 @@ private:
     PostFn post_;
     std::function<void()> progress_;
     std::function<void()> error_;
+    std::function<void()> finished_;
     std::atomic<ULONG> ref_{1};
 };
 
@@ -624,6 +635,7 @@ public:
         if (notify_)
         {
             notify_->set_progress(nullptr);
+            notify_->set_finished(nullptr);
             notify_->Release();
             notify_ = nullptr;
         }
@@ -656,6 +668,7 @@ public:
         display_frame_.reset();
 
         bytes_.assign(data, data + size);
+        engine_copy_bytes_ = size;
         mime_ = std::string(mime);
         is_streaming_ = false;
         if (stream_source_)
@@ -712,6 +725,10 @@ public:
     }
     void resume() override
     {
+        if (!stream_source_ && bytes_.empty())
+        {
+            return; // stopped: nothing to resume
+        }
         bool from_top = false;
         if (engine_)
         {
@@ -763,6 +780,9 @@ public:
         // keep showing the previous video's last displayed frame until its
         // own first frame decodes.
         display_frame_.reset();
+        // Callers call play() again, so the clip need not be kept.
+        std::vector<uint8_t>().swap(bytes_);
+        stream_source_.Reset();
         if (on_progress)
         {
             on_progress();
@@ -864,7 +884,7 @@ public:
     std::size_t memory_bytes() const override
     {
         // bytes_ plus the media engine's own SHCreateMemStream copy of it.
-        std::size_t total = bytes_.size() * 2;
+        std::size_t total = bytes_.size() + engine_copy_bytes_;
         if (stream_source_)
         {
             total += stream_source_->buffered_bytes();
@@ -935,6 +955,7 @@ public:
         display_frame_.reset();
 
         bytes_.clear();
+        engine_copy_bytes_ = 0;
         mime_ = std::string(mime);
         is_streaming_ = true;
         stream_source_.Attach(new GrowableMfByteStream());
@@ -1020,6 +1041,15 @@ private:
                     on_error();
                 }
             });
+        notify_->set_finished(
+            [this]()
+            {
+                // Unless it was restarted before this arrived.
+                if (engine_ && engine_->IsEnded())
+                {
+                    stop_timer();
+                }
+            });
 
         Microsoft::WRL::ComPtr<IMFAttributes> attrs;
         if (FAILED(MFCreateAttributes(attrs.GetAddressOf(), 3)))
@@ -1083,8 +1113,19 @@ private:
 
     void decode_loop()
     {
-        // Co-initialise for this thread (needed by IMFSourceReader).
-        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        // Co-initialise for this thread (needed by IMFSourceReader). Declared
+        // first so it is undone after every COM object below is released.
+        struct ComScope
+        {
+            ComScope()
+            {
+                CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            }
+            ~ComScope()
+            {
+                CoUninitialize();
+            }
+        } const com;
 
         auto fire_error = [this]()
         {
@@ -1118,13 +1159,11 @@ private:
             if (!stream)
             {
                 fire_error();
-                CoUninitialize();
                 return;
             }
             if (FAILED(MFCreateMFByteStreamOnStream(stream.Get(), mf_stream.GetAddressOf())))
             {
                 fire_error();
-                CoUninitialize();
                 return;
             }
         }
@@ -1146,7 +1185,6 @@ private:
         if (FAILED(reader_hr))
         {
             fire_error();
-            CoUninitialize();
             return;
         }
 
@@ -1168,7 +1206,6 @@ private:
                                             actual_type.GetAddressOf())))
         {
             fire_error();
-            CoUninitialize();
             return;
         }
         UINT32 frame_w = 0, frame_h = 0;
@@ -1176,7 +1213,6 @@ private:
         if (frame_w == 0 || frame_h == 0)
         {
             fire_error();
-            CoUninitialize();
             return;
         }
 
@@ -1250,6 +1286,7 @@ private:
         }
 
         // Read video samples and deliver them at the correct frame rate.
+        bool sample_since_rewind = false;
         while (decode_running_)
         {
             {
@@ -1301,8 +1338,10 @@ private:
             }
             if (flags & MF_SOURCE_READERF_ENDOFSTREAM)
             {
-                if (loop_)
+                // With no sample since the last rewind there is nothing to loop.
+                if (loop_ && sample_since_rewind)
                 {
+                    sample_since_rewind = false;
                     // Rewind the source reader to the start and keep decoding
                     // so fi.mau.loop / fi.mau.gif videos play continuously.
                     PROPVARIANT pos;
@@ -1341,6 +1380,7 @@ private:
             {
                 continue;
             }
+            sample_since_rewind = true;
             decode_position_.store(ts);
 
             // MFVideoFormat_RGB32 is BGRX; the unused 4th byte is 0x00.
@@ -1465,9 +1505,9 @@ private:
             }
 
             std::vector<uint8_t> pixels(static_cast<size_t>(dst_stride) * frame_h);
-            // Negative pitch → bottom-up buffer: the first byte in memory is
-            // the last row of the image, so start at the end and walk back up.
-            const BYTE* src_base = (src_pitch < 0)
+            // Lock2D already returns the top row, whatever the sign of the
+            // pitch. A flat bottom-up buffer starts with the last row instead.
+            const BYTE* src_base = (!locked_2d && src_pitch < 0)
                                        ? src_ptr + static_cast<size_t>(abs_pitch) * (frame_h - 1)
                                        : src_ptr;
             for (UINT y = 0; y < frame_h; ++y)
@@ -1577,8 +1617,6 @@ private:
                 }
             }
         }
-
-        CoUninitialize();
     }
 
     void start_timer()
@@ -1625,6 +1663,7 @@ private:
     bool muted_ = false;
     std::string mime_;
     std::vector<uint8_t> bytes_;
+    std::size_t engine_copy_bytes_ = 0; // outlives stop(), unlike bytes_
 
     // Set by begin_stream(); read (unsynchronized, safe — see decode_loop()'s
     // comment) by decode_loop() to decide which IMFByteStream to hand the

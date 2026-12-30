@@ -185,3 +185,52 @@ TEST_CASE("KnockRequestsPanel input is ignored while closed; wheel scrolls "
         });
     s.run();
 }
+
+TEST_CASE("KnockRequestsPanel rows scrolled under the header take no clicks", "[tk][view][knock]")
+{
+    KnockStage s;
+    s.panel->open("!r:x");
+    std::vector<tesseract::KnockRequestInfo> many;
+    for (int i = 0; i < 12; ++i)
+    {
+        many.push_back(knock("@u" + std::to_string(i) + ":x", "User " + std::to_string(i)));
+    }
+    s.panel->set_requests(many);
+    int closed = 0, layouts = 0;
+    std::vector<std::string> acted;
+    s.panel->on_close = [&]
+    {
+        ++closed;
+    };
+    s.panel->on_accept = [&](std::string id)
+    {
+        acted.push_back(id);
+    };
+    s.panel->on_decline = [&](std::string id)
+    {
+        acted.push_back(id);
+    };
+    s.panel->on_layout_changed = [&]
+    {
+        ++layouts;
+    };
+    s.run();
+    CHECK(s.panel->on_wheel({0, 0}, 0, 90)); // one notch
+    CHECK(layouts == 1);
+    s.run();
+
+    // Sweep the header: only the close button may answer.
+    for (float x = 525.f; x < 800.f; x += 5.f)
+    {
+        for (float y = 2.f; y < 46.f; y += 4.f)
+        {
+            if (tk::Widget* hit = s.panel->dispatch_pointer_down({x, y}))
+            {
+                const tk::Rect b = hit->bounds();
+                hit->on_pointer_up({x - b.x, y - b.y}, true);
+            }
+        }
+    }
+    CHECK(acted.empty());
+    CHECK(closed > 0);
+}

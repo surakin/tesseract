@@ -1142,11 +1142,22 @@ LRESULT CALLBACK MainWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
         if (wParam != SIZE_MINIMIZED)
         {
             self->on_size(LOWORD(lParam), HIWORD(lParam));
-            RECT wrc{};
-            GetWindowRect(hwnd, &wrc);
-            self->save_window_geometry_(wrc.left, wrc.top, wrc.right - wrc.left,
-                                        wrc.bottom - wrc.top,
-                                        static_cast<int>(GetDpiForWindow(hwnd)));
+            if (self->fs_active_)
+            {
+                // full-screen media: not a size to remember
+            }
+            else if (IsZoomed(hwnd))
+            {
+                self->save_window_maximized_();
+            }
+            else
+            {
+                RECT wrc{};
+                GetWindowRect(hwnd, &wrc);
+                self->save_window_geometry_(wrc.left, wrc.top, wrc.right - wrc.left,
+                                            wrc.bottom - wrc.top,
+                                            static_cast<int>(GetDpiForWindow(hwnd)));
+            }
             self->start_anim_tick_(); // restart after restore from minimized
         }
         self->update_video_playback_suspension_();
@@ -1164,11 +1175,22 @@ LRESULT CALLBACK MainWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     {
         if (!IsIconic(hwnd))
         {
-            RECT wrc{};
-            GetWindowRect(hwnd, &wrc);
-            self->save_window_geometry_(wrc.left, wrc.top, wrc.right - wrc.left,
-                                        wrc.bottom - wrc.top,
-                                        static_cast<int>(GetDpiForWindow(hwnd)));
+            if (self->fs_active_)
+            {
+                // full-screen media: not a size to remember
+            }
+            else if (IsZoomed(hwnd))
+            {
+                self->save_window_maximized_();
+            }
+            else
+            {
+                RECT wrc{};
+                GetWindowRect(hwnd, &wrc);
+                self->save_window_geometry_(wrc.left, wrc.top, wrc.right - wrc.left,
+                                            wrc.bottom - wrc.top,
+                                            static_cast<int>(GetDpiForWindow(hwnd)));
+            }
         }
         return 0;
     }
@@ -1381,17 +1403,6 @@ LRESULT CALLBACK MainWindow::wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
     case WM_KEYDOWN:
         if (wParam == VK_ESCAPE && self->handle_escape_key_())
         {
-            return 0;
-        }
-        {
-            if (self->main_app_)
-            {
-                tk::KeyEvent event{};
-                event.key = tk::Key::Character;
-                event.text = "k";
-                event.ctrl = true;
-                self->main_app_->dispatch_key_down(event);
-            }
             return 0;
         }
         return DefWindowProcW(hwnd, msg, wParam, lParam);
@@ -1660,7 +1671,8 @@ bool MainWindow::create(int nCmdShow)
     // window is resized.
     SetWindowPos(hwnd_, nullptr, 0, 0, 0, 0,
                  SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
-    ShowWindow(hwnd_, nCmdShow);
+    ShowWindow(hwnd_, saved_window_geometry_().maximized && nCmdShow != SW_HIDE ? SW_SHOWMAXIMIZED
+                                                                                : nCmdShow);
     UpdateWindow(hwnd_);
     return true;
 }
@@ -3234,19 +3246,12 @@ void MainWindow::pick_image_file_(std::function<void(std::vector<uint8_t>, std::
     ReadFile(hf, bytes.data(), static_cast<DWORD>(bytes.size()), &read_bytes, nullptr);
     CloseHandle(hf);
 
-    std::wstring wp(buf);
-    std::string mime = "image/jpeg";
-    if (wp.ends_with(L".png"))
+    bytes.resize(read_bytes);
+    // The content, not the file name's extension (or its case).
+    std::string mime(tk::sniff_image_mime(bytes));
+    if (mime.empty())
     {
-        mime = "image/png";
-    }
-    else if (wp.ends_with(L".gif"))
-    {
-        mime = "image/gif";
-    }
-    else if (wp.ends_with(L".webp"))
-    {
-        mime = "image/webp";
+        mime = "image/jpeg";
     }
 
     post_to_ui_(

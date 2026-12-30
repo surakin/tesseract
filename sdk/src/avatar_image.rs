@@ -151,6 +151,7 @@ fn encode_animated(anim: &Anim) -> Result<Vec<u8>, String> {
             .try_encode()
             .map_err(|e| format!("webp encode failed: {e:?}"))?
             .to_vec();
+        let data = with_total_duration(data, u32::try_from(ts).unwrap_or(0));
         let fits = data.len() <= MAX_ANIM_BYTES;
         best = Some(data);
         if fits {
@@ -158,6 +159,36 @@ fn encode_animated(anim: &Anim) -> Result<Vec<u8>, String> {
         }
     }
     best.ok_or_else(|| "webp encode failed".to_string())
+}
+
+/// Give the last frame the duration that makes the animation last `total_ms`.
+/// The `webp` crate's encoder flushes without an end timestamp, so libwebp
+/// guesses that one from the average of the others.
+fn with_total_duration(mut webp: Vec<u8>, total_ms: u32) -> Vec<u8> {
+    // RIFF header, then chunks: fourcc, little-endian size, payload padded to
+    // an even length. An ANMF payload holds its duration in bytes 12..15.
+    let mut at = 12;
+    let mut before_last = 0u32;
+    let mut last: Option<(usize, u32)> = None;
+    while let Some(head) = webp.get(at..at + 8) {
+        let len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+        if &head[..4] == b"ANMF" {
+            if let Some(d) = webp.get(at + 20..at + 23) {
+                if let Some((_, previous)) = last {
+                    before_last = before_last.saturating_add(previous);
+                }
+                last = Some((at + 20, u32::from_le_bytes([d[0], d[1], d[2], 0])));
+            }
+        }
+        at = at.saturating_add(8 + len + (len & 1));
+    }
+    if let Some((offset, _)) = last {
+        let duration = total_ms.saturating_sub(before_last).min(0x00FF_FFFF);
+        if duration > 0 {
+            webp[offset..offset + 3].copy_from_slice(&duration.to_le_bytes()[..3]);
+        }
+    }
+    webp
 }
 
 fn encode_still(img: DynamicImage, max_side: u32) -> Result<(Vec<u8>, &'static str), String> {
@@ -275,6 +306,34 @@ mod tests {
         let frames = dec.into_frames().collect_frames().unwrap();
         assert_eq!(frames.len(), 3);
         assert_eq!(delay_ms(frames[0].delay()), 200);
+    }
+
+    #[test]
+    fn the_last_frame_keeps_its_own_delay() {
+        let mut gif = Vec::new();
+        {
+            let mut enc = GifEncoder::new(&mut gif);
+            for (shade, delay) in [(10u8, 100), (120, 100), (240, 3000)] {
+                let img = RgbaImage::from_pixel(64, 64, Rgba([shade, 50, 50, 255]));
+                enc.encode_frame(Frame::from_parts(
+                    img,
+                    0,
+                    0,
+                    Delay::from_numer_denom_ms(delay, 1),
+                ))
+                .unwrap();
+            }
+        }
+        let (out, _) = make_square_avatar(&gif, 512).unwrap();
+        let dec = WebPDecoder::new(Cursor::new(&out[..])).unwrap();
+        let delays: Vec<u32> = dec
+            .into_frames()
+            .collect_frames()
+            .unwrap()
+            .iter()
+            .map(|f| delay_ms(f.delay()))
+            .collect();
+        assert_eq!(delays, [100, 100, 3000]);
     }
 
     #[test]

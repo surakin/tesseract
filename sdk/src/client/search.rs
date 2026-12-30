@@ -288,6 +288,32 @@ pub fn build_match_query(input: &str) -> Option<String> {
     (!phrases.is_empty()).then(|| phrases.join(" ") + "*")
 }
 
+/// Scripts written without spaces: `unicode61` indexes a whole run as one word.
+fn is_cjk(c: char) -> bool {
+    matches!(c,
+        '\u{3040}'..='\u{30FF}'      // kana
+        | '\u{3400}'..='\u{4DBF}'    // CJK extension A
+        | '\u{4E00}'..='\u{9FFF}'    // CJK ideographs
+        | '\u{F900}'..='\u{FAFF}'
+        | '\u{FF66}'..='\u{FF9F}'    // half-width kana
+        | '\u{20000}'..='\u{3FFFF}')
+}
+
+/// `LIKE` patterns for a query containing such a script: every word as a
+/// substring. `None` for other queries, which use the word index.
+fn substring_patterns(input: &str) -> Option<Vec<String>> {
+    input.chars().any(is_cjk).then(|| {
+        input
+            .split_whitespace()
+            .map(|w| {
+                let w = w
+                    .replace('\\', "\\\\")
+                    .replace('%', "\\%")
+                    .replace('_', "\\_");
+                format!("%{w}%")
+            })
+            .collect()
+    })
 }
 
 /// Full-text search. `room_filter` of `Some(id)` scopes to one room (in-room
@@ -303,8 +329,11 @@ pub fn search(
     thread_filter: Option<&str>,
     limit: u32,
 ) -> rusqlite::Result<Vec<SearchHit>> {
-    let Some(match_expr) = build_match_query(query) else {
-        return Ok(Vec::new());
+    let patterns = substring_patterns(query);
+    let match_expr = match (&patterns, build_match_query(query)) {
+        (Some(_), _) => String::new(),
+        (None, Some(expr)) => expr,
+        (None, None) => return Ok(Vec::new()),
     };
 
     let mut sql = String::from(
@@ -313,16 +342,40 @@ pub fn search(
              JOIN message_index mi ON mi.rowid = f.rowid
              WHERE f.body MATCH :query",
     );
+    let names: Vec<String> = (0..patterns.as_ref().map_or(0, Vec::len))
+        .map(|i| format!(":like{i}"))
+        .collect();
+    if patterns.is_some() {
+        sql = String::from(
+            "SELECT mi.event_id, mi.room_id, mi.sender, mi.sender_name, mi.ts, mi.body
+                 FROM message_index mi WHERE 1",
+        );
+        for name in &names {
+            sql.push_str(&format!(" AND mi.body LIKE {name} ESCAPE '\\'"));
+        }
+    }
     if room_filter.is_some() {
         sql.push_str(" AND mi.room_id = :room");
     }
     if thread_filter.is_some() {
         sql.push_str(" AND mi.thread_root_id = :thread");
     }
-    sql.push_str(" ORDER BY f.rank, mi.ts DESC LIMIT :limit");
+    sql.push_str(if patterns.is_some() {
+        " ORDER BY mi.ts DESC LIMIT :limit"
+    } else {
+        " ORDER BY f.rank, mi.ts DESC LIMIT :limit"
+    });
 
     let mut stmt = conn.prepare(&sql)?;
-    let mut params: Vec<(&str, &dyn rusqlite::ToSql)> = vec![(":query", &match_expr)];
+    let mut params: Vec<(&str, &dyn rusqlite::ToSql)> = Vec::new();
+    match &patterns {
+        Some(patterns) => {
+            for (name, pattern) in names.iter().zip(patterns) {
+                params.push((name.as_str(), pattern));
+            }
+        }
+        None => params.push((":query", &match_expr)),
+    }
     if let Some(room) = room_filter.as_ref() {
         params.push((":room", room));
     }
@@ -552,6 +605,8 @@ impl ClientFfi {
         if was == enabled {
             return;
         }
+        // Ends a backfill from before this toggle.
+        self.search_generation.fetch_add(1, Ordering::SeqCst);
         if enabled {
             // The backfill checks the completion marker off-thread and skips a
             // crawl that has already finished.
@@ -563,8 +618,8 @@ impl ClientFfi {
             // The delete runs on a connection of its own, so indexing and
             // searches on the shared one are not held up behind it.
             let path = self.data_dir.join("search_index.db");
-            self.rt.spawn_blocking(move || {
             let shared = Arc::clone(&self.search_db);
+            let clear = self.rt.spawn_blocking(move || {
                 // Let a write that passed the gate just before it closed finish.
                 drop(shared.lock());
                 let _job = super::activity::begin(
@@ -578,6 +633,7 @@ impl ClientFfi {
                     }
                 }
             });
+            *self.search_clear_task.lock() = Some(clear);
         }
     }
 
@@ -640,7 +696,15 @@ impl ClientFfi {
         let skip: std::collections::HashSet<matrix_sdk::ruma::OwnedRoomId> =
             self.timelines.read().keys().cloned().collect();
 
+        // A clear still running must finish first, or this would read the old
+        // completion marker and then have its rows wiped.
+        let pending_clear = self.search_clear_task.lock().take();
+        let generations = Arc::clone(&self.search_generation);
+        let generation = generations.load(Ordering::SeqCst);
         self.rt.spawn(async move {
+            if let Some(clear) = pending_clear {
+                let _ = clear.await;
+            }
             let _job = super::activity::begin(
                 "search-index-backfill",
                 "Search",
@@ -728,7 +792,7 @@ impl ClientFfi {
 
             // Mark complete only if we finished a full pass without being
             // disabled mid-crawl, so an interrupted crawl is retried next time.
-            if enabled.load(Ordering::Relaxed) {
+            if enabled.load(Ordering::Relaxed) && generations.load(Ordering::SeqCst) == generation {
                 let guard = db.lock();
                 if let Some(conn) = guard.as_ref() {
                     let _ = mark_backfill_complete(conn);
@@ -1164,5 +1228,19 @@ mod tests {
 
         // Calling ensure_schema again (every DB open) is a no-op, not an error.
         ensure_schema(&conn).expect("re-running ensure_schema must stay idempotent");
+    }
+}
+
+#[cfg(test)]
+mod cjk_tests {
+    use super::substring_patterns;
+
+    #[test]
+    fn cjk_queries_match_inside_a_run() {
+        assert_eq!(
+            substring_patterns("京都 a_b").unwrap(),
+            ["%京都%", "%a\\_b%"]
+        );
+        assert!(substring_patterns("kyoto").is_none());
     }
 }

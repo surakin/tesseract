@@ -681,7 +681,8 @@ void TextArea::on_pointer_leave()
 
 bool TextArea::on_wheel(Point local, float, float dy, bool)
 {
-    if (!area_)
+    // Text that fits has nothing to scroll: let the page around it have it.
+    if (!area_ || area_->natural_height() <= bounds_.h + 0.5f)
     {
         return false;
     }

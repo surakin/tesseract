@@ -114,6 +114,8 @@ public:
     // name text (the native overlay covers it) mirroring set_editing's tile
     // shortcode behavior.
     void set_editing_name(std::optional<std::size_t> pack_idx);
+    // Bring a tile into the viewport.
+    void scroll_to_tile(std::size_t pack_idx, std::size_t tile_idx);
     void refresh();
 
     // Widget-local rect of pack `pack_idx`'s tile `tile_idx`'s shortcode
@@ -485,6 +487,7 @@ private:
     void remove_pack_(std::size_t idx);
     void create_pack_();
     void begin_editing_shortcode_(std::size_t pack_idx, std::size_t tile_idx);
+    void refocus_paste_catcher_();
     void begin_editing_pack_name_(std::size_t pack_idx);
     void remove_tile_(std::size_t pack_idx, std::size_t tile_idx);
     void layout_changed_() const;

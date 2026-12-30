@@ -377,10 +377,11 @@ bool ConfirmDialog::on_pointer_down(tk::Point local)
 
     const tk::Point w{local.x + bounds().x, local.y + bounds().y};
 
-    // Clicks on the card itself fall through to child buttons.
+    // Child buttons had their turn already. Take the rest of the card too:
+    // nothing behind a modal may see the click.
     if (rect_contains(card_rect_, w))
     {
-        return false;
+        return true;
     }
 
     // Backdrop click: consume and remember so on_pointer_up can dismiss.

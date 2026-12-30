@@ -153,6 +153,10 @@ void CallLobbyView::open(std::string room_id, std::string slot_id, CallType type
     {
         start_camera_();
     }
+    else
+    {
+        stop_camera_(); // it may still run from the previous open
+    }
     apply_preview_state_();
 }
 

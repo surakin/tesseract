@@ -1,5 +1,6 @@
 #include "combobox.h"
 #include "chevron.h"
+#include "dropdown_scroll.h"
 
 #include "access_tree.h"
 #include "host.h"
@@ -56,9 +57,30 @@ public:
         layouts_.clear();
     }
 
+    // Keyboard moves come through here; the mouse sets hovered_ itself.
     void set_hovered(int row)
     {
+        if (row != hovered_)
+        {
+            scroll_.reveal(row, kDropRowH, content_h_(), bounds_.h);
+            reveal_on_arrange_ = bounds_.h <= 0.0f;
+        }
         hovered_ = row;
+    }
+
+    bool on_wheel(Point local, float /*dx*/, float dy, bool /*is_touchpad*/ = false) override
+    {
+        scroll_.offset += dy;
+        scroll_.clamp(content_h_(), bounds_.h);
+        if (const int idx = hit_row_(local); idx != hovered_)
+        {
+            hovered_ = idx;
+            if (on_hover_changed)
+            {
+                on_hover_changed(idx);
+            }
+        }
+        return true;
     }
 
     std::function<void(std::size_t index)> on_row_activated;
@@ -67,13 +89,18 @@ public:
     Size measure(LayoutCtx&, Size constraints) override
     {
         const float w = constraints.w > 0 ? constraints.w : 220.0f;
-        const std::size_t n = options_ ? options_->size() : 0;
-        return {w, static_cast<float>(n) * kDropRowH};
+        return {w, std::min(content_h_(), kMaxDropdownH)};
     }
 
     void arrange(LayoutCtx&, Rect bounds) override
     {
         bounds_ = bounds;
+        if (reveal_on_arrange_)
+        {
+            reveal_on_arrange_ = false;
+            scroll_.reveal(hovered_, kDropRowH, content_h_(), bounds_.h);
+        }
+        scroll_.clamp(content_h_(), bounds_.h);
     }
 
     void paint_before_children(PaintCtx& ctx) override
@@ -91,10 +118,11 @@ public:
             layouts_.resize(options_->size());
         }
 
+        ClipScope clip(ctx.canvas, bounds_);
         for (int i = 0; std::cmp_less(i, options_->size()); ++i)
         {
             const auto& opt = (*options_)[static_cast<std::size_t>(i)];
-            const float ry = bounds_.y + kDropRowH * static_cast<float>(i);
+            const float ry = bounds_.y + kDropRowH * static_cast<float>(i) - scroll_.offset;
             const Rect row{bounds_.x, ry, bounds_.w, kDropRowH};
 
             const bool hot = i == hovered_;
@@ -214,7 +242,8 @@ public:
         {
             return {};
         }
-        return {bounds_.x, bounds_.y + kDropRowH * static_cast<float>(index), bounds_.w, kDropRowH};
+        return {bounds_.x, bounds_.y + kDropRowH * static_cast<float>(index) - scroll_.offset,
+                bounds_.w, kDropRowH};
     }
 
 private:
@@ -224,10 +253,21 @@ private:
         {
             return -1;
         }
-        const int idx = static_cast<int>((local.y - bounds_.y) / kDropRowH);
+        if (local.y < bounds_.y || local.y >= bounds_.y + bounds_.h)
+        {
+            return -1;
+        }
+        const int idx = static_cast<int>((local.y - bounds_.y + scroll_.offset) / kDropRowH);
         return (idx >= 0 && std::cmp_less(idx, options_->size())) ? idx : -1;
     }
 
+    float content_h_() const
+    {
+        return static_cast<float>(options_ ? options_->size() : 0) * kDropRowH;
+    }
+
+    DropdownScroll scroll_;
+    bool reveal_on_arrange_ = false;
     const std::vector<Option>* options_ = nullptr; // borrowed from the owning ComboBox
     std::string selected_value_;
     mutable std::vector<std::unique_ptr<TextLayout>> layouts_;
@@ -369,7 +409,7 @@ void ComboBox::reposition_popup_()
     {
         return;
     }
-    const float h = static_cast<float>(options_.size()) * kDropRowH;
+    const float h = std::min(static_cast<float>(options_.size()) * kDropRowH, kMaxDropdownH);
     popup_->set_rect(button_rect_, {button_rect_.w, h});
 }
 
@@ -587,9 +627,10 @@ void ComboBox::on_pointer_leave()
 // Wheel-over-the-closed-button cycles the selected option directly, matching
 // native Win32/Qt/GTK combobox behavior. Only while collapsed — while
 // expanded the dropdown is a separate popup surface and doesn't reach this.
-bool ComboBox::on_wheel(Point /*local*/, float /*dx*/, float dy, bool /*is_touchpad*/)
+bool ComboBox::on_wheel(Point /*local*/, float /*dx*/, float dy, bool is_touchpad)
 {
-    if (!enabled_ || expanded_ || options_.empty() || dy == 0.0f)
+    // A touchpad swipe is many small events: leave it to scroll the page.
+    if (!enabled_ || expanded_ || options_.empty() || dy == 0.0f || is_touchpad)
     {
         return false;
     }

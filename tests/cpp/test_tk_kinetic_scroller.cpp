@@ -109,3 +109,15 @@ TEST_CASE("KineticScroller: a new sample cancels an in-flight fling instead of s
     REQUIRE_FALSE(k.is_flinging());
     REQUIRE(k.active()); // now watching the new gesture instead
 }
+
+TEST_CASE("KineticScroller does not jump after a long gap between frames", "[tk][kinetic_scroller]")
+{
+    KineticScroller k;
+    feed_touchpad_flick(k, 20.0f, 6);
+    sleep_ms(150);
+    k.step();
+    REQUIRE(k.is_flinging());
+    sleep_ms(400); // the view was not painted
+    CHECK(k.step() == 0.0f);
+    CHECK_FALSE(k.active());
+}

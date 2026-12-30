@@ -648,24 +648,25 @@ void Client::accept_invite_async(std::uint64_t request_id, const std::string& ro
     impl_->ffi->accept_invite_async(request_id, room_id);
 }
 
-void Client::decline_invite_async(const std::string& room_id)
+void Client::decline_invite_async(std::uint64_t request_id, const std::string& room_id)
 {
     if (!impl_)
     {
         return;
     }
     SH_FFI;
-    impl_->ffi->decline_invite_async(room_id);
+    impl_->ffi->decline_invite_async(request_id, room_id);
 }
 
-void Client::block_invite_async(const std::string& room_id, const std::string& inviter_user_id)
+void Client::block_invite_async(std::uint64_t request_id, const std::string& room_id,
+                                const std::string& inviter_user_id)
 {
     if (!impl_)
     {
         return;
     }
     SH_FFI;
-    impl_->ffi->block_invite_async(room_id, inviter_user_id);
+    impl_->ffi->block_invite_async(request_id, room_id, inviter_user_id);
 }
 
 void Client::knock_room_async(std::uint64_t request_id, const std::string& room_id_or_alias,
@@ -730,18 +731,19 @@ void Client::accept_knock_request_async(std::uint64_t request_id, const std::str
     impl_->ffi->accept_knock_request_async(request_id, room_id, user_id);
 }
 
-void Client::decline_knock_request_async(const std::string& room_id, const std::string& user_id,
-                                         const std::string& reason)
+void Client::decline_knock_request_async(std::uint64_t request_id, const std::string& room_id,
+                                         const std::string& user_id, const std::string& reason)
 {
     if (!impl_)
     {
         return;
     }
     SH_FFI;
-    impl_->ffi->decline_knock_request_async(room_id, user_id, reason);
+    impl_->ffi->decline_knock_request_async(request_id, room_id, user_id, reason);
 }
 
-void Client::decline_and_ban_knock_request_async(const std::string& room_id,
+void Client::decline_and_ban_knock_request_async(std::uint64_t request_id,
+                                                 const std::string& room_id,
                                                  const std::string& user_id,
                                                  const std::string& reason)
 {
@@ -750,7 +752,7 @@ void Client::decline_and_ban_knock_request_async(const std::string& room_id,
         return;
     }
     SH_FFI;
-    impl_->ffi->decline_and_ban_knock_request_async(room_id, user_id, reason);
+    impl_->ffi->decline_and_ban_knock_request_async(request_id, room_id, user_id, reason);
 }
 
 Result Client::subscribe_room(const std::string& room_id)
@@ -1899,14 +1901,16 @@ void Client::cancel_room_directory_search(std::uint64_t request_id)
 }
 
 void Client::load_room_media_page(std::uint64_t request_id, const std::string& room_id,
-                                  std::uint64_t before_ts_ms, std::uint32_t limit)
+                                  std::uint64_t before_ts_ms, const std::string& before_event_id,
+                                  std::uint32_t limit)
 {
     if (!impl_)
     {
         return;
     }
     SH_FFI;
-    impl_->ffi->load_room_media_page_async(request_id, room_id, before_ts_ms, limit);
+    impl_->ffi->load_room_media_page_async(request_id, room_id, before_ts_ms, before_event_id,
+                                           limit);
 }
 
 std::uint64_t Client::room_media_count(const std::string& room_id) const

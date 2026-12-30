@@ -563,6 +563,7 @@ void RoomHeader::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
             name_label_->set_visible(false);
         }
         hide_action_buttons();
+        bridge_icon_rect_ = {};
 
         const float topic_y = bounds.y + (bounds.h - kTopicH) * 0.5f;
         topic_rect_ = {bounds.x + kRoomHeaderPadX, topic_y,
@@ -956,8 +957,11 @@ void RoomHeader::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
                                    {
                                        if (on_call_requested)
                                        {
-                                           on_call_requested(call_btn_ ? call_btn_->bounds()
-                                                                       : tk::Rect{});
+                                           // In the overflow menu: anchor on "more".
+                                           on_call_requested(call_btn_ && call_btn_->own_visible()
+                                                                 ? call_btn_->bounds()
+                                                             : more_btn_ ? more_btn_->bounds()
+                                                                         : tk::Rect{});
                                        }
                                    }});
     }
@@ -1249,10 +1253,6 @@ bool RoomHeader::on_pointer_down(tk::Point local)
     // on the name/avatar/topic by info_area_, before this fires. This runs
     // only for a press on a topic hyperlink (info_area_ declines those):
     // capture it so on_pointer_up can open the link.
-    if (condensed_)
-    {
-        return false;
-    }
     if (!topic_link_at_({bounds_.x + local.x, bounds_.y + local.y}))
     {
         return false;
@@ -1444,7 +1444,8 @@ void RoomHeader::show_date_picker_()
 
     // Position the picker below the calendar button, right-aligned to its
     // right edge; clamp so it never overlaps the header's left edge.
-    const tk::Rect btn = calendar_btn_->bounds();
+    const tk::Rect btn =
+        !calendar_btn_->own_visible() && more_btn_ ? more_btn_->bounds() : calendar_btn_->bounds();
     float px = btn.x + btn.w - DatePickerView::kWidth;
     px = std::max(px, bounds_.x);
     date_picker_->open_at(

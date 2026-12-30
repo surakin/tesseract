@@ -41,6 +41,9 @@ public:
     /// AccountSession). Every background job holds a copy while it runs, so
     /// logout — which waits for those references to drop before destroying
     /// the Client — can't destroy it under a blocking call.
+    // Fired by set_client() when the client changes.
+    std::function<void()> on_client_changed;
+
     void set_client(tesseract::Client* client, std::shared_ptr<void> client_owner = {});
 
     tesseract::Client* client() const

@@ -467,7 +467,8 @@ void ComposeBar::trigger_send()
     {
         return;
     }
-    if (pending_.size() == 1)
+    // An edit comes first: what is attached waits for the next message.
+    if (!has_editing() && pending_.size() == 1)
     {
         std::string reply_id = reply_event_id_;
         PendingAttachment& pa = pending_.front();
@@ -532,7 +533,7 @@ void ComposeBar::trigger_send()
             on_size_changed();
         }
     }
-    else if (pending_.size() >= 2)
+    else if (!has_editing() && pending_.size() >= 2)
     {
         std::string reply_id = reply_event_id_;
         std::vector<PendingAttachment> items = std::move(pending_);
@@ -796,6 +797,12 @@ void ComposeBar::set_mic_available(bool available)
     }
 }
 
+std::size_t ComposeBar::first_waveform_bar(std::size_t count, float width)
+{
+    const auto fit = static_cast<std::size_t>(std::max(0.0f, width + 2.0f) / 5.0f); // 3 + 2 gap
+    return count > fit ? count - fit : 0;
+}
+
 void ComposeBar::set_recording(bool recording)
 {
     if (recording_ == recording)
@@ -968,16 +975,16 @@ void ComposeBar::add_pending_audio(std::vector<std::uint8_t> bytes, std::string 
     refresh_preview_();
 }
 
-void ComposeBar::update_pending_attachment(const MediaInfo& info)
+bool ComposeBar::apply_media_info(std::vector<PendingAttachment>& items, const MediaInfo& info)
 {
-    auto it = std::find_if(pending_.begin(), pending_.end(),
+    auto it = std::find_if(items.begin(), items.end(),
                            [&](const PendingAttachment& pa)
                            {
                                return pa.gen == info.pending_gen;
                            });
-    if (it == pending_.end())
+    if (it == items.end())
     {
-        return; // stale result — item was removed before extraction finished
+        return false;
     }
     PendingAttachment& pa = *it;
     switch (pa.kind)
@@ -1002,6 +1009,20 @@ void ComposeBar::update_pending_attachment(const MediaInfo& info)
         break;
     }
     pa.loading = false;
+    return true;
+}
+
+void ComposeBar::update_pending_attachment(const MediaInfo& info)
+{
+    if (!apply_media_info(pending_, info))
+    {
+        // Removed meanwhile, or parked in a draft.
+        if (on_parked_attachment_info)
+        {
+            on_parked_attachment_info(info);
+        }
+        return;
+    }
     file_name_layout_.reset(); // force duration text re-layout
     file_size_layout_.reset();
     file_layout_key_.clear();
@@ -1407,6 +1428,11 @@ void ComposeBar::decode_preview_(PendingAttachment& pa, tk::CanvasFactory& facto
     {
         width = dims->width;
         height = dims->height;
+        // A send can go before the decode answers, so turn a rotated photo now.
+        if (tk::exif_swaps_axes(bytes))
+        {
+            std::swap(width, height);
+        }
         decoding_.insert(pa.gen);
         decode_preview_async(
             bytes, kMaxPx,
@@ -2068,30 +2094,6 @@ void ComposeBar::paint(tk::PaintCtx& ctx)
             voice_cancel_btn_->paint(ctx);
         }
 
-        // Amplitude bars
-        const float center_y = waveform_strip_rect_.y + waveform_strip_rect_.h / 2.0f;
-        const float max_h = waveform_strip_rect_.h * 0.8f;
-        constexpr float kBarW = 3.0f;
-        constexpr float kBarGap = 2.0f;
-        std::uint16_t wf_peak = 0;
-        for (std::uint16_t v : waveform_samples_)
-        {
-            wf_peak = std::max(wf_peak, v);
-        }
-        const float wf_norm = wf_peak > 0 ? 1.0f / static_cast<float>(wf_peak) : 0.0f;
-
-        float x = waveform_strip_rect_.x;
-        for (std::uint16_t amp : waveform_samples_)
-        {
-            float h = std::max(2.0f, static_cast<float>(amp) * wf_norm * max_h);
-            ctx.canvas.fill_rect({x, center_y - h / 2.0f, kBarW, h}, ctx.theme.palette.accent);
-            x += kBarW + kBarGap;
-            if (x > waveform_strip_rect_.right())
-            {
-                break;
-            }
-        }
-
         // Elapsed timer label
         using namespace std::chrono;
         auto now_ms = static_cast<std::uint64_t>(
@@ -2108,8 +2110,32 @@ void ComposeBar::paint(tk::PaintCtx& ctx)
         if (elapsed_layout_)
         {
             float lx = waveform_strip_rect_.right() - elapsed_layout_->measure().w - 4.0f;
-            float ly = center_y - elapsed_layout_->ascent() / 2.0f;
+            float ly = waveform_strip_rect_.y + waveform_strip_rect_.h / 2.0f -
+                       elapsed_layout_->ascent() / 2.0f;
             ctx.canvas.draw_text(*elapsed_layout_, {lx, ly}, ctx.theme.palette.text_secondary);
+        }
+        // Amplitude bars
+        const float center_y = waveform_strip_rect_.y + waveform_strip_rect_.h / 2.0f;
+        const float max_h = waveform_strip_rect_.h * 0.8f;
+        constexpr float kBarW = 3.0f;
+        constexpr float kBarGap = 2.0f;
+        std::uint16_t wf_peak = 0;
+        for (std::uint16_t v : waveform_samples_)
+        {
+            wf_peak = std::max(wf_peak, v);
+        }
+        const float wf_norm = wf_peak > 0 ? 1.0f / static_cast<float>(wf_peak) : 0.0f;
+
+        const float timer_w = elapsed_layout_ ? elapsed_layout_->measure().w + 12.0f : 0.0f;
+        const float bars_w = std::max(0.0f, waveform_strip_rect_.w - timer_w);
+        float x = waveform_strip_rect_.x;
+        for (std::size_t i = first_waveform_bar(waveform_samples_.size(), bars_w);
+             i < waveform_samples_.size(); ++i)
+        {
+            const std::uint16_t amp = waveform_samples_[i];
+            float h = std::max(2.0f, static_cast<float>(amp) * wf_norm * max_h);
+            ctx.canvas.fill_rect({x, center_y - h / 2.0f, kBarW, h}, ctx.theme.palette.accent);
+            x += kBarW + kBarGap;
         }
     }
     if (remove_btn_ && pending_.size() == 1 && !remove_btn_rect_.empty())

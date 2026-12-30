@@ -33,6 +33,11 @@ public:
     virtual void host_request_repaint() = 0;
     // Resolve a thumbnail / image cache key to a decoded image (may be null).
     virtual const tk::Image* host_image(const std::string& key) const = 0;
+    // True once the image for `key` has failed to load or decode.
+    virtual bool host_image_failed(const std::string& /*key*/) const
+    {
+        return false;
+    }
     // Create an Icon-variant tk::Button child of the overlay. The page keeps
     // the returned pointer and shows/hides it as it (de)activates.
     virtual tk::Button* host_add_icon_button() = 0;

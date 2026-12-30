@@ -219,6 +219,7 @@ struct PoShell : tesseract::test::TestShellBase
     using ShellBase::open_room_in_new_window;
     using ShellBase::other_account_pagination_;
     using ShellBase::owned_secondary_windows_;
+    using ShellBase::release_hidden_window_;
     using ShellBase::per_account_rooms_;
     using ShellBase::reply_pane_for_;
     using ShellBase::release_room_subscription_;
@@ -709,4 +710,18 @@ TEST_CASE("Find in room acts on the pop-out that has the focus", "[shell][popout
     w->focused = true;
     f.s.open_find_in_room_();
     CHECK(w->view->room_search_open());
+}
+
+TEST_CASE("a window hidden instead of closed gives up its pop-outs", "[shell][popout]")
+{
+    PoFx f;
+    f.s.open_room_in_new_window("!a:x");
+    f.s.open_room_in_new_window("!b:x");
+    REQUIRE(f.s.owned_secondary_windows_.size() == 2);
+
+    f.s.release_hidden_window_();
+
+    CHECK(f.s.owned_secondary_windows_.empty());
+    CHECK(f.s.secondary_windows_.empty());
+    CHECK(f.s.room_subscription_refs_.empty());
 }

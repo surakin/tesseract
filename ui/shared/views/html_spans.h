@@ -38,6 +38,10 @@ void relabel_mention_pills(
     const std::function<std::string(const std::string& user_id)>& user_name,
     const std::function<std::string(const std::string& link_url)>& room_name);
 
+// A spoiler with formatting or a link inside arrives as several spans: keep
+// the first of each run, so hiding it shows one label.
+void merge_spoiler_runs(std::vector<tk::TextSpan>& spans);
+
 // html_to_spans for a room topic, which anyone allowed to set it writes.
 std::vector<tk::TextSpan> topic_html_to_spans(std::string_view html, bool dark = false);
 
@@ -120,7 +124,7 @@ struct TableCell
 // truncated table. Padding ragged rows is rows x cols, which a small input
 // would otherwise inflate quadratically.
 inline constexpr std::size_t kMaxTableCols = 64;
-inline constexpr std::size_t kMaxTableCells = 10000;
+inline constexpr std::size_t kMaxTableCells = 500;
 
 // A parsed Markdown table, populated only on BodyBlock::Kind::Table.
 // `rows` is rectangular: every row has `col_align.size()` cells, short

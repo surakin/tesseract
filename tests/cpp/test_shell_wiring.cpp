@@ -809,6 +809,7 @@ struct WiringShell : tesseract::test::TestShellBase
     using ShellBase::refresh_user_strip_;
     using ShellBase::finish_login_ui_;
     using ShellBase::on_login_succeeded_;
+    using ShellBase::login_finalizing_;
     using ShellBase::on_login_cancelled_;
     using ShellBase::on_login_finalized_;
     using ShellBase::reset_pending_login_client_;
@@ -4600,4 +4601,27 @@ TEST_CASE("notifications: no picture while media previews are off", "[shell][not
     REQUIRE(f.s.delivered.size() == 1);
     CHECK(f.s.last_notification.image_bytes.empty());
     CHECK(f.s.last_notification.avatar_bytes == std::vector<std::uint8_t>{1, 2});
+}
+
+TEST_CASE("wiring: a microphone that records nothing is reported", "[shell][wiring][voice]")
+{
+    VoiceFixture f;
+    f.app->room_view()->on_mic_clicked();
+    f.cap->pcm = {};
+    f.cap->dur = 0; // what a capture backend reports for a failed device
+    f.app->room_view()->on_mic_clicked();
+    REQUIRE_FALSE(f.s.statuses.empty());
+    CHECK(f.s.statuses.back().find("microphone") != std::string::npos);
+}
+
+TEST_CASE("login cancel: ignored once the finished sign-in is being set up",
+          "[shell][wiring][login]")
+{
+    WiringShell s;
+    s.add_account_return_uid_ = "@a:x";
+    s.login_finalizing_ = true;
+    s.on_login_cancelled_();
+    CHECK(s.detaches == 0);
+    CHECK(s.switched.empty());
+    CHECK(s.add_account_return_uid_ == "@a:x");
 }

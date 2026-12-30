@@ -110,8 +110,9 @@ TEST_CASE("message actions: redacted and undecryptable rows", "[message_actions]
 
     in.redacted = false;
     in.utd = true;
-    CHECK(ids(build_message_actions(in)) ==
-          std::vector{MessageActionId::Reply, MessageActionId::ReplyInThread});
+    CHECK(ids(build_message_actions(in)) == std::vector{MessageActionId::Reply,
+                                                        MessageActionId::ReplyInThread,
+                                                        MessageActionId::Delete});
 }
 
 TEST_CASE("message actions: developer mode can copy the source of undecryptable "
@@ -121,8 +122,9 @@ TEST_CASE("message actions: developer mode can copy the source of undecryptable 
     MessageActionInputs in;
     in.developer_mode = true;
     in.utd = true;
-    CHECK(ids(build_message_actions(in)) ==
-          std::vector{MessageActionId::Reply, MessageActionId::CopyEventSource});
+    CHECK(ids(build_message_actions(in)) == std::vector{MessageActionId::Reply,
+                                                        MessageActionId::Report,
+                                                        MessageActionId::CopyEventSource});
 
     in.utd = false;
     in.redacted = true;
@@ -194,7 +196,7 @@ TEST_CASE("message actions: only confirmed messages from others are reportable",
     CHECK_FALSE(has(build_message_actions(in), MessageActionId::Report));
     in = {};
     in.utd = true;
-    CHECK_FALSE(has(build_message_actions(in), MessageActionId::Report));
+    CHECK(has(build_message_actions(in), MessageActionId::Report));
 }
 
 TEST_CASE("message actions: Report is destructive and lives in the overflow", "[message_actions]")
@@ -216,4 +218,19 @@ TEST_CASE("message actions: an image offers Copy image", "[message_actions]")
     CHECK_FALSE(has(build_message_actions(in), MessageActionId::CopyImage));
     in.copyable_image = true;
     CHECK(has(build_message_actions(in), MessageActionId::CopyImage));
+}
+
+TEST_CASE("message actions: an undecryptable message can still be removed and reported",
+          "[message_actions]")
+{
+    MessageActionInputs in;
+    in.utd = true;
+    in.can_redact_others = true;
+    in.can_pin = true;
+    const auto a = build_message_actions(in);
+    CHECK(has(a, MessageActionId::Delete));
+    CHECK(has(a, MessageActionId::Report));
+    CHECK(has(a, MessageActionId::Pin));
+    CHECK_FALSE(has(a, MessageActionId::React));
+    CHECK_FALSE(has(a, MessageActionId::Forward));
 }

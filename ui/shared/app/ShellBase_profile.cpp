@@ -384,9 +384,13 @@ void ShellBase::handle_open_dm_(const std::string& user_id, const std::string& r
             }
             auto dm_id = sess->client->get_or_create_dm(user_id, reason);
             post_to_ui_alive_(
-                [this, user_id, dm_id = std::move(dm_id)]() mutable
+                [this, sess, user_id, dm_id = std::move(dm_id)]() mutable
                 {
                     dm_in_flight_user_ids_.erase(user_id);
+                    if (sess != active_account_)
+                    {
+                        return; // the room belongs to the account left behind
+                    }
                     if (!dm_id.empty())
                     {
                         if (room_view_)
@@ -420,9 +424,9 @@ void ShellBase::fetch_own_extended_profile_async_()
     {
         return;
     }
-    // No entry in pending_user_profiles_ → handle_extended_profile_ready_ui_
-    // treats this as the own-profile case.
-    client_->get_extended_profile_async(next_request_id_++, my_user_id_);
+    const std::uint64_t request_id = next_request_id_++;
+    own_profile_requests_.insert(request_id);
+    client_->get_extended_profile_async(request_id, my_user_id_);
 }
 
 void ShellBase::push_own_status_to_strip_()
@@ -618,7 +622,7 @@ void ShellBase::fetch_user_extended_profile_async_(const std::string& user_id,
         return;
     }
     auto req_id = next_request_id_++;
-    pending_user_profiles_[req_id] = panel;
+    pending_user_profiles_[req_id] = {panel, user_id};
     client->get_extended_profile_async(req_id, user_id);
 }
 
@@ -871,8 +875,12 @@ void ShellBase::handle_extended_profile_ready_ui_(std::uint64_t request_id,
     auto pit = pending_user_profiles_.find(request_id);
     if (pit != pending_user_profiles_.end())
     {
-        auto* panel = pit->second;
+        const auto [panel, user_id] = std::move(pit->second);
         pending_user_profiles_.erase(pit);
+        if (panel->user_id() != user_id)
+        {
+            return; // opened on someone else since
+        }
         auto p = tesseract::UserProfile::from_json(profile_json);
         tesseract::ExtendedProfile ep{p.pronouns,     p.tz,          p.biography,
                                       p.status_emoji, p.status_text, p.call_joined_ts};
@@ -974,10 +982,15 @@ void ShellBase::handle_extended_profile_ready_ui_(std::uint64_t request_id,
         return;
     }
 
-    // Own-profile case (no map entry).
+    // What is left is your own profile, if it was asked for. A request whose
+    // entry was cleared (account switch, roster rebuild) is nobody's.
+    if (own_profile_requests_.erase(request_id) == 0)
+    {
+        return;
+    }
     auto p = tesseract::UserProfile::from_json(profile_json);
     // Only update if the fetch returned a valid result; otherwise keep stale.
-    if (p.exists || own_extended_profile_.pronouns.empty())
+    if (p.exists)
     {
         own_extended_profile_ = {p.pronouns,     p.tz,          p.biography,
                                  p.status_emoji, p.status_text, p.call_joined_ts};

@@ -95,3 +95,13 @@ TEST_CASE("find_emoticon: glyphs newer than the font are skipped", "[emoticon]")
     CHECK_FALSE(find_emoticon(":') ", 4, 120).has_value());
     CHECK(find_emoticon(":) ", 3, 120).has_value());
 }
+
+TEST_CASE("emoticons in tilde fences and indented code stay as typed", "[emoticon]")
+{
+    CHECK_FALSE(at_end("~~~\n:) ").has_value());
+    CHECK_FALSE(at_end("    :) ").has_value());
+    CHECK_FALSE(at_end("text\n\n\tint x; :) ").has_value());
+    CHECK_FALSE(at_end("~~~\n`\n:) ").has_value());
+    CHECK(at_end("~~~\ncode\n~~~\n:) ").has_value());
+    CHECK(at_end("text\n    :) ").has_value()); // a continuation line, not code
+}

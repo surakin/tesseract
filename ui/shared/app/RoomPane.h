@@ -317,6 +317,8 @@ public:
     // tail-append batch, delivered one row at a time).
     void on_message_appended(views::MessageRowData row);
     void on_message_updated(std::size_t idx, views::MessageRowData row);
+    // Takes the displayed row's media out of the gallery before the row goes.
+    void forget_gallery_row_(std::size_t display_idx);
     void on_message_removed(std::size_t idx);
     void on_typing_changed(const std::string& text, bool visible);
     // The room's current identity-change warnings (MSC4153 pinning); ignored
@@ -980,6 +982,7 @@ private:
     // on_media_view_load_older_ falls through to network pagination).
     std::uint64_t media_view_db_request_id_ = 0;
     std::uint64_t media_view_db_oldest_ts_ = 0;
+    std::string media_view_db_oldest_id_; // same row: several can share a time
     bool media_view_db_exhausted_ = false;
     static constexpr std::uint32_t kMediaViewDbPage = 120;
 

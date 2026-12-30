@@ -75,6 +75,14 @@ void install_graceful_shutdown_signal_handlers(QApplication& app)
                          while (::read(g_shutdown_signal_fd[0], buf, sizeof(buf)) > 0)
                          {
                          }
+                         for (auto* widget : QApplication::topLevelWidgets())
+                         {
+                             if (auto* window = qobject_cast<qt6::MainWindow*>(widget))
+                             {
+                                 window->quitApplication();
+                                 return;
+                             }
+                         }
                          app.quit();
                      });
 

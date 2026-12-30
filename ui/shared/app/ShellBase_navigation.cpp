@@ -1588,6 +1588,15 @@ void ShellBase::close_quick_switch_()
     restore_focus_after_overlay_();
 }
 
+void ShellBase::restore_focus_after_overlay_()
+{
+    auto* rv = main_app_ ? main_app_->room_view() : nullptr;
+    if (rv && rv->visible() && rv->has_room() && rv->compose_bar())
+    {
+        rv->compose_bar()->focus();
+    }
+}
+
 void ShellBase::open_message_search_()
 {
     if (!main_app_ || !main_app_->message_search())

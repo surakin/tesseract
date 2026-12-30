@@ -613,3 +613,34 @@ TEST_CASE("RoomView clears the identity warning even while hidden", "[tk][view][
     st.run(view, {0, 0, 800, 600});
     CHECK_FALSE(view.identity_warning_shown());
 }
+
+TEST_CASE("RoomView: clearing the room closes its panels and lobby", "[tk][view][room]")
+{
+    TkRoomViewStage st;
+    auto view_owner = tk::create_root_widget<RoomView>(nullptr);
+    RoomView& view = *view_owner;
+    tesseract::RoomInfo info;
+    info.id = "!r:x";
+    view.set_room(info);
+    st.run(view, {0, 0, 800, 600});
+
+    view.show_room_info();
+    REQUIRE(view.room_info_panel()->is_open());
+    view.clear_room();
+    CHECK_FALSE(view.room_info_panel()->is_open());
+}
+
+TEST_CASE("RoomView: opening room info leaves the call lobby", "[tk][view][room]")
+{
+    TkRoomViewStage st;
+    auto view_owner = tk::create_root_widget<RoomView>(nullptr);
+    RoomView& view = *view_owner;
+    tesseract::RoomInfo info;
+    info.id = "!r:x";
+    view.set_room(info);
+    st.run(view, {0, 0, 800, 600});
+
+    view.call_lobby()->open("!r:x", "call#default", tesseract::views::CallType::Audio);
+    view.show_room_info();
+    CHECK_FALSE(view.call_lobby()->is_open());
+}

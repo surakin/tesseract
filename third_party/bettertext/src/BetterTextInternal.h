@@ -8,6 +8,7 @@
 #include <dwrite_3.h>
 #include <dxgi1_2.h>
 #include <map>
+#include <wincodec.h>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -105,8 +106,21 @@ struct ControlState {
     IBetterTextClipboardAdapter* clipboard_adapter = nullptr;
     IBetterTextFontProvider* font_provider = nullptr;
 
-    std::vector<Document> undo_stack;
-    std::vector<Document> redo_stack;
+    // A state to return to: the text and where the caret was.
+    struct Snapshot {
+        Document document;
+        BetterTextSelection selection;
+    };
+    std::vector<Snapshot> undo_stack;
+    std::vector<Snapshot> redo_stack;
+    // While > 0, edits join the undo step the first of them made.
+    int undo_group_depth = 0;
+    bool undo_group_pushed = false;
+    // A high surrogate typed as WM_CHAR, waiting for its other half.
+    wchar_t pending_high_surrogate = 0;
+    // For double-click detection (hosts forward plain WM_LBUTTONDOWNs).
+    LONG last_click_time = 0;
+    int64_t last_click_pos = -1;
 
     Microsoft::WRL::ComPtr<ID2D1Factory1> d2d_factory;
     Microsoft::WRL::ComPtr<ID3D11Device> d3d_device;
@@ -149,6 +163,9 @@ struct ControlState {
     // image runs sharing a URI (e.g. the same custom emoji inserted twice)
     // share one entry.
     std::unordered_map<std::wstring, Microsoft::WRL::ComPtr<ID2D1Bitmap>> resolved_images;
+    // The pixels behind resolved_images, which belong to one D2D device and
+    // are rebuilt from these after it changes.
+    std::unordered_map<std::wstring, Microsoft::WRL::ComPtr<IWICBitmapSource>> resolved_sources;
 
     // GPU-readback pipeline for RequestCaptureBGRA/ReadCaptureBGRA — a
     // persistent CPU-readable staging texture, recreated only when the

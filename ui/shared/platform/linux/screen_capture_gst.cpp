@@ -6,6 +6,7 @@
 // One window: x11_window_capture.cpp, on a thread of its own.
 //
 // Frames are delivered at ~15 fps on a GStreamer streaming thread.
+#include "platform/linux/i420_layout.h"
 #include "platform/linux/x11_window_capture.h"
 #include "platform/screen_capture.h"
 #include "tk/i18n.h"
@@ -353,19 +354,17 @@ private:
             {
                 const auto w = static_cast<std::uint32_t>(width);
                 const auto h = static_cast<std::uint32_t>(height);
-                const auto stride_y = w;
-                const auto stride_uv = (w + 1) / 2;
-                const auto h_uv = (h + 1) / 2;
+                const auto layout = tk::i420_default_layout(w, h);
 
                 tk::ScreenCapture::Frame f{};
                 f.y = map.data;
-                f.u = map.data + stride_y * h;
-                f.v = map.data + stride_y * h + stride_uv * h_uv;
+                f.u = map.data + layout.offset_u;
+                f.v = map.data + layout.offset_v;
                 f.width = w;
                 f.height = h;
-                f.stride_y = stride_y;
-                f.stride_u = stride_uv;
-                f.stride_v = stride_uv;
+                f.stride_y = static_cast<std::uint32_t>(layout.stride_y);
+                f.stride_u = static_cast<std::uint32_t>(layout.stride_uv);
+                f.stride_v = static_cast<std::uint32_t>(layout.stride_uv);
                 cb(f);
             }
             gst_buffer_unmap(buf, &map);

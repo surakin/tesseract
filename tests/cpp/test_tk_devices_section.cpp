@@ -321,3 +321,14 @@ TEST_CASE("url_destination_host names the host a sign-in page opens on", "[devic
     CHECK(url_destination_host("example.org/path").empty());
     CHECK(url_destination_host("").empty());
 }
+
+TEST_CASE("DevicesSection: a pending sign-out confirmation survives a reload", "[devices][section]")
+{
+    tesseract::views::SettingBinder binder;
+    DevicesSection sec{binder};
+    sec.set_devices({make_device("A", "Phone", false)});
+    sec.enter_uia_state("A", "https://hs/fallback", "sess");
+    sec.set_devices({make_device("A", "Phone", false), make_device("B", "Laptop", false)});
+    CHECK(sec.in_uia_state_for_testing("A"));
+    CHECK_FALSE(sec.in_uia_state_for_testing("B"));
+}

@@ -414,6 +414,10 @@ void SearchablePicker::init_(float field_h, float row_h, float width, int max_ro
                     return;
                 }
             }
+            if (!expanded_)
+            {
+                return; // closed: the rows left from before are not a choice
+            }
             if (hovered_row_ >= 0 && std::cmp_less(hovered_row_, filtered_.size()))
             {
                 commit_row_(static_cast<std::size_t>(hovered_row_));

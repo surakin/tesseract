@@ -580,10 +580,12 @@ pub const REFRESH_DEBOUNCE: std::time::Duration = std::time::Duration::from_mill
 
 /// Whether a member event for `state_key` should trigger a description
 /// refresh: the user must already be a description sender in the room's cached
-/// list, and their membership must have actually changed. `prev_membership` is
+/// list, or be `departed` (one dropped from it when they left) and now joining,
+/// and their membership must have actually changed. `prev_membership` is
 /// `None` when the server omitted `prev_content`; treated as a change.
 pub fn member_event_needs_refresh(
     cached: Option<&[CommandDescription]>,
+    departed: bool,
     state_key: &str,
     prev_membership: Option<&str>,
     new_membership: &str,
@@ -591,7 +593,8 @@ pub fn member_event_needs_refresh(
     let Some(cached) = cached else {
         return false;
     };
-    if !cached.iter().any(|d| d.sender == state_key) {
+    let returning = departed && new_membership == "join";
+    if !returning && !cached.iter().any(|d| d.sender == state_key) {
         return false;
     }
     prev_membership != Some(new_membership)
@@ -1231,12 +1234,14 @@ mod tests {
         let cached = vec![desc_from("@bot:h")];
         assert!(member_event_needs_refresh(
             Some(&cached),
+            false,
             "@bot:h",
             Some("join"),
             "leave"
         ));
         assert!(member_event_needs_refresh(
             Some(&cached),
+            false,
             "@bot:h",
             None,
             "join"
@@ -1244,6 +1249,7 @@ mod tests {
         // Same membership (e.g. a displayname-only update).
         assert!(!member_event_needs_refresh(
             Some(&cached),
+            false,
             "@bot:h",
             Some("join"),
             "join"
@@ -1251,15 +1257,44 @@ mod tests {
         // Unknown user, and no cache entry at all.
         assert!(!member_event_needs_refresh(
             Some(&cached),
+            false,
             "@human:h",
             Some("join"),
             "leave"
         ));
         assert!(!member_event_needs_refresh(
             None,
+            false,
             "@bot:h",
             Some("join"),
             "leave"
+        ));
+    }
+
+    #[test]
+    fn member_refresh_covers_a_bot_coming_back() {
+        // The leave refresh dropped it from the cached list.
+        let cached: Vec<CommandDescription> = Vec::new();
+        assert!(member_event_needs_refresh(
+            Some(&cached),
+            true,
+            "@bot:h",
+            Some("leave"),
+            "join"
+        ));
+        assert!(!member_event_needs_refresh(
+            Some(&cached),
+            false,
+            "@bot:h",
+            Some("leave"),
+            "join"
+        ));
+        assert!(!member_event_needs_refresh(
+            Some(&cached),
+            true,
+            "@bot:h",
+            Some("leave"),
+            "ban"
         ));
     }
 

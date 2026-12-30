@@ -47,6 +47,8 @@ struct PendingMediaReq
     // empty for requests not tied to a visible row. Used to drop the
     // media_key_to_req_ reverse-map entry when the request ends.
     std::string priority_key;
+    // Ended by sign-out or a cache reset: an empty answer is not a failure.
+    bool aborted = false;
 };
 
 struct PendingMediaStream

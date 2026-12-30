@@ -358,5 +358,19 @@ TEST_CASE("picker: clicks hit the right tab after scrolling", "[spacepicker]")
     v.on_pointer_up(p, true);
     CHECK(selected == "!s11");
 
-    CHECK_FALSE(v.on_pointer_down({10, v.tab_rect_for_test(0).y + 20.0f}));
+    // Tab 0 is scrolled above the view: a press there selects nothing.
+    const tk::Point above{10, v.tab_rect_for_test(0).y + 20.0f};
+    selected = "none";
+    v.on_pointer_down(above);
+    v.on_pointer_up(above, true);
+    CHECK(selected == "none");
+}
+
+TEST_CASE("picker: a press below the last tab is consumed", "[spacepicker]")
+{
+    PickerStage st;
+    auto owner = tk::create_root_widget<SpacePickerView>(nullptr);
+    SpacePickerView& v = *owner;
+    st.layout(v);
+    CHECK(v.on_pointer_down({10.0f, 380.0f}));
 }

@@ -1,3 +1,5 @@
+#include "platform/xml_text.h"
+#include "tk/text_util.h"
 #include "Win32Notifier.h"
 #include "Win32PackageContext.h"
 
@@ -62,7 +64,7 @@ static std::wstring xml_escape(const std::wstring& s)
 {
     std::wstring out;
     out.reserve(s.size());
-    for (wchar_t c : s)
+    for (wchar_t c : tesseract::strip_invalid_xml_chars(s))
     {
         switch (c)
         {
@@ -211,18 +213,7 @@ std::wstring Win32Notifier::build_toast_xml(const std::string& sender, const std
                                             const std::wstring& reply_placeholder,
                                             const std::wstring& reply_label)
 {
-    std::string preview_u8 = body;
-    if (body.size() > 120)
-    {
-        // Walk back from byte 120 to the start of the current UTF-8 sequence
-        // so we never split a multi-byte character.
-        std::size_t cut = 120;
-        while (cut > 0 && (body[cut] & 0xC0) == 0x80)
-        {
-            --cut;
-        }
-        preview_u8 = body.substr(0, cut) + "\xe2\x80\xa6";
-    }
+    const std::string preview_u8 = tk::utf8_preview(body, 120);
 
     const std::wstring wsender = xml_escape(to_wide(sender));
     const std::wstring wroom = xml_escape(to_wide(room_name));

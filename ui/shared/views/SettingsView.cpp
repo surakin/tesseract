@@ -471,6 +471,7 @@ SettingsView::~SettingsView()
         ctrl_->on_image_packs_loaded = nullptr;
         ctrl_->on_user_pack_images_loaded = nullptr;
         ctrl_->on_user_pack_save_result = nullptr;
+        ctrl_->on_client_changed = nullptr;
     }
 }
 
@@ -1464,7 +1465,20 @@ void SettingsView::set_controller(tesseract::SettingsController* ctrl)
         }
         image_packs_->set_user_pack_saving(false);
         image_packs_->set_user_pack_save_result(ok, std::move(error));
+        if (auto* editor = image_packs_->user_pack_editor(); editor && ok)
+        {
+            editor->mark_saved();
+            // The update the save caused may have been skipped as unsaved.
+            ctrl_->load_image_packs();
+        }
         request_relayout();
+    };
+    ctrl->on_client_changed = [this]
+    {
+        if (image_packs_ && image_packs_->user_pack_editor())
+        {
+            image_packs_->user_pack_editor()->discard();
+        }
     };
 
     // Wire ImagePacksSection click callbacks → controller.

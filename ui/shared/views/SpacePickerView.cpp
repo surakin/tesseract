@@ -393,7 +393,9 @@ bool SpacePickerView::on_pointer_down(tk::Point local)
     {
         drag_tracker_.begin(local);
     }
-    return pressed_ >= 0;
+    // Consumed even between tabs: the sidebar splitter claims presses nobody
+    // wants.
+    return true;
 }
 
 void SpacePickerView::on_pointer_drag(tk::Point local)

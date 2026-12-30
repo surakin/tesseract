@@ -208,3 +208,50 @@ TEST_CASE("on_right_click: clicking empty space below the last row produces no m
     CHECK_FALSE(view.on_right_click({10.0f, kContextMenuBounds.h - 2.0f}));
     CHECK(view.context_menu_items_for_test().empty());
 }
+
+TEST_CASE("on_right_click: the pinned section header covers the room under it",
+          "[roomlist][context-menu]")
+{
+    tesseract::Settings::instance().group_inactive_rooms = false;
+    RoomListContextMenuStage st;
+    auto view_owner = tk::create_root_widget<RoomListView>(nullptr);
+    RoomListView& view = *view_owner;
+    std::vector<RoomInfo> rooms{space_room("$s0", "Space")};
+    for (int i = 0; i < 40; ++i)
+    {
+        rooms.push_back(plain_room("$r" + std::to_string(i), "Room " + std::to_string(i)));
+    }
+    view.set_rooms(rooms);
+    st.layout(view);
+    view.scroll_to_offset(500.0f);
+    st.layout(view);
+    const auto shown = view.visible_room_ids();
+    REQUIRE_FALSE(shown.empty());
+    REQUIRE(shown.front() != "$r0"); // the header is pinned, rows run under it
+    // Just under the search bar, inside the pinned header band.
+    CHECK_FALSE(view.on_right_click({10.0f, 50.0f}));
+}
+
+TEST_CASE("restoring collapsed sections keeps the same room selected", "[roomlist]")
+{
+    tesseract::Settings::instance().group_inactive_rooms = false;
+    RoomListContextMenuStage st;
+    auto view_owner = tk::create_root_widget<RoomListView>(nullptr);
+    RoomListView& view = *view_owner;
+    auto fav = plain_room("$fav", "Favourite");
+    fav.is_favorite = true;
+    view.set_rooms({fav, plain_room("$a", "A"), plain_room("$b", "B")});
+    st.layout(view);
+    view.set_selected_room("$a");
+    view.set_section_collapsed(RoomListView::kSecFavorites, true);
+    CHECK(view.selected_room_id() == "$a");
+}
+
+TEST_CASE("icon-only mode drops the search filter it cannot show", "[roomlist]")
+{
+    auto view_owner = tk::create_root_widget<RoomListView>(nullptr);
+    RoomListView& view = *view_owner;
+    view.set_search_text("zero");
+    view.set_icon_only(true);
+    CHECK(view.search_text().empty());
+}

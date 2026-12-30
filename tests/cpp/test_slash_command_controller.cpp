@@ -22,12 +22,17 @@ struct Rig
     std::vector<std::string> sent;
     std::vector<std::string> failures;
     int cleared = 0;
+    bool suppressed = false;
     tesseract::Result send_result{true, ""};
     std::unique_ptr<SlashCommandController> ctl;
 
     void build(bool with_send_command)
     {
         SlashCommandController::Hooks h;
+        h.suppressed = [this]
+        {
+            return suppressed;
+        };
         h.show = [](tk::Rect, int) {};
         h.hide = [] {};
         h.repaint = [] {};
@@ -146,6 +151,38 @@ TEST_CASE("SlashCommandController: arg hint stays on a parameter inside an open 
     CHECK(hint("/zzbot \"hello world\" ").starts_with("second"));
     CHECK(hint("/zzbot hello ").starts_with("second"));
     CHECK(hint("/zzbot 'a b' 'c ").starts_with("second"));
+}
+
+TEST_CASE("SlashCommandController: Enter leaves an unknown command to be sent",
+          "[slash_command_controller]")
+{
+    Rig r;
+    r.build(true);
+    CHECK_FALSE(r.type_and_submit("/tableflip"));
+    CHECK(r.area->text() == "/tableflip");
+    CHECK(r.sent.empty());
+}
+
+TEST_CASE("SlashCommandController: Enter on part of a name completes it first",
+          "[slash_command_controller]")
+{
+    Rig r;
+    r.build(true);
+    CHECK(r.type_and_submit("/shr"));
+    CHECK(r.sent.empty());
+    CHECK(r.cleared == 0); // the composer keeps the completed command
+}
+
+TEST_CASE("SlashCommandController: no commands while a thread is open",
+          "[slash_command_controller]")
+{
+    Rig r;
+    r.build(true);
+    r.suppressed = true;
+    r.area->set_text("/shrug");
+    CHECK_FALSE(r.ctl->on_text_changed("/shrug", 6));
+    CHECK_FALSE(r.ctl->on_submit());
+    CHECK(r.sent.empty());
 }
 
 TEST_CASE("SlashCommandController: a bot command is sent off the UI thread",

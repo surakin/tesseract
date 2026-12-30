@@ -74,13 +74,6 @@ public:
     // so this shadow hides them explicitly, mirroring JoinRoomView's idiom.
     void set_visible(bool v);
 
-    // Suppresses this view's own title row — AddRoomView draws a shared
-    // segmented header in its place.
-    void set_title_visible(bool v)
-    {
-        title_visible_ = v;
-    }
-
     void set_avatar_provider(AvatarProvider p);
 
     // Predicate the view queries to decide the action button's label for
@@ -188,7 +181,6 @@ private:
     void update_join_button_label_();
 
     bool is_open_ = false;
-    bool title_visible_ = true;
 
     std::uint64_t next_request_id_ = 0;
     std::uint64_t active_request_id_ = 0;

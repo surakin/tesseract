@@ -285,6 +285,27 @@ pub(super) async fn fetch_notification_image(
     }
 }
 
+/// The text a message notifies with; None for message types that don't.
+pub(super) fn message_notification_body(
+    msgtype: &matrix_sdk::ruma::events::room::message::MessageType,
+) -> Option<String> {
+    use matrix_sdk::ruma::events::room::message::MessageType;
+    let body = match msgtype {
+        MessageType::Text(t) => &t.body,
+        MessageType::Notice(n) => &n.body,
+        MessageType::Emote(e) => &e.body,
+        MessageType::Image(i) => &i.body,
+        MessageType::File(f) => &f.body,
+        MessageType::Audio(a) => &a.body,
+        MessageType::Video(v) => &v.body,
+        MessageType::Gallery(g) => &g.body,
+        MessageType::Location(l) => &l.body,
+        MessageType::ServerNotice(n) => &n.body,
+        _ => return None,
+    };
+    Some(body.trim().to_owned())
+}
+
 /// Shared logic for message and sticker notification handlers. Evaluates push
 /// rules, resolves display names and avatars, fetches the preview image, and
 /// calls `on_notification`. Callers extract the type-specific `body`
@@ -1911,5 +1932,33 @@ mod tests {
         // evicted.
         assert!(cache.contains("0:mxc://a"));
         assert!(cache.contains("0:mxc://b"));
+    }
+}
+
+#[cfg(test)]
+mod notification_body_tests {
+    use super::message_notification_body;
+    use matrix_sdk::ruma::events::room::message::{
+        LocationMessageEventContent, MessageType, ServerNoticeMessageEventContent, ServerNoticeType,
+    };
+
+    #[test]
+    fn locations_and_server_notices_notify() {
+        let location = MessageType::Location(LocationMessageEventContent::new(
+            "I'm here".into(),
+            "geo:1,2".into(),
+        ));
+        assert_eq!(
+            message_notification_body(&location).as_deref(),
+            Some("I'm here")
+        );
+        let notice = MessageType::ServerNotice(ServerNoticeMessageEventContent::new(
+            "Over quota".into(),
+            ServerNoticeType::UsageLimitReached,
+        ));
+        assert_eq!(
+            message_notification_body(&notice).as_deref(),
+            Some("Over quota")
+        );
     }
 }

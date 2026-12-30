@@ -165,7 +165,7 @@ pub enum PackSource {
     Room { room_id: String, state_key: String },
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ImageEntry {
     pub shortcode: String,
     pub url: String,
@@ -177,7 +177,7 @@ pub struct ImageEntry {
     pub favorite: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ImagePack {
     pub id: String,
     pub display_name: String,
@@ -301,7 +301,15 @@ pub fn parse_pack_content(id: String, source: PackSource, content: &Value) -> Op
     // concern from anything above.
     let mut entries: Vec<ImageEntry> = Vec::with_capacity(images_obj.len());
     for (shortcode, img) in images_obj {
-        let Ok(pack_img) = serde_json::from_value::<RumaPackImage>(img.clone()) else {
+        // An `info` another client wrote off-spec costs the info, not the image.
+        let parsed = serde_json::from_value::<RumaPackImage>(img.clone()).or_else(|e| {
+            let mut bare = img.clone();
+            if let Some(map) = bare.as_object_mut() {
+                map.remove("info");
+            }
+            serde_json::from_value(bare).map_err(|_| e)
+        });
+        let Ok(pack_img) = parsed else {
             continue;
         };
         let url = pack_img.url.to_string();
@@ -1002,6 +1010,16 @@ mod room_pack_content_tests {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn an_off_spec_info_does_not_hide_the_image() {
+        let content = serde_json::json!({ "images": { "cat": {
+            "url": "mxc://x.org/cat", "info": { "w": "32", "size": 1.5 }
+        }}});
+        let pack = parse_pack_content("p".into(), PackSource::User, &content).unwrap();
+        assert_eq!(pack.images.len(), 1);
+        assert_eq!(pack.images[0].info_json, "{}");
+    }
+
     use super::*;
     use serde_json::json;
 

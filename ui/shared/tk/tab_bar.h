@@ -225,6 +225,8 @@ private:
     std::vector<TabItem> items_;
     int active_idx_ = -1;
     float scroll_x_ = 0.f;
+    bool reveal_active_ = false;
+    void scroll_to_active_();
     float total_width_ = 0.f; // sum of all tab widths; set by arrange()
     int pressed_idx_ = -1;
     bool pressed_close_ = false;

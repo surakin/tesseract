@@ -236,6 +236,21 @@ void ShellBase::close_popouts_for_account_(const std::string& user_id)
     }
 }
 
+void ShellBase::release_hidden_window_()
+{
+    end_call(false);
+    // Collect first: each window's destructor unregisters itself.
+    std::vector<RoomWindowBase*> doomed;
+    for (const auto& w : owned_secondary_windows_)
+    {
+        doomed.push_back(w.get());
+    }
+    for (auto* w : doomed)
+    {
+        release_owned_window_(w);
+    }
+}
+
 // Subscription ref-counting for secondary windows. acquire_() starts an
 // async subscribe_room when the ref goes from 0→1 (unless the main window
 // already holds the subscription). release_() unsubscribes when the ref
@@ -300,6 +315,12 @@ void ShellBase::release_room_subscription_(const std::shared_ptr<AccountSession>
     if (room_id == current_room_id_ && sess == active_account_)
     {
         return;
+    }
+    if (sess == active_account_)
+    {
+        // As above, so that reopening the room fills its new timeline.
+        pagination_.erase(room_id);
+        last_sent_receipt_.erase(room_id);
     }
     run_async_mut_(
         [sess, room_id]

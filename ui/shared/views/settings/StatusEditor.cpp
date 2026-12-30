@@ -75,7 +75,8 @@ void StatusEditor::set_status(std::string emoji, std::string text)
 {
     emoji_ = std::move(emoji);
     refresh_emoji_button_();
-    if (text_field_)
+    // A push of what was already there must not replace what is being typed.
+    if (text_field_ && !(have_last_ && text == last_text_))
     {
         text_field_->set_text(text);
     }

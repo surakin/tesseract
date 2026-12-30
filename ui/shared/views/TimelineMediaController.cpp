@@ -148,6 +148,8 @@ void TimelineMediaController::handle_voice_scrub_at(const MessageRowData& row, f
             audio_player_->stop();
             switching_clip_ = false;
         }
+        // A clip still loading from an earlier click must not take over.
+        reset_pending_play();
         playing_event_id_ = row.event_id;
         playing_position_ms_ = target_ms;
         playing_is_active_ = true;
@@ -540,6 +542,8 @@ void TimelineMediaController::handle_audio_scrub_at(const MessageRowData& row, f
             audio_player_->stop();
             switching_clip_ = false;
         }
+        // A clip still loading from an earlier click must not take over.
+        reset_pending_play();
         playing_event_id_ = row.event_id;
         playing_position_ms_ = target_ms;
         playing_is_active_ = true;

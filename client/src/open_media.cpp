@@ -228,12 +228,7 @@ std::optional<fs::path> write_open_media_file(const std::string& filename,
     {
         return std::nullopt;
     }
-    // Mark as downloaded from the Internet so the shell applies its
-    // untrusted-file protections (SmartScreen / Protected View).
-    {
-        std::ofstream zone(file.native() + L":Zone.Identifier", std::ios::binary);
-        zone << "[ZoneTransfer]\r\nZoneId=3\r\n";
-    }
+    mark_as_downloaded(file);
 #else
     const int fd = ::open(file.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
     if (fd < 0)
@@ -261,18 +256,28 @@ std::optional<fs::path> write_open_media_file(const std::string& filename,
     {
         return std::nullopt;
     }
-#if defined(__APPLE__)
-    // Mark as downloaded so Gatekeeper treats it like a browser download
-    // (quarantine flags;hex timestamp;agent name). Best-effort.
-    {
-        char q[64];
-        std::snprintf(q, sizeof q, "0081;%lx;Tesseract;",
-                      static_cast<unsigned long>(std::time(nullptr)));
-        ::setxattr(file.c_str(), "com.apple.quarantine", q, std::strlen(q), 0, 0);
-    }
-#endif
+    mark_as_downloaded(file);
 #endif
     return file;
+}
+
+void mark_as_downloaded(const std::filesystem::path& path)
+{
+#if defined(_WIN32)
+    // Mark as downloaded from the Internet so the shell applies its
+    // untrusted-file protections (SmartScreen / Protected View).
+    std::ofstream zone(path.native() + L":Zone.Identifier", std::ios::binary);
+    zone << "[ZoneTransfer]\r\nZoneId=3\r\n";
+#elif defined(__APPLE__)
+    // Gatekeeper then treats it like a browser download (quarantine
+    // flags;hex timestamp;agent name).
+    char q[64];
+    std::snprintf(q, sizeof q, "0081;%lx;Tesseract;",
+                  static_cast<unsigned long>(std::time(nullptr)));
+    ::setxattr(path.c_str(), "com.apple.quarantine", q, std::strlen(q), 0, 0);
+#else
+    (void)path;
+#endif
 }
 
 void purge_open_media_dir()

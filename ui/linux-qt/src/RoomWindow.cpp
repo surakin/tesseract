@@ -34,6 +34,10 @@ RoomWindow::RoomWindow(MainWindow* parent_shell, const std::string& room_id)
         if (geom.valid)
         {
             setGeometry(geom.x, geom.y, geom.w, geom.h);
+            if (geom.maximized)
+            {
+                setWindowState(windowState() | Qt::WindowMaximized);
+            }
         }
         else
         {
@@ -396,6 +400,21 @@ void RoomWindow::repaint_anim_frame()
     }
 }
 
+void RoomWindow::note_geometry_()
+{
+    if (isFullScreen())
+    {
+        return;
+    }
+    if (isMaximized())
+    {
+        save_popout_maximized_();
+        return;
+    }
+    const QRect r = geometry();
+    save_popout_geometry_(r.x(), r.y(), r.width(), r.height());
+}
+
 void RoomWindow::resizeEvent(QResizeEvent* ev)
 {
     QWidget::resizeEvent(ev);
@@ -419,15 +438,13 @@ void RoomWindow::resizeEvent(QResizeEvent* ev)
             popups_->hide_all();
         }
     }
-    const QRect r = geometry();
-    save_popout_geometry_(r.x(), r.y(), r.width(), r.height());
+    note_geometry_();
 }
 
 void RoomWindow::moveEvent(QMoveEvent* ev)
 {
     QWidget::moveEvent(ev);
-    const QRect r = geometry();
-    save_popout_geometry_(r.x(), r.y(), r.width(), r.height());
+    note_geometry_();
 }
 
 void RoomWindow::changeEvent(QEvent* ev)

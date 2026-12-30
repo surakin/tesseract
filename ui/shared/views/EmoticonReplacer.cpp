@@ -85,7 +85,7 @@ bool may_continue(char c)
 // True when byte offset `pos` lies inside a Markdown code span or fence:
 // a backtick run opens code and only a run of the same length closes it
 // (CommonMark), so ``` fences and `` spans are both covered.
-bool inside_code(std::string_view text, int pos)
+bool inside_code_span(std::string_view text, int pos)
 {
     int open_run = 0;
     int i = 0;
@@ -117,6 +117,49 @@ bool inside_code(std::string_view text, int pos)
         }
     }
     return open_run != 0;
+}
+
+// Also the block forms a backtick count can't see: "~~~" fences and indented
+// code. Their lines are blanked so backticks in them don't open a span.
+bool inside_code(std::string_view text, int pos)
+{
+    std::string spans(text.substr(0, static_cast<std::size_t>(pos)));
+    bool tilde = false;
+    bool indented = false;
+    bool blank_before = true;
+    for (std::size_t line = 0; line <= spans.size();)
+    {
+        auto end = spans.find('\n', line);
+        const bool last = end == std::string::npos;
+        if (last)
+        {
+            end = spans.size();
+        }
+        const std::string_view l = std::string_view(spans).substr(line, end - line);
+        const auto first = l.find_first_not_of(' ');
+        const bool fence_line =
+            first != std::string_view::npos && first <= 3 && l.substr(first).starts_with("~~~");
+        const bool deep = l.starts_with("    ") || l.starts_with("\t");
+        // An indented line continues a paragraph unless one isn't open.
+        indented = !tilde && deep && (indented || blank_before);
+        const bool code = tilde || fence_line || indented;
+        if (last && code)
+        {
+            return true;
+        }
+        blank_before = l.find_first_not_of(" \t") == std::string_view::npos;
+        if (code)
+        {
+            std::fill(spans.begin() + static_cast<std::ptrdiff_t>(line),
+                      spans.begin() + static_cast<std::ptrdiff_t>(end), ' ');
+        }
+        if (fence_line)
+        {
+            tilde = !tilde;
+        }
+        line = end + 1;
+    }
+    return inside_code_span(spans, pos);
 }
 
 } // namespace

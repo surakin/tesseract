@@ -36,6 +36,10 @@ struct ImageDims
 // input truncated before the size fields.
 std::optional<ImageDims> probe_image_dimensions(std::span<const std::uint8_t> bytes);
 
+// Whether a JPEG's EXIF orientation turns it a quarter turn, so that it is
+// shown with the header's width and height swapped.
+bool exif_swaps_axes(std::span<const std::uint8_t> jpeg);
+
 // Pixel budget for decoding untrusted bytes. Stills: 100 MP and 32768 px per
 // side (~400 MB RGBA). Animations keep every frame plus compositing buffers,
 // so they get 16 MP (4096x4096).

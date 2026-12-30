@@ -36,24 +36,43 @@ PrefsData without_layout(PrefsData p)
 PrefsData parse(const std::string& json_str)
 {
     PrefsData p;
-    try
+    const auto j = nlohmann::json::parse(json_str, nullptr, /*allow_exceptions=*/false);
+    if (!j.is_object())
     {
-        auto j = nlohmann::json::parse(json_str);
-        p.last_room = j.value("last_room", std::string{});
-        p.open_rooms = j.value("open_rooms", std::vector<std::string>{});
-        p.bridge_not_bridged_overrides = j.value("bridge_overrides", std::vector<std::string>{});
-        p.emoji_skin_tone = j.value("emoji_skin_tone", std::string{});
-        p.recent_rooms = j.value("recent_rooms", std::vector<std::string>{});
-        p.directory_servers = j.value("directory_servers", std::vector<std::string>{});
-        p.pinned_spaces = j.value("pinned_spaces", std::vector<std::string>{});
-        if (p.directory_servers.size() > kMaxDirectoryServers)
-        {
-            p.directory_servers.resize(kMaxDirectoryServers);
-        }
+        return p;
     }
-    catch (...)
+    // Each key on its own, bad array entries skipped: another client's (or a
+    // newer version's) field must not cost the ones after it.
+    const auto text = [&j](const char* key)
     {
-        // Malformed optional field: keep the defaults.
+        const auto it = j.find(key);
+        return it != j.end() && it->is_string() ? it->get<std::string>() : std::string{};
+    };
+    const auto list = [&j](const char* key)
+    {
+        std::vector<std::string> out;
+        if (const auto it = j.find(key); it != j.end() && it->is_array())
+        {
+            for (const auto& v : *it)
+            {
+                if (v.is_string())
+                {
+                    out.push_back(v.get<std::string>());
+                }
+            }
+        }
+        return out;
+    };
+    p.last_room = text("last_room");
+    p.open_rooms = list("open_rooms");
+    p.bridge_not_bridged_overrides = list("bridge_overrides");
+    p.emoji_skin_tone = text("emoji_skin_tone");
+    p.recent_rooms = list("recent_rooms");
+    p.directory_servers = list("directory_servers");
+    p.pinned_spaces = list("pinned_spaces");
+    if (p.directory_servers.size() > kMaxDirectoryServers)
+    {
+        p.directory_servers.resize(kMaxDirectoryServers);
     }
     // Backward compat: old prefs have last_room but no open_rooms array.
     if (p.open_rooms.empty() && !p.last_room.empty())

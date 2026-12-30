@@ -1,4 +1,5 @@
 #include "LinuxUpConnectorGtk.h"
+#include <tesseract/paths.h>
 #include <tesseract/client.h>
 #include <cstring>
 #include <string_view>
@@ -13,6 +14,11 @@ constexpr int kUpBusTimeoutMs = 2000;
 // ---------------------------------------------------------------------------
 // Introspection XML for org.unifiedpush.Connector1
 // ---------------------------------------------------------------------------
+
+static std::string bus_name()
+{
+    return tesseract::up::connector_bus_name(tesseract::profile_suffix());
+}
 
 static const char kConnector1Xml[] = R"(
 <node>
@@ -51,7 +57,7 @@ struct UpSharedBusGtk
         return inst;
     }
 
-    // Request "im.gnomos.Tesseract"; returns false if taken by another process.
+    // Request bus_name(); returns false if taken by another process.
     bool acquire(GDBusConnection* bus);
     void release(GDBusConnection* bus);
 
@@ -168,7 +174,7 @@ bool UpSharedBusGtk::acquire(GDBusConnection* bus)
     // RequestName with DBUS_NAME_FLAG_DO_NOT_QUEUE — synchronous, returns fast.
     GVariant* result = g_dbus_connection_call_sync(
         bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "RequestName",
-        g_variant_new("(su)", "im.gnomos.Tesseract", kFlagDoNotQueue), G_VARIANT_TYPE("(u)"),
+        g_variant_new("(su)", bus_name().c_str(), kFlagDoNotQueue), G_VARIANT_TYPE("(u)"),
         G_DBUS_CALL_FLAGS_NONE, kUpBusTimeoutMs, nullptr, nullptr);
 
     if (!result)
@@ -231,7 +237,7 @@ void UpSharedBusGtk::release(GDBusConnection* bus)
             active_ = false;
             GVariant* rel = g_dbus_connection_call_sync(
                 bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
-                "ReleaseName", g_variant_new("(s)", "im.gnomos.Tesseract"), G_VARIANT_TYPE("(u)"),
+                "ReleaseName", g_variant_new("(s)", bus_name().c_str()), G_VARIANT_TYPE("(u)"),
                 G_DBUS_CALL_FLAGS_NONE, kUpBusTimeoutMs, nullptr, nullptr);
             if (rel)
             {
@@ -247,7 +253,6 @@ std::string UpSharedBusGtk::find_distributor(GDBusConnection* bus)
     std::string found;
     for (const char* method : {"ListNames", "ListActivatableNames"})
     {
-        if (svc[0] == ':')
         if (!found.empty())
         {
             break;
@@ -259,7 +264,7 @@ std::string UpSharedBusGtk::find_distributor(GDBusConnection* bus)
         if (!result)
         {
             continue;
-        } // skip unique names
+        }
 
         GVariant* names_v = g_variant_get_child_value(result, 0);
         gsize n = g_variant_n_children(names_v);
@@ -299,10 +304,10 @@ std::string UpSharedBusGtk::find_distributor(GDBusConnection* bus)
 void UpSharedBusGtk::distributor_call(GDBusConnection* bus, const char* method, const char* svc,
                                       const std::string& token)
 {
-    g_dbus_connection_call(
-        bus, svc, "/org/unifiedpush/Distributor", "org.unifiedpush.Distributor1", method,
-        g_variant_new("(sss)", "im.gnomos.Tesseract", token.c_str(), "Tesseract"), nullptr,
-        G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
+    g_dbus_connection_call(bus, svc, "/org/unifiedpush/Distributor", "org.unifiedpush.Distributor1",
+                           method,
+                           g_variant_new("(sss)", bus_name().c_str(), token.c_str(), "Tesseract"),
+                           nullptr, G_DBUS_CALL_FLAGS_NONE, -1, nullptr, nullptr, nullptr);
 }
 
 // ---------------------------------------------------------------------------

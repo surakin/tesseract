@@ -347,6 +347,25 @@ std::string lang_from_class(std::string_view cls)
     return {};
 }
 
+static std::string decode_entities(std::string_view s)
+{
+    std::string out;
+    const char* p = s.data();
+    const char* end = p + s.size();
+    while (p < end)
+    {
+        if (*p == '&')
+        {
+            decode_entity(p, end, out);
+        }
+        else
+        {
+            out += *p++;
+        }
+    }
+    return out;
+}
+
 // Scan [p, end) for the attribute named `target` (case-insensitive).
 // Returns the attribute value when found (empty string for boolean attributes
 // with no value), or std::nullopt when the attribute is absent entirely.
@@ -424,7 +443,7 @@ std::optional<std::string> extract_attr(const char* p, const char* end, const ch
             }
             if (match)
             {
-                return value;
+                return decode_entities(value);
             }
         }
     }
@@ -500,7 +519,7 @@ Tag parse_tag(const char*& p, const char* end)
             in_quote = true;
             quote_ch = c;
         }
-        else if (c == '/')
+        else if (c == '/' && p < end && *p == '>')
         {
             t.self_closing = true;
         }
@@ -894,6 +913,27 @@ std::vector<tk::TextSpan> split_room_mentions(std::vector<tk::TextSpan> spans, b
     return out;
 }
 
+// Whether a block being built already shows something.
+bool has_visible_content(const std::vector<tk::TextSpan>& spans, std::string_view pending)
+{
+    constexpr std::string_view kBlank = " \t\r\n";
+    if (pending.find_first_not_of(kBlank) != std::string_view::npos)
+    {
+        return true;
+    }
+    return std::any_of(spans.begin(), spans.end(),
+                       [](const tk::TextSpan& s)
+                       {
+                           return s.is_image ||
+                                  s.text.find_first_not_of(" \t\r\n") != std::string::npos;
+                       });
+}
+
+bool is_line_tag(std::string_view name)
+{
+    return name == "div" || name == "details" || name == "summary";
+}
+
 // ── Main parser ───────────────────────────────────────────────────────────
 
 std::vector<tk::TextSpan> html_to_spans(std::string_view html, bool dark)
@@ -1111,6 +1151,17 @@ std::vector<tk::TextSpan> html_to_spans(std::string_view html, bool dark)
             // it just pushes a redundant formatting frame that no </br> ever
             // pops. Handling both forms here, before that dispatch, is what
             // makes <br>-separated lines actually render as multiple lines.
+            if (is_line_tag(tag.name))
+            {
+                flush();
+                if (!spans.empty() && !spans.back().text.ends_with('\n'))
+                {
+                    cur_text += '\n';
+                    just_broke_line = true;
+                }
+                continue;
+            }
+
             if (!tag.closing && (tag.name == "br" || tag.name == "hr"))
             {
                 flush();
@@ -1170,7 +1221,7 @@ std::vector<tk::TextSpan> html_to_spans(std::string_view html, bool dark)
                 else if (tag.name == "p")
                 {
                     // Paragraph separator — blank line between paras.
-                    if (!first_block)
+                    if (!first_block || has_visible_content(spans, cur_text))
                     {
                         flush();
                         cur_text += '\n';
@@ -1240,7 +1291,7 @@ std::vector<tk::TextSpan> html_to_spans(std::string_view html, bool dark)
         else
         {
             const char c = *p++;
-            if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
+            if (!stack.back().code && (c == ' ' || c == '\t' || c == '\r' || c == '\n'))
             {
                 // Collapse HTML whitespace (CSS white-space:normal): any run of
                 // whitespace in a text node becomes at most one space — unless
@@ -1297,28 +1348,18 @@ std::vector<tk::TextSpan> html_to_spans(std::string_view html, bool dark)
 // are Matrix entity references, not web pages — skip them for URL preview.
 static bool is_matrix_to_url(const std::string& url)
 {
-    return url.starts_with("https://matrix.to") || url.starts_with("http://matrix.to");
+    for (const std::string_view base : {"https://matrix.to", "http://matrix.to"})
+    {
+        if (url.starts_with(base) &&
+            (url.size() == base.size() || url[base.size()] == '/' || url[base.size()] == '#'))
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 // Decode every HTML entity in `s` (attribute values reach us undecoded).
-static std::string decode_entities(std::string_view s)
-{
-    std::string out;
-    const char* p = s.data();
-    const char* end = p + s.size();
-    while (p < end)
-    {
-        if (*p == '&')
-        {
-            decode_entity(p, end, out);
-        }
-        else
-        {
-            out += *p++;
-        }
-    }
-    return out;
-}
 
 // Compare form of a URL for "is the link text the URL itself": no scheme, no
 // trailing slash, surrounding whitespace trimmed.
@@ -1391,7 +1432,7 @@ static std::string first_bare_url_from_html(std::string_view html,
                 text.clear();
                 if (code_depth == 0 && !tag.href.empty() && !is_matrix_to_url(tag.href))
                 {
-                    href = decode_entities(tag.href);
+                    href = tag.href;
                 }
             }
             else if (!href.empty())
@@ -1467,6 +1508,17 @@ std::string first_preview_url(std::string_view html, std::string_view body)
         return s.url;
     }
     return {};
+}
+
+void merge_spoiler_runs(std::vector<tk::TextSpan>& spans)
+{
+    const auto end =
+        std::unique(spans.begin(), spans.end(),
+                    [](const tk::TextSpan& a, const tk::TextSpan& b)
+                    {
+                        return a.spoiler && b.spoiler && a.spoiler_reason == b.spoiler_reason;
+                    });
+    spans.erase(end, spans.end());
 }
 
 std::vector<tk::TextSpan> autolink_plain_to_spans(std::string_view text)
@@ -1658,6 +1710,20 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
         cur_text.clear();
     };
 
+    // Return current blockquote nesting depth (0 if not in any).
+    auto bq_depth = [&]() -> int
+    {
+        int d = 0;
+        for (const auto& c : bctx)
+        {
+            if (c.kind == BlockCtx::BQ && !c.flattened)
+            {
+                ++d;
+            }
+        }
+        return d;
+    };
+
     // True from a list item's <li> until the item block is committed; lets an
     // empty <li></li> survive commit_block() so its number still shows (MSC4313).
     bool li_pending = false;
@@ -1700,8 +1766,10 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
             blocks.push_back(std::move(cur));
         }
         cur = BodyBlock{};
-        cur.kind = BodyBlock::Kind::Paragraph;
-        cur.level = 0;
+        // What follows is still inside any open quote.
+        const int quoted = bq_depth();
+        cur.kind = quoted > 0 ? BodyBlock::Kind::Blockquote : BodyBlock::Kind::Paragraph;
+        cur.level = quoted;
         cur.index = 0;
     };
 
@@ -1807,8 +1875,18 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
 
     auto emit_code_block = [&]()
     {
-        // Flush any preceding inline content as its own block first.
-        commit_block();
+        // Flush any preceding inline content as its own block first. A list
+        // item with nothing yet is the code's own block, so it stays numbered
+        // and indented.
+        if (!li_pending || has_visible_content(cur.spans, cur_text))
+        {
+            commit_block();
+        }
+        else
+        {
+            cur.spans.clear();
+            cur_text.clear();
+        }
         // Build the code-block block.
         std::vector<tesseract::HighlightSpan> hl;
         if (!code_lang.empty())
@@ -1855,20 +1933,6 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
             }
         }
         return nullptr;
-    };
-
-    // Return current blockquote nesting depth (0 if not in any).
-    auto bq_depth = [&]() -> int
-    {
-        int d = 0;
-        for (const auto& c : bctx)
-        {
-            if (c.kind == BlockCtx::BQ && !c.flattened)
-            {
-                ++d;
-            }
-        }
-        return d;
     };
 
     // Return current list nesting depth (0 if not in any).
@@ -1937,7 +2001,7 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
             else
             {
                 const char c = *p++;
-                if (c == ' ' || c == '\t' || c == '\r' || c == '\n')
+                if (!stack.back().code && (c == ' ' || c == '\t' || c == '\r' || c == '\n'))
                 {
                     // See html_to_spans()'s identical branch for why
                     // just_broke_line also gates this collapse.
@@ -2018,8 +2082,6 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
                 {
                     stack.pop_back();
                 }
-                cur.kind = BodyBlock::Kind::Paragraph;
-                cur.level = 0;
                 first_in_block = true;
             }
             continue;
@@ -2148,8 +2210,6 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
             else
             {
                 commit_block();
-                cur.kind = BodyBlock::Kind::Paragraph;
-                cur.level = 0;
                 first_in_block = true;
             }
             continue;
@@ -2186,8 +2246,17 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
             continue;
         }
 
-        if (tag.name == "tbody" || tag.name == "caption" || tag.name == "colgroup" ||
-            tag.name == "col")
+        if (tag.name == "caption")
+        {
+            // Shown as a paragraph above the table.
+            if (tag.closing && table_depth == 1)
+            {
+                commit_block();
+            }
+            continue;
+        }
+
+        if (tag.name == "tbody" || tag.name == "colgroup" || tag.name == "col")
         {
             continue; // structural / non-content — no action
         }
@@ -2337,6 +2406,17 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
             continue;
         }
 
+        if (is_line_tag(tag.name))
+        {
+            flush();
+            if (!cur.spans.empty() && !cur.spans.back().text.ends_with('\n'))
+            {
+                cur_text += '\n';
+                just_broke_line = true;
+            }
+            continue;
+        }
+
         if (!tag.closing && tag.name == "br")
         {
             flush();
@@ -2396,7 +2476,7 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
                 {
                     // Inside a list item / blockquote: treat <p> as a line
                     // separator within the block, not a new block.
-                    if (!first_in_block)
+                    if (!first_in_block || has_visible_content(cur.spans, cur_text))
                     {
                         flush();
                         cur_text += '\n';

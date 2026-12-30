@@ -45,6 +45,11 @@ std::vector<MessageAction> build_message_actions(const MessageActionInputs& in)
         {
             out.push_back({MessageActionId::Forward, tk::tr("Forward message"), kForwardSvg});
         }
+    }
+    // The server takes these without the content, so an undecryptable message
+    // can be removed, reported or pinned too.
+    if (!in.redacted)
+    {
         if (in.is_own || in.can_redact_others)
         {
             out.push_back({MessageActionId::Delete, tk::tr("Delete message"), kRedactSvg, true});
@@ -62,11 +67,10 @@ std::vector<MessageAction> build_message_actions(const MessageActionInputs& in)
                            in.is_pinned ? tk::tr("Unpin message") : tk::tr("Pin message"),
                            kPinSvg});
         }
-        if (in.saveable_sticker)
-        {
-            out.push_back(
-                {MessageActionId::SaveSticker, tk::tr("Add to Saved Stickers"), kStickerSvg});
-        }
+    }
+    if (reactable && in.saveable_sticker)
+    {
+        out.push_back({MessageActionId::SaveSticker, tk::tr("Add to Saved Stickers"), kStickerSvg});
     }
     // Also offered on undecryptable and redacted rows: the encrypted event's
     // session_id is what you need to look its key up in backup.

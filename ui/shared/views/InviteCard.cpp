@@ -36,7 +36,7 @@ InviteCard::InviteCard()
     accept->set_on_click(
         [this]()
         {
-            accept_btn_->set_enabled(false);
+            set_accepting_(true);
             if (on_accept)
             {
                 on_accept();
@@ -79,11 +79,7 @@ void InviteCard::set_invite(const tesseract::InviteInfo& info, ImageProvider pro
     image_provider_ = std::move(provider);
     reset_layouts();
 
-    // Re-enable the accept button in case it was disabled by a previous click.
-    if (accept_btn_)
-    {
-        accept_btn_->set_enabled(true);
-    }
+    set_accepting_(false); // a previous click may have disabled the buttons
 
     // Block button only appears in the DM variant.
     if (block_btn_)
@@ -94,8 +90,26 @@ void InviteCard::set_invite(const tesseract::InviteInfo& info, ImageProvider pro
     set_visible(true);
 }
 
+void InviteCard::accept_failed()
+{
+    set_accepting_(false);
+}
+
+void InviteCard::set_accepting_(bool on)
+{
+    accepting_ = on;
+    for (tk::Button* b : {accept_btn_, decline_btn_, block_btn_})
+    {
+        if (b)
+        {
+            b->set_enabled(!on);
+        }
+    }
+}
+
 void InviteCard::clear()
 {
+    accepting_ = false;
     invite_.reset();
     image_provider_ = nullptr;
     reset_layouts();

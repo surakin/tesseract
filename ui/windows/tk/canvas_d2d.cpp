@@ -3775,7 +3775,9 @@ static std::unique_ptr<Image> composite_gif_frame(Backend::Impl& impl, IWICBitma
 
     const UINT fstride = fw * 4;
     std::vector<std::uint8_t> frame_px(fstride * fh);
-    if (FAILED(converter->CopyPixels(nullptr, fstride, static_cast<UINT>(frame_px.size()),
+    // Only the part on the canvas: the whole frame may be wider than the stride.
+    const WICRect visible{0, 0, static_cast<INT>(fw), static_cast<INT>(fh)};
+    if (FAILED(converter->CopyPixels(&visible, fstride, static_cast<UINT>(frame_px.size()),
                                      frame_px.data())))
     {
         return nullptr;

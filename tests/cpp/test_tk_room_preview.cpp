@@ -112,3 +112,15 @@ TEST_CASE("RoomPreviewView: a long name wraps, up to three lines", "[roompreview
     }
     CHECK(lines_for(huge) == 3);
 }
+
+TEST_CASE("RoomPreviewView: a room you are banned from cannot be joined", "[roompreview]")
+{
+    RoomPreviewView v;
+    auto s = make_summary();
+    s.membership = "ban";
+    v.set_summary(s);
+    CHECK_FALSE(v.join_button_enabled());
+    v.set_state(RoomPreviewView::State::Joining);
+    v.set_state(RoomPreviewView::State::Idle);
+    CHECK_FALSE(v.join_button_enabled());
+}

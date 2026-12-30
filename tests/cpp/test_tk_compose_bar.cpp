@@ -681,6 +681,31 @@ TEST_CASE("starting a message edit fills and focuses the composer; cancelling cl
     CHECK(composer->text_.empty());
 }
 
+TEST_CASE("Sending while editing edits, whatever is attached", "[tk][view][compose]")
+{
+    TkComposeBarStage st;
+    auto bar_owner = tk::create_root_widget<ComposeBar>(nullptr);
+    ComposeBar& bar = *bar_owner;
+    int edits = 0;
+    int images = 0;
+    bar.on_send_edit = [&](const std::string&, const std::string&, bool)
+    {
+        ++edits;
+    };
+    bar.on_send_image = [&](auto&&...)
+    {
+        ++images;
+    };
+    st.run(bar, {0, 0, 640, ComposeBar::kMinHeight});
+    bar.add_pending_image({1, 2, 3}, "image/png");
+    bar.set_editing("$edit", false);
+    bar.set_current_text("fixed typo");
+    bar.trigger_send();
+    CHECK(edits == 1);
+    CHECK(images == 0);
+    CHECK(bar.has_pending()); // still there for the next message
+}
+
 TEST_CASE("ComposeBar: replying leaves edit mode and drops the edited text", "[tk][view][compose]")
 {
     auto bar_owner = tk::create_root_widget<ComposeBar>(nullptr);

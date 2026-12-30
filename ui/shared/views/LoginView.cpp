@@ -316,6 +316,10 @@ void LoginView::rebuild_tree()
     {
         load_server_list_();
     };
+    browser->on_close = [this]
+    {
+        stop_server_icons_();
+    };
     server_browser_ = add_child(std::move(browser));
 #endif
 
@@ -527,6 +531,12 @@ void LoginView::open_server_browser()
     }
     server_browser_->open();
     request_server_icons_();
+}
+
+void LoginView::stop_server_icons_()
+{
+    ++icon_gen_;
+    icons_fetching_ = false;
 }
 
 void LoginView::load_server_list_()
@@ -784,6 +794,10 @@ void LoginView::reset()
     {
         client_->cancel_oauth();
     }
+#ifdef TESSERACT_SERVER_BROWSER_ENABLED
+    // Icon fetches share the client's lock and would hold the sign-in back.
+    stop_server_icons_();
+#endif
     join_worker_();
     cancelled_.store(false);
 
@@ -879,6 +893,10 @@ void LoginView::start_browser_flow_(BrowserFlow kind, std::string idp_id)
     set_state(State::Waiting);
     relayout_();
 
+#ifdef TESSERACT_SERVER_BROWSER_ENABLED
+    // Icon fetches share the client's lock and would hold the sign-in back.
+    stop_server_icons_();
+#endif
     join_worker_();
     cancelled_.store(false);
     if (on_begin_oauth_)
@@ -890,7 +908,8 @@ void LoginView::start_browser_flow_(BrowserFlow kind, std::string idp_id)
     c->reset_login_cancel();
     const bool external = web_auth_start_ && web_auth_available_ && web_auth_available_();
     worker_ = std::thread(
-        [this, hs, c, kind, register_account, user_id_hint, idp_id = std::move(idp_id), external]
+        [this, hs, c, kind, register_account, user_id_hint, idp_id = std::move(idp_id), external,
+         attempt = ++attempt_gen_]
         {
             const auto redirect = external ? tesseract::Client::OAuthRedirect::External
                                            : tesseract::Client::OAuthRedirect::Loopback;
@@ -914,9 +933,13 @@ void LoginView::start_browser_flow_(BrowserFlow kind, std::string idp_id)
             bool ok = static_cast<bool>(flow);
             std::string payload = ok ? flow.auth_url : flow.message;
             post_to_ui_(
-                [this, ok, external, payload = std::move(payload),
+                [this, attempt, ok, external, payload = std::move(payload),
                  redirect_uri = std::move(flow.redirect_uri)]
                 {
+                    if (attempt != attempt_gen_) // cancelled meanwhile
+                    {
+                        return;
+                    }
                     begin_completed_(ok, payload, redirect_uri, external);
                 });
         });
@@ -1392,6 +1415,7 @@ void LoginView::cancel_()
 void LoginView::teardown_attempt_()
 {
     end_web_auth_();
+    ++attempt_gen_;
     cancelled_.store(true);
     if (client_)
     {
@@ -1813,6 +1837,10 @@ void LoginView::submit_password_()
     set_state(State::Waiting);
     relayout_();
 
+#ifdef TESSERACT_SERVER_BROWSER_ENABLED
+    // Icon fetches share the client's lock and would hold the sign-in back.
+    stop_server_icons_();
+#endif
     join_worker_();
     cancelled_.store(false);
     if (on_begin_oauth_)

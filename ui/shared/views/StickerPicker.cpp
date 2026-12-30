@@ -35,6 +35,17 @@ void StickerPicker::set_client(tesseract::Client* c)
 void StickerPicker::refresh_packs()
 {
     reset_tab_scroll();
+    // Tabs shift when favourites appear or go, so follow the pack, not the
+    // tab index.
+    std::string shown_pack;
+    if (page_ == Page::Pack)
+    {
+        const int idx = active_tab_ - favorites_tab_offset();
+        if (idx >= 0 && static_cast<std::size_t>(idx) < packs_.size())
+        {
+            shown_pack = packs_[static_cast<std::size_t>(idx)].id;
+        }
+    }
     packs_.clear();
     favorites_.clear();
     if (client_)
@@ -54,6 +65,14 @@ void StickerPicker::refresh_packs()
             }
         }
         favorites_ = client_->list_favorite_stickers();
+    }
+    for (std::size_t i = 0; i < packs_.size(); ++i)
+    {
+        if (!shown_pack.empty() && packs_[i].id == shown_pack)
+        {
+            active_tab_ = static_cast<int>(i) + favorites_tab_offset();
+            break;
+        }
     }
     // If we were on Favorites and there are no longer any, fall back to pack 0.
     if (page_ == Page::Favorites && favorites_.empty())

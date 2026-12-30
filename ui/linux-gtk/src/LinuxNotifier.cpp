@@ -251,8 +251,9 @@ void LinuxNotifierGtk::notify(const tesseract::Notification& n)
             GBytes* gb = g_bytes_new(pic.data(), pic.size());
             GVariant* icv = g_variant_new_from_bytes(G_VARIANT_TYPE("ay"), gb, TRUE);
             g_bytes_unref(gb);
-            g_variant_builder_add(&notif_b, "{sv}", "icon",
-                                  g_variant_new("(sv)", "bytes-icon", icv));
+            g_variant_builder_add(
+                &notif_b, "{sv}", "icon",
+                g_variant_new("(sv)", tesseract::linux_portal::kBytesIconTag, icv));
         }
         g_dbus_connection_call(bus_, "org.freedesktop.portal.Desktop",
                                "/org/freedesktop/portal/desktop",
@@ -327,15 +328,13 @@ void LinuxNotifierGtk::notify(const tesseract::Notification& n)
     // Several daemons (dunst, mako, GNOME Shell) render Pango markup in the
     // legacy Notify body; escape server-supplied text so it can't inject
     // markup. g_variant_new("s", ...) copies, so free right after.
-    gchar* esc_sender = g_markup_escape_text(n.sender.c_str(), -1);
     gchar* esc_body = g_markup_escape_text(n.body.c_str(), -1);
     // Always pass replaces_id=0 so every notification generates a fresh
     // popup. Using replaces causes the daemon to update the existing toast
     // in place without re-triggering the animation or sound, making
     // subsequent messages from the same room invisible to the user.
-    GVariant* params = g_variant_new("(susssasa{sv}i)", "Tesseract", 0u, "tesseract", esc_sender,
-                                     esc_body, &actions_b, &hints_b, 5000);
-    g_free(esc_sender);
+    GVariant* params = g_variant_new("(susssasa{sv}i)", "Tesseract", 0u, "tesseract",
+                                     n.sender.c_str(), esc_body, &actions_b, &hints_b, 5000);
     g_free(esc_body);
 
     // Asynchronous: the daemon's reply carries the id this notification needs for

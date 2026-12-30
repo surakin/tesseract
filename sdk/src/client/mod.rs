@@ -880,6 +880,12 @@ pub struct ClientFfi {
     /// be cloned into spawned indexing tasks.
     #[cfg(not(test))]
     pub(super) search_indexing_enabled: Arc<std::sync::atomic::AtomicBool>,
+    /// Bumped on every toggle of search indexing, and the index clear one started.
+    #[cfg(not(test))]
+    pub(super) search_generation: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    #[cfg(not(test))]
+    pub(super) search_clear_task:
+        std::sync::Arc<parking_lot::Mutex<Option<tokio::task::JoinHandle<()>>>>,
     /// Set once `start_sync` registers this client's RTC event sink, so
     /// `logout` only drops a sink it owns. A second client for the same user
     /// (an abandoned or duplicate login) never registered one and must not
@@ -1560,6 +1566,10 @@ impl ClientFfi {
             thread_read_db: Arc::new(Mutex::new(None)),
             #[cfg(not(test))]
             search_indexing_enabled: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            #[cfg(not(test))]
+            search_generation: Default::default(),
+            #[cfg(not(test))]
+            search_clear_task: Default::default(),
             rtc_sink_registered: std::sync::atomic::AtomicBool::new(false),
             #[cfg(not(test))]
             sync_tasks: Vec::new(),
@@ -1858,6 +1868,12 @@ impl ClientFfi {
     // burned CPU on low-power machines for no observable benefit.
     #[cfg(not(test))]
     pub(super) fn sync_room_subscriptions(&self) {
+        self.push_room_subscriptions(None);
+    }
+
+    /// Subscribes to every room with an open timeline or thread, plus `extra`.
+    #[cfg(not(test))]
+    pub(super) fn push_room_subscriptions(&self, extra: Option<OwnedRoomId>) {
         let Some(svc) = self.sync_service.clone() else {
             return;
         };
@@ -1866,6 +1882,7 @@ impl ClientFfi {
         for (rid, _root) in self.thread_timelines.read().keys() {
             new_set.insert(rid.clone());
         }
+        new_set.extend(extra);
         // Compare-and-swap against the last-pushed set. If identical, skip
         // the spawn entirely. The lock window is short (set comparison +
         // assignment) and only contended by sync_room_subscriptions itself.
@@ -2586,6 +2603,9 @@ pub(super) async fn rebuild_image_packs(
             );
             continue;
         };
+        // The room was just read afresh: what the per-session cache holds for
+        // it may predate an edit.
+        http_cache.retain(|(room, _), _| room.as_str() != room_id_str);
         {
             let db = app_cache_db.lock();
             if let Some(conn) = db.as_ref() {
@@ -3315,9 +3335,9 @@ pub(super) async fn dm_other_user(room: &Room, me: &UserId) -> Option<crate::ffi
 fn message_type_preview(msgtype: &matrix_sdk::ruma::events::room::message::MessageType) -> String {
     use matrix_sdk::ruma::events::room::message::MessageType;
     match msgtype {
-        MessageType::Text(t) => first_line(&t.body),
-        MessageType::Notice(n) => first_line(&n.body),
-        MessageType::Emote(e) => first_line(&e.body),
+        MessageType::Text(t) => first_line(strip_plain_reply_fallback(&t.body)),
+        MessageType::Notice(n) => first_line(strip_plain_reply_fallback(&n.body)),
+        MessageType::Emote(e) => first_line(strip_plain_reply_fallback(&e.body)),
         MessageType::Image(_) => text_code("image"),
         MessageType::File(_) => text_code("file"),
         MessageType::Audio(a) => {
@@ -3440,7 +3460,8 @@ async fn fetch_pinned_event(
     };
 
     // Body / kind preview — mirrors `msglike_snippet` in timeline_convert.rs.
-    let Ok(any) = ev.raw().deserialize() else {
+    // A forward previews the content it carries, as in the room list.
+    let Some(any) = preview_event(ev.raw()) else {
         out.body_preview = text_code("unavailable");
         return out;
     };
@@ -4137,6 +4158,11 @@ pub(super) struct RoomListFingerprintKey {
     pinned_ids: String,
     successor_room_id: String,
     successor_joined: bool,
+    canonical_alias: String,
+    is_bridged: bool,
+    bridge_network_name: String,
+    bridge_network_avatar_url: String,
+    bridge_threads: bool,
     // The badge, mute icon, DM section and preview all come from these.
     notification_count: u64,
     highlight_count: u64,
@@ -4281,6 +4307,11 @@ pub(super) fn room_list_fingerprint(rooms: &[crate::ffi::RoomInfo]) -> Vec<RoomL
                 // touches unread/name/recency, so they must perturb the key.
                 successor_room_id: r.successor_room_id.clone(),
                 successor_joined: r.successor_joined,
+                canonical_alias: r.canonical_alias.clone(),
+                is_bridged: r.is_bridged,
+                bridge_network_name: r.bridge_network_name.clone(),
+                bridge_network_avatar_url: r.bridge_network_avatar_url.clone(),
+                bridge_threads: r.bridge_capabilities.threads,
                 notification_count: r.notification_count,
                 highlight_count: r.highlight_count,
                 muted: r.muted,
@@ -4725,6 +4756,27 @@ mod tests {
     }
 
     #[test]
+    fn fingerprint_changes_when_alias_or_bridge_changes() {
+        let mut r = room("!a:example.org");
+        let mut last = room_list_fingerprint(std::slice::from_ref(&r));
+        let mut changed = |r: &crate::ffi::RoomInfo| {
+            let now = room_list_fingerprint(std::slice::from_ref(r));
+            assert_ne!(last, now);
+            last = now;
+        };
+        r.canonical_alias = "#a:example.org".to_owned();
+        changed(&r);
+        r.is_bridged = true;
+        changed(&r);
+        r.bridge_network_name = "IRC".to_owned();
+        changed(&r);
+        r.bridge_network_avatar_url = "mxc://x/y".to_owned();
+        changed(&r);
+        r.bridge_capabilities.threads = true;
+        changed(&r);
+    }
+
+    #[test]
     fn fingerprint_changes_when_call_members_change() {
         let mut r = room("!a:example.org");
         let before = room_list_fingerprint(std::slice::from_ref(&r));
@@ -4924,7 +4976,7 @@ mod tests {
     #[test]
     fn derive_mentions_none_for_plain_html() {
         let (m, html) = derive_mentions("<p>hello <strong>world</strong></p>");
-        assert!(m.is_none());
+        assert!(m.is_some_and(|m| m.user_ids.is_empty() && !m.room));
         assert_eq!(html, "<p>hello <strong>world</strong></p>");
     }
 
@@ -4985,7 +5037,7 @@ mod tests {
     fn derive_mentions_ignores_plain_links() {
         let src = r#"see <a href="https://example.com/foo">this</a>"#;
         let (m, html) = derive_mentions(src);
-        assert!(m.is_none());
+        assert!(m.is_some_and(|m| m.user_ids.is_empty() && !m.room));
         assert_eq!(html, src);
     }
 
@@ -5004,7 +5056,7 @@ mod tests {
     fn derive_mentions_malformed_anchor_no_panic() {
         let (m, html) = derive_mentions(r#"<a href="https://matrix.to/#/@x:y">oops"#);
         // No closing tag: nothing is derived, input is preserved.
-        assert!(m.is_none());
+        assert!(m.is_some_and(|m| m.user_ids.is_empty() && !m.room));
         assert!(html.contains("oops"));
     }
 
@@ -5012,7 +5064,7 @@ mod tests {
     fn derive_mentions_does_not_match_abbr_tag() {
         let src = "<abbr>nope</abbr>";
         let (m, html) = derive_mentions(src);
-        assert!(m.is_none());
+        assert!(m.is_some_and(|m| m.user_ids.is_empty() && !m.room));
         assert_eq!(html, src);
     }
 
@@ -5046,7 +5098,7 @@ mod tests {
     #[test]
     fn decline_invite_async_does_not_panic_when_not_logged_in() {
         let c = ClientFfi::new();
-        c.decline_invite_async("!room:example.com");
+        c.decline_invite_async(1, "!room:example.com");
     }
 
     #[test]
@@ -6756,6 +6808,13 @@ mod forward_preview_tests {
             orig.content.body().to_owned(),
             orig.content.relates_to.is_some(),
         )
+    }
+
+    #[test]
+    fn a_pinned_preview_drops_the_quoted_reply() {
+        use matrix_sdk::ruma::events::room::message::{MessageType, TextMessageEventContent};
+        let msg = MessageType::Text(TextMessageEventContent::plain("> <@a:x> quoted\n\nanswer"));
+        assert_eq!(super::message_type_preview(&msg), "answer");
     }
 
     #[test]

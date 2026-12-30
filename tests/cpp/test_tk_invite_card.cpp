@@ -81,6 +81,7 @@ TEST_CASE("InviteCard group invite: name, Accept/Decline, no Block", "[tk][view]
     // Accept disables itself so a double-click can't send twice.
     CHECK_FALSE(vt::press(*s.card, "Accept"));
     CHECK(accepted == 1);
+    s.card->accept_failed();
     REQUIRE(vt::press(*s.card, "Decline"));
     CHECK(declined == 1);
     CHECK_FALSE(vt::has_name(*s.card, "Block")); // hidden outside DMs
@@ -135,4 +136,25 @@ TEST_CASE("InviteCard fetches avatars via the provider and shows a reason",
     s.card->set_invite(g, nullptr);
     CHECK(s.card->access_name() == "@bob:x invited you to !r:x");
     s.run();
+}
+
+TEST_CASE("InviteCard: nothing else can be pressed while accepting, and a failure re-arms it",
+          "[tk][view][invite_card]")
+{
+    IcStage s;
+    s.card->set_invite(ic_invite(true), nullptr);
+    s.run();
+    int presses = 0;
+    s.card->on_accept = [&] {};
+    s.card->on_decline = [&]
+    {
+        ++presses;
+    };
+    REQUIRE(vt::press(*s.card, "Accept"));
+    CHECK_FALSE(vt::press(*s.card, "Decline"));
+    CHECK_FALSE(vt::press(*s.card, "Block"));
+    s.card->accept_failed();
+    CHECK(vt::press(*s.card, "Decline"));
+    CHECK(vt::press(*s.card, "Accept"));
+    CHECK(presses == 1);
 }

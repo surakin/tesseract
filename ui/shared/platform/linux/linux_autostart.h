@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdlib>
 #include <tesseract/autostart.h>
 #include <tesseract/launch_args.h>
 #include <tesseract/paths.h>
@@ -75,7 +76,7 @@ public:
              "Name=Tesseract\n"
              "Comment=Matrix chat client\n"
              "Exec="
-          << exe << " --autostart" << profile_args
+          << quote_exec_(exe) << " --autostart" << profile_args
           << "\n"
              "Icon=tesseract\n"
              "Categories=Network;InstantMessaging;Chat;\n"
@@ -96,6 +97,35 @@ private:
         return tesseract::config_dir().parent_path() / "autostart" / file_name;
     }
 
+    // One argument of an Exec= line: quoted, with the two layers of escaping
+    // the desktop entry spec asks for.
+    static std::string quote_exec_(const std::string& arg)
+    {
+        std::string out = "\"";
+        for (const char c : arg)
+        {
+            if (c == '\\')
+            {
+                out += "\\\\\\\\";
+            }
+            else if (c == '"' || c == '`' || c == '$')
+            {
+                out += "\\\\";
+                out += c;
+            }
+            else if (c == '%')
+            {
+                out += "%%";
+            }
+            else
+            {
+                out += c;
+            }
+        }
+        out += '"';
+        return out;
+    }
+
     // Resolve the running binary's absolute path so the Exec= line works
     // regardless of install prefix (deb/rpm/PKGBUILD/AppImage all differ).
     static std::string resolve_exe_path_()
@@ -107,7 +137,17 @@ private:
             return {};
         }
         buf[n] = '\0';
-        return std::string(buf, static_cast<std::size_t>(n));
+        std::string exe(buf, static_cast<std::size_t>(n));
+        // An AppImage runs from a mount that is gone once it exits. APPIMAGE is
+        // inherited by child processes, so believe it only when this binary is
+        // inside that AppImage's mount.
+        const char* image = std::getenv("APPIMAGE");
+        const char* mount = std::getenv("APPDIR");
+        if (image && *image && mount && *mount && exe.starts_with(std::string(mount) + "/"))
+        {
+            return image;
+        }
+        return exe;
     }
 
     std::string desktop_basename_;

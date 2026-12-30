@@ -520,6 +520,7 @@ private:
     // while the browser is open, so nothing contacts the listed sites before
     // the user asks to see them.
     void request_server_icons_();
+    void stop_server_icons_();
 #endif
     void probe_registration_support_(const std::string& base_url);
     void probe_oauth_support_(const std::string& base_url);
@@ -564,6 +565,8 @@ private:
     WebAuthStart web_auth_start_;
     std::function<void()> web_auth_cancel_;
     uint32_t web_auth_generation_ = 0;
+    // UI thread only: a queued result of a cancelled attempt is dropped.
+    uint32_t attempt_gen_ = 0;
 
     // Controller state
     tesseract::Client* client_ = nullptr;

@@ -341,6 +341,7 @@ void TextField::set_focused(bool focused)
     {
         return; // not attached: there is nothing to focus yet
     }
+    focus_when_arranged_ = focused && !field_;
     if (focused)
     {
         h->request_focus(this);
@@ -397,6 +398,12 @@ void TextField::paint(PaintCtx& ctx)
     if (!field_)
     {
         return;
+    }
+    if (focus_when_arranged_ && host())
+    {
+        // Asked before there was a native field; layout has settled now.
+        focus_when_arranged_ = false;
+        host()->request_focus(this);
     }
     // Forward the inherited background (see Widget::background_color()) to
     // the native backend so an offscreen capture (rendered_image() below)

@@ -39,6 +39,7 @@ namespace tk
 {
 class Button;
 class CheckButton;
+class Label;
 } // namespace tk
 
 namespace tesseract::views
@@ -96,6 +97,7 @@ private:
     tk::CheckButton* legacy_compat_cb_ = nullptr;
     UserPackEditor* user_pack_ = nullptr;
     tk::Button* save_btn_ = nullptr;
+    tk::Label* save_error_ = nullptr;
     KnownPacksList* known_packs_ = nullptr;
 
     // Cached from paint() so the checkbox's hover callbacks (which don't

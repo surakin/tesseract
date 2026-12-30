@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "tk/widget.h"
+#include "views/AddRoomView.h"
 #include "views/JoinRoomView.h"
 
 #include <tesseract/types.h>
@@ -78,4 +79,15 @@ TEST_CASE("JoinRoomView: knock room routes to on_knock_requested once", "[joinro
 
     v->trigger_join_for_test();
     CHECK(knocks == 1);
+}
+
+TEST_CASE("AddRoomView keeps what was typed across a tab switch", "[joinroom][addroom]")
+{
+    auto owner = tk::create_root_widget<tesseract::views::AddRoomView>(nullptr);
+    auto& v = *owner;
+    v.open(tesseract::views::AddRoomView::Tab::Join);
+    v.join_view()->set_alias_text("#room:x");
+    v.set_active_tab(tesseract::views::AddRoomView::Tab::Create);
+    v.set_active_tab(tesseract::views::AddRoomView::Tab::Join);
+    CHECK(v.join_view()->alias_text() == "#room:x");
 }

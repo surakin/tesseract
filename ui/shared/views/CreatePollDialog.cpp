@@ -250,6 +250,10 @@ void CreatePollDialog::add_row_()
                 return true;
             });
         row.field = column_->add_child(std::move(f));
+        if (field_color_)
+        {
+            row.field->set_text_color(*field_color_); // no theme pass reaches it
+        }
     }
     tk::TextField* field = row.field;
     auto rm = tk::create_widget<tk::Button>(column_, "\xC3\x97", std::function<void()>{},
@@ -293,6 +297,10 @@ void CreatePollDialog::remove_option(std::size_t index)
         return;
     }
     Row r = rows_[index];
+    if (focus_after_arrange_ == r.field)
+    {
+        focus_after_arrange_ = nullptr;
+    }
     const bool had_focus = r.field && r.field->has_focus();
     rows_.erase(rows_.begin() + static_cast<std::ptrdiff_t>(index));
     if (r.field)
@@ -335,11 +343,8 @@ void CreatePollDialog::on_option_submit_(tk::TextField* from)
                 return;
             }
             add_option();
-            reveal_row_ = rows_.size() - 1; // revealed at the next arrange()
-            if (auto* f = rows_.back().field)
-            {
-                f->set_focused(true);
-            }
+            reveal_row_ = rows_.size() - 1;            // revealed at the next arrange()
+            focus_after_arrange_ = rows_.back().field; // no bounds yet
         }
         else if (rows_[i + 1].field)
         {
@@ -399,10 +404,7 @@ void CreatePollDialog::open(std::function<void(PollDraft)> on_create, std::strin
     title_layout_.reset();
     refresh_state_();
 
-    if (question_)
-    {
-        question_->set_focused(true);
-    }
+    focus_after_arrange_ = question_;
     if (!was_open && on_layout_changed)
     {
         on_layout_changed();
@@ -512,6 +514,10 @@ void CreatePollDialog::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
         }
     }
     reveal_row_ = static_cast<std::size_t>(-1);
+    if (auto* f = std::exchange(focus_after_arrange_, nullptr))
+    {
+        f->set_focused(true);
+    }
     y += list_h + kGap;
 
     multiple_->arrange(lc, {x, y, inner_w, kCheckH});
@@ -540,6 +546,7 @@ void CreatePollDialog::on_theme_changed(const tk::Theme& t)
 {
     tk::Widget::on_theme_changed(t);
     title_layout_.reset();
+    field_color_ = t.palette.text_primary;
     if (question_)
     {
         question_->set_text_color(t.palette.text_primary);

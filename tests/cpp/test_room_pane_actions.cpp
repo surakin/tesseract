@@ -865,6 +865,51 @@ TEST_CASE("a pop-out hides media when previews are off", "[roompane][media]")
     CHECK(access_test::find_named(tree, "Show hidden media") != nullptr);
 }
 
+TEST_CASE("a failed unpin or sticker send is reported on the status line", "[roompane][errors]")
+{
+    RpFx f; // no session, so both fail
+    f.view->on_unpin_requested("$e:x");
+    CHECK(f.s.statuses.empty()); // not run on the calling thread
+    f.s.pump();
+    REQUIRE(f.s.statuses.size() == 1);
+    CHECK(f.s.statuses[0].rfind("Could not unpin the message: ", 0) == 0);
+
+    f.s.statuses.clear();
+    tesseract::ImagePackImage sticker;
+    sticker.url = "mxc://x/y";
+    sticker.shortcode = "cat";
+    f.view->on_sticker_picked(sticker);
+    f.s.pump();
+    REQUIRE(f.s.statuses.size() == 1);
+    CHECK(f.s.statuses[0].rfind("Failed to send the sticker: ", 0) == 0);
+}
+
+TEST_CASE("a media probe that finishes while the draft is parked still lands in it",
+          "[roompane][media]")
+{
+    RpFx f;
+    auto* bar = f.view->compose_bar();
+    tesseract::views::ComposeBar::PendingAttachment video;
+    video.kind = tesseract::views::ComposeBar::PendingAttachment::Kind::Video;
+    video.gen = 41;
+    video.loading = true;
+    std::vector<tesseract::views::ComposeBar::PendingAttachment> items;
+    items.push_back(std::move(video));
+    bar->restore_pending(std::move(items));
+    f.pane().save_compose_draft_("!r:x"); // switch away
+
+    tesseract::views::MediaInfo info;
+    info.pending_gen = 41;
+    info.duration_ms = 1234;
+    bar->update_pending_attachment(info);
+
+    f.pane().apply_compose_draft_("!r:x"); // and back
+    auto restored = bar->take_pending();
+    REQUIRE(restored.size() == 1);
+    CHECK_FALSE(restored[0].loading);
+    CHECK(restored[0].duration_ms == 1234);
+}
+
 TEST_CASE("the start limiter runs a few jobs at a time, in order", "[roompane][limiter]")
 {
     tesseract::StartLimiter limiter(2);

@@ -42,6 +42,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(timeline): spoilers, links, tables, server notices and unknown events display correctly. ctest, cargo test, CI build
 - fix(rooms): room settings, pins, spaces and room ordering save and update reliably. ctest, cargo test, CI build
 - fix(rooms): failed actions such as ban, decline, sticker or unpin are now reported. ctest, cargo test, CI build
+- fix(notifications): the right rooms and accounts notify, including for polls, locations and replies. ctest, cargo test, CI build
 - fix(search): search finds punctuated and Chinese or Japanese words, and covers already open rooms. ctest, cargo test, CI build
 - fix(export): history export includes threads and images, and resumes without losing messages. ctest, cargo test, CI build
 - fix(media): downloads retry, galleries scroll correctly and playback controls keep their state. ctest, cargo test, CI build
@@ -49,6 +50,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(composer): /gif, slash commands, shortcodes and mentions no longer mangle or misdirect text. ctest, cargo test, CI build
 - fix(presence): a status message set in another client is no longer erased. ctest, cargo test, CI build
 - fix(verification): emoji verification works when the other device starts it first. ctest, cargo test, CI build
+- fix(ui): dialogs, popups, pickers and scrolling handle mouse and keyboard input properly. ctest, cargo test, CI build
 - fix(ui): long text, large fonts and small windows no longer break layouts. ctest, cargo test, CI build
 - fix(a11y): screen readers can reach and announce more of the app, without the crashes. ctest, cargo test, CI build
 - fix(linux): single instance, quitting, start at login and push notifications work reliably. ctest, cargo test, CI build

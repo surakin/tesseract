@@ -29,6 +29,17 @@ constexpr float kKnockAvatarD = 32.0f;
 class KnockRequestsPanel::RowWidget : public tk::Widget
 {
 public:
+    // Where the list starts: what is scrolled above it is not drawn, so it
+    // must not be hit either.
+    void set_clip_top(float y)
+    {
+        clip_top_ = y;
+    }
+    bool contains_world(tk::Point world) const override
+    {
+        return world.y >= clip_top_ && tk::Widget::contains_world(world);
+    }
+
     RowWidget(tesseract::KnockRequestInfo info, bool can_ban, ImageProvider avatar_provider)
         : info_(std::move(info)), avatar_provider_(std::move(avatar_provider))
     {
@@ -181,6 +192,7 @@ private:
     tk::Button* accept_btn_ = nullptr;
     tk::Button* decline_btn_ = nullptr;
     tk::Button* ban_btn_ = nullptr; // only when can_ban
+    float clip_top_ = 0.0f;
 };
 
 // ── KnockRequestsPanel ───────────────────────────────────────────────────
@@ -220,6 +232,7 @@ void KnockRequestsPanel::open(const std::string& room_id)
     room_id_ = room_id;
     open_ = true;
     scroll_offset_ = 0.0f;
+    title_layout_.reset(); // it names the count
     set_visible(true);
 }
 
@@ -235,6 +248,7 @@ void KnockRequestsPanel::close()
 void KnockRequestsPanel::set_requests(std::vector<tesseract::KnockRequestInfo> requests)
 {
     requests_ = std::move(requests);
+    title_layout_.reset();
     rebuild_rows_();
     if (on_layout_changed)
     {
@@ -271,7 +285,7 @@ void KnockRequestsPanel::rebuild_rows_()
 
     for (const auto& req : requests_)
     {
-        auto row = std::make_unique<RowWidget>(req, can_ban_, image_provider_);
+        auto row = tk::create_widget<RowWidget>(this, req, can_ban_, image_provider_);
         // Copy out the user_id rather than capturing `req`/`this` row-by-
         // reference — the row itself outlives this loop iteration, so the
         // copy just needs to be independent of the source vector's storage.
@@ -330,16 +344,16 @@ void KnockRequestsPanel::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
     const float scroll_top = panel_rect_.y + kHeaderH;
     const float viewport_h = std::max(0.0f, panel_rect_.h - kHeaderH);
 
+    // Before placing the rows: the list may have shrunk.
+    content_height_ = static_cast<float>(rows_.size()) * RowWidget::kRowH;
+    scroll_offset_ = std::clamp(scroll_offset_, 0.0f, std::max(0.0f, content_height_ - viewport_h));
     float y = scroll_top - scroll_offset_;
     for (auto* row : rows_)
     {
+        row->set_clip_top(scroll_top);
         row->arrange(lc, {px, y, kPanelW, RowWidget::kRowH});
         y += RowWidget::kRowH;
     }
-    content_height_ = (y + scroll_offset_) - scroll_top;
-
-    const float max_scroll = std::max(0.0f, content_height_ - viewport_h);
-    scroll_offset_ = std::clamp(scroll_offset_, 0.0f, max_scroll);
 }
 
 void KnockRequestsPanel::paint(tk::PaintCtx& ctx)
@@ -437,8 +451,12 @@ bool KnockRequestsPanel::on_wheel(tk::Point /*local*/, float /*dx*/, float dy, b
     {
         return false;
     }
-    scroll_offset_ += dy * 20.0f;
-    scroll_offset_ = std::max(0.0f, scroll_offset_);
+    const float max_scroll = std::max(0.0f, content_height_ - (panel_rect_.h - kHeaderH));
+    scroll_offset_ = std::clamp(scroll_offset_ + dy, 0.0f, max_scroll); // dy is pixels
+    if (on_layout_changed)
+    {
+        on_layout_changed(); // rows move in arrange()
+    }
     return true;
 }
 

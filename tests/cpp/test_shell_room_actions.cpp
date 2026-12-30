@@ -133,6 +133,8 @@ struct RaShell : tesseract::test::TestShellBase
     using ShellBase::pending_matrix_link_;
     using ShellBase::pending_moderations_;
     using ShellBase::pending_restore_rooms_;
+    using ShellBase::current_invite_;
+    using ShellBase::media_fetches_in_flight_;
     using ShellBase::pending_room_actions_;
     using ShellBase::per_account_invites_;
     using ShellBase::per_account_my_knocks_;
@@ -581,6 +583,18 @@ TEST_CASE("lookup_room_command_ shows the loading state and applies a failure",
     CHECK(f.s.join_room_lookup_gen_ == 3);
 }
 
+TEST_CASE("a room lookup does not land in a dialog opened since", "[shell][rooms][commands]")
+{
+    RaAppFx f;
+    auto* ar = f.app->add_room_view();
+    ar->open(tesseract::views::AddRoomView::Tab::Join);
+    f.s.lookup_room_command_("#a:x");
+    ar->close();
+    ar->open(tesseract::views::AddRoomView::Tab::Join);
+    f.s.drain_workers();
+    CHECK(ar->join_view()->state() == tesseract::views::JoinRoomView::State::Idle);
+}
+
 // ── completion routing ───────────────────────────────────────────────────────
 
 TEST_CASE("invite completion goes to the per-request callback or the status line",
@@ -824,15 +838,21 @@ TEST_CASE("create outcome closes the dialog or shows the error", "[shell][rooms]
     auto* ar = f.app->add_room_view();
     f.s.on_create_room_outcome_ui_(true, "!r", "");
     ar->open(AR::Tab::Create);
+    f.s.on_create_room_outcome_ui_(true, "!old", ""); // not asked for: ignored
+    CHECK(ar->is_open());
+    ar->create_view()->set_state(tesseract::views::CreateRoomView::State::Creating);
+    ar->set_active_tab(AR::Tab::Join); // still creating while elsewhere
+    ar->set_active_tab(AR::Tab::Create);
+    CHECK(ar->create_view()->state() == tesseract::views::CreateRoomView::State::Creating);
     f.s.on_create_room_outcome_ui_(false, "", "taken");
     CHECK(ar->is_open());
     CHECK(ar->create_view()->state() == tesseract::views::CreateRoomView::State::Error);
-    f.s.on_create_room_outcome_ui_(false, "", "");
+    ar->create_view()->set_state(tesseract::views::CreateRoomView::State::Creating);
     f.s.on_create_room_outcome_ui_(true, "!r", "");
     CHECK_FALSE(ar->is_open());
 
     ar->open(AR::Tab::Join);
-    f.s.on_create_room_outcome_ui_(true, "!r", ""); // wrong tab: ignored
+    f.s.on_create_room_outcome_ui_(true, "!r", ""); // nothing pending: ignored
     CHECK(ar->is_open());
 }
 
@@ -907,4 +927,65 @@ TEST_CASE("knock panel refresh pushes the list into the panel", "[shell][rooms][
     SUCCEED();
     RaShell none;
     none.on_knock_requests_panel_updated_(); // no app: no-op
+}
+
+TEST_CASE("leaving a room that is not open keeps the one being read", "[shell][rooms][complete]")
+{
+    RaFx f;
+    f.s.tab_select_room("!a");
+    f.s.pending_room_actions_[1] = {"!b", RaKind::Leave, ""};
+    f.s.handle_room_action_complete_ui_(1, true, "", "");
+    CHECK(f.s.current_room_id_ == "!a");
+    CHECK(f.s.tabs_.size() == 1);
+}
+
+TEST_CASE("declining an invite or a knock waits for the outcome", "[shell][rooms][invites]")
+{
+    RaFx f;
+    f.s.decline_invite_async_("!a");
+    f.s.block_invite_async_("!b", "@x:x");
+    CHECK(f.s.pending_room_actions_.size() == 2);
+}
+
+TEST_CASE("knocked rooms' avatars are fetched", "[shell][rooms][knocks]")
+{
+    RaFx f;
+    tesseract::KnockedRoomInfo k;
+    k.room_id = "!k";
+    k.room_avatar_url = "mxc://hs/knocked";
+    f.s.push_my_knocks_("@me:x", {k});
+    CHECK(f.s.media_fetches_in_flight_.size() == 1);
+}
+
+TEST_CASE("a withdrawn invite leaves the screen", "[shell][rooms][invites]")
+{
+    RaAppFx f;
+    tesseract::InviteInfo a;
+    a.room_id = "!a";
+    f.s.push_invites_("@me:x", {a});
+    f.app->show_invite(a, nullptr);
+    f.s.current_invite_ = {"!a", "@x:x"};
+    f.s.push_invites_("@me:x", {});
+    CHECK_FALSE(f.app->invite_card()->has_invite());
+}
+
+TEST_CASE("a failed decline or block puts the invite back", "[shell][rooms][invites]")
+{
+    RaFx f;
+    tesseract::InviteInfo a;
+    a.room_id = "!a";
+    tesseract::InviteInfo b;
+    b.room_id = "!b";
+    f.s.push_invites_("@me:x", {a, b});
+
+    f.s.decline_invite_async_("!a");
+    const auto declined = f.s.pending_room_actions_.begin()->first;
+    f.s.handle_room_action_complete_ui_(declined, false, "", "rate limited");
+    CHECK(f.s.find_invite_("!a"));
+
+    f.s.block_invite_async_("!b", "@x:y");
+    const auto blocked = f.s.pending_room_actions_.begin()->first;
+    f.s.handle_room_action_complete_ui_(blocked, true, "", "");
+    CHECK_FALSE(f.s.find_invite_("!b"));
+    CHECK(f.s.invites_.size() == 1);
 }

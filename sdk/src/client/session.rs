@@ -237,6 +237,12 @@ async fn get_json_lenient(
     }
 }
 
+/// Whether `body` is a capabilities document: an error reply (401, 429, 500) is
+/// a JSON object too, and must not read as "everything is available".
+fn capabilities_known(body: &serde_json::Value) -> bool {
+    body.get("capabilities").is_some_and(|c| c.is_object())
+}
+
 /// Build the `get_server_info` result for `client`: spec versions + feature flags
 /// from the SDK's `/versions` handling (so they match the paths it picks for
 /// requests), `/capabilities` from a direct fetch, and the side-effect slots
@@ -253,6 +259,11 @@ async fn build_server_info(
         let url = client.homeserver().to_string();
         url.trim_end_matches('/').to_owned()
     };
+    // The requests below are made by hand: let the SDK refresh an expired token
+    // first.
+    if let Err(e) = client.whoami().await {
+        tracing::warn!("server info: could not check the session: {e}");
+    }
     let access_token = client.access_token().unwrap_or_default();
 
     // Drop any cached `/versions` so every call starts from live data: the
@@ -355,7 +366,7 @@ async fn build_server_info(
     // A failed or unreadable capabilities request tells us nothing about the
     // server, so optional features default off. A valid response that omits a
     // key still means available, as the spec says (see preview_url_enabled).
-    let caps_known = caps.is_object();
+    let caps_known = capabilities_known(&caps);
     let cap_bool = |key: &str| -> bool {
         caps.pointer(&format!("/capabilities/{key}/enabled"))
             .and_then(|v| v.as_bool())
@@ -1632,5 +1643,17 @@ mod capability_tests {
             "io.element.msc4452.preview_url": { "enabled": false }
         } });
         assert!(preview_url_enabled(&both));
+    }
+}
+
+#[cfg(test)]
+mod capability_reply_tests {
+    #[test]
+    fn an_error_reply_is_not_a_capabilities_document() {
+        let error = serde_json::json!({"errcode": "M_LIMIT_EXCEEDED"});
+        assert!(!super::capabilities_known(&error));
+        assert!(super::capabilities_known(
+            &serde_json::json!({"capabilities": {}})
+        ));
     }
 }

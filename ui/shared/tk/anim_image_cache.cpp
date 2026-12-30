@@ -319,6 +319,7 @@ bool AnimImageCache::advance(std::int64_t now_ms)
                     // are simply still to come — either way, stall on the
                     // last resident frame instead of wrapping prematurely.
                     // collect_topups() will (re)request more as needed.
+                    entry.stalled = true;
                     break;
                 }
                 if (entry.window_start != 0)
@@ -328,6 +329,7 @@ bool AnimImageCache::advance(std::int64_t now_ms)
                     // the session. Frames are now empty; wait for
                     // collect_topups() to refill starting at frame 0.
                     restart_loop_locked_(entry);
+                    entry.stalled = true;
                     any = true;
                     break;
                 }
@@ -342,7 +344,14 @@ bool AnimImageCache::advance(std::int64_t now_ms)
             // waste CPU.
             int delay = entry.delays_ms[entry.current];
             delay = std::max(delay, 1);
-            entry.next_advance_ms += delay;
+            if (std::exchange(entry.stalled, false))
+            {
+                entry.next_advance_ms = now_ms + delay;
+            }
+            else
+            {
+                entry.next_advance_ms += delay;
+            }
             any = true;
             if (at_resident_end)
             {

@@ -42,6 +42,10 @@ std::size_t TimezonePicker::entry_count_() const
 int TimezonePicker::match_rank_(std::size_t index, std::string_view query) const
 {
     const std::string_view id = kIanaTimezones[index].id;
+    // Rows show "_" as a space, so that is what gets typed.
+    std::string typed(query);
+    std::ranges::replace(typed, ' ', '_');
+    query = typed;
     if (query.empty())
     {
         return 3; // everything matches the empty query, lowest priority tier

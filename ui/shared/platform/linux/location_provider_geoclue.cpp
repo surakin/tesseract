@@ -17,6 +17,8 @@
 // restore it immediately after. (Same guard as screen_capture_portal.cpp.)
 #pragma push_macro("signals")
 #undef signals
+#include <cstdlib>
+#include <mutex>
 #include <gio/gio.h>
 #pragma pop_macro("signals")
 
@@ -79,12 +81,16 @@ public:
 
     void cancel() override
     {
+        // Dropped before the join: the worker posts its result while we wait.
+        {
+            std::lock_guard<std::mutex> lock(cb_mu_);
+            cb_ = nullptr;
+        }
         if (cancelled_)
         {
             g_cancellable_cancel(cancelled_);
         }
         reap_();
-        cb_ = nullptr;
     }
 
 private:
@@ -239,13 +245,15 @@ private:
         }
 
         // DesktopId: identifies the requesting app to the GeoClue2 authorization
-        // agent/polkit prompt. Matches the Wayland app_id used elsewhere
-        // (MainWindow.cpp's xdg_activation_token_v1_set_app_id).
+        // agent/polkit prompt. The installed desktop file's name: the Flatpak
+        // id, else the one the packages install.
+        const char* flatpak_id = std::getenv("FLATPAK_ID");
+        const char* desktop_id = flatpak_id ? flatpak_id : "tesseract-matrix";
         GVariant* set_ret = g_dbus_connection_call_sync(
             conn, "org.freedesktop.GeoClue2", client_path_str.c_str(),
             "org.freedesktop.DBus.Properties", "Set",
             g_variant_new("(ssv)", "org.freedesktop.GeoClue2.Client", "DesktopId",
-                          g_variant_new_string("tesseract")),
+                          g_variant_new_string(desktop_id)),
             nullptr, G_DBUS_CALL_FLAGS_NONE, -1, cancel, &err);
         if (set_ret)
         {
@@ -368,8 +376,9 @@ private:
     // polkit policy) denies the location request.
     static tk::LocationError classify_error_(GError* err)
     {
-        if (err && err->message &&
-            std::string(err->message).find("NotAuthorized") != std::string::npos)
+        if (err && (g_error_matches(err, G_DBUS_ERROR, G_DBUS_ERROR_ACCESS_DENIED) ||
+                    (err->message &&
+                     std::string(err->message).find("NotAuthorized") != std::string::npos)))
         {
             return tk::LocationError::PermissionDenied;
         }
@@ -383,6 +392,7 @@ private:
         // request_current_location()/cancel() know it's safe to reap
         // thread_/cancelled_ as soon as this store is visible.
         in_flight_.store(false, std::memory_order_release);
+        std::lock_guard<std::mutex> lock(cb_mu_);
         if (!cb_)
         {
             return;
@@ -396,6 +406,7 @@ private:
     }
 
     PostFn post_;
+    std::mutex cb_mu_;
     LocationCallback cb_;
     std::thread thread_;
     GCancellable* cancelled_ = nullptr;
@@ -407,23 +418,55 @@ private:
 namespace tk
 {
 
+namespace
+{
+
+// Running, or startable by the bus on first use.
+bool system_service_available(const char* name)
+{
+    GDBusConnection* bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
+    if (!bus)
+    {
+        return false;
+    }
+    bool found = false;
+    for (const char* method : {"ListNames", "ListActivatableNames"})
+    {
+        GVariant* ret = g_dbus_connection_call_sync(
+            bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", method,
+            nullptr, G_VARIANT_TYPE("(as)"), G_DBUS_CALL_FLAGS_NONE, 2000, nullptr, nullptr);
+        if (!ret)
+        {
+            continue;
+        }
+        GVariantIter* names = nullptr;
+        g_variant_get(ret, "(as)", &names);
+        const char* n = nullptr;
+        while (!found && g_variant_iter_next(names, "&s", &n))
+        {
+            found = g_strcmp0(n, name) == 0;
+        }
+        g_variant_iter_free(names);
+        g_variant_unref(ret);
+        if (found)
+        {
+            break;
+        }
+    }
+    g_object_unref(bus);
+    return found;
+}
+
+} // namespace
+
 std::unique_ptr<LocationProvider> make_location_provider_geoclue(LocationProviderPostFn post)
 {
-    // Probe GeoClue2 availability without auto-starting the service, mirroring
-    // make_screen_capture_portal()'s availability check. GeoClue2 is a
-    // SYSTEM-bus activatable service (see the longer note in run_()).
-    GDBusProxy* test = g_dbus_proxy_new_for_bus_sync(
-        G_BUS_TYPE_SYSTEM,
-        static_cast<GDBusProxyFlags>(G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START_AT_CONSTRUCTION |
-                                     G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES |
-                                     G_DBUS_PROXY_FLAGS_DO_NOT_CONNECT_SIGNALS),
-        nullptr, "org.freedesktop.GeoClue2", "/org/freedesktop/GeoClue2/Manager",
-        "org.freedesktop.GeoClue2.Manager", nullptr, nullptr);
-    if (!test)
+    // A proxy is created whether or not the service exists, so ask the bus.
+    // GeoClue2 is SYSTEM-bus activatable (see the longer note in run_()).
+    if (!system_service_available("org.freedesktop.GeoClue2"))
     {
         return nullptr;
     }
-    g_object_unref(test);
     return std::make_unique<LocationProviderGeoClue>(std::move(post));
 }
 

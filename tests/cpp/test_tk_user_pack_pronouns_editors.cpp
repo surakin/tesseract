@@ -309,3 +309,17 @@ TEST_CASE("UserPackEditor without a host has no shortcode field", "[tk][view][us
     ed->commit_editing_shortcode();
     CHECK(ed->has_changes());
 }
+
+TEST_CASE("UserPackEditor keeps staged edits across a reload until saved", "[tk][view][user_pack]")
+{
+    UpeStage s;
+    s.ed->add_pasted_image({1, 2, 3}, "image/png");
+    const std::size_t staged = s.ed->images().size();
+    s.ed->set_images({}); // a pack update arrives meanwhile
+    CHECK(s.ed->images().size() == staged);
+    CHECK(s.ed->has_changes());
+
+    s.ed->mark_saved();
+    s.ed->set_images({});
+    CHECK(s.ed->images().empty());
+}

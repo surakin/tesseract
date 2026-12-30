@@ -299,8 +299,18 @@ bool ScreenPickerWidget::on_pointer_down(tk::Point local)
         return true;
     }
 
+    pressed_tile_idx_ = tile_at_(local);
+    // Always claim capture (return true), including clicks outside any tile,
+    // so this modal eats every click and nothing falls through to whatever is
+    // behind it. The actual selection fires on pointer-up (below) since the
+    // host clears pressed_widget_ before that call, making it safe for the
+    // callback to destroy this widget (same idiom as Button::on_pointer_up).
+    return true;
+}
+
+int ScreenPickerWidget::tile_at_(tk::Point local) const
+{
     const tk::Point world{bounds_.x + local.x, bounds_.y + local.y};
-    pressed_tile_idx_ = -1;
     for (std::size_t i = 0; i < tile_rects_.size(); ++i)
     {
         const tk::Rect& r = tile_rects_[i];
@@ -312,16 +322,26 @@ bool ScreenPickerWidget::on_pointer_down(tk::Point local)
         }
         if (world.x >= r.x && world.x < r.x + r.w && world.y >= vy && world.y < vy + r.h)
         {
-            pressed_tile_idx_ = static_cast<int>(i);
-            break;
+            return static_cast<int>(i);
         }
     }
-    // Always claim capture (return true), including clicks outside any tile,
-    // so this modal eats every click and nothing falls through to whatever is
-    // behind it. The actual selection fires on pointer-up (below) since the
-    // host clears pressed_widget_ before that call, making it safe for the
-    // callback to destroy this widget (same idiom as Button::on_pointer_up).
+    return -1;
+}
+
+bool ScreenPickerWidget::on_pointer_move(tk::Point local)
+{
+    const int idx = tile_at_(local);
+    if (idx == hovered_idx_)
+    {
+        return false;
+    }
+    hovered_idx_ = idx;
     return true;
+}
+
+void ScreenPickerWidget::on_pointer_leave()
+{
+    hovered_idx_ = -1;
 }
 
 bool ScreenPickerWidget::on_wheel(tk::Point /*local*/, float /*dx*/, float dy, bool is_touchpad)

@@ -565,6 +565,10 @@ void ServerBrowserOverlay::close()
     press_backdrop_ = false;
     pending_focus_ = false;
     set_visible(false);
+    if (on_close)
+    {
+        on_close();
+    }
     if (on_layout_changed)
     {
         on_layout_changed();

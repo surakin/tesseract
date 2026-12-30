@@ -28,6 +28,8 @@ pub(super) enum AttachmentState<'a> {
     /// Exceeded the media size cap — deliberately distinct from a generic
     /// download failure so the exported doc can say why.
     TooLarge,
+    /// A gallery's saved images, index-aligned with `gallery_items`.
+    Gallery(&'a [Option<String>]),
 }
 
 /// Cross-event context `HtmlSink` needs that a single `TimelineEvent`
@@ -212,7 +214,7 @@ fn reactions_summary(ev: &TimelineEvent) -> String {
         .join(", ")
 }
 
-/// Formats a Unix millisecond timestamp as "YYYY-MM-DD HH:MM:SS" in UTC.
+/// Formats a Unix millisecond timestamp as "YYYY-MM-DD HH:MM:SS UTC".
 /// Dependency-free civil-calendar math (Howard Hinnant's well-known
 /// `civil_from_days` algorithm) rather than pulling in a date/time crate
 /// just for this one call site.
@@ -226,13 +228,16 @@ pub(super) fn format_ts(ms: u64) -> String {
         (time_of_day / 60) % 60,
         time_of_day % 60,
     );
-    format!("{y:04}-{m:02}-{d:02} {h:02}:{mi:02}:{s:02}")
+    format!("{y:04}-{m:02}-{d:02} {h:02}:{mi:02}:{s:02} UTC")
 }
 
+/// "YYYY-MM-DD HH:MM UTC", for the HTML export's per-message timestamp. The
 /// date is repeated on every message group: nothing else in the document says
 /// which day it is.
 fn format_date_hm(ms: u64) -> String {
     let mut ts = format_ts(ms);
+    ts.truncate("YYYY-MM-DD HH:MM".len());
+    ts.push_str(" UTC");
     ts
 }
 
@@ -356,6 +361,19 @@ impl ExportSink for TextSink {
         if let AttachmentState::Saved(path) = attachment {
             out.push(' ');
             out.push_str(&labels.format(ExportLabel::AttachmentSaved, &[path]));
+        }
+        let saved: &[Option<String>] = match attachment {
+            AttachmentState::Gallery(paths) => paths,
+            _ => &[],
+        };
+        for (i, item) in ev.gallery_items.iter().enumerate() {
+            out.push_str("\n    ");
+            match saved.get(i).and_then(Option::as_deref) {
+                Some(path) => {
+                    out.push_str(&labels.format(ExportLabel::AttachmentSaved, &[path]));
+                }
+                None => out.push_str(&one_line(&gallery_item_name(item))),
+            }
         }
         if !ev.reactions.is_empty() {
             out.push('\n');
@@ -613,6 +631,24 @@ impl ExportSink for HtmlSink {
                 ));
             }
             AttachmentState::None => {}
+            AttachmentState::Gallery(_) => {}
+        }
+        let saved: &[Option<String>] = match attachment {
+            AttachmentState::Gallery(paths) => paths,
+            _ => &[],
+        };
+        for (i, item) in ev.gallery_items.iter().enumerate() {
+            let name = html_escape(&gallery_item_name(item));
+            match saved.get(i).and_then(Option::as_deref) {
+                Some(path) => {
+                    let (w, h) = fit_media(item.width as f64, item.height as f64, 320.0, 200.0);
+                    let path = html_escape(&url_encode_path(path));
+                    out.push_str(&format!(
+                        "<div class=\"attachment\"><a href=\"{path}\" target=\"_blank\" rel=\"noopener noreferrer\"><img src=\"{path}\" alt=\"{name}\" width=\"{w:.0}\" height=\"{h:.0}\"></a></div>"
+                    ));
+                }
+                None => out.push_str(&format!("<div class=\"attachment\">{name}</div>")),
+            }
         }
         if !ev.reactions.is_empty() {
             out.push_str("<div class=\"reactions\">");
@@ -641,6 +677,14 @@ impl ExportSink for HtmlSink {
             "<hr><p class=\"footer\">{}</p>\n</body></html>\n",
             html_escape(&note)
         )
+    }
+}
+
+pub(super) fn gallery_item_name(item: &crate::ffi::GalleryItemFfi) -> String {
+    if !item.filename.is_empty() {
+        item.filename.clone()
+    } else {
+        item.body.clone()
     }
 }
 
@@ -745,9 +789,10 @@ mod tests {
 
     #[test]
     fn format_ts_known_epoch_values() {
-        assert_eq!(format_ts(0), "1970-01-01 00:00:00");
-        assert_eq!(format_ts(1_000_000_000_000), "2001-09-09 01:46:40"); // Unix billennium
-        assert_eq!(format_ts(1_577_836_800_000), "2020-01-01 00:00:00");
+        assert_eq!(format_ts(0), "1970-01-01 00:00:00 UTC");
+        assert_eq!(format_ts(1_000_000_000_000), "2001-09-09 01:46:40 UTC"); // Unix billennium
+        assert_eq!(format_ts(1_577_836_800_000), "2020-01-01 00:00:00 UTC");
+        assert_eq!(format_date_hm(0), "1970-01-01 00:00 UTC");
     }
 
     fn html(ev: &TimelineEvent) -> String {
@@ -814,7 +859,7 @@ mod tests {
             AttachmentState::None,
             &labels(),
         );
-        assert_eq!(line, "[2020-01-01 00:00:00] Alice: hello world\n");
+        assert_eq!(line, "[2020-01-01 00:00:00 UTC] Alice: hello world\n");
     }
 
     #[test]
@@ -828,7 +873,10 @@ mod tests {
             AttachmentState::None,
             &labels(),
         );
-        assert_eq!(line, "[2020-01-01 00:00:00] Cat via Alice: hello world\n");
+        assert_eq!(
+            line,
+            "[2020-01-01 00:00:00 UTC] Cat via Alice: hello world\n"
+        );
     }
 
     #[test]
@@ -1087,6 +1135,33 @@ mod tests {
         );
         assert!(line.contains("Alice left the room"), "{line}");
         assert!(!line.contains("Reason"), "{line}");
+    }
+
+    #[test]
+    fn gallery_images_are_listed_and_linked() {
+        let mut ev = base_event();
+        ev.msg_type = "m.gallery".into();
+        ev.gallery_items = vec![
+            crate::ffi::GalleryItemFfi {
+                itemtype: "m.image".into(),
+                filename: "a.jpg".into(),
+                ..Default::default()
+            },
+            crate::ffi::GalleryItemFfi {
+                itemtype: "m.file".into(),
+                body: "notes.pdf".into(),
+                ..Default::default()
+            },
+        ];
+        let paths = vec![Some("media/a.jpg".to_string()), None];
+        let ctx = EventContext::default();
+        for line in [
+            TextSink.event(&ev, &ctx, AttachmentState::Gallery(&paths), &labels()),
+            HtmlSink.event(&ev, &ctx, AttachmentState::Gallery(&paths), &labels()),
+        ] {
+            assert!(line.contains("media/a.jpg"), "{line}");
+            assert!(line.contains("notes.pdf"), "{line}");
+        }
     }
 
     #[test]

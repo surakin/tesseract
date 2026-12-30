@@ -265,7 +265,7 @@ MainWindow::MainWindow(tesseract::AccountManager& account_manager, QWidget* pare
             clamp_to_screens_(saved_window_geometry_(), 1100, 768, get_screen_work_areas_());
         if (geom.valid)
         {
-            setGeometry(geom.x, geom.y, geom.w, geom.h);
+            set_window_geometry_(geom);
         }
         else
         {
@@ -750,25 +750,36 @@ void MainWindow::setupActivationListener_()
     // Protocol: see tk::ActivationRequest (ui/shared/platform/single_instance.h).
     // Shared with GTK4 — either backend's "losing" launch can forward here
     // regardless of which one won the lock.
-    activationListener_ = std::make_unique<tk::ActivationListener>(
-        [this](tk::ActivationRequest req)
+    // One listener for the process: each new one takes the socket over, and
+    // destroying it removes the socket. Requests go to the primary window.
+    static std::unique_ptr<tk::ActivationListener> listener;
+    if (listener)
+    {
+        return;
+    }
+    listener = std::make_unique<tk::ActivationListener>(
+        [accounts = &account_manager_](tk::ActivationRequest req)
         {
-            activateWindowWithToken_(QString::fromStdString(req.token));
+            auto* window = dynamic_cast<MainWindow*>(accounts->primary_window());
+            if (!window)
+            {
+                return;
+            }
+            window->activateWindowWithToken_(QString::fromStdString(req.token));
             if (!req.uri.empty())
             {
-                openMatrixLink(req.uri);
+                window->openMatrixLink(req.uri);
             }
-            dispatch_launch_action_(tesseract::launch_action_from_option_id(req.action),
-                                    std::move(req.room_id));
+            window->dispatch_launch_action_(tesseract::launch_action_from_option_id(req.action),
+                                            std::move(req.room_id));
         });
-    if (activationListener_->fd() >= 0)
+    if (listener->fd() >= 0)
     {
-        activationNotifier_ =
-            new QSocketNotifier(activationListener_->fd(), QSocketNotifier::Read, this);
-        connect(activationNotifier_, &QSocketNotifier::activated, this,
-                [this]()
+        auto* notifier = new QSocketNotifier(listener->fd(), QSocketNotifier::Read, qApp);
+        connect(notifier, &QSocketNotifier::activated, qApp,
+                []()
                 {
-                    activationListener_->on_readable();
+                    listener->on_readable();
                 });
     }
 
@@ -919,11 +930,25 @@ void MainWindow::keyPressEvent(QKeyEvent* ev)
     QMainWindow::keyPressEvent(ev);
 }
 
+void MainWindow::note_geometry_()
+{
+    if (isFullScreen())
+    {
+        return;
+    }
+    if (isMaximized())
+    {
+        save_window_maximized_();
+        return;
+    }
+    const QRect r = geometry();
+    save_window_geometry_(r.x(), r.y(), r.width(), r.height());
+}
+
 void MainWindow::resizeEvent(QResizeEvent* ev)
 {
     QMainWindow::resizeEvent(ev);
-    const QRect r = geometry();
-    save_window_geometry_(r.x(), r.y(), r.width(), r.height());
+    note_geometry_();
 
     // A popup's screen position is captured once when it opens and never
     // recomputed — leaving one open across a resize would strand it away
@@ -943,13 +968,16 @@ void MainWindow::resizeEvent(QResizeEvent* ev)
 void MainWindow::moveEvent(QMoveEvent* ev)
 {
     QMainWindow::moveEvent(ev);
-    const QRect r = geometry();
-    save_window_geometry_(r.x(), r.y(), r.width(), r.height());
+    note_geometry_();
 }
 
 void MainWindow::set_window_geometry_(const tesseract::Settings::WindowGeometry& g)
 {
     setGeometry(g.x, g.y, g.w, g.h);
+    if (g.maximized)
+    {
+        setWindowState(windowState() | Qt::WindowMaximized);
+    }
 }
 
 std::vector<tk::Rect> MainWindow::get_screen_work_areas_() const
@@ -1936,7 +1964,9 @@ bool MainWindow::decode_image_streamed_windowed_(
 
 std::int64_t MainWindow::monotonic_ms_()
 {
-    return QDateTime::currentMSecsSinceEpoch();
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
 }
 
 void MainWindow::start_anim_tick_()
@@ -2240,6 +2270,12 @@ void MainWindow::refreshLowPowerIcon_()
     QPixmap pm = QPixmap::fromImage(img.copy()); // copy: detach from rgba buffer
     pm.setDevicePixelRatio(dpr);
     lowPowerLabel_->setPixmap(pm);
+}
+
+void MainWindow::request_notification_attention_()
+{
+    // Highlights the task entry until the window is focused.
+    QApplication::alert(this);
 }
 
 void MainWindow::on_low_power_mode_ui_(bool active)

@@ -103,6 +103,11 @@ bool StickerController::on_nav(tk::NavKey nk)
 
 bool StickerController::on_submit()
 {
+    if (matched_ && hooks_.text && !engine_.match(hooks_.text()))
+    {
+        matched_ = false;
+        hide();
+    }
     if (!matched_)
     {
         return false;

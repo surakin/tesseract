@@ -42,6 +42,10 @@ public:
     ~RoomWindow() override;
 
     void bring_to_front() override;
+    bool is_focused() const override
+    {
+        return hwnd_ && GetForegroundWindow() == hwnd_;
+    }
     bool is_visible() const override
     {
         return hwnd_ && IsWindowVisible(hwnd_) && !IsIconic(hwnd_);

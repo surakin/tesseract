@@ -247,3 +247,12 @@ TEST_CASE("Prefs without_layout forgets the layout and keeps everything else")
     CHECK(parse(json).pinned_spaces == std::vector<std::string>{"!sp:x"});
     CHECK(json.find("future_key") != std::string::npos);
 }
+
+TEST_CASE("Prefs: one malformed field does not drop the others")
+{
+    auto p = parse(R"({"last_room":"!a:h","recent_rooms":[{"id":"x"},"!r:h"],)"
+                   R"("emoji_skin_tone":7,"pinned_spaces":["!s:h"]})");
+    CHECK(p.last_room == "!a:h");
+    CHECK(p.recent_rooms == std::vector<std::string>{"!r:h"});
+    CHECK(p.pinned_spaces == std::vector<std::string>{"!s:h"});
+}

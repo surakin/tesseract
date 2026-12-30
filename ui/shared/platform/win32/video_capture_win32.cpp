@@ -479,6 +479,10 @@ public:
         {
             // Reading on would hand whatever the device sends to code that
             // expects the format asked for.
+            // stop() does nothing before running_ is set, so give the camera
+            // back here.
+            reader_->Release();
+            reader_ = nullptr;
             report_error_(classify_hr(hr));
             return;
         }

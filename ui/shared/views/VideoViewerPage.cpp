@@ -90,7 +90,7 @@ void VideoViewerPage::deactivate()
 void VideoViewerPage::load_bytes(const std::uint8_t* data, std::size_t size)
 {
     is_loading_ = false;
-    has_error_ = false;
+    has_error_ = active_ && size == 0; // the download failed
     finish_load_(data, size);
 }
 
@@ -355,37 +355,41 @@ void VideoViewerPage::paint_content(tk::PaintCtx& ctx)
     {
         cv.fill_rounded_rect(video_rect_, 4.0f, ctx.theme.palette.chrome_bg);
         cv.stroke_rounded_rect(video_rect_, 4.0f, ctx.theme.palette.border, 1.0f);
+    }
 
-        if (has_error_)
+    // Over the thumbnail or last frame too, or a failure shows nothing.
+    if (has_error_)
+    {
+        if (display)
         {
-            const tk::Color col_primary = tk::Color::rgba(255, 255, 255, 200);
-            const tk::Color col_secondary = tk::Color::rgba(255, 255, 255, 110);
-            const float mid_y = video_rect_.y + video_rect_.h * 0.5f;
+            cv.fill_rounded_rect(video_rect_, 4.0f, tk::Color::rgba(0, 0, 0, 170));
+        }
+        const tk::Color col_primary = tk::Color::rgba(255, 255, 255, 200);
+        const tk::Color col_secondary = tk::Color::rgba(255, 255, 255, 110);
+        const float mid_y = video_rect_.y + video_rect_.h * 0.5f;
 
-            tk::TextStyle st{};
-            st.role = tk::FontRole::UiSemibold;
-            st.max_width = video_rect_.w - 32.0f;
-            auto lo = ctx.factory.build_text(tk::tr("Unable to play video"), st);
-            if (lo)
-            {
-                tk::Size sz = lo->measure();
-                cv.draw_text(*lo,
-                             {video_rect_.x + (video_rect_.w - sz.w) * 0.5f, mid_y - sz.h - 2.0f},
-                             col_primary);
-            }
+        tk::TextStyle st{};
+        st.role = tk::FontRole::UiSemibold;
+        st.max_width = video_rect_.w - 32.0f;
+        auto lo = ctx.factory.build_text(tk::tr("Unable to play video"), st);
+        if (lo)
+        {
+            tk::Size sz = lo->measure();
+            cv.draw_text(*lo, {video_rect_.x + (video_rect_.w - sz.w) * 0.5f, mid_y - sz.h - 2.0f},
+                         col_primary);
+        }
 
-            tk::TextStyle sub{};
-            sub.role = tk::FontRole::Timestamp;
-            sub.max_width = video_rect_.w - 32.0f;
-            // \xe2\xac\x87 = ⬇  (matches the save button glyph)
-            auto sub_lo = ctx.factory.build_text(
-                tk::tr("Use \xe2\xac\x87 to download and play in an external player"), sub);
-            if (sub_lo)
-            {
-                tk::Size sz = sub_lo->measure();
-                cv.draw_text(*sub_lo, {video_rect_.x + (video_rect_.w - sz.w) * 0.5f, mid_y + 4.0f},
-                             col_secondary);
-            }
+        tk::TextStyle sub{};
+        sub.role = tk::FontRole::Timestamp;
+        sub.max_width = video_rect_.w - 32.0f;
+        // \xe2\xac\x87 = ⬇  (matches the save button glyph)
+        auto sub_lo = ctx.factory.build_text(
+            tk::tr("Use \xe2\xac\x87 to download and play in an external player"), sub);
+        if (sub_lo)
+        {
+            tk::Size sz = sub_lo->measure();
+            cv.draw_text(*sub_lo, {video_rect_.x + (video_rect_.w - sz.w) * 0.5f, mid_y + 4.0f},
+                         col_secondary);
         }
     }
 
@@ -558,6 +562,12 @@ void VideoViewerPage::do_play_or_pause()
     }
     else
     {
+        // Not every backend rewinds by itself once the clip has ended.
+        const auto duration = video_player_->duration_ms();
+        if (duration > 0 && video_player_->position_ms() + 250 >= duration)
+        {
+            video_player_->seek(0);
+        }
         video_player_->resume();
         host_.host_playback_started();
     }

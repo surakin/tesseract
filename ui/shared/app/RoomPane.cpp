@@ -502,6 +502,14 @@ void RoomPane::wire_room_view_()
         const ShellBase::MediaAccountScope media_scope(*shell_, session_());
         shell_->ensure_media_thumbnail_(mxc, 64, 64, false);
     };
+    // A probe can finish after its attachment went into a room's draft.
+    rv->compose_bar()->on_parked_attachment_info = [this](const views::MediaInfo& info)
+    {
+        for (auto& [_, draft] : room_compose_drafts_)
+        {
+            views::ComposeBar::apply_media_info(draft.pending, info);
+        }
+    };
 
     // Failed-send hover actions and the identity-change banner: wired here
     // (not in finish_init, which only pop-outs call) so the main window gets
@@ -847,6 +855,10 @@ void RoomPane::wire_room_view_()
                 return shell_->voice_bytes_or_fetch_(source_json, guarded(
                                                                       [this]
                                                                       {
+                                                                          // A pending
+                                                                          // play is retried
+                                                                          // by arrange().
+                                                                          deps_.relayout();
                                                                           deps_.repaint();
                                                                       }));
             });
@@ -930,6 +942,10 @@ void RoomPane::wire_room_view_()
                 ui(
                     [this, rv, room_id, users_default, members = std::move(members)]() mutable
                     {
+                        if (room_id != room_id_)
+                        {
+                            return; // the view has moved on to another room
+                        }
                         cached_room_members_ = members;
                         cached_members_room_ = room_id;
                         if (auto* panel = rv->room_info_panel())
@@ -967,9 +983,9 @@ void RoomPane::wire_room_view_()
                 ui(
                     [this, topic, message = res.message]() mutable
                     {
-                        if (room_view_ && room_view_->room_info_panel())
+                        if (room_view_)
                         {
-                            room_view_->room_info_panel()->topic_save_failed(topic);
+                            room_view_->topic_save_failed(topic);
                         }
                         shell_show_status_message_(
                             tk::trf(tk::tr("Failed to set topic: {0}"), {message}));
@@ -2203,6 +2219,11 @@ void RoomPane::wire_room_view_()
             {
                 return shell_image_(url);
             });
+        media_viewer_->set_image_failure_probe(
+            [this](const std::string& url)
+            {
+                return shell_ && shell_->viewer_image_failed_(url);
+            });
         media_viewer_->set_repaint_requester(
             [this]
             {
@@ -2961,6 +2982,11 @@ void RoomPane::request_forward_history_(const std::string& room_id)
 
     auto req_id = shell_->next_paginate_id_++;
     shell_->pending_paginates_[req_id] = {room_id, false};
+    shell_->paginate_live_callbacks_[req_id] = guarded(
+        [this, room_id]
+        {
+            return_to_live_(room_id);
+        });
     client->paginate_forward_async(req_id, room_id, ShellBase::kPaginationBatch);
 }
 
@@ -3714,6 +3740,10 @@ void RoomPane::on_message_updated(std::size_t idx, views::MessageRowData row)
     {
         return;
     }
+    if (auto* rmv = room_media_view_())
+    {
+        rmv->update_media(row);
+    }
     if (room_view_)
     {
         room_view_->update_message(
@@ -3723,12 +3753,23 @@ void RoomPane::on_message_updated(std::size_t idx, views::MessageRowData row)
     deps_.relayout();
 }
 
+void RoomPane::forget_gallery_row_(std::size_t display_idx)
+{
+    auto* rmv = room_media_view_();
+    auto* list = room_view_ ? room_view_->message_list() : nullptr;
+    if (rmv && list && display_idx < list->messages().size())
+    {
+        rmv->remove_media(list->messages()[display_idx].event_id);
+    }
+}
+
 void RoomPane::on_message_removed(std::size_t idx)
 {
     if (withheld_remove(idx))
     {
         return;
     }
+    forget_gallery_row_(idx - withheld_count());
     if (room_view_)
     {
         room_view_->remove_message(idx - withheld_count());
@@ -3870,21 +3911,39 @@ void RoomPane::send_sticker_(const std::string& body, const std::string& image_u
     {
         return;
     }
+    auto sess = session_();
     auto* cb = room_view_ ? room_view_->compose_bar() : nullptr;
     std::string reply_event_id;
     if (cb && cb->has_reply())
     {
         reply_event_id = cb->reply_event_id();
     }
-    if (thread_panel_ == ThreadPanel::Open && !thread_root_.empty())
-    {
-        pane_client_()->send_thread_sticker(room_id_, thread_root_, body, image_url, info_json,
-                                            reply_event_id);
-    }
-    else
-    {
-        pane_client_()->send_sticker(room_id_, body, image_url, info_json, reply_event_id);
-    }
+    const std::string thread = thread_panel_ == ThreadPanel::Open ? thread_root_ : std::string{};
+    // Through the pipeline: off this thread, and in order with other sends.
+    shell_->submit_room_send_(
+        sess, room_id_, {},
+        [shell = shell_, sess, rid = room_id_, thread, body, image_url, info_json, reply_event_id,
+         ui = ui_poster(shell_poster(shell_))](const std::string&)
+        {
+            if (!ui.owner_alive() || !sess || !sess->client)
+            {
+                return;
+            }
+            auto res =
+                thread.empty()
+                    ? sess->client->send_sticker(rid, body, image_url, info_json, reply_event_id)
+                    : sess->client->send_thread_sticker(rid, thread, body, image_url, info_json,
+                                                        reply_event_id);
+            if (!res)
+            {
+                ui(
+                    [shell, message = res.message]
+                    {
+                        shell->show_status_message_(
+                            tk::trf(tk::tr("Failed to send the sticker: {0}"), {message}));
+                    });
+            }
+        });
     if (cb)
     {
         cb->clear_reply();
@@ -4073,13 +4132,14 @@ void RoomPane::upload_sticker_to_pack_(const std::shared_ptr<AccountSession>& se
     // A network and account-data write, so it runs on the mutable pool; the
     // session is held so a switch or sign-out mid-save can't free the client.
     run_async_mut_(
-        [this, sess, mxc_url, body, info_json]()
+        // Not `this`: a pop-out's pane can go while the write runs.
+        [shell = shell_, sess, mxc_url, body, info_json, ui = ui_poster(shell_poster(shell_))]()
         {
             auto res = sess->client->save_sticker_to_user_pack(body, body, mxc_url, info_json);
             if (!res.ok)
             {
-                post_to_ui_(
-                    [shell = shell_, msg = res.message]
+                ui(
+                    [shell, msg = res.message]
                     {
                         shell->show_status_message_(msg, 6000);
                     });
@@ -4473,11 +4533,9 @@ void RoomPane::pin_event_(const std::string& event_id)
     {
         return;
     }
-    auto sess = session_();
-    auto rid = room_id_;
-    auto eid = event_id;
     run_async_mut_(
-        [sess, rid, eid]() mutable
+        [shell = shell_, sess = session_(), rid = room_id_, eid = event_id,
+         ui = ui_poster(shell_poster(shell_))]()
         {
             if (!sess || !sess->client)
             {
@@ -4486,9 +4544,12 @@ void RoomPane::pin_event_(const std::string& event_id)
             auto r = sess->client->pin_event(rid, eid);
             if (!r.ok)
             {
-                // TODO: surface this via a transient status mechanism once one exists
-                std::fprintf(stderr, "[pin] pin failed for %s in %s: %s\n", eid.c_str(),
-                             rid.c_str(), r.message.c_str());
+                ui(
+                    [shell, message = r.message]
+                    {
+                        shell->show_status_message_(
+                            tk::trf(tk::tr("Could not pin the message: {0}"), {message}));
+                    });
             }
         });
 }
@@ -4499,13 +4560,25 @@ void RoomPane::unpin_event_(const std::string& event_id)
     {
         return;
     }
-    auto r = pane_client_()->unpin_event(room_id_, event_id);
-    if (!r.ok)
-    {
-        // TODO: surface this via a transient status mechanism once one exists
-        std::fprintf(stderr, "[pin] unpin failed for %s in %s: %s\n", event_id.c_str(),
-                     room_id_.c_str(), r.message.c_str());
-    }
+    run_async_mut_(
+        [shell = shell_, sess = session_(), rid = room_id_, eid = event_id,
+         ui = ui_poster(shell_poster(shell_))]()
+        {
+            if (!sess || !sess->client)
+            {
+                return;
+            }
+            auto r = sess->client->unpin_event(rid, eid);
+            if (!r.ok)
+            {
+                ui(
+                    [shell, message = r.message]
+                    {
+                        shell->show_status_message_(
+                            tk::trf(tk::tr("Could not unpin the message: {0}"), {message}));
+                    });
+            }
+        });
 }
 
 void RoomPane::open_dm_(std::string user_id)
@@ -4672,6 +4745,7 @@ void RoomPane::open_room_media_view_()
     media_view_known_media_count_ = 0;
     media_view_db_request_id_ = 0;
     media_view_db_oldest_ts_ = 0;
+    media_view_db_oldest_id_.clear();
     media_view_db_exhausted_ = false;
 
     std::string room_name = room_id_;
@@ -4705,7 +4779,7 @@ void RoomPane::open_room_media_view_()
     {
         media_view_db_request_id_ = shell_->next_paginate_id_++;
         shell_->media_view_paginate_owners_[media_view_db_request_id_] = this;
-        pane_client_()->load_room_media_page(media_view_db_request_id_, media_view_room_id_, 0,
+        pane_client_()->load_room_media_page(media_view_db_request_id_, media_view_room_id_, 0, "",
                                              kMediaViewDbPage);
     }
     deps_.relayout();
@@ -4748,6 +4822,7 @@ void RoomPane::close_room_media_view_()
         media_view_db_request_id_ = 0;
     }
     media_view_db_oldest_ts_ = 0;
+    media_view_db_oldest_id_.clear();
     media_view_db_exhausted_ = false;
     media_view_room_id_.clear();
     media_view_group_ = 0;
@@ -4857,7 +4932,8 @@ void RoomPane::request_media_view_next_page_()
         media_view_db_request_id_ = shell_->next_paginate_id_++;
         shell_->media_view_paginate_owners_[media_view_db_request_id_] = this;
         pane_client_()->load_room_media_page(media_view_db_request_id_, media_view_room_id_,
-                                             media_view_db_oldest_ts_, kMediaViewDbPage);
+                                             media_view_db_oldest_ts_, media_view_db_oldest_id_,
+                                             kMediaViewDbPage);
         return;
     }
     // Index drained — fall through to the network retry/accumulate loop for
@@ -4932,6 +5008,7 @@ void RoomPane::handle_room_media_page_(std::uint64_t request_id,
     if (!rows.empty())
     {
         media_view_db_oldest_ts_ = rows.back().ts_ms;
+        media_view_db_oldest_id_ = rows.back().event_id;
     }
     media_view_db_exhausted_ = reached_db_end;
 
@@ -5121,7 +5198,7 @@ bool RoomPane::handle_forward_done_(std::uint64_t request_id)
     {
         if (auto* fp = forward_picker_())
         {
-            fp->close();
+            fp->mark_complete();
         }
     }
     return true;
@@ -5405,6 +5482,11 @@ void RoomPane::wire_slash_hooks_(views::SlashCommandController::Hooks& hooks)
     };
     // Arg-less commands accepted from the popup take the same path as a typed
     // and sent command (interception ladder + send pipeline + error report).
+    hooks.suppressed = [this]
+    {
+        // A command from the popup would go to the room, not the thread.
+        return thread_panel_ == ThreadPanel::Open;
+    };
     hooks.send_command = [this](const std::string& body) -> tesseract::Result
     {
         if (refuse_command_in_thread_(body))
@@ -6000,6 +6082,8 @@ bool save_bytes_to_file_(const std::string& dest, const std::vector<std::uint8_t
         fs::remove(target, ec);
         return false;
     }
+    // Someone else's file: the OS should warn before running it.
+    tesseract::mark_as_downloaded(target);
     return true;
 }
 // Removes a staging file together with the directory made for it.

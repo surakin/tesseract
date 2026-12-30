@@ -43,6 +43,9 @@ public:
         std::function<void(tk::Rect cursor, int rows)> show;
         std::function<void()> hide;
         std::function<void()> repaint;
+        // True while commands don't apply (a thread is open): what is typed is
+        // then sent as it stands.
+        std::function<bool()> suppressed;
         // Called instead of `repaint` when only the highlighted row changed (no
         // layout change). Optional - when unset, `repaint` is used, so existing
         // shells keep their behaviour.

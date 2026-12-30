@@ -131,6 +131,13 @@ public:
     }
 
 protected:
+    void entries_changed_()
+    {
+        if (expanded_)
+        {
+            collapse_();
+        }
+    }
     class DropdownList; // popup surface's root widget — defined in the .cpp
 
     // Data source hooks, implemented by each leaf class. `index` ranges over

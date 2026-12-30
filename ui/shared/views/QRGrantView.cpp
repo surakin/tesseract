@@ -63,6 +63,28 @@ void QRGrantView::rebuild_tree_()
     qr->set_size({kQrSize, kQrSize});
     qr->set_visible(false);
 
+    const std::function<void()> submit_code = [this]
+    {
+        int v = -1;
+        try
+        {
+            v = std::stoi(check_code_text_);
+        }
+        catch (...)
+        {
+            // Not a number; handled below.
+        }
+        // A bad or empty code keeps Confirm enabled so it can be corrected.
+        const auto client = client_.lock();
+        if (!client || v < 0 || v > 255)
+        {
+            return;
+        }
+        client->submit_qr_check_code(static_cast<uint8_t>(v));
+        // Prevent double-submit while the worker is still in await_qr_auth().
+        confirm_btn_->set_enabled(false);
+    };
+
     std::unique_ptr<tk::TextField> check_input;
     if (host())
     {
@@ -72,31 +94,14 @@ void QRGrantView::rebuild_tree_()
             {
                 check_code_text_ = text;
             });
+        check_input->set_on_submit(submit_code);
         check_input->set_visible(false);
     }
 
     auto confirm = tk::create_widget<tk::Button>(this, tk::tr("Confirm"), std::function<void()>{},
                                                  tk::Button::Variant::Primary);
     confirm->set_min_size({0.0f, kButtonH});
-    confirm->set_on_click(
-        [this]
-        {
-            int v = -1;
-            try
-            {
-                v = std::stoi(check_code_text_);
-            }
-            catch (...)
-            {
-                // Not a number; handled below.
-            }
-            // A bad or empty code keeps Confirm enabled so it can be corrected.
-            {
-                return;
-            }
-            // Prevent double-submit while the worker is still in await_qr_auth().
-            confirm_btn_->set_enabled(false);
-        });
+    confirm->set_on_click(submit_code);
     confirm->set_visible(false);
 
     auto cancel = tk::create_widget<tk::Button>(this, tk::tr("Cancel"), std::function<void()>{},
@@ -105,10 +110,7 @@ void QRGrantView::rebuild_tree_()
     cancel->set_on_click(
         [this]
         {
-            if (on_cancel_)
-            {
-                on_cancel_();
-            }
+            this->cancel();
         });
     cancel->set_visible(false);
 
@@ -177,6 +179,8 @@ void QRGrantView::set_state_(State s)
     {
     case State::Loading:
         status_lbl_->set_text(tk::tr("Setting up secure channel\xe2\x80\xa6"));
+        cancel_btn_->set_label(tk::tr("Cancel"));
+        cancel_btn_->set_visible(true);
         break;
 
     case State::ShowQR:
@@ -366,6 +370,13 @@ void QRGrantView::start()
                 {
                     if (!is_secure_auth_uri(uri))
                     {
+                        // Stop this run: left waiting, it would consume the
+                        // result of the next one.
+                        cancelled_->store(true);
+                        if (const auto client = client_.lock())
+                        {
+                            client->cancel_qr_grant();
+                        }
                         error_msg_ =
                             tk::tr("The sign-in address from the other device is not a secure "
                                    "web address, so it was not opened.");
@@ -432,6 +443,15 @@ void QRGrantView::start()
     else
     {
         worker_ = std::thread(std::move(run));
+    }
+}
+
+void QRGrantView::cancel()
+{
+    shutdown();
+    if (on_cancel_)
+    {
+        on_cancel_();
     }
 }
 

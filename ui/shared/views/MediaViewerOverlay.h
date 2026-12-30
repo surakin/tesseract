@@ -106,6 +106,10 @@ public:
     // Same provider lambda used by MessageListView — returns a cached tk::Image*.
     // Called during paint; may return nullptr while bytes are still loading.
     void set_image_provider(std::function<const tk::Image*(const std::string&)> fn);
+    void set_image_failure_probe(std::function<bool(const std::string&)> fn)
+    {
+        image_failed_ = std::move(fn);
+    }
 
     // ── callbacks ───────────────────────────────────────────────────────
     // ⬇ / ⧉ chrome buttons, with the item currently shown.
@@ -181,6 +185,10 @@ private:
     void host_refresh_chrome_autohide() override;
     void host_request_repaint() override;
     const tk::Image* host_image(const std::string& key) const override;
+    bool host_image_failed(const std::string& key) const override
+    {
+        return image_failed_ && image_failed_(key);
+    }
     tk::Button* host_add_icon_button() override;
     tk::Button* host_add_label_button(std::string label) override;
     tk::Slider* host_add_slider() override;
@@ -213,6 +221,7 @@ private:
     std::uint64_t load_token_ = 0;
 
     std::function<const tk::Image*(const std::string&)> image_provider_;
+    std::function<bool(const std::string&)> image_failed_;
 
     // Previous / next buttons (real tk::Button children, vertically centred at
     // the left / right edges) and the counter pill; only shown for sequences.

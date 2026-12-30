@@ -196,7 +196,7 @@ fn classify_sigil(
 
 /// Decode `%XX` percent-encoding. Invalid sequences are left as-is. Decoding
 /// happens on bytes, so multi-byte UTF-8 (`%C3%A9` → `é`) survives intact.
-fn percent_decode(s: &str) -> String {
+pub(crate) fn percent_decode(s: &str) -> String {
     let bytes = s.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;

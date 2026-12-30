@@ -198,9 +198,19 @@ impl JxlDecoder {
         }
         let mut raw = vec![0u8; sw * sh * ch];
         stream.write_to_buffer::<u8>(&mut raw);
-        let Some(rgba) = to_rgba(&raw, ch, sw * sh) else {
+        let Some(mut rgba) = to_rgba(&raw, ch, sw * sh) else {
             return false;
         };
+        // jxl-oxide hands back the stored samples; the UI wants straight alpha.
+        if image
+            .image_header()
+            .metadata
+            .ec_info
+            .iter()
+            .any(|e| e.alpha_associated() == Some(true))
+        {
+            unpremultiply(&mut rgba);
+        }
         drop(raw); // keep peak memory at two full-size buffers, not three
         self.pixels = box_resize(rgba, sw, sh, self.out_w as usize, self.out_h as usize);
         self.delay_ms = ((render.duration() as u64 * 1000 * self.tps_den) / self.tps_num)
@@ -281,6 +291,19 @@ fn box_resize(src: Vec<u8>, sw: usize, sh: usize, dw: usize, dh: usize) -> Vec<u
     out
 }
 
+/// Divide the colour of RGBA8 pixels by their alpha.
+fn unpremultiply(rgba: &mut [u8]) {
+    for px in rgba.chunks_exact_mut(4) {
+        let a = u32::from(px[3]);
+        if a == 0 || a == 255 {
+            continue;
+        }
+        for c in &mut px[..3] {
+            *c = ((u32::from(*c) * 255 + a / 2) / a).min(255) as u8;
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -318,6 +341,21 @@ mod tests {
         )));
         assert!(!jxl_is_animated(b"garbage"));
         assert!(!jxl_is_animated(&ANIM[..4]));
+    }
+
+    #[test]
+    fn premultiplied_colour_is_returned_straight() {
+        let mut d = jxl_decoder_new(
+            include_bytes!("../tests/fixtures/jxl/premultiplied.jxl"),
+            4096,
+            4096,
+        );
+        assert!(d.next_frame());
+        let px = &d.frame_pixels()[..4];
+        // Stored premultiplied as (100, 50, 25) at alpha 128.
+        for (got, want) in px.iter().zip([200u8, 100, 50, 128]) {
+            assert!(got.abs_diff(want) <= 2, "{px:?}");
+        }
     }
 
     #[test]

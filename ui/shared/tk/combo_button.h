@@ -138,6 +138,14 @@ private:
 
     void activate_();
     void set_expanded_(bool expanded);
+    // The dropdown is its own window: it does not hide with an ancestor.
+    void on_effective_visibility_changed_(bool now_visible) override
+    {
+        if (!now_visible)
+        {
+            collapse();
+        }
+    }
     void commit_(std::size_t index);
     void set_hovered_(int index);
     void reposition_popup_();

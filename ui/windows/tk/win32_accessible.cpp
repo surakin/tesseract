@@ -1721,6 +1721,12 @@ void AccessBridge::schedule_refresh()
     {
         return;
     }
+    // Nobody is listening: leave the tree for the next query to rebuild.
+    if (!UiaClientsAreListening())
+    {
+        dirty_ = true;
+        return;
+    }
     refresh_pending_ = true;
     HWND hwnd = surface_->hwnd();
     surface_->host().post_delayed(kRefreshDelayMs,

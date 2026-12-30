@@ -187,7 +187,24 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPWSTR /*l
     hooks.detect_system_lang = []
     {
         wchar_t locale_name[LOCALE_NAME_MAX_LENGTH] = {};
-        GetUserDefaultLocaleName(locale_name, LOCALE_NAME_MAX_LENGTH);
+        // The display language; the user default locale is only the "Region"
+        // setting used for formats.
+        ULONG count = 0;
+        ULONG size = 0;
+        std::wstring langs;
+        if (GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, nullptr, &size) && size > 1)
+        {
+            langs.resize(size);
+            if (!GetUserPreferredUILanguages(MUI_LANGUAGE_NAME, &count, langs.data(), &size))
+            {
+                langs.clear();
+            }
+        }
+        if (langs.empty() || langs.front() == L'\0' ||
+            wcsncpy_s(locale_name, langs.c_str(), _TRUNCATE) != 0)
+        {
+            GetUserDefaultLocaleName(locale_name, LOCALE_NAME_MAX_LENGTH);
+        }
         // Convert to narrow string (locale names are ASCII-safe: "en-US", "es-MX", etc.)
         char narrow[LOCALE_NAME_MAX_LENGTH] = {};
         WideCharToMultiByte(CP_UTF8, 0, locale_name, -1, narrow, sizeof(narrow), nullptr, nullptr);
@@ -284,7 +301,15 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE /*hPrevInstance*/, LPWSTR /*l
         // forwarding or raising it.
         if (plan.should_raise_existing_instance())
         {
-            if (HWND existing = FindWindowW(win32::MainWindow::class_name(), nullptr))
+            // The first instance owns the mutex before its window exists:
+            // give a link clicked during start-up time to be delivered.
+            HWND found = FindWindowW(win32::MainWindow::class_name(), nullptr);
+            for (int tries = 0; !found && tries < 50; ++tries)
+            {
+                Sleep(100);
+                found = FindWindowW(win32::MainWindow::class_name(), nullptr);
+            }
+            if (HWND existing = found)
             {
                 // The running instance may be hidden to the tray (not just
                 // minimized) — relaunching it should bring it back, the same

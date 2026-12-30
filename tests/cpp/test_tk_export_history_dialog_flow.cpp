@@ -269,7 +269,9 @@ TEST_CASE("ExportHistoryDialog backdrop click closes, card click does not",
     EhdStage s;
     s.dlg->open("!r:x", "Room X");
     s.run();
-    CHECK_FALSE(s.dlg->on_pointer_down({400, 300})); // inside the card
+    CHECK(s.dlg->on_pointer_down({400, 300})); // the card takes it
+    s.dlg->on_pointer_up({400, 300}, true);
+    CHECK(s.dlg->is_open()); // ...without closing
     CHECK(s.dlg->on_pointer_down({5, 5}));
     s.dlg->on_pointer_up({5, 5}, false);
     CHECK(s.dlg->is_open());

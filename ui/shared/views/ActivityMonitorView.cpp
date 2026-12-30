@@ -85,6 +85,11 @@ void ActivityMonitorView::set_snapshot(std::vector<tesseract::ActivityEntry> ent
     summary.text =
         tk::trf(tk::tr("{0} jobs \xC2\xB7 {1} running \xC2\xB7 {2} with errors"),
                 {std::to_string(entries.size()), std::to_string(running), std::to_string(errors)});
+        tk::trf(tk::tr("{0} \xC2\xB7 {1} \xC2\xB7 {2}"),
+                {tk::trf(tk::trn("{0} job", "{0} jobs", static_cast<long>(entries.size())),
+                         {std::to_string(entries.size())}),
+                 tk::trf(tk::tr("{0} running"), {std::to_string(running)}),
+                 tk::trf(tk::tr("{0} with errors"), {std::to_string(errors)})});
     rows_.push_back(std::move(summary));
 
     std::size_t i = 0;

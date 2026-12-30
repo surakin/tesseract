@@ -51,6 +51,13 @@ ParticipantTile::ParticipantTile()
 
 void ParticipantTile::set_state(State s)
 {
+    // A roster update carries no picture: keep showing the last frame.
+    if (!s.pending_bgra && !s.video_muted && s.participant_id == state_.participant_id)
+    {
+        s.pending_bgra = std::move(state_.pending_bgra);
+        s.pending_w = state_.pending_w;
+        s.pending_h = state_.pending_h;
+    }
     state_ = std::move(s);
     if (repaint_requester_)
     {

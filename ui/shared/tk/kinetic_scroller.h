@@ -84,6 +84,7 @@ private:
     // release speed (feel-tuned, same spirit as FloatTween's durations).
     static constexpr float kFriction = 0.996f;
     // Velocity magnitude below which the fling is considered settled.
+    static constexpr float kMaxStepMs = 250.0f;
     static constexpr float kStopVelocity = 0.02f; // px/ms
 
     Sample samples_[kMaxSamples];

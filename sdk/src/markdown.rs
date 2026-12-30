@@ -25,7 +25,12 @@ const OPTIONS: Options = Options::ENABLE_TABLES.union(Options::ENABLE_STRIKETHRO
 // ---------------------------------------------------------------------------
 
 fn is_safe_url(url: &str) -> bool {
-    url.is_empty() || url.starts_with("https://") || url.starts_with("http://")
+    url.is_empty()
+        || [
+            "https://", "http://", "mailto:", "matrix:", "ftp://", "magnet:",
+        ]
+        .iter()
+        .any(|scheme| url.starts_with(scheme))
 }
 
 fn is_block_tag(tag: &Tag<'_>) -> bool {
@@ -68,11 +73,15 @@ fn preprocess(text: &str) -> std::borrow::Cow<'_, str> {
 /// Apply all event-level transformations before rendering to HTML:
 ///  1. Convert InlineHtml / Html events → Text (escapes raw HTML).
 ///  2. Sanitize fenced code-block info strings.
-///  3. Drop links/images with non-http(s) destination URLs.
+///  3. Drop links with other than the spec's URL schemes.
+///  4. Turn non-`mxc://` images into links: clients don't load them.
 fn sanitize_events<'a>(events: Vec<Event<'a>>) -> Vec<Event<'a>> {
     let mut out = Vec::with_capacity(events.len());
     let mut skip_link = false;
-    let mut skip_image = false;
+    let mut in_link = false;
+    // An image being rewritten: its URL, whether it became a link, and where
+    // its alt text starts in `out`.
+    let mut image: Option<(CowStr<'a>, bool, usize)> = None;
 
     for event in events {
         let transformed = match event {
@@ -87,7 +96,7 @@ fn sanitize_events<'a>(events: Vec<Event<'a>>) -> Vec<Event<'a>> {
                 ))))
             }
 
-            // Drop links/images with unsafe URL schemes.
+            // Drop links with unsafe URL schemes, keeping their text.
             Event::Start(Tag::Link { ref dest_url, .. }) if !is_safe_url(dest_url) => {
                 skip_link = true;
                 None
@@ -96,14 +105,50 @@ fn sanitize_events<'a>(events: Vec<Event<'a>>) -> Vec<Event<'a>> {
                 skip_link = false;
                 None
             }
-            Event::Start(Tag::Image { ref dest_url, .. }) if !is_safe_url(dest_url) => {
-                skip_image = true;
-                None
+            Event::Start(Tag::Link { .. }) => {
+                in_link = true;
+                Some(event)
             }
-            Event::End(TagEnd::Image) if skip_image => {
-                skip_image = false;
-                None
+            Event::End(TagEnd::Link) => {
+                in_link = false;
+                Some(event)
             }
+            Event::Start(Tag::Image {
+                link_type,
+                dest_url,
+                title,
+                id,
+            }) => {
+                if dest_url.starts_with("mxc://") {
+                    Some(Event::Start(Tag::Image {
+                        link_type,
+                        dest_url,
+                        title,
+                        id,
+                    }))
+                } else {
+                    let link = !in_link && is_safe_url(&dest_url) && !dest_url.is_empty();
+                    if link {
+                        out.push(Event::Start(Tag::Link {
+                            link_type,
+                            dest_url: dest_url.clone(),
+                            title,
+                            id,
+                        }));
+                    }
+                    image = Some((dest_url, link, out.len()));
+                    None
+                }
+            }
+            Event::End(TagEnd::Image) => match image.take() {
+                Some((url, link, alt_start)) => {
+                    if alt_start == out.len() && is_safe_url(&url) {
+                        out.push(Event::Text(url));
+                    }
+                    link.then_some(Event::End(TagEnd::Link))
+                }
+                None => Some(Event::End(TagEnd::Image)),
+            },
 
             other => Some(other),
         };
@@ -517,5 +562,28 @@ mod tests {
     #[test]
     fn sanitize_fence_lang_stops_at_unsafe_chars() {
         assert_eq!(sanitize_fence_lang("js\"><img"), "js");
+    }
+
+    #[test]
+    fn remote_images_and_spec_link_schemes_keep_their_url() {
+        let html = inline("![](https://example.org/cat.png)");
+        assert_eq!(
+            html,
+            "<a href=\"https://example.org/cat.png\">https://example.org/cat.png</a>"
+        );
+        assert_eq!(
+            inline("![a cat](https://example.org/cat.png)"),
+            "<a href=\"https://example.org/cat.png\">a cat</a>"
+        );
+        for url in [
+            "mailto:a@b.org",
+            "matrix:u/a:b.org",
+            "ftp://b.org/f",
+            "magnet:?xt=1",
+        ] {
+            assert!(inline(&format!("[x]({url})")).contains("href="), "{url}");
+        }
+        assert!(!inline("[x](javascript:alert(1))").contains("href="));
+        assert!(inline("![e](mxc://b.org/abc)").contains("src=\"mxc://b.org/abc\""));
     }
 }

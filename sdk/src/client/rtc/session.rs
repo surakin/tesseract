@@ -32,7 +32,7 @@ use super::{
     signaling::{self, send_msc3401_member_join, send_msc3401_member_leave, DelayedRestart},
     slots::{
         hashed_identities, read_all_live_members, read_all_live_members_checked, read_slot_state,
-        read_slot_state_keyed, stale_own_members,
+        read_slot_state_before_join, stale_own_members,
     },
     transport::{fetch_livekit_jwt, fetch_livekit_service_url, livekit_room_alias},
 };
@@ -781,7 +781,7 @@ pub async fn start_call(
     // events above are what this call runs on.
     let mut slot_written_at = None;
     let slot_usable = {
-        let (state, slot_key) = read_slot_state_keyed(&room).await;
+        let (state, slot_key) = read_slot_state_before_join(&room).await;
         match plan_slot(
             &state,
             use_e2ee,
@@ -868,7 +868,7 @@ pub async fn start_call(
     // The MatrixRTC invite (sticky) rings a DM for clients that read it.
     if mrtc.is_some()
         && signaling::should_ring_room(
-            !initial_members.is_empty(),
+            others_may_be_present(initial_members.len(), members_read_complete),
             signaling::is_call_room(&room).await,
         )
         && room.is_direct().await.unwrap_or(false)

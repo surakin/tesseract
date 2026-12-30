@@ -526,3 +526,18 @@ TEST_CASE("TextArea shown or focused before it is attached does not crash")
     CHECK_NOTHROW(area.set_focused(true));
     CHECK_NOTHROW(area.set_focused(false));
 }
+
+TEST_CASE("TextArea: a wheel it can't use scrolls the page around it")
+{
+    StubHost host;
+    auto area_owner = tk::create_root_widget<TextArea>(&host, 40.0f);
+    TextArea& area = *area_owner;
+    TkTextAreaStage stage;
+    stage.run(area, {0, 0, 200, 40});
+    REQUIRE(host.areas_created.size() == 1);
+
+    host.areas_created[0]->natural_height_ = 30.0f;
+    CHECK_FALSE(area.on_wheel({5, 5}, 0, 10, false));
+    host.areas_created[0]->natural_height_ = 200.0f;
+    CHECK(area.on_wheel({5, 5}, 0, 10, false));
+}

@@ -670,6 +670,7 @@ void ShellBase::on_login_succeeded_()
         return;
     }
     detach_login_view_client_ui_();
+    login_finalizing_ = true;
     finalize_login_async_(
         [this](FinalizeLoginResult fin)
         {
@@ -680,6 +681,7 @@ void ShellBase::on_login_succeeded_()
 void ShellBase::on_login_finalized_(const FinalizeLoginResult& fin)
 {
     using Mode = views::LoginView::Mode;
+    login_finalizing_ = false;
     if (fin.rejected_duplicate)
     {
         show_status_message_(tk::trf(tk::tr("Already signed in as {0}"), {fin.user_id}));
@@ -971,6 +973,11 @@ void ShellBase::show_login_after_restore_(const RestoreResult& restore, std::fun
 
 void ShellBase::on_login_cancelled_()
 {
+    // Too late to cancel: the account is being added.
+    if (login_finalizing_)
+    {
+        return;
+    }
     detach_login_view_client_ui_();
     // Retired, not destroyed: the login view's workers may still be inside a call
     // on it (see reset_pending_login_client_).
@@ -1369,6 +1376,7 @@ bool ShellBase::switch_active_account_impl_(const std::string& user_id)
     member_tz_cache_.clear();
     member_tz_inflight_.clear();
     pending_member_tz_requests_.clear();
+    own_profile_requests_.clear();
     reset_gif_strip_state_();
     // In-flight searches belong to the outgoing account; their responses route
     // to that account's (possibly different) shell, so drop the pending map and
@@ -1716,21 +1724,28 @@ Settings::WindowEntry* find_window_entry(int id)
 }
 } // namespace
 
-void ShellBase::save_window_geometry_(int x, int y, int w, int h, int dpi)
+Settings::WindowGeometry* ShellBase::window_geometry_slot_()
 {
-    Settings::WindowGeometry* g = &Settings::instance().main_window_geometry;
     if (window_id_ != 0)
     {
         auto* e = find_window_entry(window_id_);
-        if (!e)
-        {
-            return; // closed by the user already; a late resize must not resurrect it
-        }
-        g = &e->geometry;
+        // null: closed by the user already, and a late resize must not
+        // resurrect it
+        return e ? &e->geometry : nullptr;
     }
-    else if (auto& wins = Settings::instance().open_windows; !wins.empty() && !is_pinned_window_)
+    if (auto& wins = Settings::instance().open_windows; !wins.empty() && !is_pinned_window_)
     {
-        g = &wins.front().geometry; // startup window, before it registered
+        return &wins.front().geometry; // startup window, before it registered
+    }
+    return &Settings::instance().main_window_geometry;
+}
+
+void ShellBase::save_window_geometry_(int x, int y, int w, int h, int dpi)
+{
+    Settings::WindowGeometry* g = window_geometry_slot_();
+    if (!g)
+    {
+        return;
     }
     g->x = x;
     g->y = y;
@@ -1741,7 +1756,17 @@ void ShellBase::save_window_geometry_(int x, int y, int w, int h, int dpi)
         g->dpi = dpi;
     }
     g->valid = (w > 0 && h > 0);
+    g->maximized = false;
     save_settings_debounced_();
+}
+
+void ShellBase::save_window_maximized_()
+{
+    if (Settings::WindowGeometry* g = window_geometry_slot_(); g && !g->maximized)
+    {
+        g->maximized = true;
+        save_settings_debounced_();
+    }
 }
 
 Settings::WindowGeometry ShellBase::saved_window_geometry_() const
@@ -2297,6 +2322,7 @@ ShellBase::LogoutResult ShellBase::logout_active_account_impl_()
     const std::string uid = active_account_->user_id;
     // Signing out because the session expired, not because the user asked.
     const bool expired = uid == expired_sign_out_uid_;
+    const bool keep_data = expired && !remove_expired_account_;
     auto& sess = *active_account_;
     out.logged_out = true;
     out.logged_out_uid = uid;
@@ -2312,6 +2338,7 @@ ShellBase::LogoutResult ShellBase::logout_active_account_impl_()
     // send_message, ...) to give up immediately, rather than running its own
     // HTTP timeout/retry budget while the drain further down waits on it.
     // SH_FFI — does not itself queue behind whatever it's trying to interrupt.
+    abort_pending_media_();
     if (client_)
     {
         client_->request_stop();
@@ -2412,6 +2439,8 @@ ShellBase::LogoutResult ShellBase::logout_active_account_impl_()
     own_room_avatar_in_flight_.clear();
     own_room_avatar_dirty_.clear();
     strip_avatar_room_.clear();
+    // The signed-out account's contacts must not stay searchable.
+    invalidate_known_users_();
     rooms_.clear();
     room_list_received_ = false;
     mark_room_index_dirty_();
@@ -2436,14 +2465,17 @@ ShellBase::LogoutResult ShellBase::logout_active_account_impl_()
     member_tz_cache_.clear();
     member_tz_inflight_.clear();
     pending_member_tz_requests_.clear();
+    own_profile_requests_.clear();
     reset_gif_strip_state_();
     reset_server_info_();
     push_own_status_to_strip_(); // blank the strip status on logout
 
+    drain_and_destroy_session_(uid, std::move(draining_sess), keep_data);
 
     // Update the on-disk index: drop the logged-out uid.
     auto index_lock = tesseract::SessionStore::lock_index();
     auto index = tesseract::SessionStore::load_index();
+    if (!keep_data)
     {
         index.user_ids.erase(std::remove(index.user_ids.begin(), index.user_ids.end(), uid),
                              index.user_ids.end());
@@ -2572,15 +2604,46 @@ void ShellBase::finish_sign_out_ui_(const LogoutResult& result)
 }
 
 void ShellBase::request_relogin_(const std::string& user_id)
+{
+    auto* dialog = main_app_ ? main_app_->confirm_dialog() : nullptr;
     // A second report for the account being asked about: the answer is still
     // to come, and signing out now would take "Remove account" from the user.
     if (dialog && dialog->is_open() && relogin_prompt_uid_ == user_id)
     {
         return;
     }
+    if (!dialog || dialog->is_open())
+    {
+        sign_out_expired_account_(user_id, false);
+        return;
+    }
+    // Nothing else can get rid of an account the server ended: signing in
+    // again to sign out is impossible once it is deactivated.
+    views::ConfirmDialog::Options opts;
+    opts.title = tk::tr("Session expired");
+    opts.body = tk::trf(tk::tr("The server signed out {0}. You can keep its data on this "
+                               "computer, including encryption keys, for the next sign-in, or "
+                               "remove the account."),
+                        {user_id});
+    opts.confirm_label = tk::tr("Remove account");
+    opts.cancel_label = tk::tr("Keep data");
+    opts.destructive = true;
+    opts.on_cancel = guarded(
+        [this, user_id]
+        {
             relogin_prompt_uid_.clear();
+            sign_out_expired_account_(user_id, false);
+        });
+    dialog->open(std::move(opts), guarded(
+                                      [this, user_id]
+                                      {
                                           relogin_prompt_uid_.clear();
+                                          sign_out_expired_account_(user_id, true);
+                                      }));
     relogin_prompt_uid_ = user_id;
+}
+
+void ShellBase::sign_out_expired_account_(const std::string& user_id, bool remove)
 {
     if (active_account_ && active_account_->user_id == user_id)
     {
@@ -2589,16 +2652,17 @@ void ShellBase::request_relogin_(const std::string& user_id)
         // unsaved recovery key first (it's kept for the next sign-in).
         skip_unsaved_key_check_for_next_sign_out_();
         expired_sign_out_uid_ = user_id;
+        remove_expired_account_ = remove;
         logout_active_account_ui_();
+        remove_expired_account_ = false;
         expired_sign_out_uid_.clear();
         // The sign-out's own "Signed out" message replaced this one.
         show_status_message_(tk::tr("Session expired; please log in again."));
         return;
     }
     // A non-active account expired: tear it down as a sign-out would (minus
-    // the network logout, the token is already dead) and drop it from the
-    // stored index so it doesn't come back on the next launch, without
-    // disturbing the foreground account.
+    // the network logout, the token is already dead) without disturbing the
+    // foreground account.
     if (auto sess = account_manager_.find(user_id))
     {
         const std::string uid = user_id; // may alias sess->user_id
@@ -2612,12 +2676,22 @@ void ShellBase::request_relogin_(const std::string& user_id)
             sess->up_connector->logout();
         }
         sess->sync_started = false;
+        if (remove)
+        {
+            settle_recovery_key_on_sign_out_(uid);
+        }
         forget_account_(uid);
+        drain_and_destroy_session_(uid, std::move(sess), !remove);
         rebuild_account_picker_();
         broadcast_rebuild_tray_();
     }
     const auto index_lock = tesseract::SessionStore::lock_index();
     auto index = tesseract::SessionStore::load_index();
+    if (remove)
+    {
+        index.user_ids.erase(std::remove(index.user_ids.begin(), index.user_ids.end(), user_id),
+                             index.user_ids.end());
+    }
     if (index.active_user_id == user_id && active_account_)
     {
         index.active_user_id = active_account_->user_id;
@@ -2696,6 +2770,7 @@ void ShellBase::restart_sdk_begin_(
 
     // Tell any in-flight run_async_mut_ task to give up before Phase B queues
     // behind it for the exclusive FFI lock.
+    abort_pending_media_();
     client_->request_stop();
 
     // Deselect the active room / thread panel — cached timeline data is going.
@@ -2764,6 +2839,7 @@ void ShellBase::restart_sdk_begin_(
     member_tz_cache_.clear();
     member_tz_inflight_.clear();
     pending_member_tz_requests_.clear();
+    own_profile_requests_.clear();
     reset_gif_strip_state_();
     cancel_debounce_(DebounceSlot::MessageSearch);
     search_pending_queries_.clear();
@@ -3306,21 +3382,30 @@ void ShellBase::handle_sync_error_impl_(std::string context, std::string user_id
             if (found.status == Lookup::Found)
             {
                 show_status_message_(tk::tr("Reconnecting session\xe2\x80\xa6"));
-                // restore_session is network + SQLite work: off the UI thread, on
+                // All of this is network and SQLite work: off the UI thread, on
                 // the serialised pool like the other restore paths.
                 run_async_mut_(
                     [this, sess = affected, loaded = std::move(found.account)]() mutable
                     {
+                        // Ends the old session's tasks and handlers, or they
+                        // would live on beside the restored one.
+                        sess->client->stop_sync();
                         if (!loaded.store_key.empty())
                         {
                             sess->client->set_store_key(loaded.store_key);
                         }
                         const bool restored =
                             static_cast<bool>(sess->client->restore_session(loaded.session_json));
+                        std::string name, avatar;
+                        if (restored)
+                        {
                             name = sess->client->get_display_name();
                             avatar = sess->client->get_avatar_url();
+                            sess->client->start_sync(sess->bridge.get());
+                        }
                         post_to_ui_alive_(
-                            [this, sess, restored]
+                            [this, sess, restored, name = std::move(name),
+                             avatar = std::move(avatar)]
                             {
                                 if (!restored)
                                 {
@@ -3335,11 +3420,8 @@ void ShellBase::handle_sync_error_impl_(std::string context, std::string user_id
                                                "Settings."));
                                     return;
                                 }
-                                // Re-fetch identity onto the AccountSession. This is
-                                // the piece macOS used to skip, leaving a stale
-                                // display name.
-                                sess->display_name = sess->client->get_display_name();
-                                sess->avatar_url = sess->client->get_avatar_url();
+                                sess->display_name = name;
+                                sess->avatar_url = avatar;
                                 // Re-bind this window's identity strip when the
                                 // affected account is the one currently shown here.
                                 if (active_account_ && sess == active_account_)
@@ -3350,7 +3432,6 @@ void ShellBase::handle_sync_error_impl_(std::string context, std::string user_id
                                     refresh_user_strip_();
                                 }
                                 sess->sync_started = true;
-                                sess->client->start_sync(sess->bridge.get());
                                 show_status_message_(tk::tr("Reconnected"));
                             });
                     });
@@ -3366,8 +3447,13 @@ void ShellBase::handle_sync_error_impl_(std::string context, std::string user_id
         {
             if (affected->client)
             {
-                affected->client->stop_sync();
                 affected->client->request_stop();
+                // Can wait a long time: not on the UI thread.
+                run_async_mut_(
+                    [sess = affected]
+                    {
+                        sess->client->stop_sync();
+                    });
             }
             affected->sync_started = false;
         }

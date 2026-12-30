@@ -963,6 +963,7 @@ public:
             BetterTextSetDerivedTextStyle(hwnd_, 0, len, &base);
             suppress_changed_ = false;
         }
+        refresh_image();
     }
     void set_enabled(bool enabled) override
     {
@@ -979,6 +980,7 @@ public:
             return;
         }
         BetterTextSetPasswordMode(hwnd_, password ? TRUE : FALSE);
+        refresh_image();
     }
     void set_on_changed(std::function<void(const std::string&)> cb) override
     {
@@ -1088,6 +1090,8 @@ public:
             BetterTextTheme bt =
                 bt_theme_from_palette(t.palette, t.palette.compose_card_bg.with_alpha(0));
             BetterTextSetTheme(hwnd_, &bt);
+            // The text is drawn from a captured frame.
+            refresh_image();
         }
     }
 
@@ -1666,6 +1670,8 @@ public:
         BetterTextSetText(hwnd_, w.c_str());
         suppress_changed_ = false;
         mention_runs_.clear();
+        // No change notification follows, so size the emoji here.
+        reformat_emoji_runs();
         refresh_height();
         refresh_image();
     }
@@ -1748,6 +1754,7 @@ public:
         had_emoji_runs_ = true;
         reformat_emoji_runs();
         refresh_height();
+        refresh_image();
     }
     void set_enabled(bool enabled) override
     {
@@ -1799,16 +1806,22 @@ public:
 
     tk::Rect cursor_rect() const override
     {
-        if (!hwnd_)
+        return caret_rect();
+    }
+
+    void begin_edit_group() override
+    {
+        if (hwnd_)
         {
-            return {};
+            BetterTextBeginUndoGroup(hwnd_);
         }
-        RECT r{};
-        if (!BetterTextGetCaretRect(hwnd_, &r))
+    }
+    void end_edit_group() override
+    {
+        if (hwnd_)
         {
-            return {};
+            BetterTextEndUndoGroup(hwnd_);
         }
-        const float s = dip_scale();
     }
 
     void replace_range(int start, int end, std::string utf8_text) override
@@ -1943,6 +1956,7 @@ public:
     // BetterTextField::notify_caret_repaint.
     void notify_caret_repaint()
     {
+        retry_pending_images_();
         if (on_repaint_needed_)
         {
             on_repaint_needed_(caret_rect());
@@ -2261,6 +2275,8 @@ public:
             BetterTextTheme bt =
                 bt_theme_from_palette(t.palette, t.palette.compose_card_bg.with_alpha(0));
             BetterTextSetTheme(hwnd_, &bt);
+            // The text is drawn from a captured frame.
+            refresh_image();
         }
     }
 
@@ -2558,12 +2574,7 @@ private:
         if (msg == WM_PAINT && !self->pending_image_uris_.empty())
         {
             LRESULT r = DefSubclassProc(hwnd, msg, wParam, lParam);
-            std::vector<std::wstring> pending(self->pending_image_uris_.begin(),
-                                              self->pending_image_uris_.end());
-            for (const auto& uri : pending)
-            {
-                self->resolve_image_uri(hwnd, uri.c_str());
-            }
+            self->retry_pending_images_();
             return r;
         }
         // See BetterTextField's identical handler for the rationale: caret
@@ -2819,6 +2830,27 @@ private:
         BetterTextArea* owner_;
     };
 
+    // Ask again for images that weren't downloaded yet, and redraw when one
+    // has arrived.
+    void retry_pending_images_()
+    {
+        if (pending_image_uris_.empty())
+        {
+            return;
+        }
+        const std::size_t before = pending_image_uris_.size();
+        const std::vector<std::wstring> pending(pending_image_uris_.begin(),
+                                                pending_image_uris_.end());
+        for (const auto& uri : pending)
+        {
+            resolve_image_uri(hwnd_, uri.c_str());
+        }
+        if (pending_image_uris_.size() < before)
+        {
+            refresh_image();
+        }
+    }
+
     void resolve_image_uri(HWND control, const wchar_t* uri)
     {
         if (!uri)
@@ -3023,8 +3055,9 @@ public:
         {
             y = (y_below + h <= mi.rcWork.bottom) ? y_below : y_above;
         }
-        x = std::clamp(x, static_cast<int>(mi.rcWork.left), static_cast<int>(mi.rcWork.right) - w);
-        y = std::clamp(y, static_cast<int>(mi.rcWork.top), static_cast<int>(mi.rcWork.bottom) - h);
+        // Not std::clamp: a popup larger than the work area makes hi < lo.
+        x = std::max<int>(mi.rcWork.left, std::min<int>(x, mi.rcWork.right - w));
+        y = std::max<int>(mi.rcWork.top, std::min<int>(y, mi.rcWork.bottom - h));
         // No show/hide flags — visibility is set_visible()'s job alone, so
         // repositioning an already-open popup (e.g. row count changed) never
         // has a side effect on whether it's shown.
@@ -4104,6 +4137,16 @@ public:
 
     void set_clipboard_text(std::string_view text) override
     {
+        put_clipboard_text_(text, false);
+    }
+
+    void set_clipboard_secret(std::string_view text) override
+    {
+        put_clipboard_text_(text, true);
+    }
+
+    void put_clipboard_text_(std::string_view text, bool secret)
+    {
         std::wstring wide = utf8_to_wide(std::string(text));
         if (!OpenClipboard(hwnd_))
         {
@@ -4122,9 +4165,17 @@ public:
             }
             SetClipboardData(CF_UNICODETEXT, hMem);
         }
+        if (secret)
+        {
+            exclude_from_clipboard_history_();
+        }
+        // Listeners see the text and its exclusions together.
         CloseClipboard();
     }
 
+    // Keeps what is on the open clipboard out of clipboard history, cloud sync
+    // and monitoring tools.
+    static void exclude_from_clipboard_history_()
     {
         for (const wchar_t* name : {L"ExcludeClipboardContentFromMonitorProcessing",
                                     L"CanIncludeInClipboardHistory", L"CanUploadToCloudClipboard"})
@@ -4635,13 +4686,27 @@ public:
             {phys_to_dip(static_cast<float>(x)), phys_to_dip(static_cast<float>(y))});
     }
 
+    bool releasing_capture_ = false;
+
+    // Something else took the mouse (a system menu, another window): the
+    // release will never arrive here.
+    void on_capture_lost()
+    {
+        if (!releasing_capture_)
+        {
+            on_pointer_leave();
+        }
+    }
+
     void on_pointer_up(int x, int y)
     {
         // Release the Win32 capture grabbed in on_pointer_down before running
         // the shared release logic.
         if (GetCapture() == hwnd_)
         {
+            releasing_capture_ = true;
             ReleaseCapture();
+            releasing_capture_ = false;
         }
         dispatch_pointer_up(
             {phys_to_dip(static_cast<float>(x)), phys_to_dip(static_cast<float>(y))});
@@ -5131,6 +5196,12 @@ LRESULT CALLBACK surface_wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
         {
             SetFocus(hwnd);
             host->on_pointer_down(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam));
+        }
+        return 0;
+    case WM_CAPTURECHANGED:
+        if (host && reinterpret_cast<HWND>(lParam) != hwnd)
+        {
+            host->on_capture_lost();
         }
         return 0;
     case WM_LBUTTONUP:

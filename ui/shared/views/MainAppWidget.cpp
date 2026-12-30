@@ -1745,11 +1745,17 @@ void MainAppWidget::set_room_visible_(bool visible)
 
 bool MainAppWidget::handle_primary_shortcut_(const tk::KeyEvent& event)
 {
+    // A dialog waiting for an answer keeps the window shortcuts out.
+    const bool modal = tk::find_topmost_modal(this) != nullptr ||
+                       (encryption_setup_ && encryption_setup_->visible());
     if (matches(ShortcutId::QuickSwitcher, event))
     {
         if (on_quick_switch_shortcut)
         {
-            on_quick_switch_shortcut();
+            if (!modal)
+            {
+                on_quick_switch_shortcut();
+            }
             return true;
         }
     }
@@ -1806,13 +1812,19 @@ bool MainAppWidget::handle_primary_shortcut_(const tk::KeyEvent& event)
     {
         if (on_message_search_shortcut)
         {
-            on_message_search_shortcut();
+            if (!modal)
+            {
+                on_message_search_shortcut();
+            }
             return true;
         }
     }
     else if (matches(ShortcutId::FindInRoom, event) && on_find_in_room_shortcut)
     {
-        on_find_in_room_shortcut();
+        if (!modal)
+        {
+            on_find_in_room_shortcut();
+        }
         return true;
     }
     return false;
@@ -1836,13 +1848,19 @@ bool MainAppWidget::handle_mru_shortcut_(const tk::KeyEvent& event)
     return true;
 }
 
-bool MainAppWidget::handle_history_shortcut_(const tk::KeyEvent& event) const
+bool MainAppWidget::handle_history_shortcut_(const tk::KeyEvent& event)
 {
+    // A dialog waiting for an answer keeps the window shortcuts out.
+    const bool modal = tk::find_topmost_modal(this) != nullptr ||
+                       (encryption_setup_ && encryption_setup_->visible());
     if (matches(ShortcutId::HistoryBack, event))
     {
         if (on_history_back_shortcut)
         {
-            on_history_back_shortcut();
+            if (!modal)
+            {
+                on_history_back_shortcut();
+            }
             return true;
         }
     }
@@ -1850,7 +1868,10 @@ bool MainAppWidget::handle_history_shortcut_(const tk::KeyEvent& event) const
     {
         if (on_history_forward_shortcut)
         {
-            on_history_forward_shortcut();
+            if (!modal)
+            {
+                on_history_forward_shortcut();
+            }
             return true;
         }
     }
@@ -1862,6 +1883,13 @@ bool MainAppWidget::dismiss_top_transient_()
     // The busy dialog cannot be dismissed; Escape is swallowed.
     if (busy_dialog_ && busy_dialog_->is_open())
     {
+        return true;
+    }
+    if (screen_picker_ && screen_picker_->visible())
+    {
+        // Same as its Cancel button; moved out because it destroys the picker.
+        auto cancel = std::exchange(screen_picker_->on_cancelled, nullptr);
+        cancel ? cancel() : unmount_screen_picker();
         return true;
     }
     // Match visual priority for transient overlays. Native text controls may
@@ -1912,7 +1940,7 @@ bool MainAppWidget::dismiss_top_transient_()
     }
     if (confirm_dialog_ && confirm_dialog_->is_open())
     {
-        confirm_dialog_->close();
+        confirm_dialog_->cancel();
         return true;
     }
     if (media_viewer_ && media_viewer_->is_open())
@@ -1921,7 +1949,9 @@ bool MainAppWidget::dismiss_top_transient_()
         media_viewer_->set_visible(false);
         return true;
     }
+    if (qr_grant_view_ && qr_grant_view_->visible())
     {
+        qr_grant_view_->cancel();
         return true;
     }
     if (room_view_ && room_view_->dismiss_top_panel())
@@ -2229,7 +2259,7 @@ void MainAppWidget::mount_call_overlay(
     if (initial_mode == views::CallOverlayWidget::Mode::Floating)
     {
         // Floating mode: create a CallOverlayWidget child in the floating layer.
-        auto w = std::make_unique<views::CallOverlayWidget>();
+        auto w = tk::create_widget<views::CallOverlayWidget>(this);
         w->set_post_delayed(std::move(post_delayed));
         w->set_repaint_requester(std::move(repaint_requester));
         w->set_avatar_provider(std::move(avatar_provider));
@@ -2282,7 +2312,7 @@ MainAppWidget::mount_screen_picker(std::vector<tk::ScreenSource> sources,
 {
     unmount_screen_picker(); // remove any stale picker first
 
-    auto w = std::make_unique<views::ScreenPickerWidget>(std::move(sources));
+    auto w = tk::create_widget<views::ScreenPickerWidget>(this, std::move(sources));
     screen_picker_ = overlay_stack_->add_child(std::move(w));
 
     screen_picker_->on_source_selected = [this, cb = std::move(on_selected)](std::string id)

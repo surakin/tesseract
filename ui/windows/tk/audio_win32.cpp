@@ -70,6 +70,12 @@ public:
         progress_ = std::move(cb);
     }
 
+    // The clip ended or failed; runs on the UI thread before progress.
+    void set_finished(std::function<void()> cb)
+    {
+        finished_ = std::move(cb);
+    }
+
     void set_error(std::function<void()> cb)
     {
         error_ = std::move(cb);
@@ -115,10 +121,17 @@ public:
         // runs on the UI thread.
         auto alive = alive_;
         auto cb = progress_;
+        auto done_cb =
+            (event != MF_MEDIA_ENGINE_EVENT_DURATIONCHANGE) ? finished_ : std::function<void()>{};
         auto err_cb = (event == MF_MEDIA_ENGINE_EVENT_ERROR) ? error_ : std::function<void()>{};
         post_(
-            [alive = std::move(alive), cb = std::move(cb), err_cb = std::move(err_cb)]()
+            [alive = std::move(alive), cb = std::move(cb), err_cb = std::move(err_cb),
+             done_cb = std::move(done_cb)]()
             {
+                if (*alive && done_cb)
+                {
+                    done_cb();
+                }
                 if (*alive && cb)
                 {
                     cb();
@@ -136,6 +149,7 @@ private:
     PostFn post_;
     std::function<void()> progress_;
     std::function<void()> error_;
+    std::function<void()> finished_;
     std::atomic<ULONG> ref_{1};
 };
 
@@ -149,6 +163,29 @@ public:
         : post_(std::move(post)), alive_(std::make_shared<std::atomic<bool>>(true))
     {
         init_engine();
+        if (notify_)
+        {
+            // Nothing else stops the progress ticker at the end of a clip.
+            notify_->set_finished(
+                [this]
+                {
+                    // The last clip's end can arrive after the next one has
+                    // started; that one keeps its ticker.
+                    IMFMediaError* error = nullptr;
+                    if (engine_)
+                    {
+                        engine_->GetError(&error);
+                    }
+                    if (!engine_ || engine_->IsEnded() || error)
+                    {
+                        stop_timer();
+                    }
+                    if (error)
+                    {
+                        error->Release();
+                    }
+                });
+        }
     }
 
     ~Win32AudioPlayer() override
@@ -166,6 +203,7 @@ public:
         {
             notify_->set_progress(nullptr);
             notify_->set_error(nullptr);
+            notify_->set_finished(nullptr);
             notify_->Release();
             notify_ = nullptr;
         }
@@ -212,11 +250,14 @@ public:
         }
 
         Microsoft::WRL::ComPtr<IMFMediaEngineEx> engine_ex;
-        if (SUCCEEDED(engine_->QueryInterface(engine_ex.GetAddressOf())))
-        {
-            engine_ex->SetSourceFromByteStream(mf_stream.Get(), burl);
-        }
+        const bool sourced = SUCCEEDED(engine_->QueryInterface(engine_ex.GetAddressOf())) &&
+                             SUCCEEDED(engine_ex->SetSourceFromByteStream(mf_stream.Get(), burl));
         SysFreeString(burl);
+        if (!sourced)
+        {
+            fail_playback_();
+            return;
+        }
 
         engine_->SetPlaybackRate(static_cast<double>(rate_));
         engine_->Play();

@@ -67,9 +67,11 @@ fn is_iso_metadata(ty: &[u8; 4]) -> bool {
 fn strip_iso(b: &[u8]) -> Option<Vec<u8>> {
     let mut out = b.to_vec();
     let mut saw_moov = false;
-    for bx in iso_boxes(b, 0, b.len())? {
     let mut saw_fragment = false;
     let mut saw_data_track = false;
+    let boxes = iso_boxes(b, 0, b.len())?;
+    let fragmented = boxes.iter().any(|bx| &bx.ty == b"moof");
+    for bx in boxes {
         saw_fragment |= &bx.ty == b"moof";
         if &bx.ty == b"moov" {
             saw_moov = true;
@@ -79,6 +81,7 @@ fn strip_iso(b: &[u8]) -> Option<Vec<u8>> {
                 } else if &child.ty == b"mvhd" {
                     zero_header_times(&mut out, &child);
                 } else if &child.ty == b"trak" {
+                    saw_data_track |= strip_track(b, &mut out, &child, fragmented)?;
                     for t in iso_boxes(b, child.payload, child.end)? {
                         if is_iso_metadata(&t.ty) {
                             blank_box(&mut out, &t);
@@ -115,6 +118,12 @@ fn child_box(b: &[u8], parent: &IsoBox, ty: &[u8; 4]) -> Option<Option<IsoBox>> 
     )
 }
 
+/// Blanks a track's header times and the samples of data tracks: GoPro, DJI
+/// and camera-motion telemetry carry GPS. Video, audio and timecode are kept,
+/// and so are subtitles and chapters unless they read like a position log (DJI
+/// writes one as subtitles). Returns whether samples were treated as data;
+/// `None` when they can't be located.
+fn strip_track(b: &[u8], out: &mut [u8], trak: &IsoBox, fragmented: bool) -> Option<bool> {
     if let Some(tkhd) = child_box(b, trak, b"tkhd")? {
         zero_header_times(out, &tkhd);
     }
@@ -129,13 +138,79 @@ fn child_box(b: &[u8], parent: &IsoBox, ty: &[u8; 4]) -> Option<Option<IsoBox>> 
     };
     // version/flags, pre_defined, handler_type
     let handler = b[..hdlr.end].get(hdlr.payload + 8..hdlr.payload + 12)?;
+    if matches!(handler, b"vide" | b"soun" | b"tmcd") {
         return Some(false);
     }
     let minf = child_box(b, &mdia, b"minf")??;
     let stbl = child_box(b, &minf, b"stbl")??;
+    let mut ranges = Vec::new();
+    sample_ranges(b, &stbl, &mut ranges)?;
+    // Text that can't all be read counts as data.
+    if !fragmented
+        && matches!(handler, b"text" | b"sbtl" | b"subt" | b"clcp")
+        && !ranges.is_empty()
+        && !ranges
+            .iter()
+            .any(|r| b.get(r.clone()).is_some_and(has_position))
+    {
+        return Some(false);
+    }
+    for range in ranges {
+        out.get_mut(range)?.fill(0);
+    }
     Some(true)
 }
 
+/// Whether a text sample may be a position log. A guess, erring towards yes:
+/// a subtitle it blanks is a smaller loss than a location it sends.
+fn has_position(sample: &[u8]) -> bool {
+    // Dropping zero bytes reads UTF-16 text that is plain ASCII too.
+    let utf16 = sample
+        .windows(2)
+        .any(|w| w == [0xFE, 0xFF] || w == [0xFF, 0xFE]);
+    let text: Vec<u8> = sample
+        .iter()
+        .filter(|&&c| c != 0)
+        .map(u8::to_ascii_lowercase)
+        .collect();
+    let has = |word: &[u8]| text.windows(word.len()).any(|w| w == word);
+    // Four or more decimals: a coordinate in degrees.
+    let precise = text
+        .split(|c| !c.is_ascii_digit() && *c != b'.')
+        .any(|number| {
+            number.iter().position(|&c| c == b'.').is_some_and(|dot| {
+                dot > 0
+                    && number[dot + 1..]
+                        .iter()
+                        .take_while(|c| c.is_ascii_digit())
+                        .count()
+                        >= 4
+            })
+        });
+    // tx3g samples start with a two-byte length, which may look like letters.
+    let words = |t: &[u8]| {
+        t.split(|c| !c.is_ascii_alphabetic())
+            .any(|w| matches!(w, b"lat" | b"lon" | b"lng"))
+    };
+    precise
+        || [
+            &b"gps"[..],
+            b"latitude",
+            b"longitude",
+            b"$gp",
+            b"$gn",
+            b"$gl",
+            "\u{b0}".as_bytes(),
+        ]
+        .iter()
+        .any(|w| has(w))
+        || (utf16 && has(&[0xB0]))
+        || words(&text)
+        || words(text.get(1..).unwrap_or_default())
+}
+
+/// Collects where every sample the table `stbl` points at lies.
+fn sample_ranges(b: &[u8], stbl: &IsoBox, out: &mut Vec<std::ops::Range<usize>>) -> Option<()> {
     let u32_at = |bx: &IsoBox, pos: usize| -> Option<usize> {
         let v = b[..bx.end].get(bx.payload + pos..bx.payload + pos + 4)?;
         Some(u32::from_be_bytes(v.try_into().ok()?) as usize)
@@ -179,6 +254,8 @@ fn child_box(b: &[u8], parent: &IsoBox, ty: &[u8; 4]) -> Option<Option<IsoBox>> 
         } else {
             u32_at(&offsets, 8 + chunk * 4)?
         };
+        let end = at.checked_add(len).filter(|&e| e <= b.len())?;
+        out.push(at..end);
     }
     Some(())
 }
@@ -508,85 +585,126 @@ fn empty_comment_packet(pkt: &[u8]) -> Option<Vec<u8>> {
     Some(v)
 }
 
-/// Replaces the comment header (the second packet of the stream) with an
-/// empty one. The packet must lie wholly inside one page, which is how every
-/// common muxer writes it; the page's lacing table and checksum are rebuilt.
+/// One Ogg page, and which of its segments belong to a comment packet.
+struct OggPage<'a> {
+    header: &'a [u8],
+    table: &'a [u8],
+    data: &'a [u8],
+    serial: [u8; 4],
+    comment: Option<std::ops::Range<usize>>,
+    comment_starts: bool,
+}
+
+/// Replaces the comment header (the second packet) of every stream with an
+/// empty one. It may span pages (cover art) and streams may be multiplexed
+/// (video with sound); lacing tables, sequence numbers and checksums are
+/// rebuilt.
 fn strip_ogg(b: &[u8]) -> Option<Vec<u8>> {
-    let mut out = Vec::with_capacity(b.len());
+    #[derive(Default)]
+    struct Stream {
+        packet: usize, // index of the packet in progress
+        comment: Vec<u8>,
+        replacement: Option<Vec<u8>>,
+        dropped: u32, // pages removed so far
+    }
+    let mut streams: std::collections::HashMap<[u8; 4], Stream> = Default::default();
+    let mut pages = Vec::new();
     let mut pos = 0;
-    let mut packet = 0usize; // index of the packet in progress
-    let mut serial: Option<[u8; 4]> = None;
-    let mut done = false;
     while pos < b.len() {
-        let h = b.get(pos..pos + 27)?;
-        if &h[..4] != b"OggS" || h[4] != 0 {
+        let header = b.get(pos..pos + 27)?;
+        if &header[..4] != b"OggS" || header[4] != 0 {
             return None;
         }
-        let nseg = h[26] as usize;
+        let nseg = header[26] as usize;
         let table = b.get(pos + 27..pos + 27 + nseg)?;
         let data_start = pos + 27 + nseg;
         let data_len: usize = table.iter().map(|v| *v as usize).sum();
-        let page_end = data_start.checked_add(data_len)?;
-        if page_end > b.len() {
+        let data = b.get(data_start..data_start.checked_add(data_len)?)?;
+        let serial: [u8; 4] = header[14..18].try_into().ok()?;
+        // A second stream reusing a serial would slip through unstripped.
+        if header[5] & 2 != 0 && streams.contains_key(&serial) {
             return None;
         }
-        let this_serial: [u8; 4] = h[14..18].try_into().ok()?;
-        if *serial.get_or_insert(this_serial) != this_serial {
-            return None; // multiplexed or chained streams
-        }
-        let continued = h[5] & 1 != 0;
-
-        // Locate the comment packet in this page.
-        let mut target = None; // (first segment, last segment) of packet 1
-        let mut seg_start = 0;
-        let mut cur = packet;
+        let stream = streams.entry(serial).or_default();
+        let mut page = OggPage {
+            header,
+            table,
+            data,
+            serial,
+            comment: None,
+            comment_starts: false,
+        };
+        let mut at = 0;
         for (i, lace) in table.iter().enumerate() {
-            if *lace < 255 {
-                if cur == 1 && !done {
-                    // A continued page's first packet began on the previous page.
-                    if seg_start == 0 && continued {
-                        return None;
-                    }
-                    target = Some((seg_start, i));
+            let len = *lace as usize;
+            if stream.packet == 1 {
+                if page.comment.is_none() {
+                    page.comment_starts = stream.comment.is_empty();
+                    page.comment = Some(i..i);
                 }
-                cur += 1;
-                seg_start = i + 1;
+                page.comment.as_mut()?.end = i + 1;
+                stream.comment.extend_from_slice(&data[at..at + len]);
+            }
+            at += len;
+            if *lace < 255 {
+                if stream.packet == 1 {
+                    stream.replacement = Some(empty_comment_packet(&stream.comment)?);
+                }
+                stream.packet += 1;
             }
         }
-        if cur == 1 && !done && seg_start < nseg {
-            return None; // the comment packet runs onto the next page
-        }
-        packet = cur;
+        pages.push(page);
+        pos = data_start + data_len;
+    }
+    if streams.is_empty() || streams.values().any(|s| s.replacement.is_none()) {
+        return None;
+    }
 
-        let Some((s, e)) = target else {
-            out.extend_from_slice(&b[pos..page_end]);
-            pos = page_end;
+    let mut out = Vec::with_capacity(b.len());
+    for page in pages {
+        let stream = streams.get_mut(&page.serial)?;
+        let len = |segs: &[u8]| segs.iter().map(|v| *v as usize).sum::<usize>();
+        let mut header = page.header[..22].to_vec();
+        let mut lacing = page.table.to_vec();
+        let mut data = page.data.to_vec();
+        if let Some(range) = page.comment.clone() {
+            let before = len(&page.table[..range.start]);
+            let old = len(&page.table[range.clone()]);
+            let (new_lacing, new_data) = if page.comment_starts {
+                let pkt = stream.replacement.as_deref()?;
+                let mut l = vec![255u8; pkt.len() / 255];
+                l.push((pkt.len() % 255) as u8);
+                // No packet used to end here; header pages carry position 0.
+                if header[6..14] == [0xFF; 8] {
+                    header[6..14].fill(0);
+                }
+                (l, pkt)
+            } else {
+                header[5] &= !1; // no longer continues anything
+                (Vec::new(), &[][..])
+            };
+            lacing.splice(range, new_lacing);
+            data.splice(before..before + old, new_data.iter().copied());
+        }
+        if lacing.is_empty() {
+            stream.dropped += 1;
             continue;
-        };
-        done = true;
-        let before: usize = table[..s].iter().map(|v| *v as usize).sum();
-        let old: usize = table[s..=e].iter().map(|v| *v as usize).sum();
-        let new_pkt = empty_comment_packet(&b[data_start + before..data_start + before + old])?;
-        let mut lacing: Vec<u8> = table[..s].to_vec();
-        lacing.extend(std::iter::repeat_n(255u8, new_pkt.len() / 255));
-        lacing.push((new_pkt.len() % 255) as u8);
-        lacing.extend_from_slice(&table[e + 1..]);
+        }
         if lacing.len() > 255 {
             return None;
         }
+        let seq = u32::from_le_bytes(header[18..22].try_into().ok()?);
+        header[18..22].copy_from_slice(&seq.wrapping_sub(stream.dropped).to_le_bytes());
         let page_start = out.len();
-        out.extend_from_slice(&h[..22]);
+        out.extend_from_slice(&header);
         out.extend_from_slice(&[0; 4]); // checksum, filled below
         out.push(lacing.len() as u8);
         out.extend_from_slice(&lacing);
-        out.extend_from_slice(&b[data_start..data_start + before]);
-        out.extend_from_slice(&new_pkt);
-        out.extend_from_slice(&b[data_start + before + old..page_end]);
+        out.extend_from_slice(&data);
         let crc = ogg_crc(&out[page_start..]);
         out[page_start + 22..page_start + 26].copy_from_slice(&crc.to_le_bytes());
-        pos = page_end;
     }
-    done.then_some(out)
+    Some(out)
 }
 
 #[cfg(test)]
@@ -663,6 +781,45 @@ mod tests {
         assert!(!has(&out, b"48.85"));
         assert!(!has(&out, &0x1111_1111u32.to_be_bytes()));
         assert!(!has(&out, &0x2222_2222u32.to_be_bytes()));
+    }
+
+    #[test]
+    fn mp4_subtitles_and_timecode_are_kept_unless_they_log_positions() {
+        let file = |handler: &[u8; 4], text: &[u8]| {
+            let ftyp = iso_box(b"ftyp", b"isom\0\0\0\0isom");
+            let data = (ftyp.len() + 8) as u32;
+            let moov = iso_box(
+                b"moov",
+                &[
+                    track(b"vide", data, 6),
+                    track(handler, data + 6, text.len() as u32),
+                ]
+                .concat(),
+            );
+            [ftyp, iso_box(b"mdat", &[b"FRAMES", text].concat()), moov].concat()
+        };
+        for handler in [b"sbtl", b"text", b"subt", b"clcp", b"tmcd"] {
+            let input = file(handler, b"Hello there");
+            let out = strip_av_for_upload(&input).unwrap();
+            assert!(has(&out, b"Hello there"));
+        }
+        let utf16: Vec<u8> = "GPS 48".encode_utf16().flat_map(u16::to_be_bytes).collect();
+        for log in [
+            &b"GPS (2.29, 48.85)"[..],
+            b"[latitude: 48.85]",
+            b"lat 48.85 lon 2.29",
+            b"$GPGGA,123519,4807.038,N",
+            "48\u{b0}51' N".as_bytes(),
+            &utf16,
+        ] {
+            let input = file(b"sbtl", log);
+            let out = strip_av_for_upload(&input).unwrap();
+            assert!(!has(&out, log));
+        }
+        // Its later samples can't be read, so a fragmented file is refused.
+        let mut fragmented = file(b"text", b"Hello there");
+        fragmented.extend(iso_box(b"moof", &[]));
+        assert!(strip_av_for_upload(&fragmented).is_none());
     }
 
     #[test]
@@ -882,16 +1039,76 @@ mod tests {
         assert!(has(&out, b"\x05vorbis-setup"));
     }
 
+    /// The checksum, sequence number and continued flag of every page.
+    fn ogg_check_pages(out: &[u8]) -> Vec<(u32, u8)> {
+        let mut seen = Vec::new();
+        let mut pos = 0;
+        while pos < out.len() {
+            let nseg = out[pos + 26] as usize;
+            let len: usize = out[pos + 27..pos + 27 + nseg]
+                .iter()
+                .map(|v| *v as usize)
+                .sum();
+            let end = pos + 27 + nseg + len;
+            let mut page = out[pos..end].to_vec();
+            let stored = u32::from_le_bytes(page[22..26].try_into().unwrap());
+            page[22..26].fill(0);
+            assert_eq!(ogg_crc(&page), stored);
+            let seq = u32::from_le_bytes(page[18..22].try_into().unwrap());
+            seen.push((seq, page[5]));
+            pos = end;
+        }
+        seen
+    }
+
     #[test]
-    fn ogg_with_comment_spanning_pages_is_refused() {
+    fn a_comment_spanning_pages_is_replaced_and_pages_renumbered() {
         let mut tags = b"OpusTags".to_vec();
-        tags.extend_from_slice(&[b'x'; 300]);
+        tags.extend_from_slice(&[b'x'; 600]);
         let file = [
             ogg_page(0, 2, &[b"OpusHead"]),
             ogg_page_raw(1, 0, &[255], &tags[..255]),
-            ogg_page(2, 1, &[&tags[255..]]),
+            ogg_page_raw(2, 1, &[255], &tags[255..510]),
+            ogg_page(3, 1, &[&tags[510..]]),
+            ogg_page(4, 0, &[b"AUDIOAUDIO"]),
         ]
         .concat();
-        assert!(strip_av_for_upload(&file).is_none());
+        let out = strip_av_for_upload(&file).unwrap();
+        assert!(!has(&out, b"xxxxxxxx"));
+        assert!(has(&out, b"AUDIOAUDIO"));
+        // The pages that only carried the old comment are gone.
+        assert_eq!(ogg_check_pages(&out), vec![(0, 2), (1, 0), (2, 0)]);
+    }
+
+    #[test]
+    fn multiplexed_video_and_audio_comments_are_both_replaced() {
+        fn page(serial: u8, seq: u32, flags: u8, packet: &[u8]) -> Vec<u8> {
+            let mut v = ogg_page(seq, flags, &[packet]);
+            v[14..18].fill(serial);
+            v[22..26].fill(0);
+            let crc = ogg_crc(&v);
+            v[22..26].copy_from_slice(&crc.to_le_bytes());
+            v
+        }
+        let comment = |magic: &[u8], secret: &[u8]| {
+            let mut c = magic.to_vec();
+            c.extend_from_slice(&(secret.len() as u32).to_le_bytes());
+            c.extend_from_slice(secret);
+            c.extend_from_slice(&0u32.to_le_bytes());
+            c.push(1);
+            c
+        };
+        let file = [
+            page(1, 0, 2, b"\x80theora-ident"),
+            page(2, 0, 2, b"\x01vorbis-ident"),
+            page(1, 1, 0, &comment(b"\x81theora", b"VIDEOSECRET")),
+            page(2, 1, 0, &comment(b"\x03vorbis", b"AUDIOSECRET")),
+            page(1, 2, 0, b"FRAMES"),
+        ]
+        .concat();
+        let out = strip_av_for_upload(&file).unwrap();
+        assert!(!has(&out, b"SECRET"));
+        assert!(has(&out, b"FRAMES"));
+        ogg_check_pages(&out);
     }
 }

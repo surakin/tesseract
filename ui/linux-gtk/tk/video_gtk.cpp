@@ -64,6 +64,7 @@ public:
     // ── Producer side (UI thread only) ──────────────────────────────────
     void feed(const std::uint8_t* data, std::size_t size)
     {
+        std::lock_guard<std::mutex> order(push_mu_);
         std::unique_lock<std::mutex> lk(mu_);
         if (cancelled_ || failed_ || ended_ || !data || size == 0)
         {
@@ -76,6 +77,7 @@ public:
     // to whatever was actually fed).
     void end(std::uint64_t total_hint)
     {
+        std::lock_guard<std::mutex> order(push_mu_);
         std::unique_lock<std::mutex> lk(mu_);
         if (cancelled_ || failed_)
         {
@@ -87,6 +89,7 @@ public:
     }
     void fail()
     {
+        std::lock_guard<std::mutex> order(push_mu_);
         std::unique_lock<std::mutex> lk(mu_);
         failed_ = true;
         push_(lk);
@@ -127,6 +130,7 @@ public:
     // the next feed(), end() or fail().
     void need_data(GstAppSrc* appsrc, guint length)
     {
+        std::lock_guard<std::mutex> order(push_mu_);
         std::unique_lock<std::mutex> lk(mu_);
         src_ = appsrc;
         wanted_ = length;
@@ -137,6 +141,8 @@ public:
     // the data is pushed when it arrives.
     bool seek_data(std::uint64_t offset)
     {
+        // Waits out a push in flight, so no data from before the seek follows it.
+        std::lock_guard<std::mutex> order(push_mu_);
         std::lock_guard<std::mutex> lk(mu_);
         if (cancelled_ || failed_)
         {
@@ -155,7 +161,6 @@ private:
         if (cancelled_ || wanted_ == 0 || !appsrc)
         {
             lk.unlock();
-            gst_app_src_end_of_stream(appsrc);
             return;
         }
         if (failed_ || (ended_ && pos_ >= buf_.size()))
@@ -188,6 +193,8 @@ private:
         gst_app_src_push_buffer(appsrc, buffer); // takes ownership
     }
 
+    // Held from choosing the data to handing it over. Taken before mu_.
+    std::mutex push_mu_;
     mutable std::mutex mu_;
     GstAppSrc* src_ = nullptr;
     guint wanted_ = 0;

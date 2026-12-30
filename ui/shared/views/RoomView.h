@@ -130,10 +130,13 @@ public:
     // Update room header and enable the compose bar. Must be called when the
     // user navigates to a room; RoomView is deliberately inert before this.
     void set_room(const tesseract::RoomInfo& info);
+    // Saving `attempted` as the topic failed: show the old one again.
+    void topic_save_failed(const std::string& attempted);
 
     // Reset to the brand-view state (no active room). Call when switching
     // accounts or logging out so the splash reappears.
     void clear_room();
+    void close_call_lobby_();
 
     // Fired when the user clicks the collapsed-header back button (narrow-
     // window layout only — see MainAppWidget's RootLayoutWidget).
@@ -963,7 +966,7 @@ private:
     // on_add_reaction_requested, both already wired to call these directly
     // — see wire_internal_callbacks()/wire_message_list_callbacks_()).
     void show_emoji_picker_(tk::Rect anchor, bool for_reaction,
-                            const std::string& reaction_event_id);
+                            const std::string& reaction_event_id, MessageListView* list = nullptr);
     void show_sticker_picker_(tk::Rect anchor);
     // Read-receipt overflow "+N" pill → grid popup of hidden receipts.
     // `ml` is whichever MessageListView fired on_receipt_overflow_clicked
@@ -992,6 +995,7 @@ private:
     // receipt popup is open over it (main timeline or the thread panel's
     // own list) — cleared on dismiss. Null when no row is locked.
     MessageListView* receipt_popup_locked_ml_ = nullptr;
+    MessageListView* reaction_locked_ml_ = nullptr;
     // Non-empty while the emoji picker is open in "pick a reaction for this
     // message" mode (opened via on_add_reaction_requested) rather than
     // "insert into the compose box" mode (opened via the compose bar's
@@ -1011,6 +1015,7 @@ private:
 
     // Cached so show_room_info() can open the panel with the current room data.
     tesseract::RoomInfo current_room_info_;
+    tesseract::RoomInfo topic_before_save_;
 
     // Child widgets — owned via add_child, raw pointers borrowed back.
     BrandView* brand_view_ = nullptr;

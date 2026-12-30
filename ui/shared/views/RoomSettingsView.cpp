@@ -103,14 +103,16 @@ public:
             tk::TextStyle st{};
             st.role = tk::FontRole::Small;
             st.halign = tk::TextHAlign::Leading;
-            st.max_width = std::max(0.0f, bounds_.w - 2.0f * kPadX);
+            st.wrap = true;
+            st.max_width = std::max(0.0f, owner_->commit_error_rect_.w);
+            st.max_height = std::max(0.0f, bounds_.h);
             owner_->commit_error_layout_ = ctx.factory.build_text(owner_->commit_error_, st);
         }
         if (owner_->commit_error_layout_)
         {
             const float err_y =
                 bounds_.y + (bounds_.h - owner_->commit_error_layout_->measure().h) * 0.5f;
-            cv.draw_text(*owner_->commit_error_layout_, {bounds_.x + kPadX, err_y},
+            cv.draw_text(*owner_->commit_error_layout_, {owner_->commit_error_rect_.x, err_y},
                          ctx.theme.palette.text_error);
         }
     }
@@ -455,6 +457,8 @@ void RoomSettingsView::open(const tesseract::RoomInfo& info)
     {
         nf->set_text(staged_name_);
     }
+    // Before the text: setting it reports the height a multi-line topic needs.
+    general_->reset();
     general_->set_topic(staged_topic_);
     if (auto* tf = general_->topic_field())
     {
@@ -471,7 +475,6 @@ void RoomSettingsView::open(const tesseract::RoomInfo& info)
     ++open_generation_;
     general_->set_field_permissions(false, false, false);
     general_->set_committing(false);
-    general_->reset();
     // Local-only preference, not part of the staged/Accept flow — see
     // on_bridge_override_changed's doc comment.
     bridge_->set_override(info.bridge_overridden);
@@ -810,9 +813,15 @@ void RoomSettingsView::set_commit_result(bool ok, std::string error)
 void RoomSettingsView::set_media_override(bool has_override,
                                           tesseract::MediaPreviewConfig::Mode mode)
 {
-    // Establishes the baseline for both original and staged together — like
-    // every other tab, nothing is sent to the server until Accept, so
-    // "no change" must mean "matches what was seeded here."
+    // Seeds what "no change" means; nothing is sent until Accept. A choice the
+    // user has already made is kept.
+    if (staged_media_has_override_ != original_media_has_override_ ||
+        staged_media_mode_ != original_media_mode_)
+    {
+        original_media_has_override_ = has_override;
+        original_media_mode_ = mode;
+        return;
+    }
     original_media_has_override_ = has_override;
     original_media_mode_ = mode;
     staged_media_has_override_ = has_override;
@@ -947,6 +956,15 @@ void RoomSettingsView::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
         const float leave_w = std::max(leave_sz.w, btn_w_min);
         leave_btn_->arrange(lc, {bounds.x + kPadX, btns_y, leave_w, kBtnH});
     }
+    // A commit error goes between Leave and Cancel, not under either.
+    const float err_x =
+        leave_btn_ ? leave_btn_->bounds().x + leave_btn_->bounds().w + kBtnGap : bounds.x + kPadX;
+    const tk::Rect err{err_x, footer_y, std::max(0.0f, cancel_x - kBtnGap - err_x), kFooterH};
+    if (err.w != commit_error_rect_.w)
+    {
+        commit_error_layout_.reset();
+    }
+    commit_error_rect_ = err;
 }
 
 // ── paint ─────────────────────────────────────────────────────────────────

@@ -357,7 +357,7 @@ bool send_activation_to(const std::string& path, const ActivationRequest& reques
         off += static_cast<std::size_t>(n);
     }
     close(sock);
-    return true;
+    return off == payload.size();
 }
 
 } // namespace

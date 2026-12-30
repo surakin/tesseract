@@ -303,8 +303,11 @@ pub async fn read_slot_state_keyed(room: &Room) -> (SlotState, &'static str) {
     slot_state_of(&events)
 }
 
+/// [`read_slot_state_keyed`] for joining a call: the server first, because a slot change
+/// that fell into a timeline gap (closed while we were offline) leaves the store stale.
 /// Only a live answer counts: if the server can't be asked, the synced store does, never an
 /// earlier cached reply.
+pub async fn read_slot_state_before_join(room: &Room) -> (SlotState, &'static str) {
     match fetch_slot_events(room).await {
         Some(events) => {
             server_slot_cache().lock().insert(
@@ -313,6 +316,10 @@ pub async fn read_slot_state_keyed(room: &Room) -> (SlotState, &'static str) {
             );
             slot_state_of(&events)
         }
+        None => read_slot_state_keyed(room).await,
+    }
+}
+
 /// Slot events as `slot_state_of` reads them: `(state key, {"content": …})`.
 type SlotEvents = Vec<(&'static str, serde_json::Value)>;
 

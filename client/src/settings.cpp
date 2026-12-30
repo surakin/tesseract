@@ -291,6 +291,7 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
             main_window_geometry.w = get_or(mw, "w", 0);
             main_window_geometry.h = get_or(mw, "h", 0);
             main_window_geometry.dpi = get_or(mw, "dpi", 0);
+            main_window_geometry.maximized = get_or(mw, "max", false);
             main_window_geometry.valid = (main_window_geometry.w > 0 && main_window_geometry.h > 0);
         }
 
@@ -374,6 +375,7 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
                 e.geometry.w = pw.value("w", 0);
                 e.geometry.h = pw.value("h", 0);
                 e.geometry.dpi = pw.value("dpi", 0);
+                e.geometry.maximized = pw.value("max", false);
                 e.geometry.valid = (!e.room_id.empty() && e.geometry.w > 0 && e.geometry.h > 0);
                 if (!e.room_id.empty())
                 {
@@ -399,6 +401,7 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
                 e.geometry.w = pw.value("w", 0);
                 e.geometry.h = pw.value("h", 0);
                 e.geometry.dpi = pw.value("dpi", 0);
+                e.geometry.maximized = pw.value("max", false);
                 e.geometry.valid = (e.geometry.w > 0 && e.geometry.h > 0);
                 const bool dup = std::any_of(open_windows.begin(), open_windows.end(),
                                              [&](const WindowEntry& o)
@@ -418,11 +421,10 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
             language = lang;
         }
 
-        // Only override the (possibly baked-in) default when an explicit non-empty
-        // key is present on disk, mirroring the language handling above.
-        if (!gif_key.empty())
+        // Present but empty turns GIF search off; absent keeps the built-in key.
+        if (const auto it = j.find("gif_api_key"); it != j.end() && it->is_string())
         {
-            gif_api_key = gif_key;
+            gif_api_key = it->get<std::string>();
         }
 
         {
@@ -645,7 +647,15 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
         {"camera_pixel_format", camera_pixel_format},
     };
     j["language"] = language;
-    j["gif_api_key"] = gif_api_key;
+    // Not the built-in key: saving it would pin every install to today's.
+    if (gif_api_key != Settings{}.gif_api_key)
+    {
+        j["gif_api_key"] = gif_api_key;
+    }
+    else
+    {
+        j.erase("gif_api_key");
+    }
     j["message_layout"] = message_layout == MessageLayout::Bubbles ? "bubbles"
                           : message_layout == MessageLayout::Irc   ? "irc"
                                                                    : "classic";
@@ -688,7 +698,7 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
         j["main_window"] = {
             {"x", main_window_geometry.x},     {"y", main_window_geometry.y},
             {"w", main_window_geometry.w},     {"h", main_window_geometry.h},
-            {"dpi", main_window_geometry.dpi},
+            {"dpi", main_window_geometry.dpi}, {"max", main_window_geometry.maximized},
         };
     }
 
@@ -708,6 +718,7 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
             pw["w"] = e.geometry.w;
             pw["h"] = e.geometry.h;
             pw["dpi"] = e.geometry.dpi;
+            pw["max"] = e.geometry.maximized;
             pws.push_back(std::move(pw));
         }
         j["popout_windows"] = std::move(pws);
@@ -723,7 +734,8 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
                            {"y", e.geometry.y},
                            {"w", e.geometry.w},
                            {"h", e.geometry.h},
-                           {"dpi", e.geometry.dpi}});
+                           {"dpi", e.geometry.dpi},
+                           {"max", e.geometry.maximized}});
         }
         j["open_windows"] = std::move(pws);
     }

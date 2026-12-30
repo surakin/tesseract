@@ -83,6 +83,7 @@ public:
     void set_device_error(const std::string& device_id, std::string error);
     void enter_uia_state(const std::string& device_id, std::string fallback_url,
                          std::string session);
+    bool in_uia_state_for_testing(const std::string& device_id) const;
     void clear_uia_state(const std::string& device_id);
 
     // Test-only inspection of the scrollable device list.

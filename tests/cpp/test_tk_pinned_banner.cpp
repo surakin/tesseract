@@ -113,3 +113,22 @@ TEST_CASE("PinnedBanner chevrons step through pins and are named for AT",
     b.set_pins({make_pin("$only", 1)});
     CHECK_FALSE(b.previous_button()->visible());
 }
+
+TEST_CASE("PinnedBanner starts at the first pin of another room", "[pinned_banner]")
+{
+    auto owner = tk::create_root_widget<tesseract::views::PinnedBanner>(nullptr);
+    auto& b = *owner;
+    const auto pin = [](const char* id)
+    {
+        tesseract::PinnedEvent p;
+        p.event_id = id;
+        return p;
+    };
+    b.set_pins({pin("$a"), pin("$b"), pin("$c")});
+    b.set_pins({pin("$a"), pin("$b"), pin("$c")});
+    CHECK(b.current_index() == 0);
+    b.set_pins({pin("$p"), pin("$q")}); // another room
+    CHECK(b.current_index() == 0);
+    b.set_pins({pin("$q"), pin("$p")}); // the shown one ($p) moved
+    CHECK(b.current_index() == 1);
+}

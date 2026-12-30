@@ -24,6 +24,10 @@ public:
     explicit MacSpotlightSearch(tesseract::AccountManager& account_manager);
     ~MacSpotlightSearch();
 
+    // The next reindex() first removes everything indexed, including what
+    // earlier runs left behind. Also pending at launch.
+    static void request_wipe();
+
     // Always true — see MacNowPlaying::is_available() for the same rationale
     // (CSSearchableIndex has no registration handshake to fail).
     bool is_available() const

@@ -453,20 +453,28 @@ void ShellBase::handle_rtc_screen_frame_ui_(std::uint64_t session_id,
     }
 }
 
+std::unique_ptr<tk::ScreenCapture> ShellBase::make_screen_capture_()
+{
+    return tk::ScreenCapture::create();
+}
+
 void ShellBase::start_screen_share_()
 {
     if (!call_session_ || screen_share_starting_)
     {
         return;
     }
-    auto cap = tk::ScreenCapture::create();
-    if (!cap)
-    {
-        return;
-    }
-    auto sources = cap->enumerate_sources();
+    auto cap = make_screen_capture_();
+    auto sources = cap ? cap->enumerate_sources() : std::vector<tk::ScreenSource>{};
     if (sources.empty())
     {
+        // No backend, or the OS shows us nothing (macOS without permission).
+        show_status_message_(tk::tr("Screen sharing is not available. Check that Tesseract "
+                                    "has screen recording permission."));
+        if (auto* ov = active_call_overlay_())
+        {
+            ov->set_screen_sharing(false);
+        }
         return;
     }
 
@@ -741,6 +749,15 @@ void ShellBase::handle_notification_ui_(std::string user_id, std::string room_id
         active_account_->user_id == user_id && current_room_id_ == room_id)
     {
         return;
+    }
+    // The same for a focused pop-out of that room and account.
+    const auto [first, last] = secondary_windows_.equal_range(room_id);
+    for (auto it = first; it != last; ++it)
+    {
+        if (it->second && it->second->owner_user_id() == user_id && it->second->is_focused())
+        {
+            return;
+        }
     }
     if (!focused)
     {

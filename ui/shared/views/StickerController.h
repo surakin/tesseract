@@ -34,6 +34,9 @@ public:
         std::function<std::vector<tesseract::ImagePackImage>(const std::string& query)> search;
         // Send the chosen sticker to the active room / thread.
         std::function<void(const tesseract::ImagePackImage&)> send;
+        // The composer's current text: a programmatic change raises no
+        // on_text_changed, so Enter checks it.
+        std::function<std::string()> text;
         // Clear the "/sticker …" text from the composer after a send.
         std::function<void()> clear_composer;
     };

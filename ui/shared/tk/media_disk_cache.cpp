@@ -30,7 +30,7 @@ static uint64_t fnv1a64(std::string_view s)
 // Each entry file begins with this header and the full cache key, so a hit
 // is only ever the bytes stored under that exact key: the file name is a
 // 64-bit hash, and two keys can share one.
-static constexpr char kEntryMagic[4] = {'T', 'S', 'C', 'K'};
+static constexpr char kEntryMagic[4] = {'T', 'S', 'C', 'L'};
 
 MediaDiskCache::MediaDiskCache(fs::path dir, std::uintmax_t max_bytes)
     : dir_(std::move(dir)), max_bytes_(max_bytes)
@@ -74,7 +74,8 @@ std::vector<uint8_t> MediaDiskCache::load(const CacheKey& key) const
     }
     const auto size = static_cast<std::streamsize>(f.tellg());
     const std::string id = key.to_string();
-    const std::size_t header = sizeof(kEntryMagic) + sizeof(std::uint32_t) + id.size();
+    const std::size_t header =
+        sizeof(kEntryMagic) + sizeof(std::uint32_t) + id.size() + sizeof(std::uint64_t);
     if (size <= 0 || std::cmp_less_equal(size, header))
     {
         ++misses_;
@@ -97,6 +98,14 @@ std::vector<uint8_t> MediaDiskCache::load(const CacheKey& key) const
         ++misses_;
         return {};
     }
+    // A truncated entry is not a hit.
+    std::uint64_t length = 0;
+    std::memcpy(&length, buf.data() + header - sizeof(length), sizeof(length));
+    if (length != buf.size() - header)
+    {
+        ++misses_;
+        return {};
+    }
     ++hits_;
     return std::vector<uint8_t>(buf.begin() + static_cast<std::ptrdiff_t>(header), buf.end());
 }
@@ -108,9 +117,14 @@ void MediaDiskCache::store(const CacheKey& key, const std::vector<uint8_t>& byte
         return;
     }
     const fs::path dest = path_for(key);
-    const fs::path tmp = fs::path(dest).replace_extension(".tmp");
+    // A temp file of its own: windows share the cache and may store one key at
+    // the same moment.
+    static std::atomic<std::uint64_t> next_tmp{0};
+    fs::path tmp = dest;
+    tmp += "." + std::to_string(next_tmp.fetch_add(1)) + ".tmp";
     const std::string id = key.to_string();
     const auto id_len = static_cast<std::uint32_t>(id.size());
+    const auto length = static_cast<std::uint64_t>(bytes.size());
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
         if (!f.is_open())
@@ -120,6 +134,7 @@ void MediaDiskCache::store(const CacheKey& key, const std::vector<uint8_t>& byte
         if (!f.write(kEntryMagic, sizeof(kEntryMagic)) ||
             !f.write(reinterpret_cast<const char*>(&id_len), sizeof(id_len)) ||
             !f.write(id.data(), static_cast<std::streamsize>(id.size())) ||
+            !f.write(reinterpret_cast<const char*>(&length), sizeof(length)) ||
             !f.write(reinterpret_cast<const char*>(bytes.data()),
                      static_cast<std::streamsize>(bytes.size())))
         {

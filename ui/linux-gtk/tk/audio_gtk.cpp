@@ -135,6 +135,7 @@ public:
             gst_element_set_state(current_pipeline_, GST_STATE_NULL);
         }
         prerolled_ = false;
+        pending_seek_ns_ = -1;
         playing_ = false;
         position_ns_ = 0;
         duration_ns_ = 0;

@@ -88,6 +88,11 @@ float KineticScroller::step()
         {
             return 0.0f;
         }
+        if (dt_ms > kMaxStepMs) // not painted for a while: don't jump
+        {
+            cancel();
+            return 0.0f;
+        }
         const float delta = velocity_ * dt_ms;
         velocity_ *= std::pow(kFriction, dt_ms);
         if (std::fabs(velocity_) < kStopVelocity)
@@ -104,6 +109,11 @@ float KineticScroller::step()
         if (idle_ms < kIdleGapMs)
         {
             return 0.0f; // still watching — caller should request another repaint
+        }
+        if (idle_ms > kMaxStepMs)
+        {
+            cancel();
+            return 0.0f;
         }
         // Gesture ended: resolve the tracked samples into a fling (or not).
         const float v = estimate_velocity();

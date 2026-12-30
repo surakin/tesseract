@@ -9,7 +9,13 @@ using bettertext::ControlState;
 namespace bettertext {
 
 void ControlState::PushUndo() {
-    undo_stack.push_back(document);
+    if (undo_group_depth > 0) {
+        if (undo_group_pushed) {
+            return;
+        }
+        undo_group_pushed = true;
+    }
+    undo_stack.push_back({ document, selection });
     if (undo_stack.size() > 256) {
         undo_stack.erase(undo_stack.begin());
     }
@@ -86,6 +92,21 @@ void InvalidateBetterText(ControlState* state) {
     InvalidateRect(state->hwnd, nullptr, FALSE);
 }
 
+// A single-line field takes no line breaks, however they arrive.
+std::wstring FitLines(const ControlState& state, const wchar_t* text) {
+    std::wstring out = text;
+    if (state.single_line) {
+        const size_t last = out.find_last_not_of(L"\r\n");
+        out.erase(last == std::wstring::npos ? 0 : last + 1);
+        for (size_t at = 0; (at = out.find(L"\r\n", at)) != std::wstring::npos;) {
+            out.erase(at, 1);
+        }
+        std::replace(out.begin(), out.end(), L'\r', L' ');
+        std::replace(out.begin(), out.end(), L'\n', L' ');
+    }
+    return out;
+}
+
 } // namespace bettertext
 
 extern "C" {
@@ -99,10 +120,10 @@ BOOL BetterTextSetText(HWND control, const wchar_t* text) {
     if (!state) {
         return FALSE;
     }
-    state->document.SetPlainText(text ? text : L"");
     // New content, not an edit: Ctrl+Z must not bring the old text back.
     state->undo_stack.clear();
     state->redo_stack.clear();
+    state->document.SetPlainText(bettertext::FitLines(*state, text ? text : L""));
     state->selection = { 0, 0 };
     state->ResetVerticalCaretX();
     bettertext::InvalidateBetterText(state);
@@ -204,8 +225,11 @@ BOOL BetterTextInsertText(HWND control, const wchar_t* text) {
     const int64_t end = std::max(state->selection.anchor, state->selection.caret);
     state->PushUndo();
     state->ClearRedo();
-    state->document.ReplaceRange(static_cast<size_t>(start), static_cast<size_t>(end - start), text);
-    const int64_t caret = start + static_cast<int64_t>(wcslen(text));
+    // Line endings are normalized on the way in, so measure what arrived.
+    const int64_t before = static_cast<int64_t>(state->document.Length());
+    state->document.ReplaceRange(static_cast<size_t>(start), static_cast<size_t>(end - start),
+                                 bettertext::FitLines(*state, text));
+    const int64_t caret = end + static_cast<int64_t>(state->document.Length()) - before;
     state->selection = { caret, caret };
     state->ClampSelection();
     state->ResetVerticalCaretX();
@@ -263,8 +287,9 @@ BOOL BetterTextUndo(HWND control) {
     if (!state || state->undo_stack.empty()) {
         return FALSE;
     }
-    state->redo_stack.push_back(state->document);
-    state->document = state->undo_stack.back();
+    state->redo_stack.push_back({ state->document, state->selection });
+    state->document = state->undo_stack.back().document;
+    state->selection = state->undo_stack.back().selection;
     state->undo_stack.pop_back();
     state->ClampSelection();
     state->ResetVerticalCaretX();
@@ -278,14 +303,29 @@ BOOL BetterTextRedo(HWND control) {
     if (!state || state->redo_stack.empty()) {
         return FALSE;
     }
-    state->undo_stack.push_back(state->document);
-    state->document = state->redo_stack.back();
+    state->undo_stack.push_back({ state->document, state->selection });
+    state->document = state->redo_stack.back().document;
+    state->selection = state->redo_stack.back().selection;
     state->redo_stack.pop_back();
     state->ClampSelection();
     state->ResetVerticalCaretX();
     bettertext::InvalidateBetterText(state);
     bettertext::NotifyChanged(state);
     return TRUE;
+}
+
+void BetterTextBeginUndoGroup(HWND control) {
+    ControlState* state = bettertext::GetState(control);
+    if (state && state->undo_group_depth++ == 0) {
+        state->undo_group_pushed = false;
+    }
+}
+
+void BetterTextEndUndoGroup(HWND control) {
+    ControlState* state = bettertext::GetState(control);
+    if (state && state->undo_group_depth > 0) {
+        --state->undo_group_depth;
+    }
 }
 
 BOOL BetterTextCanUndo(HWND control) {

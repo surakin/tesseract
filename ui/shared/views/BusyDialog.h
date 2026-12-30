@@ -40,6 +40,11 @@ public:
 
     // Consume input so nothing behind the dialog is reachable.
     bool on_pointer_down(tk::Point local) override;
+    // Modal: the wheel must not scroll what is behind it.
+    bool on_wheel(tk::Point, float, float, bool = false) override
+    {
+        return visible();
+    }
     bool on_key_down(const tk::KeyEvent&) override;
     bool dispatch_key_down(const tk::KeyEvent&) override;
 

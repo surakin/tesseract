@@ -168,15 +168,12 @@ CacheKey pill_cache_key(const PillSpec& spec, float line_ascent, float line_desc
     {
         h = hash_combine(h, c);
     }
-    // Distinguishes not just "has an avatar" but *which* one — two different
-    // users who happen to share a display name must not share a cached
-    // bitmap. A resolved image's pointer identity is stable for as long as
-    // its owning cache entry isn't evicted (the common case between two
-    // paints of the same still-visible mention), so this is a reasonable,
-    // lightweight identity; a spurious pointer reuse across a real eviction
-    // just costs a redundant re-render, never wrong content, since a wrong
-    // hit would still need the *text* (i.e. the same mention) to also match.
-    h = hash_combine(h, reinterpret_cast<std::size_t>(spec.image));
+    // *Which* avatar, not just whether there is one: two users can share a
+    // display name. By serial, since a new image can get a freed one's address.
+    h = hash_combine(h, spec.image ? static_cast<std::size_t>(spec.image->serial()) : 0u);
+    h = hash_combine(h, spec.initials_from_text ? 1u : 0u);
+    h = hash_combine(h, std::hash<std::string>{}(spec.fallback_glyph));
+    h = hash_combine(h, static_cast<std::size_t>(spec.text_role));
     h = hash_combine(h, spec.reserve_leading_visual ? 1u : 0u);
     auto mix_color = [&](Color c)
     {

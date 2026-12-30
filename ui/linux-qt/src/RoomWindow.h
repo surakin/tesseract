@@ -26,6 +26,10 @@ public:
     ~RoomWindow() override;
 
     void bring_to_front() override;
+    bool is_focused() const override
+    {
+        return isActiveWindow();
+    }
     bool is_visible() const override
     {
         return isVisible() && !isMinimized();
@@ -38,6 +42,7 @@ public:
     void repaint_anim_frame() override;
 
 protected:
+    void note_geometry_();
     void resizeEvent(QResizeEvent* ev) override;
     void moveEvent(QMoveEvent* ev) override;
     void closeEvent(QCloseEvent* ev) override;

@@ -160,6 +160,10 @@ pub mod ffi {
         pub successor_reason: String,
         pub successor_via: Vec<String>,
         pub successor_joined: bool,
+        pub is_bridged: bool,
+        pub bridge_network_name: String,
+        pub bridge_network_avatar_url: String,
+        pub bridge_capabilities: BridgeCapabilities,
     }
 
     #[derive(Debug, PartialEq, Default, Clone)]

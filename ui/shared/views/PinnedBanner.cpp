@@ -166,14 +166,18 @@ void PinnedBanner::sync_buttons_()
 
 void PinnedBanner::set_pins(std::vector<tesseract::PinnedEvent> pins)
 {
+    // Stay on the shown pin if it is still there; another room's pins (or an
+    // unpinned one) start from the first.
+    const std::string shown =
+        current_index_ < pins_.size() ? pins_[current_index_].event_id : std::string{};
     pins_ = std::move(pins);
-    if (pins_.empty())
+    current_index_ = 0;
+    for (std::size_t i = 0; i < pins_.size(); ++i)
     {
-        current_index_ = 0;
-    }
-    else if (current_index_ >= pins_.size())
-    {
-        current_index_ = pins_.size() - 1;
+        if (pins_[i].event_id == shown)
+        {
+            current_index_ = i;
+        }
     }
     sync_buttons_();
 }

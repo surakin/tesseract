@@ -669,6 +669,15 @@ std::string MessageRowData::member_label() const
     return tk::trf(tk::tr("{0} ({1})"), {sender_name, sender});
 }
 
+namespace
+{
+// MSC2530: `body` is a caption only beside a file name it doesn't repeat.
+bool is_caption(const std::string& filename, const std::string& body)
+{
+    return !filename.empty() && filename != body;
+}
+} // namespace
+
 MessageRowData make_row_data(const tesseract::Event& ev, const std::string& my_user_id)
 {
     using Kind = MessageRowData::Kind;
@@ -793,7 +802,7 @@ MessageRowData make_row_data(const tesseract::Event& ev, const std::string& my_u
         row.thumbnail = img.thumbnail;
         row.media_w = static_cast<int>(img.width);
         row.media_h = static_cast<int>(img.height);
-        row.has_filename_caption = !img.filename.empty();
+        row.has_filename_caption = is_caption(img.filename, img.body);
         row.media_filename = img.filename.empty() ? img.body : img.filename;
         row.media_mime = img.mime_type;
         row.blurhash = img.blurhash;
@@ -820,7 +829,7 @@ MessageRowData make_row_data(const tesseract::Event& ev, const std::string& my_u
         row.file_source = f.source;
         row.file_name = f.filename.empty() ? f.body : f.filename;
         row.file_size = f.file_size;
-        row.has_filename_caption = !f.filename.empty();
+        row.has_filename_caption = is_caption(f.filename, f.body);
         row.media_mime = f.mime_type;
         break;
     }
@@ -833,6 +842,7 @@ MessageRowData make_row_data(const tesseract::Event& ev, const std::string& my_u
         row.duration_ms = a.duration_ms;
         row.file_name = a.filename;
         row.file_size = a.file_size;
+        row.has_filename_caption = is_caption(a.filename, a.body);
         break;
     }
     case tesseract::EventType::Voice:
@@ -862,7 +872,7 @@ MessageRowData make_row_data(const tesseract::Event& ev, const std::string& my_u
         row.media_w = static_cast<int>(vid.width);
         row.media_h = static_cast<int>(vid.height);
         row.duration_ms = vid.duration_ms;
-        row.has_filename_caption = !vid.filename.empty();
+        row.has_filename_caption = is_caption(vid.filename, vid.body);
         row.media_filename = vid.filename.empty() ? vid.body : vid.filename;
         row.video_autoplay = vid.autoplay;
         row.video_loop = vid.loop;
@@ -3137,6 +3147,8 @@ public:
             owner_.hovered_row_geom_.add_visible = false;
             owner_.hovered_row_geom_.react_button = tk::Rect{};
             owner_.hovered_row_geom_.reply_button = tk::Rect{};
+            owner_.hovered_row_geom_.thread_button = tk::Rect{};
+            owner_.hovered_row_geom_.failed_marker = tk::Rect{};
             owner_.hovered_row_geom_.edit_button = tk::Rect{};
             owner_.hovered_row_geom_.more_button = tk::Rect{};
             owner_.hovered_row_geom_.retry_button = tk::Rect{};
@@ -4142,6 +4154,10 @@ public:
             break;
         case Kind::Audio:
             nat = std::min(kAudioCardW, w);
+            if (m.has_filename_caption && !m.body.empty())
+            {
+                nat = std::max(nat, body_text_natural_width_(m, ctx, w));
+            }
             break;
         case Kind::Voice:
             nat = std::min(kVoiceCardW, w);
@@ -4851,7 +4867,7 @@ public:
                                                         : html_to_spans(m.formatted_body);
             for (const auto& sp : spans)
             {
-                if (sp.url.empty())
+                if (sp.url.empty() || sp.spoiler) // a name would give it away
                 {
                     continue;
                 }
@@ -5337,6 +5353,7 @@ public:
     {
         layout_cache_.clear();
         static_cache_.clear();
+        mono_char_w_ = 0.0f; // the font may have changed
     }
     // Test hook: the ellipsise width the cached sender-name layout for `index`
     // was last built at (-1 when none). Used to guard against the bubble's
@@ -6209,7 +6226,18 @@ private:
             return quote_h + h;
         }
         case MessageRowData::Kind::Audio:
-            return quote_h + kAudioCardH;
+        {
+            float h = kAudioCardH;
+            if (m.has_filename_caption && !m.body.empty())
+            {
+                h += 4.0f + measure_body_text(m, ctx, col_w);
+                if (m.is_edited)
+                {
+                    h += kEditedBadgeGap + measure_text_height(tk::tr("(edited)"), ctx, col_w);
+                }
+            }
+            return quote_h + h;
+        }
         case MessageRowData::Kind::Voice:
             return quote_h + kVoiceCardH;
         case MessageRowData::Kind::Video:
@@ -6643,7 +6671,29 @@ private:
             float card_w = std::min(kAudioCardW, col_w);
             tk::Rect r{x, y, card_w, kAudioCardH};
             paint_audio_card(m, ctx, r);
-            return y + kAudioCardH;
+            float cursor = y + kAudioCardH;
+            if (m.has_filename_caption && !m.body.empty())
+            {
+                cursor += 4.0f;
+                float ch =
+                    paint_body_text(m, ctx, x, cursor, col_w, ctx.theme.palette.text_primary);
+                cursor += ch;
+                if (m.is_edited)
+                {
+                    tk::TextStyle st{};
+                    st.role = tk::FontRole::Small;
+                    st.trim = tk::TextTrim::Ellipsis;
+                    st.max_width = col_w;
+                    auto lo = ctx.factory.build_text(tk::tr("(edited)"), st);
+                    if (lo)
+                    {
+                        ctx.canvas.draw_text(*lo, {x, cursor + kEditedBadgeGap},
+                                             ctx.theme.palette.text_muted);
+                        cursor += kEditedBadgeGap + lo->measure().h;
+                    }
+                }
+            }
+            return cursor;
         }
         case MessageRowData::Kind::Voice:
         {
@@ -7107,8 +7157,20 @@ private:
                 {
                     flatten_span_colours(spans);
                 }
+                // The quote never reveals a spoiler.
+                merge_spoiler_runs(spans);
                 for (auto& sp : spans)
                 {
+                    if (sp.spoiler)
+                    {
+                        sp.text = sp.spoiler_reason.empty()
+                                      ? tk::tr("[Spoiler]")
+                                      : tk::trf(tk::tr("[Spoiler: {0}]"), {sp.spoiler_reason});
+                        sp.bold = true;
+                        sp.italic = false;
+                        sp.strikethrough = false;
+                        sp.url = {};
+                    }
                     for (char& ch : sp.text)
                     {
                         if (ch == '\n' || ch == '\r')
@@ -7265,6 +7327,7 @@ private:
         }
         if (!revealed)
         {
+            merge_spoiler_runs(spans);
             for (auto& sp : spans)
             {
                 if (!sp.spoiler)
@@ -9863,9 +9926,14 @@ void MessageListView::set_messages(std::vector<MessageRowData> msgs, bool room_s
                msgs.end());
 
     video_playlist_.clear();
-    spoilers_.clear();
-    code_blocks_.clear();
-    membership_groups_.clear();
+    // What the reader opened or selected survives a reset of the same room:
+    // event ids are stable.
+    if (room_switch)
+    {
+        spoilers_.clear();
+        code_blocks_.clear();
+        membership_groups_.clear();
+    }
     // NB: do NOT clear link_cache_ here. It is the content-addressed body-text
     // layout cache (keyed by {width, theme, revealed, hash_body}), so retaining
     // it across a room switch lets a return to a previously-viewed room reuse
@@ -9876,10 +9944,13 @@ void MessageListView::set_messages(std::vector<MessageRowData> msgs, bool room_s
     suppress_read_marker_ = false;
     watched_arrivals_.clear();
     unread_scan_dirty_();
-    sel_.reset();
-    sel_is_dragging_ = false;
-    press_sel_ = false;
-    selection_started_notified_ = false;
+    if (room_switch)
+    {
+        sel_.reset();
+        sel_is_dragging_ = false;
+        press_sel_ = false;
+        selection_started_notified_ = false;
+    }
     pending_scroll_event_id_.clear();
     // Don't let an in-flight jump flash bleed into a different room's
     // freshly loaded rows.
@@ -11259,7 +11330,11 @@ bool MessageListView::on_wheel(tk::Point local, float dx, float dy, bool is_touc
                 if (map_panner_.zoom(dy, messages_[ri].map_viewport))
                 {
                     messages_[ri].map_viewport_touched = true;
-                    invalidate_data();
+                    // The row's height doesn't change: no re-measuring.
+                    if (auto* h = host())
+                    {
+                        h->request_repaint();
+                    }
                 }
                 return true;
             }
@@ -11536,7 +11611,10 @@ bool MessageListView::on_pointer_move(tk::Point local)
                 on_link_hovered("");
             }
         }
-        invalidate_data();
+        if (auto* h = host())
+        {
+            h->request_repaint();
+        }
         return true;
     }
 
@@ -11584,10 +11662,8 @@ bool MessageListView::on_pointer_move(tk::Point local)
             // grab cursor. Use a sentinel that is never a real URL.
             if (m.kind == MessageRowData::Kind::Location && live_location_has_map(m))
             {
-                constexpr float kMapRowH = 240.0f;
-                const tk::Rect& rb = hovered_row_geom_.row_bounds;
-                tk::Rect map_rect{rb.x, rb.y, rb.w, kMapRowH};
-                if (rect_contains(map_rect, world))
+                const tk::Rect* painted = map_panner_.geom_at(m.event_id);
+                if (painted && rect_contains(*painted, world))
                 {
                     new_link_url = "map://";
                 }
@@ -12983,9 +13059,10 @@ bool MessageListView::on_pointer_down(tk::Point local)
         if (ri < messages_.size() && messages_[ri].kind == MessageRowData::Kind::Location &&
             live_location_has_map(messages_[ri])) // no-fix rows draw no map
         {
-            constexpr float kMapRowH = 240.0f;
-            const tk::Rect& rb = hovered_row_geom_.row_bounds;
-            tk::Rect map_rect{rb.x, rb.y, rb.w, kMapRowH};
+            // Where the map was painted: below the sender and any quote, and no
+            // wider than a picture.
+            const tk::Rect* painted = map_panner_.geom_at(messages_[ri].event_id);
+            const tk::Rect map_rect = painted ? *painted : tk::Rect{};
             // The hover action pill (react/reply/thread/edit/more/retry/
             // abort) floats on top of the map thumbnail — let those
             // specific hit-tests further down claim the click instead of

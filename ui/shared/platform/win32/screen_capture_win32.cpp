@@ -10,6 +10,7 @@
 // black — this is a Windows security constraint, not a bug.
 
 #include "platform/screen_capture.h"
+#include "platform/pointer_composite.h"
 #include "tk/i18n.h"
 #include "tk/pixel_orientation.h"
 
@@ -23,6 +24,7 @@
 #include <vector>
 
 #include <d3d11.h>
+#include <dwmapi.h>
 #include <dxgi1_2.h>
 #include <windows.h>
 
@@ -150,6 +152,31 @@ bool read_desktop_bgra(ID3D11Device* device, ID3D11DeviceContext* context, ID3D1
     return true;
 }
 
+/// Draws the mouse pointer into a capture of `hwnd` while it is over that window.
+void draw_cursor_over(HWND hwnd, HDC dc, const RECT& window_rc)
+{
+    CURSORINFO ci{};
+    ci.cbSize = sizeof(ci);
+    if (!GetCursorInfo(&ci) || !(ci.flags & CURSOR_SHOWING) ||
+        GetAncestor(WindowFromPoint(ci.ptScreenPos), GA_ROOT) != hwnd)
+    {
+        return;
+    }
+    ICONINFO icon{};
+    if (!GetIconInfo(ci.hCursor, &icon))
+    {
+        return;
+    }
+    DrawIconEx(dc, ci.ptScreenPos.x - window_rc.left - static_cast<int>(icon.xHotspot),
+               ci.ptScreenPos.y - window_rc.top - static_cast<int>(icon.yHotspot), ci.hCursor, 0, 0,
+               0, nullptr, DI_NORMAL);
+    DeleteObject(icon.hbmMask);
+    if (icon.hbmColor)
+    {
+        DeleteObject(icon.hbmColor);
+    }
+}
+
 /// BGRA (B,G,R,A byte order) → RGBA (R,G,B,A byte order) swizzle, used for
 /// thumbnails since tk::CanvasFactory::create_image_rgba expects RGBA order
 /// (unlike the I420 path above, which stays in BGRA-derived YUV throughout).
@@ -197,11 +224,6 @@ public:
                 DXGI_OUTPUT_DESC desc{};
                 if (SUCCEEDED(output->GetDesc(&desc)))
                 {
-                    int n = WideCharToMultiByte(CP_UTF8, 0, desc.DeviceName, -1, nullptr, 0,
-                                                nullptr, nullptr);
-                    std::string name(static_cast<std::size_t>(n - 1), '\0');
-                    WideCharToMultiByte(CP_UTF8, 0, desc.DeviceName, -1, name.data(), n, nullptr,
-                                        nullptr);
                     // id = "monitor:<adapter>:<output>"
                     std::string id = "monitor:" + std::to_string(ai) + ":" + std::to_string(oi);
                     sources.push_back(
@@ -229,10 +251,15 @@ public:
                 {
                     return TRUE;
                 }
-                // Skip taskbar to avoid self-capture confusion.
+                // Windows that look visible but would capture black: cloaked ones
+                // (suspended apps, other virtual desktops), tool windows and the
+                // desktop itself. The taskbar is skipped too.
+                BOOL cloaked = FALSE;
+                DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof(cloaked));
                 WCHAR cls[64] = {};
                 GetClassNameW(hwnd, cls, 64);
-                if (wcscmp(cls, L"Shell_TrayWnd") == 0)
+                if (cloaked || (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) ||
+                    wcscmp(cls, L"Progman") == 0 || wcscmp(cls, L"Shell_TrayWnd") == 0)
                 {
                     return TRUE;
                 }
@@ -419,6 +446,12 @@ private:
 
         // ~15 fps: AcquireNextFrame returns as soon as anything changes, so wait
         // out the rest of the slot first. Changes made meanwhile arrive together.
+        // The desktop image has no pointer: keep a clean copy and draw it on.
+        std::vector<std::uint8_t> shown_buf;
+        std::vector<std::uint8_t> shape_buf;
+        DXGI_OUTDUPL_POINTER_SHAPE_INFO shape_info{};
+        DXGI_OUTDUPL_POINTER_POSITION pointer{};
+        UINT w = 0, h = 0;
         constexpr DWORD frame_ms = 67;
         auto next_frame = std::chrono::steady_clock::now();
         int failed_reopens = 0;
@@ -465,32 +498,76 @@ private:
                 break;
             }
 
-            ID3D11Texture2D* tex = nullptr;
+            const bool pointer_changed = fi.LastMouseUpdateTime.QuadPart != 0;
+            if (pointer_changed)
             {
+                pointer = fi.PointerPosition;
+            }
+            if (fi.PointerShapeBufferSize != 0)
+            {
+                shape_buf.resize(fi.PointerShapeBufferSize);
+                UINT used = 0;
+                if (FAILED(duplication->GetFramePointerShape(fi.PointerShapeBufferSize,
+                                                             shape_buf.data(), &used, &shape_info)))
                 {
-                    bgra_to_i420(bgra_buf.data(), w, h, dst_y, dst_u, dst_v);
-                    tk::ScreenCapture::FrameCallback cb;
-                    {
-                        std::lock_guard<std::mutex> lk(mu_);
-                        cb = callback_;
-                    }
-                    if (cb)
-                    {
-                        tk::ScreenCapture::Frame f;
-                        f.y = dst_y;
-                        f.u = dst_u;
-                        f.v = dst_v;
-                        f.width = w;
-                        f.height = h;
-                        f.stride_y = w;
-                        f.stride_u = w_uv;
-                        f.stride_v = w_uv;
-                        cb(f);
-                    }
+                    shape_buf.clear();
                 }
+            }
+            // Only the pointer moved: the desktop image is the one already read.
             const bool unchanged = sent && fi.LastPresentTime.QuadPart == 0;
+            bool fresh = false;
+            ID3D11Texture2D* tex = nullptr;
             if (!unchanged && SUCCEEDED(res->QueryInterface(IID_PPV_ARGS(&tex))))
+            {
+                fresh = read_desktop_bgra(d3d_dev, d3d_ctx, tex, dup_desc.Rotation, staging,
+                                          bgra_buf, w, h);
                 tex->Release();
+            }
+            if (fresh || (unchanged && pointer_changed))
+            {
+                shown_buf = bgra_buf;
+                if (pointer.Visible && !shape_buf.empty())
+                {
+                    const auto kind = shape_info.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_MONOCHROME
+                                          ? tk::PointerShapeKind::Monochrome
+                                      : shape_info.Type == DXGI_OUTDUPL_POINTER_SHAPE_TYPE_COLOR
+                                          ? tk::PointerShapeKind::Color
+                                          : tk::PointerShapeKind::MaskedColor;
+                    tk::composite_pointer(
+                        shown_buf.data(), static_cast<int>(w), static_cast<int>(h),
+                        {kind, static_cast<int>(shape_info.Width),
+                         static_cast<int>(shape_info.Height), shape_info.Pitch, shape_buf.data()},
+                        pointer.Position.x, pointer.Position.y);
+                }
+                const UINT w_uv = (w + 1) / 2;
+                const UINT h_uv = (h + 1) / 2;
+                i420_buf.resize(static_cast<std::size_t>(w) * h +
+                                static_cast<std::size_t>(w_uv) * h_uv * 2);
+                std::uint8_t* dst_y = i420_buf.data();
+                std::uint8_t* dst_u = dst_y + static_cast<std::size_t>(w) * h;
+                std::uint8_t* dst_v = dst_u + static_cast<std::size_t>(w_uv) * h_uv;
+                bgra_to_i420(shown_buf.data(), w, h, dst_y, dst_u, dst_v);
+                tk::ScreenCapture::FrameCallback cb;
+                {
+                    std::lock_guard<std::mutex> lk(mu_);
+                    cb = callback_;
+                }
+                if (cb)
+                {
+                    tk::ScreenCapture::Frame f;
+                    f.y = dst_y;
+                    f.u = dst_u;
+                    f.v = dst_v;
+                    f.width = w;
+                    f.height = h;
+                    f.stride_y = w;
+                    f.stride_u = w_uv;
+                    f.stride_v = w_uv;
+                    cb(f);
+                    sent = true;
+                    next_frame =
+                        std::chrono::steady_clock::now() + std::chrono::milliseconds(frame_ms);
+                }
             }
             if (res)
             {
@@ -573,6 +650,7 @@ private:
             // flag renders the entire window (including non-client chrome), so
             // the client area is cropped out below using off_x/off_y.
             PrintWindow(hwnd, hdc_mem, PW_RENDERFULLCONTENT);
+            draw_cursor_over(hwnd, hdc_mem, window_rc);
 
             BITMAPINFOHEADER bih{};
             bih.biSize = sizeof(bih);

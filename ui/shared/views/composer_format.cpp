@@ -121,16 +121,33 @@ Result wrap(std::string_view t, int s, int e, std::string_view marker)
     return out;
 }
 
+// Whether the last fence line of `before` opens a block rather than closes one.
+bool ends_inside_fence(std::string_view before)
+{
+    bool inside = false;
+    for (std::size_t line = 0; line < before.size();)
+    {
+        if (before.substr(line).starts_with("```"))
+        {
+            inside = !inside;
+        }
+        const auto nl = before.find('\n', line);
+        line = nl == std::string_view::npos ? before.size() : nl + 1;
+    }
+    return inside;
+}
+
 Result code_block(std::string_view t, int s, int e)
 {
     const std::string_view before = t.substr(0, static_cast<std::size_t>(s));
     const std::string_view after = t.substr(static_cast<std::size_t>(e));
-    if (before.ends_with("```\n") && after.starts_with("\n```"))
+    const bool fenced = after.starts_with("\n```") && ends_inside_fence(before);
+    if (before.ends_with("```\n") && fenced)
     {
         return {{{e, e + 4, ""}, {s - 4, s, ""}}, s - 4, e - 4};
     }
     // An opening fence that names a language.
-    if (before.size() > 3 && before.back() == '\n' && after.starts_with("\n```"))
+    if (before.size() > 3 && before.back() == '\n' && fenced)
     {
         const auto prev = before.rfind('\n', before.size() - 2);
         const std::size_t line = prev == std::string_view::npos ? 0 : prev + 1;
@@ -165,8 +182,20 @@ Result link(std::string_view t, int s, int e)
     if (s > 0 && t[static_cast<std::size_t>(s - 1)] == '[' &&
         t.substr(static_cast<std::size_t>(e)).starts_with("]("))
     {
-        const auto close = t.find(')', static_cast<std::size_t>(e) + 2);
-        if (close != std::string_view::npos)
+        // The target may hold parentheses of its own.
+        auto close = static_cast<std::size_t>(e) + 2;
+        for (int depth = 0; close < t.size(); ++close)
+        {
+            if (t[close] == '(')
+            {
+                ++depth;
+            }
+            else if (t[close] == ')' && depth-- == 0)
+            {
+                break;
+            }
+        }
+        if (close < t.size())
         {
             return {{{e, static_cast<int>(close) + 1, ""}, {s - 1, s, ""}}, s - 1, e - 1};
         }

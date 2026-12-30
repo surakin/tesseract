@@ -51,6 +51,14 @@ public:
     // Clear all state; widget becomes invisible.
     void clear();
 
+    // True from Accept until the outcome is known.
+    bool accepting() const
+    {
+        return accepting_;
+    }
+    // Accepting did not work: the buttons can be used again.
+    void accept_failed();
+
     bool has_invite() const
     {
         return invite_.has_value();
@@ -90,6 +98,9 @@ private:
     ImageProvider image_provider_;
 
     // Child widgets (borrowed — owned by widget tree via add_child).
+    void set_accepting_(bool on);
+    bool accepting_ = false;
+
     tk::Button* accept_btn_ = nullptr;
     tk::Button* decline_btn_ = nullptr;
     tk::Button* block_btn_ = nullptr; // only shown in DM variant

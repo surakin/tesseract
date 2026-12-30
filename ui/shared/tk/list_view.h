@@ -52,6 +52,12 @@ public:
     {
         return {};
     }
+    // Identifies the row the keyboard cursor is on. Separate from row_key(),
+    // which also pins the scroll position to its row.
+    virtual std::string cursor_key(std::size_t index) const
+    {
+        return row_key(index);
+    }
 
     // The half-open range of rows whose measured height may change when row
     // `i` is inserted, updated, or removed. Used by ListView's targeted
@@ -386,6 +392,12 @@ public:
     // default no-op would mean a screen reader announces only the very first
     // match and goes silent on every keystroke after that.
     void set_selected_index(int idx, bool force = false);
+    // True while the focused list's cursor was put there with the keyboard. It
+    // then follows its row (by row_key) across data updates.
+    bool has_keyboard_cursor() const
+    {
+        return !cursor_key_.empty() && has_focus();
+    }
     int selected_index() const
     {
         return selected_index_;
@@ -665,6 +677,9 @@ private:
     // See set_focus_on_click() above.
     bool focus_on_click_ = true;
 
+    // row_key of the keyboard cursor's row; empty if it wasn't moved by keys.
+    std::string cursor_key_;
+    void move_cursor_(int idx);
     int selected_index_ = -1;
     int hovered_index_ = -1;
     int pressed_index_ = -1;

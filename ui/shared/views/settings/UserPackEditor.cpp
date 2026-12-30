@@ -24,13 +24,25 @@ UserPackEditor::UserPackEditor()
             {
                 commit_editing_shortcode();
             });
+        // Leaving the field keeps what was typed (clicking Save is one way
+        // out of it); only Escape drops it.
         shortcode->set_on_focus_changed(
             [this](bool focused)
             {
                 if (!focused)
                 {
-                    cancel_editing_shortcode();
+                    commit_editing_shortcode();
                 }
+            });
+        shortcode->push_popup_nav(
+            [this](tk::NavKey k)
+            {
+                if (k != tk::NavKey::Escape)
+                {
+                    return false;
+                }
+                cancel_editing_shortcode();
+                return true;
             });
         shortcode_field_ = add_child(std::move(shortcode));
     }
@@ -39,7 +51,11 @@ UserPackEditor::~UserPackEditor() = default;
 
 void UserPackEditor::set_images(std::vector<tesseract::ImagePackImage> images)
 {
-    dirty_ = false;
+    // Any pack update reloads the list: don't throw away what isn't saved yet.
+    if (dirty_ || editing_)
+    {
+        return;
+    }
     images_.clear();
     images_.reserve(images.size());
     for (auto& img : images)
@@ -59,7 +75,21 @@ void UserPackEditor::set_images(std::vector<tesseract::ImagePackImage> images)
     layout_changed_();
 }
 
+void UserPackEditor::mark_saved()
+{
+    dirty_ = false;
+    editing_.reset();
     removed_urls_.clear();
+}
+
+void UserPackEditor::discard()
+{
+    mark_saved();
+    images_.clear();
+    clamp_scroll();
+    layout_changed_();
+}
+
 void UserPackEditor::set_tile_preview(std::uint64_t local_id, std::shared_ptr<tk::Image> image)
 {
     for (auto& img : images_)

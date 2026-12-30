@@ -2129,6 +2129,14 @@ TEST_CASE("a message has a bounded number of spans and spoiler reason", "[html_s
     CHECK(text == 6000);
 }
 
+TEST_CASE("a link's address has its entities decoded", "[html_spans]")
+{
+    const auto spans =
+        tesseract::views::html_to_spans("<a href=\"https://x.org/?a=1&amp;b=2\">report</a>", false);
+    REQUIRE_FALSE(spans.empty());
+    CHECK(spans.front().url == "https://x.org/?a=1&b=2");
+}
+
 TEST_CASE("a spoiler hides its emoticons and links", "[html_spans][spoiler]")
 {
     const std::string html =
@@ -2154,4 +2162,83 @@ TEST_CASE("a spoiler hides its emoticons and links", "[html_spans][spoiler]")
     CHECK(hidden.find("page 3") == std::string::npos);
     CHECK(hidden.find("Bob dies:") != std::string::npos);
     CHECK(tesseract::views::message_access_body(m) == m.body);
+}
+
+TEST_CASE("a spoiler holding formatting and a link is one hidden run", "[html_spans][spoiler]")
+{
+    auto spans = html_to_spans("x <span data-mx-spoiler>a <b>b</b> https://x.org c</span> y");
+    tesseract::views::merge_spoiler_runs(spans);
+    int hidden = 0;
+    for (const auto& s : spans)
+    {
+        hidden += s.spoiler ? 1 : 0;
+    }
+    CHECK(hidden == 1);
+}
+
+namespace
+{
+std::string joined(const std::vector<tk::TextSpan>& spans)
+{
+    std::string out;
+    for (const auto& s : spans)
+    {
+        out += s.text;
+    }
+    return out;
+}
+} // namespace
+
+TEST_CASE("text after a code block or a list stays inside its quote", "[html_spans][block]")
+{
+    for (const char* html : {"<blockquote><pre><code>x</code></pre>tail</blockquote>",
+                             "<blockquote><ul><li>a</li></ul>tail</blockquote>",
+                             "<blockquote><h1>h</h1>tail</blockquote>"})
+    {
+        const auto blocks = html_to_blocks(html);
+        REQUIRE_FALSE(blocks.empty());
+        CHECK(blocks.back().kind == BodyBlock::Kind::Blockquote);
+        CHECK(joined(blocks.back().spans) == "tail");
+    }
+}
+
+TEST_CASE("a list item holding only code is one numbered block", "[html_spans][block]")
+{
+    const auto blocks = html_to_blocks("<ol><li><pre><code>x</code></pre></li></ol>");
+    REQUIRE(blocks.size() == 1);
+    CHECK(blocks[0].kind == BodyBlock::Kind::OrderedItem);
+    CHECK(joined(blocks[0].spans) == "x");
+}
+
+TEST_CASE("inline code keeps its whitespace", "[html_spans]")
+{
+    CHECK(joined(html_to_spans("<code>a  b</code>")) == "a  b");
+    CHECK(joined(html_to_blocks("<code>a  b</code>").at(0).spans) == "a  b");
+}
+
+TEST_CASE("divs, summaries and the first paragraph start new lines", "[html_spans]")
+{
+    CHECK(joined(html_to_spans("text<p>para</p>")).starts_with("text\npara"));
+    CHECK(joined(html_to_spans("<div>a</div><div>b</div>")).starts_with("a\nb"));
+    CHECK(joined(html_to_spans("<details><summary>s</summary>d</details>")).starts_with("s\nd"));
+}
+
+TEST_CASE("a table caption is kept", "[html_spans][block]")
+{
+    const auto blocks =
+        html_to_blocks("<table><caption>Title</caption><tr><td>1</td></tr></table>");
+    REQUIRE(blocks.size() == 2);
+    CHECK(joined(blocks[0].spans) == "Title");
+}
+
+TEST_CASE("a slash in an unquoted attribute does not self-close", "[html_spans]")
+{
+    CHECK(joined(html_to_spans("<b title=a/b>x</b>y")) == "xy");
+}
+
+TEST_CASE("only matrix.to itself is treated as a permalink", "[html_spans]")
+{
+    CHECK(tesseract::views::first_preview_url(
+              "<a href=\"https://matrix.tools/x\">https://matrix.tools/x</a>", "") ==
+          "https://matrix.tools/x");
 }

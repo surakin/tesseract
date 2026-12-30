@@ -301,6 +301,13 @@ void ShellBase::note_member_event_(const std::string& room_id, const tesseract::
     default:
         return;
     }
+    // The SDK re-emits old items: only the newest change may patch the rows.
+    auto& applied = member_profile_applied_ms_[room_id + '\n' + m.target_user_id];
+    if (ev.timestamp < applied)
+    {
+        return;
+    }
+    applied = ev.timestamp;
     // Existing rows keep the sender's old profile, so patch them (main list,
     // thread panel, pop-outs) instead of waiting for the SDK to re-resolve it,
     // and refresh the cached member list behind the room info panel.
@@ -360,13 +367,8 @@ void ShellBase::evict_avatar_caches_()
     }
 }
 
-void ShellBase::on_avatar_animation_mode_changed_(bool evict)
+void ShellBase::reset_visible_media_tracking_()
 {
-    ++avatar_mode_gen_;
-    if (evict)
-    {
-        evict_avatar_caches_();
-    }
     auto reset_tracking = [](views::RoomView* rv)
     {
         if (!rv)
@@ -396,6 +398,16 @@ void ShellBase::on_avatar_animation_mode_changed_(bool evict)
             reset_tracking(w->room_view());
         }
     }
+}
+
+void ShellBase::on_avatar_animation_mode_changed_(bool evict)
+{
+    ++avatar_mode_gen_;
+    if (evict)
+    {
+        evict_avatar_caches_();
+    }
+    reset_visible_media_tracking_();
     if (main_app_)
     {
         request_relayout_();
@@ -515,6 +527,12 @@ const tk::Image* ShellBase::sized_avatar_image_(const std::string& mxc, float lo
         return img;
     }
     return avatar_image_(mxc);
+}
+
+bool ShellBase::viewer_image_failed_(const std::string& mxc) const
+{
+    return media_decode_failed_.contains(mxc) || media_decode_failed_.contains(fullres_key_(mxc)) ||
+           media_fetch_failed_.contains(mxc);
 }
 
 const tk::Image* ShellBase::viewer_image_lookup_(const std::string& mxc)
@@ -717,7 +735,7 @@ void ShellBase::decode_fullres_and_store_(std::string url, std::string fkey,
 void ShellBase::request_video_thumbnail_(const std::string& event_id,
                                          const std::string& source_token)
 {
-    if (video_thumb_in_flight_.insert(event_id).second)
+    if (!video_thumb_failed_.contains(event_id) && video_thumb_in_flight_.insert(event_id).second)
     {
         generate_video_thumbnail_(event_id, source_token);
     }
@@ -924,14 +942,22 @@ std::unique_ptr<tk::Image> ShellBase::decode_avatar_(const std::vector<std::uint
 void ShellBase::on_media_decode_failed_(const tk::CacheKey& key, MediaKind kind)
 {
     media_decode_failed_.insert(key.id);
+    // A bad body must not be served from disk on every later run. Sized
+    // thumbnails are stored under their own key.
+    if (const auto it = decoding_disk_keys_.find(key.id); it != decoding_disk_keys_.end())
+    {
+        account_manager_.media_disk_cache().evict(it->second);
+        decoding_disk_keys_.erase(it);
+    }
     if (kind == MediaKind::MediaImage || kind == MediaKind::Sticker || kind == MediaKind::Reaction)
     {
         account_manager_.media_disk_cache().evict(key);
     }
 }
 
-void ShellBase::repaint_after_media_(MediaKind kind, const tk::CacheKey&)
+void ShellBase::repaint_after_media_(MediaKind kind, const tk::CacheKey& key)
 {
+    decoding_disk_keys_.erase(key.id);
     switch (kind)
     {
     case MediaKind::RoomAvatar:
@@ -1369,7 +1395,10 @@ void ShellBase::ensure_tile_async(int z, int x, int y)
     };
     spec.on_empty_ = [this, key]
     {
-        tile_fetch_failed_.insert(key);
+        if (!media_result_aborted_)
+        {
+            tile_fetch_failed_.insert(key);
+        }
     };
     spec.deliver_ = [this, tile_key](std::vector<std::uint8_t>&& bytes)
     {
@@ -1380,9 +1409,21 @@ void ShellBase::ensure_tile_async(int z, int x, int y)
 
 void ShellBase::ensure_url_preview_(const std::string& room_id, const std::string& url)
 {
-    if (url.empty() || url_previews_.contains(url))
+    if (url.empty())
     {
         return;
+    }
+    if (const auto it = url_previews_.find(url); it != url_previews_.end())
+    {
+        // A failure (offline, a slow site) is not for good.
+        const auto retry = url_preview_retry_after_.find(url);
+        if (!it->second.failed || retry == url_preview_retry_after_.end() ||
+            std::chrono::steady_clock::now() < retry->second)
+        {
+            return;
+        }
+        url_preview_retry_after_.erase(retry);
+        url_previews_.erase(it);
     }
     // MSC4452: the homeserver turned /preview_url off, so it would only 403.
     if (!server_info_.preview_url_enabled)
@@ -1409,6 +1450,10 @@ void ShellBase::ensure_url_preview_(const std::string& room_id, const std::strin
         {
             const MediaAccountScope scope(*this, origin);
             url_preview_in_flight_.erase(url);
+            if (media_result_aborted_)
+            {
+                return;
+            }
             url_previews_.emplace(url, tesseract::Client::parse_url_preview(json));
             if (!url_previews_.at(url).failed)
             {
@@ -1416,6 +1461,8 @@ void ShellBase::ensure_url_preview_(const std::string& room_id, const std::strin
             }
             else
             {
+                url_preview_retry_after_[url] =
+                    std::chrono::steady_clock::now() + std::chrono::minutes(5);
                 on_url_preview_failed_(url);
             }
         },
@@ -1438,7 +1485,9 @@ void ShellBase::ensure_blurhash_image_(const std::string& event_id, const std::s
 {
     const std::string bh_key = "blurhash::" + event_id;
     const tk::CacheKey key = tk::CacheKey::blurhash(event_id);
-    if (account_manager_.image_cache().contains(key) || !blurhash_attempted_.insert(bh_key).second)
+    // Decoded again once the image cache has let it go; only a bad hash is
+    // remembered.
+    if (account_manager_.image_cache().contains(key) || blurhash_attempted_.contains(bh_key))
     {
         return;
     }
@@ -1458,6 +1507,7 @@ void ShellBase::ensure_blurhash_image_(const std::string& event_id, const std::s
     std::vector<uint8_t> rgba;
     if (!tk::decode_blurhash(hash, kW, kH, rgba))
     {
+        blurhash_attempted_.insert(bh_key);
         return;
     }
     cache_rgba_image_(key, kW, kH, std::move(rgba));
@@ -1562,6 +1612,10 @@ void ShellBase::ensure_row_media_(const Event& ev, bool fetch_avatars)
             const bool audio_new = voice_prefetched_.insert(src).second;
             const bool waveform_new =
                 v.waveform.empty() && voice_waveform_in_flight_.insert(src).second;
+            if (!waveform_new && v.waveform.empty())
+            {
+                reuse_computed_waveform_(src, current_room_id_, ev.event_id);
+            }
 
             if (audio_new || waveform_new)
             {
@@ -1597,9 +1651,10 @@ void ShellBase::ensure_row_media_(const Event& ev, bool fetch_avatars)
                                     return;
                                 }
                                 post_to_ui_alive_(
-                                    [this, room_id, event_id,
+                                    [this, src, room_id, event_id,
                                      waveform = std::move(waveform)]() mutable
                                     {
+                                        computed_waveforms_[src] = waveform;
                                         handle_voice_waveform_ready_ui_(room_id, event_id,
                                                                         std::move(waveform));
                                     });
@@ -1794,10 +1849,14 @@ void ShellBase::ensure_row_media_(const views::MessageRowData& row, bool fetch_a
             const bool audio_new = voice_prefetched_.insert(src).second;
             const bool waveform_new =
                 row.waveform.empty() && voice_waveform_in_flight_.insert(src).second;
+            if (!waveform_new && row.waveform.empty())
+            {
+                reuse_computed_waveform_(src, preview_room, row.event_id);
+            }
             if (audio_new || waveform_new)
             {
                 const std::string event_id = row.event_id;
-                const std::string wf_room_id = current_room_id_;
+                const std::string wf_room_id = preview_room;
                 auto id = begin_media_req_(
                     /*group_id=*/0,
                     [this, src, event_id, wf_room_id,
@@ -1824,9 +1883,10 @@ void ShellBase::ensure_row_media_(const views::MessageRowData& row, bool fetch_a
                                     return;
                                 }
                                 post_to_ui_alive_(
-                                    [this, wf_room_id, event_id,
+                                    [this, src, wf_room_id, event_id,
                                      waveform = std::move(waveform)]() mutable
                                     {
+                                        computed_waveforms_[src] = waveform;
                                         handle_voice_waveform_ready_ui_(wf_room_id, event_id,
                                                                         std::move(waveform));
                                     });
@@ -2487,7 +2547,9 @@ void ShellBase::handle_media_ready_ui_(std::uint64_t request_id, std::vector<std
     on_inflight_ui_();
     if (req.on_bytes)
     {
+        const bool was = std::exchange(media_result_aborted_, req.aborted && bytes.empty());
         req.on_bytes(std::move(bytes));
+        media_result_aborted_ = was;
     }
 }
 
@@ -2548,7 +2610,9 @@ void ShellBase::handle_url_preview_ready_ui_(std::uint64_t request_id, std::stri
     on_inflight_ui_();
     if (req.on_preview)
     {
+        const bool was = std::exchange(media_result_aborted_, req.aborted && preview_json.empty());
         req.on_preview(std::move(preview_json));
+        media_result_aborted_ = was;
     }
 }
 
@@ -2819,6 +2883,22 @@ void ShellBase::repaint_pickers_()
     }
     request_relayout_();
     repaint_pickers_native_();
+}
+
+void ShellBase::reuse_computed_waveform_(const std::string& src, const std::string& room_id,
+                                         const std::string& event_id)
+{
+    const auto it = computed_waveforms_.find(src);
+    if (it == computed_waveforms_.end())
+    {
+        return;
+    }
+    // Posted: the row being prepared is not in the list yet.
+    post_to_ui_alive_(
+        [this, room_id, event_id, waveform = it->second]() mutable
+        {
+            handle_voice_waveform_ready_ui_(room_id, event_id, std::move(waveform));
+        });
 }
 
 } // namespace tesseract

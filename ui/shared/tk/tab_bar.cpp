@@ -63,6 +63,27 @@ void TabBar::remove_tab(const std::string& room_id)
     scroll_x_ = 0.f;
 }
 
+// Scroll the active tab into view if it's outside the bar's horizontal
+// viewport (e.g. after keyboard Left/Right cycling, or a programmatic switch).
+void TabBar::scroll_to_active_()
+{
+    if (active_idx_ < 0 || std::cmp_greater_equal(active_idx_, items_.size()))
+    {
+        return;
+    }
+    const float left = items_[active_idx_].x;
+    const float right = left + items_[active_idx_].width;
+    if (left < scroll_x_)
+    {
+        scroll_x_ = left;
+    }
+    else if (right > scroll_x_ + bounds_.w)
+    {
+        scroll_x_ = right - bounds_.w;
+    }
+    clamp_scroll_();
+}
+
 void TabBar::set_active(const std::string& room_id)
 {
     for (int i = 0; std::cmp_less(i, items_.size()); ++i)
@@ -70,21 +91,12 @@ void TabBar::set_active(const std::string& room_id)
         if (items_[i].room_id == room_id)
         {
             active_idx_ = i;
-            // Scroll the newly-active tab into view if it's currently
-            // scrolled out of the bar's horizontal viewport (e.g. after
-            // keyboard Left/Right cycling, or a click/programmatic switch
-            // to a tab off-screen).
-            const float left = items_[i].x;
-            const float right = left + items_[i].width;
-            if (left < scroll_x_)
+            // Now if laid out, else by the arrange() that lays it out.
+            reveal_active_ = true;
+            if (items_[i].width > 0.f)
             {
-                scroll_x_ = left;
+                scroll_to_active_();
             }
-            else if (right > scroll_x_ + bounds_.w)
-            {
-                scroll_x_ = right - bounds_.w;
-            }
-            clamp_scroll_();
             return;
         }
     }
@@ -198,6 +210,11 @@ void TabBar::arrange(LayoutCtx& ctx, Rect bounds)
     }
     total_width_ = x;
     clamp_scroll_();
+    if (reveal_active_)
+    {
+        reveal_active_ = false;
+        scroll_to_active_();
+    }
 
     // Build (or reuse) the "×" close-button layout.
     if (!close_layout_)
@@ -374,7 +391,7 @@ bool TabBar::on_wheel(Point /*local*/, float dx, float dy, bool /*is_touchpad*/)
 {
     // Prefer horizontal delta; remap vertical for scroll-wheel mice.
     float delta = (std::abs(dx) > std::abs(dy)) ? dx : dy;
-    scroll_x_ += delta * 40.f;
+    scroll_x_ += delta;
     clamp_scroll_();
     return true;
 }

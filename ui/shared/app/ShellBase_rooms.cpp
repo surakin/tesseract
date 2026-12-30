@@ -279,6 +279,15 @@ void ShellBase::push_invites_(std::string user_id, std::vector<InviteInfo> invit
         return;
     }
     invites_ = std::move(invites);
+    // A withdrawn invite must not stay on screen. Accepting also removes it,
+    // and the join then takes over the panel.
+    if (main_app_ && current_invite_ && !find_invite_(current_invite_->room_id) &&
+        main_app_->invite_card()->has_invite() && !main_app_->invite_card()->accepting())
+    {
+        current_invite_.reset();
+        main_app_->clear_content();
+        request_relayout_();
+    }
     ensure_invite_avatars_();
     on_invites_updated_();
 }
@@ -326,8 +335,13 @@ void ShellBase::decline_invite_async_(const std::string& room_id)
     {
         return;
     }
-    // Optimistically remove from the local list for immediate UX; the next
-    // on_invites_updated callback from sync will confirm or restore it.
+    // Removed at once for immediate UX. Sync pushes invites only when they
+    // change, so a failed request has to put this one back itself.
+    std::optional<InviteInfo> removed;
+    if (const InviteInfo* found = find_invite_(room_id))
+    {
+        removed = *found;
+    }
     invites_.erase(std::remove_if(invites_.begin(), invites_.end(),
                                   [&room_id](const InviteInfo& inv)
                                   {
@@ -335,7 +349,10 @@ void ShellBase::decline_invite_async_(const std::string& room_id)
                                   }),
                    invites_.end());
     on_invites_updated_();
-    client_->decline_invite_async(room_id);
+    const auto req_id = next_room_action_id_++;
+    pending_room_actions_[req_id] = {
+        room_id, RoomActionKind::DeclineInvite, {}, std::move(removed), my_user_id_};
+    client_->decline_invite_async(req_id, room_id);
 }
 
 void ShellBase::block_invite_async_(const std::string& room_id, const std::string& inviter_id)
@@ -344,8 +361,13 @@ void ShellBase::block_invite_async_(const std::string& room_id, const std::strin
     {
         return;
     }
-    // Optimistically remove from the local list for immediate UX; the next
-    // on_invites_updated callback from sync will confirm or restore it.
+    // Removed at once for immediate UX. Sync pushes invites only when they
+    // change, so a failed request has to put this one back itself.
+    std::optional<InviteInfo> removed;
+    if (const InviteInfo* found = find_invite_(room_id))
+    {
+        removed = *found;
+    }
     invites_.erase(std::remove_if(invites_.begin(), invites_.end(),
                                   [&room_id](const InviteInfo& inv)
                                   {
@@ -353,7 +375,10 @@ void ShellBase::block_invite_async_(const std::string& room_id, const std::strin
                                   }),
                    invites_.end());
     on_invites_updated_();
-    client_->block_invite_async(room_id, inviter_id);
+    const auto req_id = next_room_action_id_++;
+    pending_room_actions_[req_id] = {
+        room_id, RoomActionKind::BlockInvite, {}, std::move(removed), my_user_id_};
+    client_->block_invite_async(req_id, room_id, inviter_id);
 }
 
 void ShellBase::push_my_knocks_(std::string user_id, std::vector<KnockedRoomInfo> knocks)
@@ -362,6 +387,13 @@ void ShellBase::push_my_knocks_(std::string user_id, std::vector<KnockedRoomInfo
     if (user_id != my_user_id_)
     {
         return;
+    }
+    if (tesseract::Settings::instance().invite_avatars)
+    {
+        for (const auto& k : knocks)
+        {
+            ensure_user_avatar_(k.room_avatar_url);
+        }
     }
     my_knocks_ = std::move(knocks);
     on_my_knocks_updated_();
@@ -479,7 +511,9 @@ void ShellBase::decline_knock_request_async_(const std::string& room_id, const s
                                                       }),
                                        current_room_knock_requests_.end());
     on_knock_requests_panel_updated_();
-    acting_client->decline_knock_request_async(room_id, user_id, "");
+    const auto req_id = next_room_action_id_++;
+    pending_room_actions_[req_id] = {room_id, RoomActionKind::DeclineKnock};
+    acting_client->decline_knock_request_async(req_id, room_id, user_id, "");
 }
 
 void ShellBase::decline_and_ban_knock_request_async_(
@@ -503,7 +537,9 @@ void ShellBase::decline_and_ban_knock_request_async_(
                                                       }),
                                        current_room_knock_requests_.end());
     on_knock_requests_panel_updated_();
-    acting_client->decline_and_ban_knock_request_async(room_id, user_id, reason);
+    const auto req_id = next_room_action_id_++;
+    pending_room_actions_[req_id] = {room_id, RoomActionKind::BanKnock};
+    acting_client->decline_and_ban_knock_request_async(req_id, room_id, user_id, reason);
 }
 
 void ShellBase::leave_room_command_(const std::string& room_id,
@@ -737,8 +773,9 @@ void ShellBase::lookup_room_command_(const std::string& room_id_or_alias)
                     }
                     auto* ar2 = main_app_ ? main_app_->add_room_view() : nullptr;
                     auto* jr2 = ar2 ? ar2->join_view() : nullptr;
+                    // A closed or reopened dialog is no longer Loading.
                     if (!jr2 || !ar2->is_open() ||
-                        ar2->active_tab() != views::AddRoomView::Tab::Join)
+                        jr2->state() != views::JoinRoomView::State::Loading)
                     {
                         return;
                     }
@@ -1472,12 +1509,18 @@ void ShellBase::handle_room_action_complete_ui_(std::uint64_t request_id, bool o
     {
         return;
     }
-    auto [room_id, kind, action_space_id] = std::move(it->second);
+    auto [room_id, kind, action_space_id, declined_invite, invite_owner] = std::move(it->second);
     pending_room_actions_.erase(it);
 
     if (!ok)
     {
         std::fprintf(stderr, "[room-action] failed for %s: %s\n", room_id.c_str(), message.c_str());
+        if (declined_invite && invite_owner == my_user_id_ && !find_invite_(room_id))
+        {
+            invites_.push_back(std::move(*declined_invite));
+            per_account_invites_[my_user_id_] = invites_;
+            on_invites_updated_();
+        }
         // A failed join must not leave a permalink's pending event-scroll
         // resident — otherwise it would fire on some later, unrelated join of
         // the same room and yank the timeline to a stale event.
@@ -1490,6 +1533,18 @@ void ShellBase::handle_room_action_complete_ui_(std::uint64_t request_id, bool o
         {
         case RoomActionKind::Accept:
             verb = tk::tr("accept invite");
+            break;
+        case RoomActionKind::DeclineInvite:
+            verb = tk::tr("decline invite");
+            break;
+        case RoomActionKind::BlockInvite:
+            verb = tk::tr("block the sender");
+            break;
+        case RoomActionKind::DeclineKnock:
+            verb = tk::tr("decline join request");
+            break;
+        case RoomActionKind::BanKnock:
+            verb = tk::tr("ban user");
             break;
         case RoomActionKind::Join:
             verb = tk::tr("join room");
@@ -1522,6 +1577,11 @@ void ShellBase::handle_room_action_complete_ui_(std::uint64_t request_id, bool o
             status += ": " + message;
         }
         show_status_message_(std::move(status));
+        if (kind == RoomActionKind::Accept && main_app_ && current_invite_ &&
+            current_invite_->room_id == room_id)
+        {
+            main_app_->invite_card()->accept_failed();
+        }
         if (kind == RoomActionKind::Join || kind == RoomActionKind::Knock)
         {
             on_join_room_outcome_ui_(false, room_id, message);
@@ -1561,6 +1621,11 @@ void ShellBase::handle_room_action_complete_ui_(std::uint64_t request_id, bool o
 
     switch (kind)
     {
+    case RoomActionKind::DeclineInvite:
+    case RoomActionKind::BlockInvite:
+    case RoomActionKind::DeclineKnock:
+    case RoomActionKind::BanKnock:
+        break; // the lists already show it
     case RoomActionKind::Accept:
         tab_select_room(room_id);
         break;
@@ -1598,11 +1663,15 @@ void ShellBase::handle_room_action_complete_ui_(std::uint64_t request_id, bool o
         break;
     }
     case RoomActionKind::Leave:
-        if (tabs_.size() > 1)
+        if (std::ranges::any_of(tabs_,
+                                [&](const auto& t)
+                                {
+                                    return t.room_id == room_id;
+                                }))
         {
-            tab_close(room_id);
+            tab_close(room_id); // deselects when it is the only one
         }
-        else
+        else if (room_id == current_room_id_)
         {
             // Deselecting the active room: tear down the thread panel and let
             // after_active_room_changed_() cancel the leaving room's pending
@@ -1712,7 +1781,8 @@ void ShellBase::on_create_room_outcome_ui_(bool ok, const std::string& room_id,
     (void)room_id;
     auto* ar = main_app_ ? main_app_->add_room_view() : nullptr;
     auto* cr = ar ? ar->create_view() : nullptr;
-    if (!cr || !ar->is_open() || ar->active_tab() != views::AddRoomView::Tab::Create)
+    // Only the dialog still waiting for this create: not one reopened since.
+    if (!cr || !ar->is_open() || cr->state() != views::CreateRoomView::State::Creating)
     {
         return;
     }
@@ -2088,18 +2158,22 @@ void ShellBase::send_current_location_(std::string room_id,
                 return; // account torn down / switched while awaiting the fix
             }
             std::string body = tesseract::views::osm_view_url(fix.latitude, fix.longitude, 15);
-            // Supersede the persistent "Fetching…" message now that we have
-            // a fix — send_location() itself is fire-and-forget (no
-            // completion callback), so this is shown optimistically.
-            show_status_message_(tk::tr("Location sent."));
             run_async_mut_(
-                [sess, room_id, lat = fix.latitude, lon = fix.longitude, body]() mutable
+                [this, sess, room_id, lat = fix.latitude, lon = fix.longitude, body]() mutable
                 {
                     if (!sess || !sess->client)
                     {
                         return;
                     }
-                    sess->client->send_location(room_id, lat, lon, body);
+                    const auto r = sess->client->send_location(room_id, lat, lon, body);
+                    // Replaces the persistent "Fetching…" message either way.
+                    post_to_ui_alive_(
+                        [this, ok = r.ok, why = r.message]
+                        {
+                            show_status_message_(
+                                ok ? tk::tr("Location sent.")
+                                   : tk::trf(tk::tr("Couldn't send your location: {0}"), {why}));
+                        });
                 });
         });
 }

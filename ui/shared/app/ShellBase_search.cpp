@@ -133,7 +133,7 @@ void ShellBase::handle_forward_done_ui_(std::uint64_t request_id)
         {
             if (auto* fp = main_app_ ? main_app_->forward_picker() : nullptr)
             {
-                fp->close();
+                fp->mark_complete(); // stays open if a target failed
             }
         }
         return;

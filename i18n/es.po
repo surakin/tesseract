@@ -7928,6 +7928,15 @@ msgstr "Mostrar todo"
 msgid "Click to show"
 msgstr "Haz clic para mostrar"
 
+msgid "Failed to send the sticker: {0}"
+msgstr "No se pudo enviar el sticker: {0}"
+
+msgid "Mentioned"
+msgstr "Mencionado"
+
+msgid "Muted"
+msgstr "Silenciada"
+
 msgid "Save sticker?"
 msgstr "¿Guardar sticker?"
 
@@ -7949,6 +7958,36 @@ msgstr "El archivo no se adjuntó porque cambiaste de sala"
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "No se pudo actualizar el depósito de claves, así que puede que aún contenga datos de inicio de sesión de {0}."
 
+msgid "Couldn't record from the microphone."
+msgstr "No se pudo grabar desde el micrófono."
+
+msgid "Couldn't send your location: {0}"
+msgstr "No se pudo enviar tu ubicación: {0}"
+
+msgid "Couldn't save the images: {0}"
+msgstr "No se pudieron guardar las imágenes: {0}"
+
+msgid "Couldn't load this image."
+msgstr "No se pudo cargar esta imagen."
+
+msgid "decline invite"
+msgstr "rechazar la invitación"
+
+msgid "block the sender"
+msgstr "bloquear al remitente"
+
+msgid "decline join request"
+msgstr "rechazar la solicitud de acceso"
+
+msgid "ban user"
+msgstr "expulsar permanentemente al usuario"
+
+msgid "Screen sharing is not available. Check that Tesseract has screen recording permission."
+msgstr "No se puede compartir la pantalla. Comprueba que Tesseract tiene permiso para grabar la pantalla."
+
+msgid "Close Window"
+msgstr "Cerrar ventana"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "Añadir una sala"
@@ -7956,6 +7995,24 @@ msgstr "Añadir una sala"
 #: ui/shared/views
 msgid "Insert an emoji"
 msgstr "Insertar un emoji"
+
+msgid "Session expired"
+msgstr "Sesión caducada"
+
+msgid "The server signed out {0}. You can keep its data on this computer, including encryption keys, for the next sign-in, or remove the account."
+msgstr "El servidor ha cerrado la sesión de {0}. Puedes conservar sus datos en este equipo, incluidas las claves de cifrado, para el próximo inicio de sesión, o eliminar la cuenta."
+
+msgid "Remove account"
+msgstr "Eliminar cuenta"
+
+msgid "Keep data"
+msgstr "Conservar datos"
+
+msgid "Some replies in a thread couldn't be loaded"
+msgstr "No se han podido cargar algunas respuestas de un hilo"
+
+msgid "{0} · {1} · {2}"
+msgstr "{0} · {1} · {2}"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "Se ha conservado {0}: no se puede leer su inicio de sesión guardado. Desbloquea el depósito de claves y vuelve a intentarlo."

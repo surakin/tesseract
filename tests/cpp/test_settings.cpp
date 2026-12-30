@@ -1,4 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
+#include <tesseract/secret_store.h>
+#include <tesseract/paths.h>
 #include <tesseract/settings.h>
 
 #include "settings_guard.h"
@@ -78,13 +80,17 @@ TEST_CASE("Settings animate_avatars defaults on and round-trips")
     fs::remove_all(dir);
 }
 
-TEST_CASE("Settings proxy_mode and proxy_url round-trip")
+TEST_CASE("Settings proxy_mode and proxy_url round-trip", "[keychain]")
 {
     using PM = tesseract::Settings::ProxyMode;
     reset_settings();
     auto dir = make_tmp_dir("proxy");
 
     auto& s = tesseract::Settings::instance();
+    // Saving puts the proxy password in the real OS keyring, under a key named
+    // after the profile: use one the developer's own install doesn't.
+    const std::string previous_profile = tesseract::profile();
+    tesseract::set_profile("unit-test-proxy");
     s.load_from_disk(dir); // no file → defaults
     CHECK(s.proxy_mode == PM::System);
     CHECK(s.proxy_url.empty());
@@ -105,6 +111,8 @@ TEST_CASE("Settings proxy_mode and proxy_url round-trip")
     CHECK(s.proxy_mode == PM::None);
 
     s.proxy_mode = PM::System;
+    tesseract::SecretStore::remove_proxy_credentials();
+    tesseract::set_profile(previous_profile);
     s.proxy_url.clear();
     reset_settings();
     fs::remove_all(dir);
@@ -1113,5 +1121,28 @@ TEST_CASE("Settings: recovered settings survive a run that saves nothing")
     s.load_from_disk(dir);
     CHECK(s.theme_pref == tesseract::Settings::ThemePreference::Dark);
 
+    fs::remove_all(dir);
+}
+
+TEST_CASE("Settings: only a changed GIF key is saved, and empty turns it off", "[keychain]")
+{
+    reset_settings();
+    auto dir = make_tmp_dir("gifkey");
+    auto& s = tesseract::Settings::instance();
+    s.load_from_disk(dir);
+    const std::string built_in = s.gif_api_key;
+    s.save_to_disk(dir);
+    {
+        std::ifstream in(dir / "app_settings.json");
+        const std::string text{std::istreambuf_iterator<char>(in), {}};
+        CHECK(text.find(built_in) == std::string::npos);
+    }
+    s.gif_api_key.clear();
+    s.save_to_disk(dir);
+    s.gif_api_key = built_in;
+    s.load_from_disk(dir);
+    CHECK(s.gif_api_key.empty());
+
+    reset_settings();
     fs::remove_all(dir);
 }

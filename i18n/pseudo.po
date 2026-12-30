@@ -8314,6 +8314,15 @@ msgstr "[Šhöw àll]"
 msgid "Click to show"
 msgstr "[Çlîçk tö šhöw]"
 
+msgid "Failed to send the sticker: {0}"
+msgstr "[Fàîléd tö šéñd thé štîçkér: {0}]"
+
+msgid "Mentioned"
+msgstr "[Méñtîöñéd]"
+
+msgid "Muted"
+msgstr "[Mûtéd]"
+
 msgid "Save sticker?"
 msgstr "[Šàvé šţîckér?]"
 
@@ -8335,6 +8344,36 @@ msgstr "[Ţhé fîlé wàšñ'ţ àţţàchéd bécàüšé yöü šwîţchéd r
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "[Ţhé kéyrîñg cöüld ñöţ bé üpdàţéd, šö šîgñ-îñ déţàîlš för {0} mày rémàîñ îñ îţ.]"
 
+msgid "Couldn't record from the microphone."
+msgstr "[Çöûldñ't récörd frôm thé mïçröphöñé.xx]"
+
+msgid "Couldn't send your location: {0}"
+msgstr "[Çöûldñ't séñd yöûr löçàtïöñ: {0}.xx]"
+
+msgid "Couldn't save the images: {0}"
+msgstr "[Ćóúĺďń'ť šàṽé ťĥé ímàĝéš: {0}]"
+
+msgid "Couldn't load this image."
+msgstr "[Ćóúĺďń'ť ĺóàď ťĥíš ímàĝé.]"
+
+msgid "decline invite"
+msgstr "[ďéćĺíñé íñṽíťé]"
+
+msgid "block the sender"
+msgstr "[ƀĺóćķ ťĥé šéñďéŕ]"
+
+msgid "decline join request"
+msgstr "[ďéćĺíñé ĵóíñ ŕéqúéšť]"
+
+msgid "ban user"
+msgstr "[ƀàñ úšéŕ]"
+
+msgid "Screen sharing is not available. Check that Tesseract has screen recording permission."
+msgstr "[Šçrééñ šhàrîñg îš ñöţ àvàîlàblé. Çhéçk ţhàţ Ţéššéràçţ hàš šçrééñ réçördîñg pérmîššîöñ.]"
+
+msgid "Close Window"
+msgstr "[Çļöšé Ŵîñðöŵ]"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "[Àdd à röömxxx]"
@@ -8342,6 +8381,24 @@ msgstr "[Àdd à röömxxx]"
 #: ui/shared/views
 msgid "Insert an emoji"
 msgstr "[Însért àn émöjîxxx]"
+
+msgid "Session expired"
+msgstr "[Séssïön éxpïrédxxx]"
+
+msgid "The server signed out {0}. You can keep its data on this computer, including encryption keys, for the next sign-in, or remove the account."
+msgstr "[Thé sérvér sïgnéd öüt {0}. Yöü càn kéép ïts dàtà ön thïs cömpütér, ïnclüdïng éncryptïön kéys, för thé néxt sïgn-ïn, ör rémövé thé àccöünt.xxxxxxxxxxxxxxxxxxxxxxxxxxx]"
+
+msgid "Remove account"
+msgstr "[Rémövé àccöüntxx]"
+
+msgid "Keep data"
+msgstr "[Kéép dàtàx]"
+
+msgid "Some replies in a thread couldn't be loaded"
+msgstr "[Sömé réplïés ïñ à thréàd cöüldñ't bé löàdédxxxxxxxx]"
+
+msgid "{0} · {1} · {2}"
+msgstr "[{0} · {1} · {2}x]"
 
 msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
 msgstr "[Ķéƥţ {0}: îţš šåṽéđ šîĝñ-îñ çåñ'ţ ƀé ŕéåđ. Ûñļöçķ ţĥé ķéŷŕîñĝ, ţĥéñ ţŕŷ åĝåîñ.]"

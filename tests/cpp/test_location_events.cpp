@@ -111,3 +111,22 @@ TEST_CASE("live location has_map: no fix means no map in any phase", "[location]
     CHECK(live_location_has_map(live_row(false, false, 2000)));
     CHECK(live_location_has_map(make_row_data(make_loc_event(1, 2), "@o:x")));
 }
+
+TEST_CASE("make_row_data: a body that only repeats the file name is not a caption",
+          "[message-list][caption]")
+{
+    tesseract::ImageEvent img;
+    img.event_id = "$i";
+    img.type = tesseract::EventType::Image;
+    img.body = img.filename = "IMG_1.jpg";
+    CHECK_FALSE(make_row_data(img, "@me:x").has_filename_caption);
+    img.body = "look at this";
+    CHECK(make_row_data(img, "@me:x").has_filename_caption);
+
+    tesseract::AudioEvent audio;
+    audio.event_id = "$a";
+    audio.type = tesseract::EventType::Audio;
+    audio.filename = "a.ogg";
+    audio.body = "listen to the end";
+    CHECK(make_row_data(audio, "@me:x").has_filename_caption);
+}

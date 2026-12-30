@@ -18,7 +18,7 @@ constexpr float kScrollbarMinLen = 24.0f;
 
 void ScrollableBase::clamp_scroll()
 {
-    float max_scroll = std::max(0.0f, content_height() - bounds_.h);
+    float max_scroll = std::max(0.0f, content_height() - viewport().h);
     scroll_y_ = std::max<float>(scroll_y_, 0);
     scroll_y_ = std::min(scroll_y_, max_scroll);
 }
@@ -27,15 +27,15 @@ ScrollableBase::ThumbGeom ScrollableBase::thumb_geom() const
 {
     ThumbGeom g{0, 0, 0, 0};
     float total = content_height();
-    if (total <= bounds_.h || bounds_.h <= 0)
+    if (total <= viewport().h || viewport().h <= 0)
     {
         return g;
     }
-    g.track_top = bounds_.y + kScrollbarInset;
-    g.track_h = bounds_.h - kScrollbarInset * 2;
-    g.thumb_h = std::max(kScrollbarMinLen, g.track_h * (bounds_.h / total));
+    g.track_top = viewport().y + kScrollbarInset;
+    g.track_h = viewport().h - kScrollbarInset * 2;
+    g.thumb_h = std::max(kScrollbarMinLen, g.track_h * (viewport().h / total));
     g.thumb_top =
-        g.track_top + (g.track_h - g.thumb_h) * (scroll_y_ / std::max(1.0f, total - bounds_.h));
+        g.track_top + (g.track_h - g.thumb_h) * (scroll_y_ / std::max(1.0f, total - viewport().h));
     return g;
 }
 
@@ -45,11 +45,11 @@ bool ScrollableBase::thumb_hit(Point local) const
     // thumb_geom (which is in world coords because bounds_ is world).
     float world_x = local.x + bounds_.x;
     float world_y = local.y + bounds_.y;
-    if (content_height() <= bounds_.h)
+    if (content_height() <= viewport().h)
     {
         return false;
     }
-    float right = bounds_.x + bounds_.w - kScrollbarInset;
+    float right = viewport().x + viewport().w - kScrollbarInset;
     float left = right - kScrollbarWidth;
     if (world_x < left || world_x > right)
     {
@@ -62,13 +62,13 @@ bool ScrollableBase::thumb_hit(Point local) const
 void ScrollableBase::paint_scrollbar(PaintCtx& ctx) const
 {
     float total = content_height();
-    if (total > bounds_.h && bounds_.h > 0)
+    if (total > viewport().h && viewport().h > 0)
     {
-        float track_h = bounds_.h - kScrollbarInset * 2;
-        float thumb_h = std::max(kScrollbarMinLen, track_h * (bounds_.h / total));
-        float thumb_y = bounds_.y + kScrollbarInset +
-                        (track_h - thumb_h) * (scroll_y_ / std::max(1.0f, total - bounds_.h));
-        Rect thumb{bounds_.x + bounds_.w - kScrollbarWidth - kScrollbarInset, thumb_y,
+        float track_h = viewport().h - kScrollbarInset * 2;
+        float thumb_h = std::max(kScrollbarMinLen, track_h * (viewport().h / total));
+        float thumb_y = viewport().y + kScrollbarInset +
+                        (track_h - thumb_h) * (scroll_y_ / std::max(1.0f, total - viewport().h));
+        Rect thumb{viewport().x + viewport().w - kScrollbarWidth - kScrollbarInset, thumb_y,
                    kScrollbarWidth, thumb_h};
         Color c = ctx.theme.palette.text_muted.with_alpha(128);
         ctx.canvas.fill_rounded_rect(thumb, kScrollbarRadius, c);
@@ -119,7 +119,7 @@ bool ScrollableBase::scrollbar_on_pointer_down(Point local)
     kinetic_.cancel();
     scrollbar_drag_ = true;
     ThumbGeom g = thumb_geom();
-    drag_anchor_y_ = (local.y + bounds_.y) - g.thumb_top;
+    drag_anchor_y_ = (local.y + viewport().y) - g.thumb_top;
     return true;
 }
 
@@ -132,7 +132,7 @@ bool ScrollableBase::scrollbar_on_pointer_drag(Point local)
     ThumbGeom g = thumb_geom();
     float total = content_height();
     float travel = g.track_h - g.thumb_h;
-    if (travel <= 0 || total <= bounds_.h)
+    if (travel <= 0 || total <= viewport().h)
     {
         return false;
     }
@@ -140,7 +140,7 @@ bool ScrollableBase::scrollbar_on_pointer_drag(Point local)
     float t = (wanted_thumb_top - g.track_top) / travel;
     t = std::max<float>(t, 0);
     t = std::min<float>(t, 1);
-    scroll_y_ = t * (total - bounds_.h);
+    scroll_y_ = t * (total - viewport().h);
     clamp_scroll();
     return true;
 }
@@ -162,14 +162,14 @@ bool ScrollableBase::scroll_by_key(const KeyEvent& e)
         return false;
     }
     const float total = content_height();
-    if (total <= bounds_.h || bounds_.h <= 0.0f)
+    if (total <= viewport().h || viewport().h <= 0.0f)
     {
         return false;
     }
     // Keep ~one line of the previous page visible so the reader doesn't
     // lose their place.
     constexpr float kPageOverlap = 40.0f;
-    const float page = std::max(kPageOverlap, bounds_.h - kPageOverlap);
+    const float page = std::max(kPageOverlap, viewport().h - kPageOverlap);
     float dy = 0.0f;
     switch (e.key)
     {
@@ -180,10 +180,10 @@ bool ScrollableBase::scroll_by_key(const KeyEvent& e)
         dy = page;
         break;
     case Key::Home:
-        dy = -(total + bounds_.h);
+        dy = -(total + viewport().h);
         break;
     case Key::End:
-        dy = total + bounds_.h;
+        dy = total + viewport().h;
         break;
     default:
         return false;
@@ -199,13 +199,13 @@ bool ScrollableBase::scroll_by_key(const KeyEvent& e)
 void ScrollableBase::scroll_into_view(Rect world_rect)
 {
     const float prev = scroll_y_;
-    if (world_rect.y < bounds_.y)
+    if (world_rect.y < viewport().y)
     {
-        scroll_y_ -= (bounds_.y - world_rect.y);
+        scroll_y_ -= (viewport().y - world_rect.y);
     }
-    else if (world_rect.y + world_rect.h > bounds_.y + bounds_.h)
+    else if (world_rect.y + world_rect.h > viewport().y + viewport().h)
     {
-        scroll_y_ += (world_rect.y + world_rect.h) - (bounds_.y + bounds_.h);
+        scroll_y_ += (world_rect.y + world_rect.h) - (viewport().y + viewport().h);
     }
     clamp_scroll();
     // Several regions bake scroll_y_ into their children's world rects at

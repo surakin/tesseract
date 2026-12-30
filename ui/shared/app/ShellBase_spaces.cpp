@@ -272,6 +272,13 @@ void ShellBase::handle_space_child_summary_ready_ui_(std::uint64_t request_id,
         return;
     }
 
+    // A room need not have a name. Dropping such a summary would only get it
+    // fetched again, for as long as the space is shown.
+    if (summary.name.empty())
+    {
+        summary.name = !summary.canonical_alias.empty() ? summary.canonical_alias : summary.room_id;
+    }
+
     auto& cached = unjoined_summaries_cache_[space_id];
     const auto existing = std::find_if(cached.begin(), cached.end(),
                                        [&](const auto& entry)
@@ -338,6 +345,11 @@ void ShellBase::refresh_server_info_after_reconnect_()
 void ShellBase::handle_server_info_async_ready_ui_(std::uint64_t /*request_id*/,
                                                    tesseract::ServerInfo info)
 {
+    // Asked for before an account switch: it describes the other server.
+    if (!event_is_for_active_account_())
+    {
+        return;
+    }
     // A half-up server right after an upgrade can fail /versions; taking that
     // result would hide calls, jump-to-date, etc. Keep what we already know.
     if (info.spec_versions.empty() && !server_info_.spec_versions.empty())
@@ -621,14 +633,6 @@ ShellBase::get_cached_unjoined_summaries_(const std::string& space_id)
 
     auto& summaries = unjoined_summaries_cache_[space_id];
 
-    // Prune any leftover stubs (name empty) from previous behaviour.
-    summaries.erase(std::remove_if(summaries.begin(), summaries.end(),
-                                   [](const tesseract::RoomSummary& s)
-                                   {
-                                       return s.name.empty();
-                                   }),
-                    summaries.end());
-
     auto child_it = unjoined_space_children_cache_.find(space_id);
     if (child_it != unjoined_space_children_cache_.end())
     {
@@ -733,6 +737,9 @@ void ShellBase::select_picker_space_(const std::string& space_id)
     }
 
     views::RoomListView* rlv = main_app_->room_list_view();
+    // Home's sections and scroll: saved already if we are inside a space.
+    const SpaceNavFrame root =
+        space_nav_frames_.empty() ? SpaceNavFrame::capture(rlv) : space_nav_frames_.front();
     space_stack_.clear();
     space_nav_frames_.clear();
     main_app_->hide_room_preview();
@@ -745,7 +752,7 @@ void ShellBase::select_picker_space_(const std::string& space_id)
         hide_space_root_();
     }
 
-    space_nav_frames_.push_back(SpaceNavFrame::capture(rlv));
+    space_nav_frames_.push_back(root);
     space_stack_.push_back(space_id);
     refresh_room_list_();
     SpaceNavFrame::enter(rlv);
@@ -868,8 +875,22 @@ void ShellBase::apply_space_child_counts_(std::vector<RoomInfo>& rooms) const
         }
         uint64_t nc = 0, hc = 0, uc = 0;
         uint64_t newest_unread_ts = 0, newest_quiet_ts = 0;
-        for (const auto& child_id : it->second)
+        // Sub-spaces too, each room once.
+        std::unordered_set<std::string> seen{r.id};
+        std::vector<std::string> pending(it->second.begin(), it->second.end());
+        while (!pending.empty())
         {
+            const std::string child_id = std::move(pending.back());
+            pending.pop_back();
+            if (!seen.insert(child_id).second)
+            {
+                continue;
+            }
+            if (const auto sub = space_children_cache_.find(child_id);
+                sub != space_children_cache_.end())
+            {
+                pending.insert(pending.end(), sub->second.begin(), sub->second.end());
+            }
             auto ci = counts.find(child_id);
             if (ci != counts.end())
             {

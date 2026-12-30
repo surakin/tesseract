@@ -113,6 +113,7 @@ struct StickerRig
     std::vector<std::string> queries;
     std::vector<ImagePackImage> sent;
     int shown = 0, hidden = 0, cleared = 0;
+    std::string composer;
 
     StickerRig()
     {
@@ -138,6 +139,10 @@ struct StickerRig
         h.clear_composer = [this]
         {
             ++cleared;
+        };
+        h.text = [this]
+        {
+            return composer.empty() ? std::string("/sticker x") : composer;
         };
         ctl = std::make_unique<StickerController>(&popup, std::move(h));
     }
@@ -203,4 +208,15 @@ TEST_CASE("StickerController escape hides; leaving the command hides", "[sticker
     CHECK_FALSE(r.ctl->on_text_changed("plain"));
     CHECK_FALSE(r.ctl->visible());
     CHECK_FALSE(r.ctl->on_submit()); // not a /sticker command any more
+}
+
+TEST_CASE("Enter is not held by a /sticker command that is no longer in the composer",
+          "[sticker][controller]")
+{
+    StickerRig r;
+    r.composer = "/sticker cat";
+    REQUIRE(r.ctl->on_text_changed(r.composer));
+    CHECK(r.ctl->on_submit());
+    r.composer = "a saved draft"; // replaced without a change notification
+    CHECK_FALSE(r.ctl->on_submit());
 }

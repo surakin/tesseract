@@ -2,6 +2,7 @@
 // window-geometry clamping, typing-indicator text, enum mappings and the
 // owner-only recovery-key file writer.
 
+#include <chrono>
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/shell_helpers.h"
@@ -346,4 +347,15 @@ TEST_CASE("alias_server_via yields the alias's server and nothing for other ids"
     CHECK(sh::alias_server_via("#nocolon").empty());
     CHECK(sh::alias_server_via("#room:").empty());
     CHECK(sh::alias_server_via("").empty());
+}
+
+TEST_CASE("a typing notice is repeated while typing goes on", "[shell_helpers][typing]")
+{
+    using namespace std::chrono_literals;
+    const std::chrono::steady_clock::time_point t0{100s};
+    CHECK(sh::typing_notice_due(false, true, t0, t0)); // started
+    CHECK_FALSE(sh::typing_notice_due(true, true, t0, t0 + 1s));
+    CHECK(sh::typing_notice_due(true, true, t0, t0 + 3s));  // still typing
+    CHECK(sh::typing_notice_due(true, false, t0, t0 + 1s)); // stopped
+    CHECK_FALSE(sh::typing_notice_due(false, false, t0, t0 + 9s));
 }

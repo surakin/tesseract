@@ -1631,13 +1631,10 @@ void ShellBase::wire_main_app_widget_(views::MainAppWidget* app)
                           });
             };
         }
-        ar->on_close = [this, ar]
+        ar->on_close = [this]
         {
             cancel_debounce_(DebounceSlot::RoomDirectorySearch);
-            if (client_ && ar->directory_view())
-            {
-                client_->cancel_room_directory_search(ar->directory_view()->active_request_id());
-            }
+            // The search is kept: reopening shows its results and pages on.
             request_relayout_();
         };
     }
@@ -1906,6 +1903,12 @@ void ShellBase::wire_voice_capture_(views::RoomView* rv, std::function<void()> r
                 auto* cb2 = rv->compose_bar();
                 cb2->set_recording(false);
                 request_repaint();
+                // A device that failed reports no audio and no length.
+                if (pcm.empty() && (duration_ms == 0 || duration_ms >= 500))
+                {
+                    show_status_message_(tk::tr("Couldn't record from the microphone."));
+                    return;
+                }
                 if (pcm.empty() || duration_ms < 500)
                 {
                     return;

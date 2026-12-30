@@ -9,6 +9,7 @@
 #include "app/CallWindowBase.h"
 #include "app/ShellBase.h"
 #include "platform/screen_capture.h"
+#include "views/ParticipantTile.h"
 #include "settings_guard.h"
 #include "shell_test_double.h"
 #include "tk/theme.h"
@@ -31,6 +32,26 @@ using tesseract::ShellBase;
 
 namespace
 {
+
+struct IdleScreenCapture : tk::ScreenCapture
+{
+    std::vector<tk::ScreenSource> enumerate_sources() override
+    {
+        return {{"screen:0", "Screen", false}, {"screen:1", "Screen 2", false}};
+    }
+    void set_source(const std::string&) override
+    {
+    }
+    void set_callback(FrameCallback) override
+    {
+    }
+    void start() override
+    {
+    }
+    void stop() override
+    {
+    }
+};
 
 struct CallShell : tesseract::test::TestShellBase
 {
@@ -62,6 +83,18 @@ struct CallShell : tesseract::test::TestShellBase
         status.push_back(m);
     }
     std::vector<std::string> status;
+    // A screen with nothing to offer (no permission).
+    struct NoSources : IdleScreenCapture
+    {
+        std::vector<tk::ScreenSource> enumerate_sources() override
+        {
+            return {};
+        }
+    };
+    std::unique_ptr<tk::ScreenCapture> make_screen_capture_() override
+    {
+        return std::make_unique<NoSources>();
+    }
 
     using ShellBase::call_account_;
     using ShellBase::call_audio_output_;
@@ -70,6 +103,7 @@ struct CallShell : tesseract::test::TestShellBase
     using ShellBase::do_start_screen_share_;
     using ShellBase::finish_screen_share_start_;
     using ShellBase::screen_capture_;
+    using ShellBase::start_screen_share_;
     using ShellBase::screen_share_serial_;
     using ShellBase::screen_share_starting_;
     using ShellBase::switch_active_account_impl_;
@@ -929,6 +963,16 @@ TEST_CASE("a screen share starts in the background and can be stopped while star
     CHECK_FALSE(s.screen_share_starting_);
 }
 
+TEST_CASE("a screen share with nothing to share says so", "[shell][calls]")
+{
+    tesseract::Client c; // outlives the shell (its CallSession hangs up on it)
+    CallShell s;
+    shell_calls_install_session(s, c, "!r:x");
+    s.status.clear();
+    s.start_screen_share_();
+    CHECK(s.status.size() == 1);
+}
+
 TEST_CASE("switching accounts by any route hangs up", "[shell][calls]")
 {
     tesseract::Client c; // outlives the shell (its CallSession hangs up on it)
@@ -968,4 +1012,15 @@ TEST_CASE("destroying a window disarms its call pop-out first", "[shell][calls]"
         s.call_window_ = std::move(window);
     }
     CHECK(closes == 0);
+}
+
+TEST_CASE("a participant update keeps the video frame on screen", "[calls][tile]")
+{
+    auto tile = tk::create_root_widget<tesseract::views::ParticipantTile>(nullptr);
+    tile->set_state({.participant_id = "p"});
+    tile->push_video_frame(1, 1, std::make_shared<std::vector<std::uint8_t>>(4));
+    tile->set_state({.participant_id = "p", .audio_muted = true});
+    CHECK(tile->state().pending_bgra);
+    tile->set_state({.participant_id = "p", .video_muted = true});
+    CHECK_FALSE(tile->state().pending_bgra); // camera off: no stale picture
 }

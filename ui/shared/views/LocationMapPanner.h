@@ -88,8 +88,8 @@ public:
     {
         float dx = local.x - drag_start_pt_.x;
         float dy = local.y - drag_start_pt_.y;
-        float new_wp_x = drag_start_vp_px_.x - dx;
-        float new_wp_y = drag_start_vp_px_.y - dy;
+        const double new_wp_x = drag_start_vp_px_.x - dx;
+        const double new_wp_y = drag_start_vp_px_.y - dy;
         auto [lat, lon] = world_px_to_lat_lon(new_wp_x, new_wp_y, vp.zoom);
         vp.lat = lat;
         vp.lon = lon;
@@ -196,8 +196,8 @@ private:
 
     std::size_t active_row_ = kNoRow;
     tk::Point drag_start_pt_{};
-    tk::Point drag_start_vp_px_{}; // world-pixel viewport at drag start
-    float zoom_accum_ = 0.0f;      // fractional wheel accumulator
+    WorldPx drag_start_vp_px_{}; // world-pixel viewport at drag start
+    float zoom_accum_ = 0.0f;    // fractional wheel accumulator
     bool tooltip_showing_ = false;
 
     mutable std::unordered_map<std::string, tk::Rect> rect_geom_;

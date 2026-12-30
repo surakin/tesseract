@@ -125,10 +125,16 @@ void PronounsEditor::set_pronouns(std::vector<tesseract::PronounEntry> entries)
     // response naturally omits any *other* row still in progress. Without
     // this, that refetch would silently wipe the in-progress row from the
     // UI the instant a sibling row's edit completes.
-    for (auto& local : entries_)
+    for (std::size_t i = 0; i < entries_.size(); ++i)
     {
+        auto& local = entries_[i];
         if (local.language.empty() || local.summary.empty())
         {
+            // The entry is only synced on submit: take what is in the field.
+            if (i < rows_.size() && !rows_[i].summary->text().empty())
+            {
+                local.summary = rows_[i].summary->text();
+            }
             entries.push_back(std::move(local));
         }
     }

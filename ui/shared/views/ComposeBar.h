@@ -354,6 +354,13 @@ public:
         std::uint32_t gen = 0;
     };
 
+    /// The same on a list taken with take_pending(). False if `info` matches
+    /// nothing in it.
+    static bool apply_media_info(std::vector<PendingAttachment>& items, const MediaInfo& info);
+    /// Fired when update_pending_attachment() matches nothing, so that the
+    /// owner can apply it to attachments it is holding.
+    std::function<void(const MediaInfo&)> on_parked_attachment_info;
+
     /// Decodes an attachment's thumbnail off the UI thread, scaled to fit
     /// max_px, and calls `done` on the UI thread (null if it couldn't). Unset:
     /// arrange() decodes it itself.
@@ -560,6 +567,9 @@ public:
     /// Switch between idle and recording visual state.
     /// Transitioning idle → recording clears the amplitude history.
     void set_recording(bool recording);
+    // The first recording-waveform bar to draw so that the newest ones fit in
+    // `width`.
+    static std::size_t first_waveform_bar(std::size_t count, float width);
     bool is_recording() const
     {
         return recording_;

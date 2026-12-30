@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include "tesseract/types.h"
 #include "tk/access_tree.h"
+#include "view_test_util.h"
 #include "views/RoomListView.h"
 
 #include <algorithm>
@@ -199,4 +200,74 @@ TEST_CASE("invoking a header row's default action toggles its section's "
     }
     REQUIRE(header2 != nullptr);
     CHECK_FALSE(header2->state.expanded);
+}
+
+TEST_CASE("the room list's keyboard cursor survives a room-list update", "[roomlist][keyboard]")
+{
+    vt::Stage s;
+    auto v = tk::create_root_widget<RoomListView>(&s.host);
+    const auto rooms = [](uint64_t gamma_ts)
+    {
+        std::vector<RoomInfo> r;
+        for (const auto& [name, ts] :
+             {std::pair<const char*, uint64_t>{"Alpha", 30}, {"Beta", 20}, {"Gamma", gamma_ts}})
+        {
+            r.push_back(named_room(name, ts));
+            r.back().id = std::string("!") + name;
+        }
+        if (gamma_ts > 30)
+        {
+            std::rotate(r.begin(), r.begin() + 2, r.end()); // the list is pre-sorted
+        }
+        return r;
+    };
+    v->set_rooms(rooms(10));
+    v->set_selected_room("!Alpha");
+    s.mount(*v, {0, 0, 300, 600});
+
+    ListView* list = nullptr;
+    for (const auto& child : v->children())
+    {
+        if (auto* l = dynamic_cast<ListView*>(child.get()))
+        {
+            list = l;
+        }
+    }
+    REQUIRE(list);
+    s.host.request_focus(list);
+    REQUIRE(list->on_key_down(vt::key(tk::Key::Down)));
+    const int on_beta = list->selected_index();
+
+    v->set_rooms(rooms(40)); // Gamma gets a message and moves to the top
+    CHECK(list->selected_index() == on_beta + 1);
+
+    v->set_selected_room("!Gamma"); // an actual room switch still moves it
+    CHECK(list->selected_index() == on_beta - 1);
+}
+
+TEST_CASE("room rows describe unread, mention and mute state to screen readers",
+          "[roomlist][accessibility]")
+{
+    auto v = tk::create_root_widget<RoomListView>(nullptr);
+    RoomInfo r = named_room("Alpha", 3);
+    r.id = "!a";
+    r.highlight_count = 1;
+    r.muted = true;
+    r.has_active_call = true;
+    v->set_rooms({r});
+
+    const AccessNode tree = build_access_tree(v.get());
+    const AccessNode* list = find_role(tree, Role::List);
+    REQUIRE(list);
+    std::string description;
+    for (const auto& row : list->children)
+    {
+        if (row.name == "Alpha")
+        {
+            description = row.description;
+        }
+    }
+    CHECK(description.find("Mentioned") != std::string::npos);
+    CHECK(description.find("Muted") != std::string::npos);
+    CHECK(description.find("Call in progress") != std::string::npos);
 }

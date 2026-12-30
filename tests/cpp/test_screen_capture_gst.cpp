@@ -1,3 +1,4 @@
+#include "platform/linux/i420_layout.h"
 #include "platform/linux/x11_window_capture.h"
 #include <catch2/catch_test_macros.hpp>
 
@@ -499,4 +500,15 @@ TEST_CASE("the X11 backend shares a window and ends when it closes", "[calls][sc
             return ended.load();
         }));
     capture->stop();
+}
+
+TEST_CASE("I420 strides are padded to four bytes", "[screen_capture_gst]")
+{
+    const auto odd = tk::i420_default_layout(1366, 768);
+    CHECK(odd.stride_y == 1368);
+    CHECK(odd.stride_uv == 684);
+    CHECK(odd.offset_u == 1368 * 768);
+    CHECK(odd.offset_v == 1368 * 768 + 684 * 384);
+    // The size a headless videotestsrc produces for this mode.
+    CHECK(odd.offset_v + odd.stride_uv * 384 == 1575936);
 }

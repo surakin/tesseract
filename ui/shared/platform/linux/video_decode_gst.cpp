@@ -63,7 +63,16 @@ GstFlowReturn on_new_sample_(GstAppSink* sink, gpointer user_data)
     auto* ctx = static_cast<DecodeCtx*>(user_data);
     if (std::cmp_greater_equal(ctx->frames.size(), ctx->frame_cap))
     {
-        return GST_FLOW_OK; // silently drop excess frames
+        // Enough frames: release the rest and end the wait, rather than
+        // queueing the whole clip.
+        if (GstSample* extra = gst_app_sink_pull_sample(sink))
+        {
+            gst_sample_unref(extra);
+        }
+        gst_element_post_message(
+            GST_ELEMENT(sink),
+            gst_message_new_application(GST_OBJECT(sink), gst_structure_new_empty("enough")));
+        return GST_FLOW_OK;
     }
 
     GstSample* sample = gst_app_sink_pull_sample(sink);
@@ -221,6 +230,8 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
     gst_app_sink_set_emit_signals(GST_APP_SINK(vsink), TRUE);
     gst_app_sink_set_drop(GST_APP_SINK(vsink), FALSE);
     gst_app_sink_set_max_buffers(GST_APP_SINK(vsink), 0);
+    // Decode as fast as possible instead of at the clip's own frame rate.
+    g_object_set(vsink, "sync", FALSE, nullptr);
 
     DecodeCtx ctx;
     ctx.max_w = max_w > 0 ? max_w : INT32_MAX;
@@ -234,7 +245,8 @@ DecodedVideoFrames decode_video_frames(const std::uint8_t* data, std::size_t siz
     // Block until EOS or error (or timeout).
     GstBus* bus = gst_element_get_bus(pipe);
     GstMessage* msg = gst_bus_timed_pop_filtered(
-        bus, kBusTimeoutNs, static_cast<GstMessageType>(GST_MESSAGE_EOS | GST_MESSAGE_ERROR));
+        bus, kBusTimeoutNs,
+        static_cast<GstMessageType>(GST_MESSAGE_EOS | GST_MESSAGE_ERROR | GST_MESSAGE_APPLICATION));
     if (msg)
     {
         gst_message_unref(msg);

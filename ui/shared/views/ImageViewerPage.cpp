@@ -1,3 +1,4 @@
+#include "tk/i18n.h"
 #include "ImageViewerPage.h"
 #include "shortcut_registry.h"
 #include "icons.h"
@@ -252,20 +253,37 @@ void ImageViewerPage::paint_content(tk::PaintCtx& ctx)
         cv.fill_rounded_rect(image_rect_, 4.0f, ctx.theme.palette.chrome_bg);
         cv.stroke_rounded_rect(image_rect_, 4.0f, ctx.theme.palette.border, 1.0f);
 
-        // Spinning-dots loading indicator
-        const float cx = image_rect_.x + image_rect_.w * 0.5f;
-        const float cy = image_rect_.y + image_rect_.h * 0.5f;
-        const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                                    std::chrono::steady_clock::now() - loading_start_)
-                                    .count();
-        const float phase = static_cast<float>(elapsed_ms % 1000) / 1000.0f;
-        tk::draw_spinner_dots(cv, {cx, cy}, phase, /*radius=*/14.0f,
-                              /*dot_r=*/3.0f, tk::Color{220, 220, 220, 255});
-        // Self-drive animation: schedules a layout+redraw every frame while
-        // loading. Note a repaint request triggers relayout() (not just a
-        // redraw), so spinner animation runs one full measure/arrange pass
-        // per frame. This matches the existing video-player on_frame pattern.
-        host_.host_request_repaint();
+        const std::string& wanted = media_url_.empty() ? display_key_ : media_url_;
+        if (host_.host_image_failed(wanted))
+        {
+            tk::TextStyle st{};
+            st.role = tk::FontRole::Body;
+            if (auto lo = ctx.factory.build_text(tk::tr("Couldn't load this image."), st))
+            {
+                const tk::Size sz = lo->measure();
+                cv.draw_text(*lo,
+                             {image_rect_.x + (image_rect_.w - sz.w) * 0.5f,
+                              image_rect_.y + (image_rect_.h - sz.h) * 0.5f},
+                             ctx.theme.palette.text_secondary);
+            }
+        }
+        else
+        {
+            // Spinning-dots loading indicator
+            const float cx = image_rect_.x + image_rect_.w * 0.5f;
+            const float cy = image_rect_.y + image_rect_.h * 0.5f;
+            const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                        std::chrono::steady_clock::now() - loading_start_)
+                                        .count();
+            const float phase = static_cast<float>(elapsed_ms % 1000) / 1000.0f;
+            tk::draw_spinner_dots(cv, {cx, cy}, phase, /*radius=*/14.0f,
+                                  /*dot_r=*/3.0f, tk::Color{220, 220, 220, 255});
+            // Self-drive animation: schedules a layout+redraw every frame while
+            // loading. Note a repaint request triggers relayout() (not just a
+            // redraw), so spinner animation runs one full measure/arrange pass
+            // per frame. This matches the existing video-player on_frame pattern.
+            host_.host_request_repaint();
+        }
     }
 
     // Caption below image (hidden in full-screen — the image fills the window)

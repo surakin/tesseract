@@ -123,6 +123,13 @@ void ShellBase::handle_paginate_result_ui_(std::uint64_t request_id, bool ok, bo
     }
     auto [room_id, is_backward] = it->second;
     pending_paginates_.erase(it);
+    std::function<void()> on_live;
+    if (auto live = paginate_live_callbacks_.find(request_id);
+        live != paginate_live_callbacks_.end())
+    {
+        on_live = std::move(live->second);
+        paginate_live_callbacks_.erase(live);
+    }
 
     // The result comes from the account that paginated, which for a pop-out
     // may not be the active one.
@@ -184,7 +191,11 @@ void ShellBase::handle_paginate_result_ui_(std::uint64_t request_id, bool ok, bo
         if (ok)
         {
             state.reached_end = reached_end;
-            if (reached_end && main_room_pane_)
+            if (reached_end && on_live)
+            {
+                on_live(); // the pane that asked, not necessarily the main one
+            }
+            else if (reached_end && main_room_pane_)
             {
                 main_room_pane_->return_to_live_(room_id);
             }
@@ -923,7 +934,12 @@ void ShellBase::handle_message_updated_ui_(std::string room_id, std::size_t inde
         {
             main_room_pane_->ensure_reply_details_(ev->event_id);
         }
-                                   tesseract::views::make_row_data(*ev, dispatch_account_()));
+        auto updated = tesseract::views::make_row_data(*ev, dispatch_account_());
+        if (main_app_ && main_app_->room_media_view())
+        {
+            main_app_->room_media_view()->update_media(updated);
+        }
+        room_view_->update_message(by_id ? index : index - withheld, std::move(updated));
         if (!ev->in_reply_to_id.empty() && !ev->in_reply_to_sender_name.empty())
         {
             // Reply metadata just resolved (or this is a subsequent update
@@ -961,6 +977,10 @@ void ShellBase::handle_message_removed_ui_(std::string room_id, std::size_t inde
     const std::size_t withheld = main_room_pane_ ? main_room_pane_->withheld_count() : 0;
     if (main_window_shows_(room_id) && room_view_ && !in_withheld)
     {
+        if (main_room_pane_)
+        {
+            main_room_pane_->forget_gallery_row_(index - withheld);
+        }
         room_view_->remove_message(index - withheld);
         schedule_relayout_(); // coalesce bursts into one layout pass
     }
@@ -1617,11 +1637,14 @@ void ShellBase::handle_typing_changed_ui_(std::string room_id, std::vector<std::
 
 void ShellBase::handle_compose_text_changed_(const std::string& text)
 {
-    bool typing = !text.empty();
-    if (typing == compose_typing_active_)
+    const bool typing = !text.empty();
+    const auto now = std::chrono::steady_clock::now();
+    if (!shell_helpers::typing_notice_due(compose_typing_active_, typing, compose_typing_sent_,
+                                          now))
     {
         return;
     }
+    compose_typing_sent_ = now;
     compose_typing_active_ = typing;
     if (!current_room_id_.empty())
     {

@@ -5,7 +5,9 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusVariant>
+#include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QFile>
 #include <QGuiApplication>
 #include <QBuffer>
@@ -14,6 +16,7 @@
 #include <QMetaType>
 #include <QStandardPaths>
 #include <QTemporaryFile>
+#include <QUrl>
 #include "platform/linux/linux_portal.h"
 #include "tk/i18n.h"
 #include "tk/image_sniff.h"
@@ -46,11 +49,8 @@ QString escape_markup(const std::string& s)
     return QString::fromStdString(s).toHtmlEscaped();
 }
 
-// Write pic bytes (PNG/JPEG/WebP) to a private file and return a file:// URI.
-// Returns an empty string on failure.
-// Daemons read image-path when they handle the Notify call, and a connection's
-// calls are handled in order, so the previous file can go once the next is written.
-QString write_image_path(const std::vector<uint8_t>& pic)
+// The picture as a small PNG, or empty when it can't be decoded.
+QByteArray notification_png(const std::vector<uint8_t>& pic)
 {
     if (pic.empty())
     {
@@ -78,14 +78,41 @@ QString write_image_path(const std::vector<uint8_t>& pic)
         return {};
     }
 
+    QByteArray png;
+    QBuffer out(&png);
+    out.open(QIODevice::WriteOnly);
+    if (!img.save(&out, "PNG"))
+    {
+        return {};
+    }
+    return png;
+}
+
+QString notification_dir()
+{
+    return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
+           QStringLiteral("/notifications");
+}
+
+// How many pictures stay on disk. Notify is asynchronous, so the daemon may
+// still be about to read the previous ones.
+constexpr int kKeptPictures = 8;
+
+// Write the picture to a private file and return its file:// URI, or an empty
+// string on failure. `kept` holds the files written so far, oldest first.
+QString write_image_path(const std::vector<uint8_t>& pic, QStringList& kept)
+{
+    const QByteArray png = notification_png(pic);
+    if (png.isEmpty())
+    {
+        return {};
+    }
+
     // A fixed, world-visible path in the shared temp dir let another local
     // user pre-create a symlink there (clobbering a file) and read the image.
     // Use a per-user 0700 directory and a QTemporaryFile, which creates a new
-    // 0600 file exclusively. The daemon reads the file when it handles Notify,
-    // so the previous image is removed only once the next one is written.
-    static QString last_path;
-    const QString dir = QStandardPaths::writableLocation(QStandardPaths::CacheLocation) +
-                        QStringLiteral("/notifications");
+    // 0600 file exclusively.
+    const QString dir = notification_dir();
     if (!QDir().mkpath(dir))
     {
         return {};
@@ -93,23 +120,17 @@ QString write_image_path(const std::vector<uint8_t>& pic)
     QFile::setPermissions(dir,
                           QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner);
     QTemporaryFile file(dir + QStringLiteral("/notif-XXXXXX.png"));
+    if (!file.open() || file.write(png) != png.size())
+    {
+        return {};
+    }
     file.setAutoRemove(false);
-    if (!file.open())
+    kept.append(file.fileName());
+    while (kept.size() > kKeptPictures)
     {
-        return {};
+        QFile::remove(kept.takeFirst());
     }
-    const QString path = file.fileName();
-    file.close();
-    if (!img.save(path, "PNG"))
-    {
-        return {};
-    }
-    if (!last_path.isEmpty() && last_path != path)
-    {
-        QFile::remove(last_path);
-    }
-    last_path = path;
-    return QStringLiteral("file://") + path;
+    return QUrl::fromLocalFile(file.fileName()).toString(QUrl::FullyEncoded);
 }
 
 } // namespace
@@ -156,12 +177,26 @@ LinuxNotifierQt::LinuxNotifierQt(
         "org.freedesktop.portal.Notification", "ActionInvoked", this,
         SLOT(onPortalActionInvoked(QString, QString, QVariantList)));
 
+    const QDir dir(notification_dir());
+    const QDateTime stale = QDateTime::currentDateTime().addSecs(-60);
+    for (const QFileInfo& f : dir.entryInfoList({QStringLiteral("notif-*.png")}, QDir::Files))
     {
+        if (f.lastModified() < stale)
         {
+            QFile::remove(f.filePath());
         }
     }
 
     probe_capabilities_();
+}
+
+LinuxNotifierQt::~LinuxNotifierQt()
+{
+    // Pictures may come from encrypted rooms: none outlive the session.
+    for (const QString& path : picture_files_)
+    {
+        QFile::remove(path);
+    }
 }
 
 void LinuxNotifierQt::probe_capabilities_()
@@ -233,9 +268,11 @@ void LinuxNotifierQt::notify(const tesseract::Notification& n)
         // The portal's plain `body` is not parsed as markup (libportal sends
         // markup under a separate `markup-body` key), so it is sent unescaped.
         // Escaping here would show literal "&amp;" in Flatpak builds.
-        QVariantMap portalMap{{"title", QString::fromStdString(n.sender)},
-                              {"body", QString::fromStdString(n.body)},
-                              {"default-action", QStringLiteral("default")}};
+        QVariantMap portalMap{
+            {"title", QString::fromStdString(
+                          tesseract::linux_notify::notification_title(n.sender, n.room_name))},
+            {"body", QString::fromStdString(n.body)},
+            {"default-action", QStringLiteral("default")}};
         if (portal_reply_supported_)
         {
             // im.reply-with-text (portal interface v2+): a "category" of
@@ -260,9 +297,15 @@ void LinuxNotifierQt::notify(const tesseract::Notification& n)
             buttons_arg.endArray();
             portalMap[QStringLiteral("buttons")] = QVariant::fromValue(buttons_arg);
         }
-        // Portal "icon" uses (sv); themed icons are simplest to marshal.
-        // Avatar bytes require GIcon serialisation which is not straightforward
-        // over Qt D-Bus, so skip for now — the app icon fallback is fine.
+        if (const QByteArray png = notification_png(pic); !png.isEmpty())
+        {
+            // "icon" is a serialised GIcon, (sv).
+            QDBusArgument icon;
+            icon.beginStructure();
+            icon << QString::fromUtf8(tesseract::linux_portal::kBytesIconTag) << QDBusVariant(png);
+            icon.endStructure();
+            portalMap[QStringLiteral("icon")] = QVariant::fromValue(icon);
+        }
         // Asynchronous: a slow or starting portal must not hold the UI thread.
         // The portal's reply is not used.
         QDBusMessage add = portal_call(QStringLiteral("org.freedesktop.portal.Notification"),
@@ -277,7 +320,7 @@ void LinuxNotifierQt::notify(const tesseract::Notification& n)
     // (iiibiiay) raw-pixel hint, which many daemons mishandle when the
     // value arrives as a bare QDBusArgument variant.
     QVariantMap hints;
-    const QString img_path = write_image_path(pic);
+    const QString img_path = write_image_path(pic, picture_files_);
     if (!img_path.isEmpty())
     {
         hints[QStringLiteral("image-path")] = img_path;
@@ -321,10 +364,12 @@ void LinuxNotifierQt::notify(const tesseract::Notification& n)
     // Asynchronous: the daemon's reply carries the id this notification needs
     // for its later ActionInvoked, so it is recorded when the reply arrives.
     // A slow or starting daemon must not hold the UI thread for the call.
-    QDBusPendingCall pending =
-        iface_.asyncCall("Notify", QString("Tesseract"), 0u, QString(""), escape_markup(n.sender),
-                         escape_markup(n.body), actions, hints, 5000);
     QDBusMessage call = notifications_call(QStringLiteral("Notify"));
+    call << QString("Tesseract") << 0u
+         << QString("")
+         // The summary is plain text; only the body takes markup.
+         << QString::fromStdString(
+                tesseract::linux_notify::notification_title(n.sender, n.room_name))
          << escape_markup(n.body) << actions << hints << 5000;
     QDBusPendingCall pending = QDBusConnection::sessionBus().asyncCall(call);
     auto* watcher = new QDBusPendingCallWatcher(pending, this);

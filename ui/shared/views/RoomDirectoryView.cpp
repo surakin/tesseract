@@ -395,7 +395,8 @@ void RoomDirectoryView::open()
     {
         if (items_.empty())
         {
-            status_lbl_->set_text(tk::tr("No rooms found."));
+            status_lbl_->set_text(loading_ ? tk::tr("Loading rooms\xe2\x80\xa6")
+                                           : tk::tr("No rooms found."));
             status_lbl_->set_visible(true);
         }
         else

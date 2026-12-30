@@ -526,8 +526,7 @@ MainWindow::MainWindow(tesseract::AccountManager& account_manager, GtkApplicatio
                 },
                 [this]
                 {
-                    tray_.reset();
-                    g_application_quit(G_APPLICATION(app_));
+                    quit_app_();
                 },
                 verify_session_menu_callback_());
 
@@ -928,10 +927,8 @@ MainWindow::MainWindow(tesseract::AccountManager& account_manager, GtkApplicatio
                      this);
 
     // GTK4 has no gtk_window_set_urgency_hint (removed, not deprecated), so
-    // the "visible but unfocused" attention request is delivered as a
-    // GNotification instead (see handle_notification). Withdraw it when the
-    // user brings the window to the front, mirroring the urgency-hint clear
-    // other backends do.
+    // there is no separate attention request: the notification is all the
+    // user gets.
     g_signal_connect(window_, "notify::is-active",
                      G_CALLBACK(+[](GtkWindow* w, GParamSpec*, gpointer data)
                                 {
@@ -1301,6 +1298,7 @@ gboolean MainWindow::on_window_close_request_(GtkWindow* /*window*/, gpointer us
     else if (!self->is_pinned_window())
     {
         // main() owns the startup window: hide it and keep it until exit.
+        self->release_hidden_window_();
         self->tray_.reset();
         gtk_widget_set_visible(self->window_, FALSE);
         return TRUE;

@@ -128,7 +128,8 @@ std::vector<DeviceListing> enumerate_gst_devices(const char* gst_class, const ch
     std::vector<DeviceListing> result;
     GstDeviceMonitor* monitor = gst_device_monitor_new();
 
-    GstCaps* caps = caps_mime ? gst_caps_new_empty_simple(caps_mime) : nullptr;
+    // May name several types, separated by ";".
+    GstCaps* caps = caps_mime ? gst_caps_from_string(caps_mime) : nullptr;
     gst_device_monitor_add_filter(monitor, gst_class, caps);
     if (caps)
     {
