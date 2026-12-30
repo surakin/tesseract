@@ -95,6 +95,7 @@ SettingsView::SettingsView()
             {
                 se->flush();
             }
+            flush_typed_fields_();
             hide_status_emoji_picker_();
             if (media_)
             {
@@ -240,6 +241,7 @@ SettingsView::SettingsView()
             if (auto* se = account_->status_editor())
             {
                 se->flush();
+                flush_typed_fields_();
                 se->set_visible(false);
             }
             hide_status_emoji_picker_();
@@ -475,6 +477,20 @@ SettingsView::~SettingsView()
 // Public setters — forwarded to child sections
 // ---------------------------------------------------------------------------
 
+// Enter is not the only way out of a field: closing Settings or changing tab
+// saves what was typed too.
+void SettingsView::flush_typed_fields_()
+{
+    if (submit_name_ && account_->display_name_unsaved())
+    {
+        submit_name_();
+    }
+    if (submit_bio_ && account_->biography_unsaved())
+    {
+        submit_bio_();
+    }
+}
+
 void SettingsView::set_account_info(std::string display_name, std::string user_id,
                                     std::string avatar_mxc)
 {
@@ -682,6 +698,14 @@ void SettingsView::set_server_info(const tesseract::ServerInfo& info)
     // needs a repaint/relayout if server info arrives after Settings is
     // already open.
     request_relayout();
+}
+
+void SettingsView::set_secrets_unprotected(bool unprotected)
+{
+    if (devices_)
+    {
+        devices_->set_secrets_unprotected(unprotected);
+    }
 }
 
 void SettingsView::set_current_device_id(std::string id)
@@ -984,13 +1008,13 @@ void SettingsView::set_controller(tesseract::SettingsController* ctrl)
 
     if (auto* nf = account_->name_field())
     {
-        nf->set_on_submit(
-            [this, ctrl]
-            {
-                ctrl->set_display_name(account_->name_field()->text());
-                account_->set_name_busy(true);
-                request_relayout();
-            });
+        submit_name_ = [this, ctrl]
+        {
+            ctrl->set_display_name(account_->name_field()->text());
+            account_->set_name_busy(true);
+            request_relayout();
+        };
+        nf->set_on_submit(submit_name_);
     }
 
     // Wire AccountSection click callbacks → SettingsView output callbacks.
@@ -1037,16 +1061,20 @@ void SettingsView::set_controller(tesseract::SettingsController* ctrl)
     {
         if (auto* f = (account_->*spec.accessor)())
         {
-            f->set_on_submit(
-                [this, spec, f]
+            const std::function<void()> submit = [this, spec, f]
+            {
+                account_->set_profile_field_busy(spec.key, true);
+                if (on_profile_field_changed)
                 {
-                    account_->set_profile_field_busy(spec.key, true);
-                    if (on_profile_field_changed)
-                    {
-                        on_profile_field_changed(spec.key, spec.to_json(f->text()));
-                    }
-                    request_relayout();
-                });
+                    on_profile_field_changed(spec.key, spec.to_json(f->text()));
+                }
+                request_relayout();
+            };
+            if (std::string_view(spec.key) == "gay.fomx.biography")
+            {
+                submit_bio_ = submit;
+            }
+            f->set_on_submit(submit);
         }
     }
 

@@ -5,7 +5,13 @@
 #include <CoreFoundation/CoreFoundation.h>
 #include <Security/Security.h>
 
+#include <fcntl.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <optional>
 
@@ -51,11 +57,9 @@ static constexpr std::string_view kConsAcct = "_sessions"; // fixed sentinel; MX
 // g_lock serialises access to g_map and the Keychain operations below.
 static std::mutex g_lock;
 
-// Process-lifetime mirror of the consolidated Keychain item.
-// nullopt = not yet populated from Keychain (populated lazily on first load or save).
-// Once set, save() and remove() update it directly without calling
-// SecItemCopyMatching, avoiding unexpected Keychain prompts during token
-// refreshes that happen at runtime.
+// Process-lifetime mirror of the consolidated Keychain item, serving load().
+// nullopt = not yet populated from Keychain (populated lazily on first load or
+// save). save() and remove() refresh it from the item before changing it.
 static std::optional<nlohmann::json> g_map;
 
 // Set when the consolidated item couldn't be read (an error other than "not
@@ -276,8 +280,14 @@ bool keychain_save(const std::string& account_key, const std::string& blob)
 // pre-migration items) with kSecUseAuthenticationUISkip so it is silent
 // (errSecInteractionNotAllowed is acceptable — an orphaned item causes no
 // functional harm).  Only ever called with a per-user key, never "_sessions".
-void keychain_remove(const std::string& account_key)
+// False if an item for the key may still be there.
+bool keychain_remove(const std::string& account_key)
 {
+    const auto deleted = [](OSStatus status)
+    {
+        return status == errSecSuccess || status == errSecItemNotFound;
+    };
+    bool gone = true;
     auto account = cf_string(account_key);
 
     // Data-protection keychain — app always has silent access to its own items.
@@ -289,7 +299,9 @@ void keychain_remove(const std::string& account_key)
         CFOwned<CFDictionaryRef> query(CFDictionaryCreate(nullptr, keys, vals, 4,
                                                           &kCFTypeDictionaryKeyCallBacks,
                                                           &kCFTypeDictionaryValueCallBacks));
-        SecItemDelete(query);
+        const OSStatus status = SecItemDelete(query);
+        // A build without the entitlement can't have stored one there.
+        gone = deleted(status) || status == errSecMissingEntitlement;
     }
 
     // Traditional keychain — skip UI to avoid prompts for pre-migration items.
@@ -300,8 +312,27 @@ void keychain_remove(const std::string& account_key)
         CFOwned<CFDictionaryRef> query(CFDictionaryCreate(nullptr, keys, vals, 4,
                                                           &kCFTypeDictionaryKeyCallBacks,
                                                           &kCFTypeDictionaryValueCallBacks));
-        SecItemDelete(query);
+        gone = deleted(SecItemDelete(query)) && gone;
     }
+
+    // UISkip silently leaves out items that need authorisation: ask whether one
+    // is left, by its attributes only, which needs none.
+    {
+        const void* keys[] = {kSecClass, kSecAttrService, kSecAttrAccount, kSecReturnAttributes};
+        const void* vals[] = {kSecClassGenericPassword, CFSTR("im.gnomos.tesseract"), account.ref,
+                              kCFBooleanTrue};
+        CFOwned<CFDictionaryRef> query(CFDictionaryCreate(nullptr, keys, vals, 4,
+                                                          &kCFTypeDictionaryKeyCallBacks,
+                                                          &kCFTypeDictionaryValueCallBacks));
+        CFTypeRef found = nullptr;
+        const OSStatus status = SecItemCopyMatching(query, &found);
+        if (found)
+        {
+            CFRelease(found);
+        }
+        gone = status == errSecItemNotFound && gone;
+    }
+    return gone;
 }
 
 // ---------------------------------------------------------------------------
@@ -436,6 +467,67 @@ void ensure_map_loaded()
     g_map = nlohmann::json::object(); // consolidated item absent or unreadable
 }
 
+// Held across every read-modify-write of the consolidated item: instances with
+// different profiles run side by side and share it. Without the lock file
+// (no HOME, unwritable) the operation goes ahead unlocked.
+class StoreFileLock
+{
+public:
+    StoreFileLock()
+    {
+        const char* home = std::getenv("HOME");
+        if (!home)
+        {
+            return;
+        }
+        std::string path = std::string(home) + "/Library/Application Support/Tesseract";
+        ::mkdir(path.c_str(), 0700);
+        path += "/keychain.lock";
+        fd_ = ::open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+        if (fd_ >= 0)
+        {
+            ::flock(fd_, LOCK_EX);
+        }
+    }
+    ~StoreFileLock()
+    {
+        if (fd_ >= 0)
+        {
+            ::close(fd_); // releases the lock
+        }
+    }
+    StoreFileLock(const StoreFileLock&) = delete;
+    StoreFileLock& operator=(const StoreFileLock&) = delete;
+
+private:
+    int fd_ = -1;
+};
+
+// Re-reads the consolidated item before it is rewritten, so another instance's
+// entries are carried over rather than replaced with this one's start-up copy.
+// False when it can't be read: writing then would drop whatever it holds.
+bool refresh_map()
+{
+    ensure_map_loaded();
+    if (g_map_unreadable)
+    {
+        return false;
+    }
+    OSStatus status = errSecSuccess;
+    const auto blob = g_dp_unavailable ? keychain_load_traditional(std::string(kConsAcct), &status)
+                                       : keychain_load_dp(std::string(kConsAcct), &status);
+    if (!blob)
+    {
+        return status == errSecItemNotFound || status == errSecMissingEntitlement;
+    }
+    auto j = nlohmann::json::parse(*blob, nullptr, /*allow_exceptions=*/false);
+    if (j.is_object())
+    {
+        g_map = std::move(j);
+    }
+    return true;
+}
+
 } // namespace
 
 namespace tesseract
@@ -453,6 +545,7 @@ namespace tesseract
 std::optional<std::string> SecretStore::load_entry_(const std::string& user_id, bool* failed)
 {
     std::lock_guard<std::mutex> lock(g_lock);
+    const StoreFileLock file_lock;
 
     ensure_map_loaded();
 
@@ -470,8 +563,9 @@ std::optional<std::string> SecretStore::load_entry_(const std::string& user_id, 
     auto blob = keychain_load(user_id);
     if (blob)
     {
+        const bool current = refresh_map();
         (*g_map)[user_id] = *blob;
-        if (flush_map())
+        if (current && flush_map())
         {
             keychain_remove(user_id);
         }
@@ -483,18 +577,18 @@ std::optional<std::string> SecretStore::load_entry_(const std::string& user_id, 
     return blob;
 }
 
-// save() updates the in-memory map and flushes to the Keychain with
-// SecItemUpdate/SecItemAdd — never SecItemCopyMatching — so token-refresh
-// calls that arrive at runtime cannot trigger Keychain access dialogs.
+// save() re-reads the item (silent: it is this app's own, already read once),
+// changes one entry and writes it back.
 bool SecretStore::save_entry_(const std::string& user_id, const std::string& json,
                               const char* /*label*/)
 {
     std::lock_guard<std::mutex> lock(g_lock);
+    const StoreFileLock file_lock;
 
-    // Defensive: if save() somehow races ahead of the first load() (not
-    // expected in normal startup flow), read once rather than clobber other
-    // users' sessions with an empty map.
-    ensure_map_loaded();
+    if (!refresh_map())
+    {
+        return false;
+    }
 
     // Roll the in-memory map back if the flush fails, so a later load() can't
     // return a secret that was never persisted.
@@ -523,11 +617,16 @@ bool SecretStore::save_entry_(const std::string& user_id, const std::string& jso
     return true;
 }
 
-void SecretStore::remove_entry_(const std::string& user_id)
+bool SecretStore::remove_entry_(const std::string& user_id)
 {
     std::lock_guard<std::mutex> lock(g_lock);
+    const StoreFileLock file_lock;
 
-    ensure_map_loaded();
+    if (!refresh_map())
+    {
+        keychain_remove(user_id); // remove old per-user item if present
+        return false;             // the combined item couldn't be read
+    }
 
     // Put the entry back if the flush fails: the persisted item still holds
     // it, so load() must keep returning it (save_account relies on that to
@@ -535,18 +634,19 @@ void SecretStore::remove_entry_(const std::string& user_id)
     auto it = g_map->find(user_id);
     if (it == g_map->end())
     {
-        keychain_remove(user_id); // remove old per-user item if present
-        return;
+        return keychain_remove(user_id); // remove old per-user item if present
     }
     nlohmann::json previous = std::move(*it);
     g_map->erase(it);
 
-    if (!flush_map())
+    const bool flushed = flush_map();
+    if (!flushed)
     {
         (*g_map)[user_id] = std::move(previous);
     }
 
-    keychain_remove(user_id); // remove old per-user item if present
+    // Called first: it must run whether or not the flush worked.
+    return keychain_remove(user_id) && flushed; // old per-user item
 }
 
 } // namespace tesseract

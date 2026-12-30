@@ -209,6 +209,11 @@ if(TESSERACT_ENABLE_SMOKE_MODE)
     add_compile_definitions(TESSERACT_SMOKE_MODE_ENABLED)
 endif()
 
+# Without libsecret or msgfmt a Linux build still succeeds, but stores sign-in
+# tokens in a plain file and ships no translations. Release packaging turns this
+# on so that can't happen unnoticed.
+option(TESSERACT_REQUIRE_RELEASE_DEPS "Fail the configure step if libsecret (Linux) or msgfmt is missing" OFF)
+
 # Batches multiple .cpp files per translation unit (CMake's CMAKE_UNITY_BUILD)
 # to cut redundant header parsing/instantiation across a full build. Must be
 # set before the first add_subdirectory() below, since CMAKE_UNITY_BUILD is

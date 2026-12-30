@@ -10,50 +10,6 @@
 namespace tesseract
 {
 
-bool save_with_retries(const std::function<bool()>& attempt, int attempts,
-                       std::chrono::milliseconds first_backoff,
-                       const std::function<bool()>& cancelled)
-{
-    auto backoff = first_backoff;
-    for (int i = 1; i <= attempts; ++i)
-    {
-        if (cancelled && cancelled())
-        {
-            return false;
-        }
-        try
-        {
-            if (attempt())
-            {
-                return true;
-            }
-        }
-        catch (...)
-        {
-            // Counted as a failed attempt like a false return.
-        }
-        if (i < attempts)
-        {
-            // Sliced so a cancel (the account signing out) is noticed promptly.
-            const auto until = std::chrono::steady_clock::now() + backoff;
-            while (std::chrono::steady_clock::now() < until)
-            {
-                if (cancelled && cancelled())
-                {
-                    return false;
-                }
-                std::this_thread::sleep_for(
-                    std::min(std::chrono::milliseconds(25),
-                             std::chrono::duration_cast<std::chrono::milliseconds>(
-                                 until - std::chrono::steady_clock::now()) +
-                                 std::chrono::milliseconds(1)));
-            }
-            backoff *= 2;
-        }
-    }
-    return false;
-}
-
 namespace
 {
 std::mutex g_save_failed_mutex;
@@ -75,7 +31,15 @@ void report_session_save_failed(const std::string& user_id)
     }
 }
 
-SessionPersistQueue::SessionPersistQueue(Writer writer) : writer_(writer)
+namespace
+{
+// Failures in a row before the user is told.
+constexpr int kReportAfterFailures = 4;
+} // namespace
+
+SessionPersistQueue::SessionPersistQueue(Writer writer, std::chrono::milliseconds first_retry,
+                                         std::chrono::milliseconds max_retry)
+    : writer_(writer), first_retry_(first_retry), max_retry_(max_retry)
 {
     thread_ = std::thread(
         [this]
@@ -105,6 +69,7 @@ void SessionPersistQueue::enqueue(std::string user_id, std::string json)
         {
             return; // logged out: a late refresh must not recreate the account
         }
+        unsaved_.erase(user_id); // superseded
         // Coalesce: if a job for this user_id is already pending (not yet
         // picked up by the writer), replace its json so only the newest token
         // is written. The in-flight job — if any — is left alone; a job that is
@@ -115,6 +80,7 @@ void SessionPersistQueue::enqueue(std::string user_id, std::string json)
             if (j.user_id == user_id)
             {
                 j.json = std::move(json);
+                j.failures = 0;
                 cv_.notify_one();
                 return;
             }
@@ -124,16 +90,58 @@ void SessionPersistQueue::enqueue(std::string user_id, std::string json)
     cv_.notify_one();
 }
 
+std::chrono::milliseconds SessionPersistQueue::retry_delay_(int failures) const
+{
+    auto delay = first_retry_;
+    for (int i = 1; i < failures && delay < max_retry_; ++i)
+    {
+        delay *= 4;
+    }
+    return std::min(delay, max_retry_);
+}
+
+void SessionPersistQueue::queue_unsaved_(std::chrono::steady_clock::time_point due_by)
+{
+    for (auto it = unsaved_.begin(); it != unsaved_.end();)
+    {
+        if (it->second.due <= due_by)
+        {
+            queue_.push_back(Job{it->first, std::move(it->second.json), it->second.failures});
+            it = unsaved_.erase(it);
+        }
+        else
+        {
+            ++it;
+        }
+    }
+}
+
 void SessionPersistQueue::run()
 {
     std::unique_lock<std::mutex> lk(mutex_);
     for (;;)
     {
-        cv_.wait(lk,
-                 [this]
-                 {
-                     return stop_ || !queue_.empty();
-                 });
+        while (!stop_ && queue_.empty())
+        {
+            if (unsaved_.empty())
+            {
+                cv_.wait(lk);
+                continue;
+            }
+            auto next = std::chrono::steady_clock::time_point::max();
+            for (const auto& [user_id, u] : unsaved_)
+            {
+                next = std::min(next, u.due);
+            }
+            if (std::chrono::steady_clock::now() >= next)
+            {
+                queue_unsaved_(std::chrono::steady_clock::now());
+            }
+            else
+            {
+                cv_.wait_until(lk, next);
+            }
+        }
         if (queue_.empty())
         {
             // stop_ with nothing left to write.
@@ -150,39 +158,65 @@ void SessionPersistQueue::run()
         // whole point of doing it here and not on the sync callback thread.
         // Mirror persist_session's guard(): a failed write must never escape
         // and kill the writer thread.
+        bool saved = false;
         try
         {
-            writer_(job.user_id, job.json);
+            saved = writer_(job.user_id, job.json);
         }
         catch (const std::exception& e)
         {
-            std::fprintf(stderr,
-                         "[tesseract] session persist write threw: %s "
-                         "(dropped)\n",
-                         e.what());
+            std::fprintf(stderr, "[tesseract] session persist write threw: %s\n", e.what());
         }
         catch (...)
         {
-            std::fprintf(stderr, "[tesseract] session persist write threw non-exception "
-                                 "(dropped)\n");
+            std::fprintf(stderr, "[tesseract] session persist write threw non-exception\n");
         }
 
         lk.lock();
+        bool report = false;
+        const bool superseded = std::any_of(queue_.begin(), queue_.end(),
+                                            [&](const Job& j)
+                                            {
+                                                return j.user_id == job.user_id;
+                                            });
+        if (!saved && !superseded && !tombstones_.contains(job.user_id))
+        {
+            const int failures = job.failures + 1;
+            report = failures == kReportAfterFailures;
+            unsaved_[job.user_id] =
+                Unsaved{std::move(job.json), failures,
+                        std::chrono::steady_clock::now() + retry_delay_(failures)};
+        }
+        if (report)
+        {
+            lk.unlock();
+            std::fprintf(stderr, "[tesseract] could not save a session after %d attempts\n",
+                         kReportAfterFailures);
+            report_session_save_failed(job.user_id);
+            lk.lock();
+        }
         busy_ = false;
         busy_user_.clear();
         cv_.notify_all(); // wake any drain() / discard() waiters
     }
 }
 
-void SessionPersistQueue::drain()
+void SessionPersistQueue::drain(std::chrono::milliseconds timeout)
 {
     std::unique_lock<std::mutex> lk(mutex_);
+    queue_unsaved_(std::chrono::steady_clock::time_point::max());
     cv_.notify_all();
-    cv_.wait(lk,
-             [this]
-             {
-                 return queue_.empty() && !busy_;
-             });
+    cv_.wait_for(lk, timeout,
+                 [this]
+                 {
+                     return queue_.empty() && !busy_;
+                 });
+}
+
+std::size_t SessionPersistQueue::unsaved()
+{
+    std::lock_guard<std::mutex> lk(mutex_);
+    return unsaved_.size();
 }
 
 std::size_t SessionPersistQueue::pending()
@@ -195,6 +229,7 @@ void SessionPersistQueue::discard(const std::string& user_id)
 {
     std::unique_lock<std::mutex> lk(mutex_);
     tombstones_.insert(user_id);
+    unsaved_.erase(user_id);
     for (auto it = queue_.begin(); it != queue_.end();)
     {
         if (it->user_id == user_id)
@@ -227,38 +262,12 @@ bool SessionPersistQueue::is_discarded(const std::string& user_id)
 
 namespace
 {
-constexpr int kPersistAttempts = 4;
-constexpr std::chrono::milliseconds kPersistFirstBackoff{500};
-
-void default_writer(const std::string& user_id, const std::string& json)
+bool default_writer(const std::string& user_id, const std::string& json)
 {
     // save_session_update, not save_account: this fires on every OAuth
     // token refresh, which must not silently strip a store-encryption key
     // persisted at login time (see SessionStore::save_session_update).
-    //
-    // A rotated refresh token is single-use on the server, so an unsaved one
-    // is lost. Retry transient failures (a locked keyring, a full disk)
-    // before giving up. This runs on the writer thread, so the SDK is not
-    // blocked, and jobs queued meanwhile still coalesce.
-    const bool saved = save_with_retries(
-        [&]
-        {
-            return SessionStore::save_session_update(user_id, json);
-        },
-        kPersistAttempts, kPersistFirstBackoff,
-        // A sign-out waits in discard() for this write, so stop retrying for it.
-        [&]
-        {
-            return session_persist_queue().is_discarded(user_id);
-        });
-    if (!saved && !session_persist_queue().is_discarded(user_id))
-    {
-        std::fprintf(stderr,
-                     "[tesseract] could not save the session for %s after %d "
-                     "attempts; the next launch may need a sign-in\n",
-                     user_id.c_str(), kPersistAttempts);
-        report_session_save_failed(user_id);
-    }
+    return SessionStore::save_session_update(user_id, json);
 }
 } // namespace
 

@@ -63,6 +63,10 @@ protected:
 public:
     using ImageProvider = AccountSection::ImageProvider;
 
+    bool display_name_unsaved() const
+    {
+        return name_field_ && name_field_->text() != display_name_;
+    }
     void set_display_name(std::string name);
     void set_user_id(std::string user_id);
     void set_avatar_url(std::string mxc_url);
@@ -478,6 +482,10 @@ public:
     void set_pronouns(std::vector<tesseract::PronounEntry> entries);
     void set_tz(std::string v);
     void set_biography(std::string v);
+    bool biography_unsaved() const
+    {
+        return fields_editable_ && bio_field_ && bio_field_->text() != biography_;
+    }
     void set_status(std::string emoji, std::string text);
     void set_fields_editable(bool editable);
     // idx: 0 = pronouns, 1 = tz, 2 = bio, 3 = status
@@ -1074,6 +1082,16 @@ AccountSection::~AccountSection() = default;
 void AccountSection::set_display_name(std::string name)
 {
     content_->set_display_name(std::move(name));
+}
+
+bool AccountSection::display_name_unsaved() const
+{
+    return content_->display_name_unsaved();
+}
+
+bool AccountSection::biography_unsaved() const
+{
+    return ext_fields_->biography_unsaved();
 }
 
 void AccountSection::set_user_id(std::string uid)

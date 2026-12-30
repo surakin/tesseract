@@ -5,6 +5,14 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- fix(cli): `--logoutall` no longer says an account was removed when it was kept. Linux build, ctest
+- feat(accounts): Tesseract now says when your sign-in is saved unencrypted for want of a keyring. ctest, cargo test, CI build
+- feat(accounts): an account the server signed out can be removed from this computer. ctest, cargo test, CI build
+- fix(accounts): a locked keyring, failed sign-in or ended session no longer destroys accounts or message keys. ctest, cargo test, CI build
+- fix(accounts): the account list and settings survive corrupt values, upgrades and simultaneous changes. ctest, cargo test, CI build
+- fix(settings): typed profile fields, sticker packs and favourites are no longer thrown away. ctest, cargo test, CI build
+- fix(privacy): sign-out, cache clearing and search opt-out now remove the cached content they should. ctest, cargo test, CI build
+- fix(privacy): account data and search indexes are now readable only by you. ctest, cargo test, CI build
 - feat(settings): camera settings now have a live preview and resolution and pixel-format selectors. Linux release build, ctest 4159/4159
 - feat(calls): the call lobby can change camera settings without leaving it. Linux release build, ctest 4159/4159
 - fix(calls): your mic and camera choice now carries over between calls until the app closes. Linux release build, ctest 4159/4159

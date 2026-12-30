@@ -151,6 +151,7 @@ public:
 
     // Mark which device id is the current session in the Sessions tab.
     void set_current_device_id(std::string id);
+    void set_secrets_unprotected(bool unprotected);
 
     // ----- Emojis & Stickers section -----------------------------------------
 
@@ -358,6 +359,9 @@ public:
     void on_theme_changed(const tk::Theme&) override;
 
 private:
+    void flush_typed_fields_();
+    std::function<void()> submit_name_;
+    std::function<void()> submit_bio_;
     // Height of the back-bar strip at the top of the view.
     static constexpr float kBarHeight = 48.0f;
 

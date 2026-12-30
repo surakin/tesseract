@@ -52,6 +52,10 @@ pub(super) enum SessionEnvelope {
     #[serde(rename = "oauth")]
     OAuth {
         client_id: ClientId,
+        /// Where the tokens were issued, so restore doesn't re-discover it
+        /// from the MXID. Absent in envelopes written before it was kept.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        homeserver_url: Option<String>,
         #[serde(flatten)]
         user: UserSession,
     },
@@ -81,6 +85,8 @@ impl<'de> Deserialize<'de> for SessionEnvelope {
         #[derive(Deserialize)]
         struct OAuthFields {
             client_id: ClientId,
+            #[serde(default)]
+            homeserver_url: Option<String>,
             #[serde(flatten)]
             user: UserSession,
         }
@@ -104,6 +110,7 @@ impl<'de> Deserialize<'de> for SessionEnvelope {
                     serde_json::from_value(value).map_err(serde::de::Error::custom)?;
                 Ok(SessionEnvelope::OAuth {
                     client_id: f.client_id,
+                    homeserver_url: f.homeserver_url,
                     user: f.user,
                 })
             }
@@ -131,6 +138,7 @@ impl SessionEnvelope {
         if let Some(full) = client.oauth().full_session() {
             return Some(SessionEnvelope::OAuth {
                 client_id: full.client_id,
+                homeserver_url: Some(client.homeserver().to_string()),
                 user: full.user,
             });
         }
@@ -598,11 +606,22 @@ impl ClientFfi {
 
         let result = self.rt.block_on(async move {
             match envelope {
-                SessionEnvelope::OAuth { client_id, user } => {
-                    let homeserver = user.meta.user_id.server_name().to_string();
-                    let client =
-                        oauth::build_configured_client(&homeserver, &path, store_key.as_ref())
-                            .await?;
+                SessionEnvelope::OAuth {
+                    client_id,
+                    homeserver_url,
+                    user,
+                } => {
+                    let client = match homeserver_url {
+                        Some(url) => {
+                            oauth::build_client_for_homeserver(&url, &path, store_key.as_ref())
+                                .await?
+                        }
+                        None => {
+                            let server = user.meta.user_id.server_name().to_string();
+                            oauth::build_configured_client(&server, &path, store_key.as_ref())
+                                .await?
+                        }
+                    };
 
                     let session = OAuthSession { client_id, user };
                     client
@@ -1211,6 +1230,7 @@ mod envelope_tests {
     fn sample_oauth_envelope() -> SessionEnvelope {
         SessionEnvelope::OAuth {
             client_id: ClientId::new("test-client-id".to_owned()),
+            homeserver_url: Some("https://hs.example.org".to_owned()),
             user: UserSession {
                 meta: SessionMeta {
                     user_id: owned_user_id!("@alice:example.org"),
@@ -1247,7 +1267,12 @@ mod envelope_tests {
 
         let restored: SessionEnvelope = serde_json::from_str(&json).unwrap();
         match restored {
-            SessionEnvelope::OAuth { client_id, user } => {
+            SessionEnvelope::OAuth {
+                client_id,
+                homeserver_url,
+                user,
+            } => {
+                assert_eq!(homeserver_url.as_deref(), Some("https://hs.example.org"));
                 assert_eq!(client_id.as_str(), "test-client-id");
                 assert_eq!(user.meta.user_id.as_str(), "@alice:example.org");
                 assert_eq!(user.tokens.access_token, "oauth-access-token");
@@ -1304,7 +1329,13 @@ mod envelope_tests {
         let restored: SessionEnvelope =
             serde_json::from_str(json).expect("legacy session JSON must still parse");
         match restored {
-            SessionEnvelope::OAuth { client_id, user } => {
+            SessionEnvelope::OAuth {
+                client_id,
+                homeserver_url,
+                user,
+            } => {
+                // Written before the homeserver was kept: discovery it is.
+                assert_eq!(homeserver_url, None);
                 assert_eq!(client_id.as_str(), "legacy-client-id");
                 assert_eq!(user.meta.user_id.as_str(), "@alice:example.org");
                 assert_eq!(user.tokens.access_token, "legacy-access-token");

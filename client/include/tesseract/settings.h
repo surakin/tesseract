@@ -526,6 +526,10 @@ public:
     // never need). Drives Client::set_msc2545_legacy_compat().
     bool msc2545_legacy_compat = true;
 
+    // Set once the user has acknowledged that no secure storage is available
+    // and their sign-in is saved unencrypted.
+    bool plaintext_secrets_notice_shown = false;
+
     // Surfaced in Settings → About → Advanced → Developer. Off by default;
     // gates the developer-only features (Copy event source, and the
     // `show_unhandled_events` sub-option below).

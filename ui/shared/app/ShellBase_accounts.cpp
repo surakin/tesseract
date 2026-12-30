@@ -93,12 +93,16 @@ ShellBase::RestoreIOResult ShellBase::restore_all_accounts_blocking_(bool networ
             continue;
         }
 
-        auto loaded = tesseract::SessionStore::load_account_with_key(uid);
-        if (!loaded)
+        auto found = tesseract::SessionStore::lookup_account_with_key(uid);
+        using Lookup = tesseract::SessionStore::AccountLookup::Status;
+        if (found.status != Lookup::Found)
         {
-            io.missing_session_user_ids.push_back(uid);
+            (found.status == Lookup::Unreadable ? io.unreadable_session_user_ids
+                                                : io.missing_session_user_ids)
+                .push_back(uid);
             continue;
         }
+        const auto* loaded = &found.account;
 
         RestoredAccountIO acc;
         acc.client = std::make_unique<tesseract::Client>();
@@ -166,6 +170,7 @@ ShellBase::RestoreResult ShellBase::finish_restore_accounts_ui_(RestoreIOResult&
     result.restore_error = io.restore_error;
     result.network_unavailable = io.network_unavailable;
     result.missing_session_user_ids = std::move(io.missing_session_user_ids);
+    result.unreadable_session_user_ids = std::move(io.unreadable_session_user_ids);
 
     for (auto& acc : io.accounts)
     {
@@ -255,7 +260,12 @@ void ShellBase::restore_all_accounts_async_(std::function<void(RestoreResult)> d
                 {
                     auto result = finish_restore_accounts_ui_(std::move(*io));
                     on_startup_restore_progress_ui_(""); // clear
+                    RestoreResult unreadable;
+                    unreadable.any_accounts = result.any_accounts;
+                    unreadable.unreadable_session_user_ids = result.unreadable_session_user_ids;
                     done(std::move(result));
+                    // After done(): it brings up the main view the notice sits on.
+                    notify_unreadable_accounts_(unreadable);
                     // Signed in by now (switch_active_account set "Connected")
                     // or not; if not, the line goes back to "Not logged in".
                     if (!active_account_ && my_user_id_.empty())
@@ -264,6 +274,27 @@ void ShellBase::restore_all_accounts_async_(std::function<void(RestoreResult)> d
                     }
                 });
         });
+}
+
+void ShellBase::notify_unreadable_accounts_(const RestoreResult& restore)
+{
+    if (!restore.any_accounts || restore.unreadable_session_user_ids.empty())
+    {
+        return;
+    }
+    const auto [title, body] =
+        views::LoginView::unreadable_session_text(restore.unreadable_session_user_ids);
+    if (main_app_ && main_app_->confirm_dialog())
+    {
+        views::ConfirmDialog::Options opts;
+        opts.title = title;
+        opts.body = body;
+        opts.confirm_label = tk::tr("OK");
+        opts.cancel_label.clear();
+        main_app_->confirm_dialog()->open(std::move(opts), {});
+        return;
+    }
+    show_status_message_(body, 0);
 }
 
 // OAuth has completed, so the homeserver holds a device for this login. When
@@ -343,7 +374,10 @@ ShellBase::finalize_login_blocking_(std::unique_ptr<tesseract::Client> pending_c
     // rename is atomic on the same filesystem; on a cross-filesystem move
     // it fails with EXDEV, so fall back to a recursive copy + remove for
     // that unrelated case.
-    const std::filesystem::path final_dir = tesseract::SessionStore::allocate_account_dir(user_id);
+    // If an account is already on record (expired, or unreadable), every
+    // failure below has to put it back.
+    const auto replacement = tesseract::SessionStore::begin_account_replacement(user_id);
+    const std::filesystem::path& final_dir = replacement.dir;
     {
         std::error_code ec;
         std::filesystem::create_directories(final_dir.parent_path(), ec);
@@ -360,6 +394,7 @@ ShellBase::finalize_login_blocking_(std::unique_ptr<tesseract::Client> pending_c
                 std::error_code ec3;
                 std::filesystem::remove_all(pending_temp_dir, ec3);
                 sign_out_abandoned_login(session_json, store_key);
+                tesseract::SessionStore::abort_account_replacement(user_id, replacement);
                 out.error = tk::trf(tk::tr("couldn't persist matrix store: {0}"), {ec2.message()});
                 return io;
             }
@@ -374,6 +409,7 @@ ShellBase::finalize_login_blocking_(std::unique_ptr<tesseract::Client> pending_c
     if (!tesseract::SessionStore::save_account_with_key(user_id, session_json, store_key))
     {
         sign_out_abandoned_login(session_json, store_key);
+        tesseract::SessionStore::abort_account_replacement(user_id, replacement);
         out.error = tk::tr("couldn't persist session");
         return io;
     }
@@ -396,7 +432,8 @@ ShellBase::finalize_login_blocking_(std::unique_ptr<tesseract::Client> pending_c
         out.error = tk::trf(tk::tr("Could not restore the session: {0}"), {res.message});
         // The login itself succeeded, so its device is live on the server.
         sign_out_abandoned_login(session_json, store_key);
-        tesseract::SessionStore::clear_account(user_id);
+        session->client.reset(); // close the store before its folder is removed
+        tesseract::SessionStore::abort_account_replacement(user_id, replacement);
         return io;
     }
     session->display_name = session->client->get_display_name();
@@ -517,7 +554,32 @@ bool ShellBase::switch_and_show_main_(const std::string& uid)
     {
         show_main_content_();
     }
+    warn_plaintext_secrets_();
     return main_shown_by_switch_;
+}
+
+void ShellBase::warn_plaintext_secrets_()
+{
+    auto* dialog = main_app_ ? main_app_->confirm_dialog() : nullptr;
+    if (!dialog || dialog->is_open() || !active_account_ ||
+        Settings::instance().plaintext_secrets_notice_shown ||
+        !SessionStore::secrets_unprotected(active_account_->user_id))
+    {
+        return;
+    }
+    views::ConfirmDialog::Options opts;
+    opts.title = tk::tr("Sign-in saved unencrypted");
+    opts.body = tk::tr("No keyring was available, so your sign-in details are saved "
+                       "unencrypted on this computer. Anyone who gets a copy of your "
+                       "Tesseract data folder could use them.");
+    opts.confirm_label = tk::tr("OK");
+    opts.cancel_label.clear();
+    dialog->open(std::move(opts),
+                 []
+                 {
+                     Settings::instance().plaintext_secrets_notice_shown = true;
+                     Settings::instance().save_to_disk(config_dir());
+                 });
 }
 
 void ShellBase::close_settings_if_open_()
@@ -885,6 +947,10 @@ void ShellBase::show_login_after_restore_(const RestoreResult& restore, std::fun
     pending_login_temp_dir_.clear();
     reset_pending_login_client_();
     show_login_ui_(views::LoginView::Mode::Initial);
+    if (!restore.unreadable_session_user_ids.empty() && login_view_)
+    {
+        login_view_->show_unreadable_session_notice(restore.unreadable_session_user_ids);
+    }
     if (restore.any_restore_failed && login_view_)
     {
         if (restore.network_unavailable)
@@ -896,7 +962,8 @@ void ShellBase::show_login_after_restore_(const RestoreResult& restore, std::fun
             login_view_->show_restore_error(restore.restore_error, std::move(retry));
         }
     }
-    else if (!restore.missing_session_user_ids.empty() && login_view_)
+    else if (restore.unreadable_session_user_ids.empty() &&
+             !restore.missing_session_user_ids.empty() && login_view_)
     {
         login_view_->show_missing_session_notice(restore.missing_session_user_ids);
     }
@@ -940,6 +1007,29 @@ void ShellBase::on_login_cancelled_()
 // The login view's alias to pending_login_client_ must be cleared first
 // (detach_login_view_client_ui_) since the client is moved out here.
 // UI-thread only; `done` runs on the UI thread.
+// OAuth has already created a device for this login. Sign it out, so it does
+// not stay in the user's session list, then remove the temp directory. Off the
+// UI thread: logout is a network call.
+void ShellBase::abandon_pending_login_()
+{
+    auto abandoned =
+        std::make_shared<std::unique_ptr<tesseract::Client>>(std::move(pending_login_client_));
+    pending_login_client_.reset();
+    auto temp_dir = pending_login_temp_dir_;
+    pending_login_temp_dir_.clear();
+    run_async_("login/abandon",
+               [abandoned, temp_dir]
+               {
+                   if (*abandoned)
+                   {
+                       (void)(*abandoned)->logout(); // best effort
+                   }
+                   *abandoned = nullptr;
+                   std::error_code ec;
+                   std::filesystem::remove_all(temp_dir, ec);
+               });
+}
+
 void ShellBase::finalize_login_async_(std::function<void(FinalizeLoginResult)> done)
 {
     if (!pending_login_client_)
@@ -968,25 +1058,7 @@ void ShellBase::finalize_login_async_(std::function<void(FinalizeLoginResult)> d
         FinalizeLoginResult out;
         out.rejected_duplicate = true;
         out.user_id = user_id;
-        // OAuth has already created a device for this login. Sign it out, so it
-        // does not stay in the user's session list, then remove the temp
-        // directory. Off the UI thread: logout is a network call.
-        auto abandoned =
-            std::make_shared<std::unique_ptr<tesseract::Client>>(std::move(pending_login_client_));
-        pending_login_client_.reset();
-        auto temp_dir = pending_login_temp_dir_;
-        pending_login_temp_dir_.clear();
-        run_async_("login/abandon",
-                   [abandoned, temp_dir]
-                   {
-                       if (*abandoned)
-                       {
-                           (void)(*abandoned)->logout(); // best effort
-                       }
-                       *abandoned = nullptr;
-                       std::error_code ec;
-                       std::filesystem::remove_all(temp_dir, ec);
-                   });
+        abandon_pending_login_();
         done(std::move(out));
         return;
     }
@@ -996,9 +1068,15 @@ void ShellBase::finalize_login_async_(std::function<void(FinalizeLoginResult)> d
     // (its mut_pool_ teardown barrier hasn't fired yet), wait here too. A
     // no-op in the common case; it only actually blocks when a logout+re-login
     // of the same account races faster than the drain finished.
-    if (account_manager_.is_draining(user_id))
+    if (account_manager_.is_draining(user_id) &&
+        !account_manager_.wait_until_drained(user_id, kAccountDrainTimeout))
     {
-        account_manager_.wait_until_drained(user_id, kAccountDrainTimeout);
+        // Going on would let that teardown delete the new login's stores.
+        abandon_pending_login_();
+        FinalizeLoginResult out;
+        out.error = tk::tr("Still signing out of this account. Try again in a moment.");
+        done(std::move(out));
+        return;
     }
 
     // pending_client holds a move-only std::unique_ptr<Client>, so it can't
@@ -1032,6 +1110,7 @@ void ShellBase::finalize_login_async_(std::function<void(FinalizeLoginResult)> d
                         account_manager_.add_account(std::move(io->session));
 
                         // Update the on-disk index. Active = the account we just added.
+                        const auto index_lock = tesseract::SessionStore::lock_index();
                         auto index = tesseract::SessionStore::load_index();
                         if (std::find(index.user_ids.begin(), index.user_ids.end(), added_uid) ==
                             index.user_ids.end())
@@ -1483,6 +1562,7 @@ bool ShellBase::switch_active_account_impl_(const std::string& user_id)
     current_room_knock_requests_.clear();
 
     // Persist the active selection on disk (active = the new uid).
+    const auto index_lock = tesseract::SessionStore::lock_index();
     auto index = tesseract::SessionStore::load_index();
     index.active_user_id = my_user_id_;
     tesseract::SessionStore::save_index(index);
@@ -1949,87 +2029,85 @@ void ShellBase::forget_account_(const std::string& uid)
         it = (it->second && it->second->user_id == uid) ? upload_drafts_.erase(it) : std::next(it);
     }
     close_popouts_for_account_(uid);
+    // The cache holds decrypted media, without saying whose: drop it all.
+    const auto retired = account_manager_.media_disk_cache().retire_for_clear();
+    run_async_(
+        [this, retired]
+        {
+            account_manager_.media_disk_cache().finish_clear(retired);
+        });
     // Recompute the tray aggregate so the dot clears (or rolls over to the
     // surviving accounts) immediately; without this the indicator can stick
     // when the only account with unreads was the one just removed.
     notify_tray_unread_();
 }
 
-// Waits for stale workers to release `sess`, then destroys it (and clears its
-// account dir) off the UI thread. UI thread.
+// Destroys `sess` (and clears its account dir) once stale workers have let go
+// of it, all off the UI thread: the uid stays flagged draining until then.
+// UI thread.
 void ShellBase::drain_and_destroy_session_(const std::string& uid,
-                                           std::shared_ptr<AccountSession> draining_sess)
+                                           std::shared_ptr<AccountSession> draining_sess,
+                                           bool keep_local_data)
 {
     // mut_pool_ is a strict single-thread FIFO (see run_async_mut_'s doc
-    // comment), so a barrier posted there is guaranteed to run only after
-    // every mut_pool_ task that could hold a stray reference to draining_sess
-    // has finished — no polling needed for that half.
+    // comment), so this runs after every mutation task that could hold the
+    // session. run_async_ jobs on pool_ can hold it too, or a raw Client*
+    // taken from it, so both are waited for here. A Client destroyed under a
+    // live SQLite handle would also leave clear_account() unable to delete
+    // its files (Windows), and a later sign-in would merge the stale store.
     //
-    // But plenty of run_async_(...) call sites elsewhere in this file also
-    // capture `sess` (a shared_ptr<AccountSession>) by value and run on
-    // pool_ (2 threads, shared across every account). mut_pool_ ordering
-    // says nothing about those: if one is still executing right now,
-    // draining_sess.reset() below just decrements a refcount that never
-    // reaches zero, the old Client (and its SQLite handles) never actually
-    // gets destroyed, and clear_account()'s fs::remove_all silently fails to
-    // delete anything — confirmed via Resource Monitor showing dozens of
-    // open handles on the account's -wal/-shm files that persisted past
-    // logout.
-    if (account_manager_.accounts().empty())
+    // All bounded: a stuck worker just means going ahead anyway.
+    //
+    // The work is a destructor's as well as the job's: quitting drops queued
+    // jobs, and a signed-out account's data must not stay behind for that.
+    // It runs before mut_pool_ is gone, so pool_ (declared earlier) is alive.
+    struct Teardown
     {
-        // No other account can be affected by pool_ going idle, so wait for
-        // it exactly like full app shutdown already does (see e.g.
-        // the platform shells' shutdown paths) — except
-        // wait_idle() doesn't stop the pool or join its threads, so a
-        // re-login within the same process still has a working pool_/
-        // mut_pool_ afterward.
-        pool_.wait_idle(kAccountDrainTimeout);
-        mut_pool_.wait_idle(kAccountDrainTimeout);
-        // media_prefetch_pool_ deliberately not waited on here: its tasks
-        // only ever capture `this` and a MediaPrefetchBatch, never an
-        // AccountSession, so there's nothing for this drain step to release.
-    }
-    else
-    {
-        // Other accounts remain logged in, so pool_ can't be waited on as a
-        // whole without stalling their unrelated in-flight work. There's no
-        // per-account tracking inside pool_ to wait on instead, so fall back
-        // to polling draining_sess's own refcount — the same bounded,
-        // proceed-anyway-on-timeout philosophy as everything else here, just
-        // without the ordering trick mut_pool_ gets for free.
-        const auto deadline = std::chrono::steady_clock::now() + kAccountDrainTimeout;
-        while (draining_sess.use_count() > 1 && std::chrono::steady_clock::now() < deadline)
+        ShellBase* shell = nullptr;
+        std::string uid;
+        bool keep_local_data = false;
+        std::shared_ptr<AccountSession> sess;
+        bool done = false;
+
+        ~Teardown()
         {
-            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            run();
         }
-    }
-    // This is where the old Client (and its SQLite-backed store) actually
-    // gets destroyed, off the UI thread.
-    //
-    // clear_account() (fs::remove_all on the account dir) runs AFTER
-    // draining_sess.reset(), not before: it used to run synchronously up in
-    // this function while sess.client was still alive, so remove_all raced
-    // an open SQLite handle and silently failed to delete on Windows
-    // (its error code was discarded) — leaving stale store files that a
-    // later re-login's rename-then-copy-fallback would merge with a fresh
-    // store, corrupting it (SQLITE_CORRUPT: "database disk image is
-    // malformed"). clear_draining() only fires once the directory is
-    // actually gone, so wait_until_drained() callers (finalize_login_async_'s
-    // second-line-of-defense check included) never observe "drained" while
-    // the delete is still in flight.
-    run_async_mut_(
-        [this, uid, draining_sess = std::move(draining_sess)]() mutable
+
+        void run()
         {
-            draining_sess.reset();
-            tesseract::SessionStore::clear_account(uid);
-            account_manager_.clear_draining(uid);
+            if (std::exchange(done, true))
+            {
+                return;
+            }
+            const auto deadline = std::chrono::steady_clock::now() + kAccountDrainTimeout;
+            shell->pool_.wait_idle(kAccountDrainTimeout);
+            while (sess.use_count() > 1 && std::chrono::steady_clock::now() < deadline)
+            {
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            }
+            if (sess && sess->up_connector &&
+                !sess->up_connector->wait_requests(kAccountDrainTimeout))
+                new std::shared_ptr<AccountSession>(std::move(sess));
+            sess.reset();
+            if (!keep_local_data)
+            {
+                tesseract::SessionStore::clear_account(uid);
+            }
+            shell->account_manager_.clear_draining(uid);
+        }
+    };
+    }
+    auto teardown = std::make_shared<Teardown>();
+    teardown->shell = this;
+    teardown->uid = uid;
+    teardown->keep_local_data = keep_local_data;
+    teardown->sess = std::move(draining_sess);
+    run_async_mut_(
+        [teardown = std::move(teardown)]
+        {
+            teardown->run();
         });
-    // Bounded: fires within microseconds in the common case (nothing was
-    // queued against this account). A genuinely stuck worker just means we
-    // proceed anyway — the flag stays set and a later wait_until_drained()
-    // call (this function's next invocation, or finalize_login_async_'s
-    // second-line-of-defense check) still observes the truth.
-    account_manager_.wait_until_drained(uid, kAccountDrainTimeout);
 }
 
 // Platform-agnostic teardown for each shell's logoutActiveAccount /
@@ -2057,14 +2135,9 @@ void ShellBase::drain_and_destroy_session_(const std::string& uid,
 //     findable nor flagged; removes the account, resets active_account_ / the
 //     client_ / event_handler_ aliases, and the agnostic visible state
 //     (rooms_/invites_/current_invite_/space_stack_/identity/pagination/…);
-//   - posts a barrier task to mut_pool_ (via run_async_mut_) that drops the
-//     session's last reference and clears the draining flag — mut_pool_ is a
-//     strict single-thread FIFO, so this is guaranteed to run only after every
-//     earlier-queued-or-in-flight task that captured the session has finished
-//     — then bound-waits on it (AccountManager::wait_until_drained,
-//     kAccountDrainTimeout) so the old session's SQLite-backed store is either
-//     fully closed, or the wait has at least given request_stop() a fair
-//     chance to unblock it, before this function returns;
+//   - hands the session to drain_and_destroy_session_, which destroys it on
+//     mut_pool_ after every task that could hold it; the uid stays flagged
+//     draining meanwhile, and nothing here waits;
 //   - updates the on-disk index (removes the logged-out uid; clears
 //     active_user_id when none remain);
 //   - BRANCHES: if an account no other window holds remains it switches to the
@@ -2092,6 +2165,8 @@ ShellBase::LogoutResult ShellBase::logout_active_account_impl_()
     }
 
     const std::string uid = active_account_->user_id;
+    // Signing out because the session expired, not because the user asked.
+    const bool expired = uid == expired_sign_out_uid_;
     auto& sess = *active_account_;
     out.logged_out = true;
     out.logged_out_uid = uid;
@@ -2151,7 +2226,9 @@ ShellBase::LogoutResult ShellBase::logout_active_account_impl_()
     // alias, which this function nulls out further down — so the Client
     // stays alive for exactly as long as this task needs it, independent of
     // whatever ShellBase does with active_account_/client_ afterward.
-    if (client_)
+    // Not for an expired session: there is nothing left to revoke, and
+    // Client::logout() deletes the store.
+    if (client_ && !expired)
     {
         auto sess_for_logout = active_account_;
         run_async_mut_(
@@ -2233,12 +2310,14 @@ ShellBase::LogoutResult ShellBase::logout_active_account_impl_()
     reset_server_info_();
     push_own_status_to_strip_(); // blank the strip status on logout
 
-    drain_and_destroy_session_(uid, std::move(draining_sess));
 
     // Update the on-disk index: drop the logged-out uid.
+    auto index_lock = tesseract::SessionStore::lock_index();
     auto index = tesseract::SessionStore::load_index();
-    index.user_ids.erase(std::remove(index.user_ids.begin(), index.user_ids.end(), uid),
-                         index.user_ids.end());
+    {
+        index.user_ids.erase(std::remove(index.user_ids.begin(), index.user_ids.end(), uid),
+                             index.user_ids.end());
+    }
 
     // The survivor must be an account no other window holds; with none, this
     // window ends up like one with no accounts (the shell shows the login page).
@@ -2278,6 +2357,7 @@ ShellBase::LogoutResult ShellBase::logout_active_account_impl_()
     // post-switch UI runs inside refresh_account_ui_after_switch_().
     const std::string next_uid = survivor->user_id;
     tesseract::SessionStore::save_index(index); // persist the uid removal first
+    index_lock.unlock(); // the switch takes it again, and may wait on workers
     if (switch_active_account_impl_(next_uid))
     {
         refresh_account_ui_after_switch_();
@@ -2362,6 +2442,15 @@ void ShellBase::finish_sign_out_ui_(const LogoutResult& result)
 }
 
 void ShellBase::request_relogin_(const std::string& user_id)
+    // A second report for the account being asked about: the answer is still
+    // to come, and signing out now would take "Remove account" from the user.
+    if (dialog && dialog->is_open() && relogin_prompt_uid_ == user_id)
+    {
+        return;
+    }
+            relogin_prompt_uid_.clear();
+                                          relogin_prompt_uid_.clear();
+    relogin_prompt_uid_ = user_id;
 {
     if (active_account_ && active_account_->user_id == user_id)
     {
@@ -2369,7 +2458,9 @@ void ShellBase::request_relogin_(const std::string& user_id)
         // the account. Not the user's sign-out, so don't offer to save an
         // unsaved recovery key first (it's kept for the next sign-in).
         skip_unsaved_key_check_for_next_sign_out_();
+        expired_sign_out_uid_ = user_id;
         logout_active_account_ui_();
+        expired_sign_out_uid_.clear();
         // The sign-out's own "Signed out" message replaced this one.
         show_status_message_(tk::tr("Session expired; please log in again."));
         return;
@@ -2391,13 +2482,11 @@ void ShellBase::request_relogin_(const std::string& user_id)
         }
         sess->sync_started = false;
         forget_account_(uid);
-        drain_and_destroy_session_(uid, std::move(sess));
         rebuild_account_picker_();
         broadcast_rebuild_tray_();
     }
+    const auto index_lock = tesseract::SessionStore::lock_index();
     auto index = tesseract::SessionStore::load_index();
-    index.user_ids.erase(std::remove(index.user_ids.begin(), index.user_ids.end(), user_id),
-                         index.user_ids.end());
     if (index.active_user_id == user_id && active_account_)
     {
         index.active_user_id = active_account_->user_id;
@@ -2460,8 +2549,8 @@ void ShellBase::restart_sdk_begin_(
     // {"tesseract_store_key_wrapper":…,"session":…,"store_key":…} — restore_session
     // then chokes on it ("missing field `client_id`"). Mirror the startup
     // restore path (restore_accounts_blocking_).
-    auto loaded = tesseract::SessionStore::load_account_with_key(my_user_id_);
-    if (!loaded)
+    auto found = tesseract::SessionStore::current_account_with_key(my_user_id_);
+    if (found.status != tesseract::SessionStore::AccountLookup::Status::Found)
     {
         show_status_message_(
             tk::tr("Couldn't clear the cache: this account's session is missing."));
@@ -2561,8 +2650,8 @@ void ShellBase::restart_sdk_begin_(
 
     auto sess = active_account_;
     run_async_mut_(
-        [this, sess, session_json = std::move(loaded->session_json),
-         store_key = std::move(loaded->store_key), empty_layout,
+        [this, sess, session_json = std::move(found.account.session_json),
+         store_key = std::move(found.account.store_key), empty_layout,
          recalc = std::move(recompute_callback)]() mutable
         {
             // Push the empty tab layout while the client is still synced.
@@ -2714,12 +2803,13 @@ void ShellBase::reload_clients_for_encryption_change_()
         {
             continue;
         }
-        auto loaded = tesseract::SessionStore::load_account_with_key(sess->user_id);
-        if (!loaded)
+        auto found = tesseract::SessionStore::current_account_with_key(sess->user_id);
+        if (found.status != tesseract::SessionStore::AccountLookup::Status::Found)
         {
             continue;
         }
-        jobs.push_back({sess, std::move(loaded->session_json), std::move(loaded->store_key)});
+        jobs.push_back(
+            {sess, std::move(found.account.session_json), std::move(found.account.store_key)});
     }
 
     // The flags must be set before any client is rebuilt (this also keeps the
@@ -2749,9 +2839,6 @@ void ShellBase::reload_clients_for_encryption_change_()
     for (const auto& j : jobs)
     {
         flush_pending_fully_read_now_(j.sess->user_id);
-        // Tell any in-flight run_async_mut_ task to give up before the
-        // reload below queues behind it for the exclusive FFI lock.
-        j.sess->client->request_stop();
     }
 
     // The active account's thread panel and live timeline subscriptions go
@@ -3038,14 +3125,25 @@ void ShellBase::handle_sync_error_impl_(std::string context, std::string user_id
             // wrapper {"tesseract_store_key_wrapper":…} that restore_session
             // rejects ("missing field `client_id`") — so recovery always failed
             // and fell through to wiping the account's crypto store.
-            auto loaded = tesseract::SessionStore::load_account_with_key(affected->user_id);
-            if (loaded)
+            auto found = tesseract::SessionStore::current_account_with_key(affected->user_id);
+            using Lookup = tesseract::SessionStore::AccountLookup::Status;
+            if (found.status == Lookup::Unreadable)
+            {
+                // Both paths below delete the account's store, which may hold
+                // the only copy of its keys.
+                affected->sync_started = false;
+                show_status_message_(tk::tr("Couldn't read your saved sign-in. Unlock your "
+                                            "keyring and restart Tesseract."),
+                                     0);
+                return;
+            }
+            if (found.status == Lookup::Found)
             {
                 show_status_message_(tk::tr("Reconnecting session\xe2\x80\xa6"));
                 // restore_session is network + SQLite work: off the UI thread, on
                 // the serialised pool like the other restore paths.
                 run_async_mut_(
-                    [this, sess = affected, loaded = std::move(*loaded)]() mutable
+                    [this, sess = affected, loaded = std::move(found.account)]() mutable
                     {
                         if (!loaded.store_key.empty())
                         {
@@ -3094,10 +3192,10 @@ void ShellBase::handle_sync_error_impl_(std::string context, std::string user_id
             // falls through to the sign-in path below.
         }
         // No usable stored session (or a hard logout, where the server has
-        // revoked it): clear the stored account, stop sync, relogin.
+        // revoked it): stop sync and relogin. The stored data stays until the
+        // new sign-in replaces it.
         if (affected)
         {
-            tesseract::SessionStore::clear_account(affected->user_id);
             if (affected->client)
             {
                 affected->client->stop_sync();

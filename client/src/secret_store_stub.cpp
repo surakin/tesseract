@@ -17,8 +17,9 @@ bool SecretStore::save_entry_(const std::string&, const std::string&, const char
     return false;
 }
 
-void SecretStore::remove_entry_(const std::string&)
+bool SecretStore::remove_entry_(const std::string&)
 {
+    return true; // nothing is ever stored
 }
 
 } // namespace tesseract

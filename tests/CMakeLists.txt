@@ -263,6 +263,7 @@ add_executable(tesseract_tests
     cpp/test_i18n.cpp
     cpp/test_media_disk_cache.cpp
     cpp/test_detached_launch.cpp
+    cpp/test_plaintext_secrets.cpp
     cpp/test_tk_storage_group.cpp
     cpp/test_tk_settings_view.cpp
     cpp/test_encryption_setup_overlay.cpp
@@ -589,9 +590,16 @@ catch_discover_tests(tesseract_tests
     TEST_SPEC "[keychain]"
     PROPERTIES RESOURCE_LOCK keychain
 )
+# Tests of what happens when the keyring can't be reached. Pointing libsecret
+# at a bus that doesn't exist makes it fail for real; on platforms whose store
+# doesn't use D-Bus these tests skip themselves.
+catch_discover_tests(tesseract_tests
+    TEST_SPEC "[no-keyring]"
+    PROPERTIES ENVIRONMENT "DBUS_SESSION_BUS_ADDRESS=unix:path=/nonexistent"
+)
 # All other tests have no shared global state and can run in parallel.
 catch_discover_tests(tesseract_tests
-    TEST_SPEC "~[keychain]"
+    TEST_SPEC "~[keychain]~[no-keyring]"
 )
 
 # Every translatable UI string has an entry in every i18n/*.po, and the native

@@ -825,6 +825,8 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y \
+            gettext \
+            libsecret-1-dev \
             qt6-base-dev qt6-base-private-dev qt6-multimedia-dev \
             qt6-wayland \
             qt6-image-formats-plugins \
@@ -857,7 +859,7 @@ jobs:
           workspaces: . -> build/linux-release/cargo/build
 
       - name: Configure (Release)
-        run: cmake --preset linux-release -DTESSERACT_UI=qt6 "-DTESSERACT_GITHUB_REPO=${{ github.repository }}" -DTESSERACT_BUILD_TESTS=OFF
+        run: cmake --preset linux-release -DTESSERACT_UI=qt6 -DTESSERACT_REQUIRE_RELEASE_DEPS=ON "-DTESSERACT_GITHUB_REPO=${{ github.repository }}" -DTESSERACT_BUILD_TESTS=OFF
 
       - name: Build
         run: cmake --build build/linux-release

@@ -1,4 +1,5 @@
 #pragma once
+#include <mutex>
 #include <filesystem>
 #include <functional>
 #include <optional>
@@ -123,6 +124,10 @@ public:
     /// treated as a reason to drop every account or to persist an empty set.
     static AccountIndex load_index();
 
+    /// Hold this across a load_index() / change / save_index() sequence: a
+    /// sign-in allocates its folder from a worker thread.
+    static std::unique_lock<std::recursive_mutex> lock_index();
+
     /// Atomically write `accounts.json`. Returns false on filesystem error.
     /// If the file currently on disk is corrupt/unparseable, it is first
     /// quarantined to `accounts.json.corrupt` so the recoverable original is
@@ -137,6 +142,10 @@ public:
     /// Creates the directory tree on demand. Returns false on filesystem
     /// error.
     static bool save_account(const std::string& user_id, const std::string& json);
+
+    /// True while the account's session, and the key to its local store, sit
+    /// in a plain file because no secure storage would take them.
+    static bool secrets_unprotected(const std::string& user_id);
 
     /// A session JSON blob plus the key (if any) encrypting its matrix-sdk
     /// SQLite store. `store_key` is empty for a session that predates store
@@ -155,6 +164,43 @@ public:
     /// existed) is recognised as such and returned with an empty
     /// `store_key`, unencrypted, unchanged from today.
     static std::optional<LoadedAccount> load_account_with_key(const std::string& user_id);
+
+    /// load_account_with_key() that says why there is nothing to return.
+    /// `Unreadable`: the account has a session, but it can't be read right now
+    /// (locked or absent keyring, unreadable file). Callers must not treat that
+    /// as `Missing`: wiping or overwriting would destroy the store key.
+    struct AccountLookup
+    {
+        enum class Status
+        {
+            Found,
+            Missing,
+            Unreadable,
+        };
+        Status status = Status::Missing;
+        LoadedAccount account; // set only when Found
+    };
+    static AccountLookup lookup_account_with_key(const std::string& user_id);
+
+    /// What this process last loaded or saved for the account, falling back to
+    /// lookup_account_with_key(). Use this for a running account: it needs no
+    /// keyring access (which can block behind an unlock prompt) and it is never
+    /// older than the store, even when the latest write hasn't landed.
+    static AccountLookup current_account_with_key(const std::string& user_id);
+
+    /// A sign-in about to replace an indexed account, so that a failure can put
+    /// that account back.
+    struct AccountReplacement
+    {
+        std::filesystem::path dir;   // the new sign-in's folder
+        std::string previous_folder; // index override before; empty = default
+        AccountLookup previous;
+    };
+    /// Snapshot the account's current record and allocate_account_dir().
+    static AccountReplacement begin_account_replacement(const std::string& user_id);
+    /// Remove the new folder and restore the previous folder and session.
+    static void abort_account_replacement(const std::string& user_id,
+                                          const AccountReplacement& replacement);
 
     /// Like `save_account`, but also persists `store_key` alongside the
     /// session (pass an empty vector for a session that has none). Wraps
@@ -187,7 +233,8 @@ public:
     static void set_save_failure_handler(std::function<void(const std::string& user_id)> handler);
 
     /// Lift the refusal that clear_account() put on queued writes for
-    /// `user_id`. Call on a fresh login, before the account's first save, so
+    /// `user_id`, after dropping any write still pending or waiting for a retry.
+    /// Call on a fresh login, before the account's first save, so
     /// a logged-out-then-logged-in account can persist token refreshes again.
     static void allow_session_updates(const std::string& user_id);
 
@@ -198,8 +245,9 @@ public:
     /// Remove `<data>/accounts/<sanitize(user_id)>/` (session, SDK store,
     /// everything). Idempotent. Drops any queued session write for the
     /// account first (waiting for one already in flight), so it can't
-    /// recreate the credentials afterwards.
-    static void clear_account(const std::string& user_id);
+    /// recreate the credentials afterwards. False if a keyring entry may be
+    /// left behind because the secure storage couldn't be reached.
+    static bool clear_account(const std::string& user_id);
 
     /// Picks a folder for a brand-new login of `user_id`, persists the
     /// choice into `accounts.json`'s `folders` map, and returns the

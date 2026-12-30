@@ -667,6 +667,13 @@ DevicesSection::DevicesSection(SettingBinder& binder)
     // ── Encryption ────────────────────────────────────────────────────────────
     auto* enc_group = add_group(tk::tr("Encryption"));
 
+    auto note = tk::create_widget<tk::Label>(
+        this, tk::tr("No keyring was available: your sign-in details are saved "
+                     "unencrypted on this computer."));
+    note->set_wrap(true);
+    note->set_visible(false);
+    secrets_note_ = enc_group->add_widget(std::move(note));
+
     auto exclude_cb = tk::create_widget<tk::CheckButton>(
         this, tk::tr("Exclude unconfirmed devices"), s.exclude_insecure_devices);
     exclude_insecure_cb_ = enc_group->add_widget(std::move(exclude_cb));
@@ -779,6 +786,11 @@ void DevicesSection::set_loading(bool loading)
     }
     loading_ = loading;
     rebuild_();
+}
+
+void DevicesSection::set_secrets_unprotected(bool unprotected)
+{
+    secrets_note_->set_visible(unprotected);
 }
 
 void DevicesSection::set_current_device_id(std::string id)

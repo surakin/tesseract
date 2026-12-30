@@ -68,10 +68,10 @@ bool SecretStore::save_entry_(const std::string& storage_key, const std::string&
     return CredWriteW(&cred, 0) == TRUE;
 }
 
-void SecretStore::remove_entry_(const std::string& storage_key)
+bool SecretStore::remove_entry_(const std::string& storage_key)
 {
     auto target = make_target(storage_key);
-    CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0);
+    return CredDeleteW(target.c_str(), CRED_TYPE_GENERIC, 0) || GetLastError() == ERROR_NOT_FOUND;
 }
 
 } // namespace tesseract

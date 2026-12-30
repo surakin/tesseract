@@ -107,7 +107,14 @@ int run_logout_all(const LaunchHooks& hooks)
     int status = 0;
     for (const auto& a : report.accounts)
     {
-        if (a.server_ok)
+        if (a.kept)
+        {
+            err(tk::trf(tk::tr("Kept {0}: its saved sign-in can't be read. Unlock the keyring, "
+                               "then try again."),
+                        {a.user_id}));
+            status = 3;
+        }
+        else if (a.server_ok)
         {
             err(tk::trf(tk::tr("Signed out {0}"), {a.user_id}));
         }
@@ -118,6 +125,13 @@ int run_logout_all(const LaunchHooks& hooks)
             err(tk::trf(tk::tr("Removed {0} from this device, but the server "
                                "sign-out failed: {1}"),
                         {a.user_id, a.error}));
+            status = 3;
+        }
+        if (!a.secrets_removed)
+        {
+            err(tk::trf(tk::tr("The keyring could not be updated, so sign-in details for {0} "
+                               "may remain in it."),
+                        {a.user_id}));
             status = 3;
         }
     }

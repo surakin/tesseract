@@ -35,11 +35,12 @@ public:
         return save_entry_(key_for(user_id), json, "Tesseract session");
     }
 
-    /// Remove the credential for `user_id`. No-op if the key does not exist
-    /// or the backend is unavailable.
-    static void remove(const std::string& user_id)
+    /// Remove the credential for `user_id`. False if it may still be stored
+    /// because the backend couldn't be reached; true when it is gone, or there
+    /// was none.
+    static bool remove(const std::string& user_id)
     {
-        remove_entry_(key_for(user_id));
+        return remove_entry_(key_for(user_id));
     }
 
     /// The account's recovery key, when Tesseract set up recovery by itself
@@ -73,9 +74,9 @@ public:
     {
         return save_entry_(recovery_key_for(user_id), key, "Tesseract recovery key");
     }
-    static void remove_recovery_key(const std::string& user_id)
+    static bool remove_recovery_key(const std::string& user_id)
     {
-        remove_entry_(recovery_key_for(user_id));
+        return remove_entry_(recovery_key_for(user_id));
     }
 
     /// The manual proxy's `user:password`, kept out of app_settings.json. One
@@ -129,7 +130,7 @@ private:
     static std::optional<std::string> load_entry_(const std::string& storage_key, bool* failed);
     static bool save_entry_(const std::string& storage_key, const std::string& value,
                             const char* label);
-    static void remove_entry_(const std::string& storage_key);
+    static bool remove_entry_(const std::string& storage_key);
 };
 
 } // namespace tesseract

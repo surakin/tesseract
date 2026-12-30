@@ -104,6 +104,7 @@ void ConfirmDialog::open(Options opts, std::function<void()> on_confirm)
     confirm_btn_->set_variant(opts_.destructive ? tk::Button::Variant::Destructive
                                                 : tk::Button::Variant::Primary);
     cancel_btn_->set_label(opts_.cancel_label);
+    cancel_btn_->set_visible(!opts_.cancel_label.empty());
     secondary_btn_->set_label(opts_.secondary_label);
     secondary_btn_->set_visible(!opts_.secondary_label.empty());
 

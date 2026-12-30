@@ -6135,3 +6135,35 @@ msgstr "Oppløsning"
 
 msgid "Starting camera..."
 msgstr "Starter kamera…"
+
+#: ui/shared/app/ShellBase_accounts.cpp
+msgid "Couldn't read your saved sign-in. Unlock your keyring and restart Tesseract."
+msgstr "Kunne ikke lese den lagrede påloggingen din. Lås opp nøkkelringen og start Tesseract på nytt."
+
+#: ui/shared/views/LoginView.cpp
+msgid "Saved Sign-In Unavailable"
+msgstr "Lagret pålogging er utilgjengelig"
+
+#: ui/shared/views/LoginView.cpp
+msgid "The saved sign-in for {0} couldn't be read. If your keyring is locked, unlock it and restart Tesseract. If the saved sign-in was deleted, sign in again. Signing in again replaces the message keys stored on this computer."
+msgid_plural "The saved sign-ins for {0} couldn't be read. If your keyring is locked, unlock it and restart Tesseract. If the saved sign-ins were deleted, sign in again. Signing in again replaces the message keys stored on this computer."
+msgstr[0] "Den lagrede påloggingen for {0} kunne ikke leses. Hvis nøkkelringen er låst, lås den opp og start Tesseract på nytt. Hvis den lagrede påloggingen er slettet, logg inn på nytt. Ny pålogging erstatter meldingsnøklene som er lagret på denne datamaskinen."
+msgstr[1] "De lagrede påloggingene for {0} kunne ikke leses. Hvis nøkkelringen er låst, lås den opp og start Tesseract på nytt. Hvis de lagrede påloggingene er slettet, logg inn på nytt. Ny pålogging erstatter meldingsnøklene som er lagret på denne datamaskinen."
+
+msgid "Still signing out of this account. Try again in a moment."
+msgstr "Logger fortsatt ut av denne kontoen. Prøv igjen om et øyeblikk."
+
+msgid "Sign-in saved unencrypted"
+msgstr "Innloggingen er lagret ukryptert"
+
+msgid "No keyring was available, so your sign-in details are saved unencrypted on this computer. Anyone who gets a copy of your Tesseract data folder could use them."
+msgstr "Ingen nøkkelring var tilgjengelig, så innloggingsopplysningene dine er lagret ukryptert på denne datamaskinen. Alle som får en kopi av Tesseract-datamappen din, kan bruke dem."
+
+msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
+msgstr "Ingen nøkkelring var tilgjengelig: innloggingsopplysningene dine er lagret ukryptert på denne datamaskinen."
+
+msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
+msgstr "Nøkkelringen kunne ikke oppdateres, så den kan fortsatt inneholde innloggingsopplysninger for {0}."
+
+msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
+msgstr "{0} ble beholdt: den lagrede påloggingen kan ikke leses. Lås opp nøkkelringen og prøv igjen."

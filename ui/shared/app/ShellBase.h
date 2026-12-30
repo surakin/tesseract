@@ -2435,6 +2435,10 @@ protected:
     // the is_secondary_window_startup_ gate.
     RestoreResult restore_all_accounts_();
 
+    // Tell the user about accounts whose saved sign-in couldn't be read, when
+    // others restored (otherwise the login screen says so).
+    void notify_unreadable_accounts_(const RestoreResult& restore);
+
     // Async startup entry point: runs restore_all_accounts_blocking_() on
     // mut_pool_ (off the UI thread, so the slow SQLite/crypto-store open
     // during Client::restore_session doesn't freeze the window), then hops
@@ -2492,6 +2496,7 @@ protected:
 
     // Async core of on_login_succeeded_(), run after OAuth completes for a
     // newly added account on pending_login_client_.
+    void abandon_pending_login_();
     void finalize_login_async_(std::function<void(FinalizeLoginResult)> done);
 
     // The outcome of finalize_login_async_(): success, duplicate or failure
@@ -2531,7 +2536,8 @@ protected:
     // non-active (request_relogin_) sign-outs share.
     void forget_account_(const std::string& uid);
     void drain_and_destroy_session_(const std::string& uid,
-                                    std::shared_ptr<AccountSession> draining_sess);
+                                    std::shared_ptr<AccountSession> draining_sess,
+                                    bool keep_local_data = false);
 
     // The sign-out sequence shared by every shell's entry point
     // (logoutActiveAccount / logout_active_account / _logoutActiveAccount):
@@ -2641,6 +2647,9 @@ protected:
     // (all leave settings through close_app_settings_ui_), tab relayout, the
     // device lists and the server info. Sets stats_settings_view_.
     void configure_new_settings_view_(views::SettingsView& view);
+    // One notice, until acknowledged, that the active account's sign-in is
+    // saved unencrypted.
+    void warn_plaintext_secrets_();
 
     // Fill the (new or reopened) SettingsView with the account, the persisted
     // settings, the launch-at-login and tray state, the extended profile and,
@@ -3648,10 +3657,15 @@ protected:
     // other account is forgotten and dropped from the stored index, without
     // disturbing the foreground one.
     virtual void request_relogin_(const std::string& user_id);
+    // The account the "Session expired" dialog is asking about.
+    std::string relogin_prompt_uid_;
 
     // Sign the active account out from the UI: the unsaved-key check, the
     // shared teardown, then finish_sign_out_ui_. Virtual so tests can observe it.
     virtual void logout_active_account_ui_();
+    // The account request_relogin_() is signing out because the server ended
+    // its session: its stored data stays until a new sign-in replaces it.
+    std::string expired_sign_out_uid_;
     // What follows a completed sign-out, on the UI thread: with no accounts
     // left, clear the room list and any add-account state and show the sign-in
     // screen; then say "Signed out" (or "Signed out of <uid>" while another

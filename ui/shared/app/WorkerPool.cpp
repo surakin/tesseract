@@ -69,6 +69,7 @@ WorkerPool::WorkerPool(int threads)
 
 void WorkerPool::drain()
 {
+    decltype(queue_) dropped;
     {
         std::lock_guard<std::mutex> lk(mu_);
         stop_ = true;
@@ -83,9 +84,12 @@ void WorkerPool::drain()
         // decrements in_flight_ itself once it finishes (see the worker
         // loop), so it must not be touched here.
         in_flight_.fetch_sub(queue_.size(), std::memory_order_relaxed);
-        queue_.clear();
+        dropped.swap(queue_);
         pending_.store(0, std::memory_order_relaxed);
     }
+    // Destroyed unlocked: what a dropped job captured may do work of its own
+    // as it goes, including posting here.
+    decltype(dropped){}.swap(dropped);
     cv_.notify_all();
     idle_cv_.notify_all();
     for (auto& t : threads_)

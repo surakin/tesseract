@@ -13,6 +13,11 @@ struct LogoutOutcome
     /// True when the homeserver accepted the logout (the device and its
     /// tokens are revoked server-side). The local copy is wiped either way.
     bool server_ok = false;
+    /// False when the keyring couldn't be updated, so sign-in secrets may
+    /// still be in it.
+    bool secrets_removed = true;
+    /// The saved session couldn't be read, so nothing was signed out or removed.
+    bool kept = false;
     /// Failure detail from restore/logout when !server_ok.
     std::string error;
 };

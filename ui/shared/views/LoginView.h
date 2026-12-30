@@ -433,6 +433,12 @@ public:
     /// Single-button notice for accounts the index lists but whose saved
     /// sign-in could not be found, so the user knows to sign in again.
     void show_missing_session_notice(const std::vector<std::string>& user_ids);
+    /// Tell the user these accounts' saved sign-ins exist but can't be read,
+    /// and to unlock the keyring rather than sign in again.
+    void show_unreadable_session_notice(const std::vector<std::string>& user_ids);
+    /// Title and body of that notice.
+    static std::pair<std::string, std::string>
+    unreadable_session_text(const std::vector<std::string>& user_ids);
 
     // -----------------------------------------------------------------------
     // Runtime control

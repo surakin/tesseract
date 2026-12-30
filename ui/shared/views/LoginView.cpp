@@ -2102,4 +2102,44 @@ void LoginView::show_missing_session_notice(const std::vector<std::string>& user
     alert_->open(std::move(opts), {});
 }
 
+std::pair<std::string, std::string>
+LoginView::unreadable_session_text(const std::vector<std::string>& user_ids)
+{
+    std::string joined;
+    for (const auto& uid : user_ids)
+    {
+        if (!joined.empty())
+        {
+            joined += ", ";
+        }
+        joined += uid;
+    }
+    return {
+        tk::tr("Saved Sign-In Unavailable"),
+        tk::trf(tk::trn("The saved sign-in for {0} couldn't be read. If your keyring is locked, "
+                        "unlock it and restart Tesseract. If the saved sign-in was deleted, sign "
+                        "in again. Signing in again replaces the message keys stored on this "
+                        "computer.",
+                        "The saved sign-ins for {0} couldn't be read. If your keyring is locked, "
+                        "unlock it and restart Tesseract. If the saved sign-ins were deleted, "
+                        "sign in again. Signing in again replaces the message keys stored on "
+                        "this computer.",
+                        static_cast<long>(user_ids.size())),
+                {joined})};
+}
+
+void LoginView::show_unreadable_session_notice(const std::vector<std::string>& user_ids)
+{
+    if (!alert_ || user_ids.empty())
+    {
+        return;
+    }
+    const auto text = unreadable_session_text(user_ids);
+    AlertDialog::Options opts;
+    opts.title = text.first;
+    opts.body = text.second;
+    opts.primary_label = tk::tr("OK");
+    alert_->open(std::move(opts), {});
+}
+
 } // namespace tesseract::views

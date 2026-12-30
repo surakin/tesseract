@@ -11,6 +11,8 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <map>
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -436,12 +438,16 @@ bool SessionStore::save_index(const AccountIndex& idx)
         {
             const fs::path quarantine = data_dir() / "accounts.json.corrupt";
             std::error_code qe;
-            // Best-effort: don't overwrite an earlier quarantine, and never let
-            // a quarantine failure block the legitimate new write — but if it
-            // does fail, abort rather than clobber the recoverable original.
-            if (!fs::exists(quarantine, qe))
+            // Each corrupt file gets a name of its own. If it can't be moved,
+            // abort rather than clobber the recoverable original.
+            fs::path target = quarantine;
+            for (int n = 2; fs::exists(target, qe); ++n)
             {
-                fs::rename(p, quarantine, qe);
+                target = quarantine;
+                target += "-" + std::to_string(n);
+            }
+            {
+                fs::rename(p, target, qe);
                 if (qe)
                 {
                     std::fprintf(stderr,
@@ -457,58 +463,144 @@ bool SessionStore::save_index(const AccountIndex& idx)
     return atomic_write_file(p, serialize_index(idx));
 }
 
-std::optional<std::string> SessionStore::load_account(const std::string& user_id)
+namespace
 {
-    // 1. Authoritative store: SecretStore (Keychain / CredManager / libsecret).
-    //    Returns nullopt when the backend is unavailable (stub) or the key
-    //    does not exist.
-    if (auto sec = SecretStore::load(user_id))
-    {
-        return sec;
-    }
+using LookupStatus = SessionStore::AccountLookup::Status;
 
-    // 2. Legacy plaintext fallback.
-    fs::path p = account_dir(user_id) / "session.json";
+struct RawAccount
+{
+    LookupStatus status = LookupStatus::Missing;
+    std::string blob; // set only when Found
+};
+
+// What this process last loaded or saved per account. Leaked so the persist
+// queue's worker can still use it during exit.
+std::mutex& cache_mutex()
+{
+    static std::mutex m;
+    return m;
+}
+
+std::map<std::string, SessionStore::LoadedAccount>& account_cache()
+{
+    static auto* cache = new std::map<std::string, SessionStore::LoadedAccount>();
+    return *cache;
+}
+
+std::optional<SessionStore::LoadedAccount> cached_account(const std::string& user_id)
+{
+    std::lock_guard<std::mutex> lk(cache_mutex());
+    if (auto it = account_cache().find(user_id); it != account_cache().end())
+    {
+        return it->second;
+    }
+    return std::nullopt;
+}
+
+void cache_account(const std::string& user_id, SessionStore::LoadedAccount account)
+{
+    std::lock_guard<std::mutex> lk(cache_mutex());
+    account_cache()[user_id] = std::move(account);
+}
+
+void forget_cached_account(const std::string& user_id)
+{
+    std::lock_guard<std::mutex> lk(cache_mutex());
+    account_cache().erase(user_id);
+}
+
+bool has_matrix_store(const std::string& user_id)
+{
+    std::error_code ec;
+    const fs::path store = SessionStore::sdk_store_dir(user_id);
+    return fs::is_directory(store, ec) && !fs::is_empty(store, ec);
+}
+
+// `migrate` moves a plaintext session into SecretStore on the way past.
+RawAccount read_account(const std::string& user_id, bool migrate)
+{
+    // Held across the read and the migration, so a concurrent refresh can't be
+    // overwritten by the older copy read here.
+    std::lock_guard<std::mutex> lk(credential_write_mutex());
+
+    const fs::path p = SessionStore::account_dir(user_id) / "session.json";
     std::string s;
+    bool unreadable_file = false;
     {
         // Scoped so the read handle is released before atomic_write below.
         // On Windows the replace-rename in atomic_write fails while another
         // handle in this process still has the target file open, which would
         // silently keep the plaintext in place and break the migration path.
         std::ifstream in(p, std::ios::binary);
-        if (!in)
+        if (in)
         {
-            return std::nullopt;
+            std::ostringstream buf;
+            buf << in.rdbuf();
+            unreadable_file = in.bad();
+            s = buf.str();
         }
-        std::ostringstream buf;
-        buf << in.rdbuf();
-        if (in.bad())
+        else
         {
-            return std::nullopt;
+            std::error_code ec;
+            unreadable_file = fs::exists(p, ec) || ec;
         }
-        s = buf.str();
     }
 
-    // Sentinel: migration has already run but SecretStore returned nothing
-    // (key deleted externally or backend temporarily unavailable). Treat as
-    // no session — the user must log in again.
-    if (s.empty() || s == kMigratedSentinel)
+    // 1. A session in the file wins over the keyring: it is only there when the
+    //    newest save couldn't reach the keyring, which may still hold an older
+    //    entry that couldn't be removed.
+    if (!unreadable_file && !s.empty() && s != kMigratedSentinel)
     {
-        return std::nullopt;
-    }
-
-    // 3. Opportunistic migration: on first load after upgrade, move the
-    //    plaintext session to SecretStore. Best-effort: if SecretStore is
-    //    unavailable (stub) the plaintext continues to be used as-is.
-    {
-        std::lock_guard<std::mutex> lk(credential_write_mutex());
-        if (SecretStore::save(user_id, s))
+        // Opportunistic migration. Best-effort: if SecretStore is unavailable
+        // the plaintext continues to be used as-is.
+        if (migrate && SecretStore::save(user_id, s))
         {
             atomic_write_file(p, kMigratedSentinel);
         }
+        return {LookupStatus::Found, std::move(s)};
     }
 
-    return s;
+    // 2. SecretStore (Keychain / CredManager / libsecret).
+    if (auto sec = SecretStore::load(user_id))
+    {
+        return {LookupStatus::Found, std::move(*sec)};
+    }
+
+    // Nothing to return. The marker, an unreadable file or a store left behind
+    // all say the account exists: whatever the backend reported (a dismissed
+    // unlock prompt reports no error), it is unreadable rather than missing.
+    if (unreadable_file || s == kMigratedSentinel || has_matrix_store(user_id))
+    {
+        return {LookupStatus::Unreadable, {}};
+    }
+    return {};
+}
+
+// Split a stored blob into the session JSON and the store key, if it has one.
+SessionStore::LoadedAccount unwrap_account(const std::string& blob);
+} // namespace
+
+std::optional<std::string> SessionStore::load_account(const std::string& user_id)
+{
+    RawAccount raw = read_account(user_id, true);
+    if (raw.status != LookupStatus::Found)
+    {
+        return std::nullopt;
+    }
+    return std::move(raw.blob);
+}
+
+bool SessionStore::secrets_unprotected(const std::string& user_id)
+{
+    std::ifstream in(account_dir(user_id) / "session.json", std::ios::binary);
+    if (!in)
+    {
+        return false;
+    }
+    std::ostringstream buf;
+    buf << in.rdbuf();
+    const std::string content = buf.str();
+    return !content.empty() && content != kMigratedSentinel;
 }
 
 bool SessionStore::save_account(const std::string& user_id, const std::string& json)
@@ -518,35 +610,49 @@ bool SessionStore::save_account(const std::string& user_id, const std::string& j
         return false;
     }
 
+    // The newest session from here on, whether or not it can be written.
+    cache_account(user_id, unwrap_account(json));
+
     std::lock_guard<std::mutex> lk(credential_write_mutex());
+    const fs::path p = account_dir(user_id) / "session.json";
     if (SecretStore::save(user_id, json))
     {
-        // Sentinel write is best-effort: if it fails, SecretStore remains
-        // authoritative on the next load (step 1 of load_account).
-        atomic_write_file(account_dir(user_id) / "session.json", kMigratedSentinel);
+        // A session left in the file would win over the entry just saved, so a
+        // marker that can't be written has to take the file with it.
+        if (!atomic_write_file(p, kMigratedSentinel))
+        {
+            std::error_code ec;
+            fs::remove(p, ec);
+            return !ec;
+        }
         return true;
     }
 
-    // SecretStore unavailable (stub / backend error) — write full JSON to
-    // disk (plaintext fallback).
-    //
-    // load_account() prefers SecretStore, so an older entry still sitting
-    // there (from a save that worked earlier) would win over this newer disk
-    // copy on the next load — e.g. restoring a refresh token that has since
-    // been consumed. Drop it first; if it can't be dropped, the disk copy
-    // isn't authoritative and the save must not report success.
+    {
+        std::ifstream in(p, std::ios::binary);
+        const std::string on_disk((std::istreambuf_iterator<char>(in)),
+                                  std::istreambuf_iterator<char>());
+        // This account lives in the keyring. If the entry can't even be read,
+        // the keyring is out of reach: don't downgrade to plaintext, the caller
+        // retries. If it can, the keyring rejected this write (a size limit,
+        // say) and the file is the only place left.
+        if (on_disk == kMigratedSentinel && !SecretStore::load(user_id))
+        {
+            std::fprintf(stderr, "[tesseract] OS credential store is unavailable; "
+                                 "the session was not saved.\n");
+            return false;
+        }
+    }
+
     std::fprintf(stderr, "[tesseract] OS credential store rejected the session; "
                          "saving it to disk in plaintext.\n");
-    SecretStore::remove(user_id);
-    const bool written = atomic_write_file(account_dir(user_id) / "session.json", json);
-    if (SecretStore::load(user_id))
+    if (!atomic_write_file(p, json))
     {
-        std::fprintf(stderr, "[tesseract] credential store rejected the session "
-                             "update but still holds an older copy; the new session "
-                             "was not persisted authoritatively.\n");
         return false;
     }
-    return written;
+    // Tidy up only: the file now wins over whatever the keyring still holds.
+    SecretStore::remove(user_id);
+    return true;
 }
 
 namespace
@@ -558,26 +664,18 @@ namespace
 constexpr const char* kStoreKeyWrapperMarker = "tesseract_store_key_wrapper";
 } // namespace
 
-std::optional<SessionStore::LoadedAccount>
-SessionStore::load_account_with_key(const std::string& user_id)
+namespace
 {
-    auto raw = load_account(user_id);
-    if (!raw)
-    {
-        return std::nullopt;
-    }
-
-    LoadedAccount out;
+SessionStore::LoadedAccount unwrap_account(const std::string& blob)
+{
     try
     {
-        auto j = nlohmann::json::parse(*raw);
+        auto j = nlohmann::json::parse(blob);
         if (j.is_object() && j.value(kStoreKeyWrapperMarker, false))
         {
             // Wrapped: unwrap the nested session JSON value back into a
             // string, and decode the hex-encoded key (empty if absent).
-            out.session_json = j.at("session").dump();
-            out.store_key = hex_to_bytes(j.value("store_key_hex", std::string()));
-            return out;
+            return {j.at("session").dump(), hex_to_bytes(j.value("store_key_hex", std::string()))};
         }
     }
     catch (const nlohmann::json::exception&)
@@ -585,10 +683,91 @@ SessionStore::load_account_with_key(const std::string& user_id)
         // Not (valid) wrapper JSON — fall through and treat the whole blob
         // as a bare, unencrypted session, same as before this existed.
     }
+    return {blob, {}};
+}
 
-    out.session_json = *raw;
-    out.store_key.clear();
+SessionStore::AccountLookup lookup(const std::string& user_id, bool migrate)
+{
+    const RawAccount raw = read_account(user_id, migrate);
+    SessionStore::AccountLookup out;
+    out.status = raw.status;
+    if (raw.status == LookupStatus::Found)
+    {
+        out.account = unwrap_account(raw.blob);
+        cache_account(user_id, out.account);
+    }
     return out;
+}
+} // namespace
+
+SessionStore::AccountLookup SessionStore::lookup_account_with_key(const std::string& user_id)
+{
+    return lookup(user_id, true);
+}
+
+SessionStore::AccountLookup SessionStore::current_account_with_key(const std::string& user_id)
+{
+    if (auto cached = cached_account(user_id))
+    {
+        return {AccountLookup::Status::Found, std::move(*cached)};
+    }
+    return lookup_account_with_key(user_id);
+}
+
+SessionStore::AccountReplacement SessionStore::begin_account_replacement(const std::string& user_id)
+{
+    AccountReplacement out;
+    // Read before allocating: afterwards account_dir() names the new folder.
+    out.previous = lookup_account_with_key(user_id);
+    const auto index_lock = lock_index();
+    const AccountIndex idx = load_index();
+    if (auto it = idx.folders.find(user_id); it != idx.folders.end())
+    {
+        out.previous_folder = it->second;
+    }
+    out.dir = allocate_account_dir(user_id);
+    return out;
+}
+
+void SessionStore::abort_account_replacement(const std::string& user_id,
+                                             const AccountReplacement& replacement)
+{
+    std::error_code ec;
+    fs::remove_all(replacement.dir, ec);
+    const auto index_lock = lock_index();
+    AccountIndex idx = load_index();
+    if (replacement.previous_folder.empty())
+    {
+        idx.folders.erase(user_id);
+    }
+    else
+    {
+        idx.folders[user_id] = replacement.previous_folder;
+    }
+    save_index(idx);
+    forget_cached_account(user_id);
+    // An unreadable previous session is left alone: the keyring may still hold
+    // it.
+    if (replacement.previous.status == AccountLookup::Status::Found)
+    {
+        const LoadedAccount& previous = replacement.previous.account;
+        save_account_with_key(user_id, previous.session_json, previous.store_key);
+    }
+    else if (replacement.previous.status == AccountLookup::Status::Missing)
+    {
+        SecretStore::remove(user_id);
+    }
+}
+
+std::optional<SessionStore::LoadedAccount>
+SessionStore::load_account_with_key(const std::string& user_id)
+{
+    AccountLookup found = lookup_account_with_key(user_id);
+    if (found.status != AccountLookup::Status::Found)
+    {
+        return std::nullopt;
+    }
+    return std::move(found.account);
 }
 
 bool SessionStore::save_account_with_key(const std::string& user_id,
@@ -625,15 +804,40 @@ bool SessionStore::save_session_update(const std::string& user_id, const std::st
     // store_key on hand — only the login-time flow does. Look up whatever
     // is already on file and keep it, so a refresh can never silently strip
     // the wrapper written at login and orphan an already-encrypted store.
-    if (auto existing = load_account_with_key(user_id); existing && !existing->store_key.empty())
+    std::vector<uint8_t> key;
+    if (auto cached = cached_account(user_id))
     {
-        return save_account_with_key(user_id, session_json, existing->store_key);
+        key = std::move(cached->store_key);
+    }
+    else
+    {
+        // No migration here: this is the token-refresh path, and every keyring
+        // access can raise an unlock prompt.
+        const AccountLookup existing = lookup(user_id, false);
+        if (existing.status == AccountLookup::Status::Unreadable)
+        {
+            // Whatever key is on file can't be seen, so writing now could
+            // replace the only copy of it. The persist queue retries.
+            return false;
+        }
+        key = existing.account.store_key;
+    }
+    if (!key.empty())
+    {
+        return save_account_with_key(user_id, session_json, key);
     }
     return save_account(user_id, session_json);
 }
 
 void SessionStore::queue_session_update(const std::string& user_id, const std::string& session_json)
 {
+    {
+        std::lock_guard<std::mutex> lk(cache_mutex());
+        if (auto it = account_cache().find(user_id); it != account_cache().end())
+        {
+            it->second.session_json = session_json;
+        }
+    }
     session_persist_queue().enqueue(user_id, session_json);
 }
 
@@ -649,16 +853,20 @@ void SessionStore::flush_session_updates()
 
 void SessionStore::allow_session_updates(const std::string& user_id)
 {
+    // A fresh login supersedes anything still waiting from the last one: an
+    // unsaved session kept for a retry would overwrite the new one.
+    session_persist_queue().discard(user_id);
     session_persist_queue().revive(user_id);
 }
 
-void SessionStore::clear_account(const std::string& user_id)
+bool SessionStore::clear_account(const std::string& user_id)
 {
     // Outside the lock: a write already in flight on the queue's worker
     // takes credential_write_mutex() itself, and discard() waits for it.
     session_persist_queue().discard(user_id);
     std::lock_guard<std::mutex> lk(credential_write_mutex());
-    SecretStore::remove(user_id);
+    const bool removed = SecretStore::remove(user_id);
+    forget_cached_account(user_id);
     // Best-effort: if this fails (matrix-sdk's crypto store can still hold
     // an open, memory-mapped section post-logout — see
     // allocate_account_dir()'s doc comment), the leftover just sits here as
@@ -667,10 +875,18 @@ void SessionStore::clear_account(const std::string& user_id)
     // sweep_orphaned_account_dirs() picks it up on the next launch.
     std::error_code ec;
     fs::remove_all(account_dir(user_id), ec);
+    return removed;
+}
+
+std::unique_lock<std::recursive_mutex> SessionStore::lock_index()
+{
+    static std::recursive_mutex mutex;
+    return std::unique_lock<std::recursive_mutex>(mutex);
 }
 
 fs::path SessionStore::allocate_account_dir(const std::string& user_id)
 {
+    const auto lock = lock_index();
     AccountIndex idx = load_index();
     const std::string base = sanitize_user_id(user_id);
 
@@ -859,6 +1075,13 @@ bool SessionStore::migrate_legacy_layout()
 {
     std::error_code ec;
 
+#if !defined(_WIN32)
+    // Message stores and the search index live here: no other local user's
+    // business. Once per launch also tightens a directory made by older builds.
+    fs::create_directories(data_dir(), ec);
+    fs::permissions(data_dir(), fs::perms::owner_all, ec);
+#endif
+
     // (0) Already migrated to the data dir? Bail.
     if (fs::exists(data_dir() / "accounts.json", ec))
     {
@@ -870,6 +1093,13 @@ bool SessionStore::migrate_legacy_layout()
     if (data_dir() != config_dir() && fs::exists(config_dir() / "accounts.json", ec))
     {
         return migrate_config_accounts_to_data();
+    }
+
+    // The single-account layout predates profiles: its store belongs to the
+    // default one, and a new profile must not take it for an orphan.
+    if (!profile().empty())
+    {
+        return true;
     }
 
     // (2) Fresh install? Nothing to do.
@@ -893,6 +1123,10 @@ bool SessionStore::migrate_legacy_layout()
     std::string blob;
     {
         std::ifstream in(legacy_session, std::ios::binary);
+        if (!fs::is_regular_file(legacy_session, ec) || !in)
+        {
+            return false; // can't be read now: delete nothing, try next launch
+        }
         std::ostringstream buf;
         buf << in.rdbuf();
         blob = buf.str();

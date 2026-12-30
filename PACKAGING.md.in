@@ -299,7 +299,6 @@ sudo apt install debhelper cmake ninja-build \
                  qt6-base-dev qt6-multimedia-dev qt6-base-private-dev \
                  libwayland-dev \
                  libgtk-4-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
-                 libopus-dev rustup
 ```
 
 ### Build
@@ -326,6 +325,7 @@ sudo apt install ../tesseract-gtk_@PROJECT_VERSION@-1_amd64.deb
 | `libqt6multimedia6`         | Voice message playback (`tesseract`)    |
 | `libgtk-4-1`                | GTK4 runtime (`tesseract-gtk`)          |
 | `gstreamer1.0-plugins-base` | Opus audio codec (both variants)        |
+| `libsecret-1-0`             | System keyring (both variants)          |
 
 ---
 
@@ -342,7 +342,7 @@ published to the AUR. For the real, AUR-published packages
 
 ```bash
 sudo pacman -S git cmake ninja rust qt6-base qt6-multimedia \
-               opus gstreamer gst-plugins-base ffmpeg
+               opus gstreamer gst-plugins-base ffmpeg libsecret gettext
 ```
 
 `git` is required even though the build works from the working tree:

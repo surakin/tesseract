@@ -3,16 +3,22 @@
 // dedicated-window bookkeeping.
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "app/ShellBase.h"
 #include "settings_guard.h"
 #include "shell_test_double.h"
+#include "tk_test_surface.h"
+#include "views/ConfirmDialog.h"
+#include "views/MainAppWidget.h"
 
 #include <tesseract/account_session.h>
 #include <tesseract/client.h>
 #include <tesseract/session_store.h>
 
 #include <chrono>
+#include <fstream>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <string>
@@ -73,6 +79,18 @@ struct AccountsShell : tesseract::test::TestShellBase
     void request_relogin_(const std::string& uid) override
     {
         relogins.push_back(uid);
+        if (real_relogin)
+        {
+            ShellBase::request_relogin_(uid);
+        }
+    }
+    bool real_relogin = false;
+    using ShellBase::main_app_;
+    using ShellBase::notify_unreadable_accounts_;
+    using ShellBase::RestoreResult;
+    void logout_active_account_ui_() override
+    {
+        logout_active_account_impl_();
     }
     std::vector<std::string> relogins;
 
@@ -200,7 +218,7 @@ TEST_CASE("a terminal sync error for an unknown account only shows the status",
     CHECK(s.restarts_scheduled(5000) == 0);
 }
 
-TEST_CASE("an unrecoverable auth error clears the account and asks to log in again",
+TEST_CASE("an unrecoverable auth error stops the account and asks to log in again",
           "[shell][accounts][sync_error]")
 {
     AccountsShell s;
@@ -253,6 +271,90 @@ TEST_CASE("a soft logout whose restore fails keeps the account and its stored ke
         CHECK(kept->store_key == std::vector<uint8_t>{1, 2, 3, 4});
     }
     tesseract::SessionStore::clear_account(uid);
+}
+
+TEST_CASE("a soft logout with an unreadable session keeps the account",
+          "[shell][accounts][sync_error][keychain]")
+{
+    // The marker says the session is in the keyring, which has nothing to give
+    // (locked, or the prompt was dismissed). Neither path that deletes the
+    // account's store may run.
+    const std::string uid = "@unreadable:x";
+    const auto dir = tesseract::SessionStore::account_dir(uid);
+    const auto store_file = tesseract::SessionStore::sdk_store_dir(uid) / "db.sqlite";
+    std::filesystem::create_directories(store_file.parent_path());
+    std::ofstream(dir / "session.json") << R"({"v":2})";
+    std::ofstream(store_file) << "x";
+    {
+        AccountsShell s;
+        auto a = acct(uid, true);
+        a->sync_started = true;
+        s.account_manager_.add_account(a);
+
+        s.handle_sync_error_impl_("sync_auth_error", uid, "", true);
+        s.drain_workers();
+
+        CHECK(s.relogins.empty());
+        CHECK_FALSE(a->sync_started);
+        REQUIRE_FALSE(s.status.empty());
+        CHECK(s.status.back().find("Unlock your keyring") != std::string::npos);
+        CHECK(std::filesystem::exists(store_file));
+    }
+    tesseract::SessionStore::clear_account(uid);
+}
+
+TEST_CASE("an expired session signs the account out but keeps its data",
+          "[shell][accounts][sync_error][keychain]")
+{
+    // The store may hold the only copy of the message keys: the server ending
+    // the session must not delete it.
+    const bool active = GENERATE(false, true);
+    CAPTURE(active);
+    const std::string uid = "@expired:x";
+    const auto store_file = tesseract::SessionStore::sdk_store_dir(uid) / "db.sqlite";
+    std::filesystem::create_directories(store_file.parent_path());
+    std::ofstream(store_file) << "x";
+    tesseract::SessionStore::AccountIndex index;
+    index.user_ids = {uid};
+    index.active_user_id = uid;
+    REQUIRE(tesseract::SessionStore::save_index(index));
+    {
+        AccountsShell s;
+        s.real_relogin = true;
+        auto a = acct(uid, true);
+        a->client->set_data_dir(tesseract::SessionStore::sdk_store_dir(uid).string());
+        s.account_manager_.add_account(a);
+        if (active)
+        {
+            s.active_account_ = a;
+        }
+        a.reset();
+
+        s.handle_sync_error_impl_("sync_auth_error", uid, "", false);
+        s.drain_workers();
+
+        CHECK(s.relogins == std::vector<std::string>{uid});
+        CHECK_FALSE(s.account_manager_.find(uid));
+        CHECK(std::filesystem::exists(store_file));
+        CHECK(tesseract::SessionStore::load_index().user_ids == std::vector<std::string>{uid});
+    }
+    tesseract::SessionStore::clear_account(uid);
+    tesseract::SessionStore::save_index({});
+}
+
+TEST_CASE("an unreadable account is reported even when others restored",
+          "[shell][accounts][restore]")
+{
+    AccountsShell s;
+    AccountsShell::RestoreResult result;
+    result.any_accounts = true;
+    s.notify_unreadable_accounts_(result);
+    CHECK(s.status.empty());
+
+    result.unreadable_session_user_ids = {"@locked:x"};
+    s.notify_unreadable_accounts_(result);
+    REQUIRE(s.status.size() == 1);
+    CHECK(s.status[0].find("@locked:x") != std::string::npos);
 }
 
 TEST_CASE("an auth error for an unknown account still requests relogin",
@@ -521,4 +623,36 @@ TEST_CASE("closing a window forgets it unless the app quits or it is the last",
 
     first.account_manager_.unregister_window(&first);
     first.account_manager_.unregister_window(&second);
+}
+
+TEST_CASE("a repeated expiry keeps the account's prompt answerable",
+          "[shell][accounts][sync_error][keychain]")
+{
+    const std::string uid = "@twice:x";
+    tesseract::SessionStore::AccountIndex index;
+    index.user_ids = {uid};
+    index.active_user_id = uid;
+    REQUIRE(tesseract::SessionStore::save_index(index));
+    {
+        auto surface = TestSurface::create(1000, 700);
+        auto app = tk::create_root_widget<tesseract::views::MainAppWidget>(nullptr);
+        AccountsShell s;
+        s.real_relogin = true;
+        s.main_app_ = app.get();
+        s.account_manager_.add_account(acct(uid, true));
+
+        s.handle_sync_error_impl_("sync_auth_error", uid, "", false);
+        REQUIRE(app->confirm_dialog()->is_open());
+        s.handle_sync_error_impl_("sync_auth_error", uid, "", false);
+        CHECK(app->confirm_dialog()->is_open());
+        CHECK(s.account_manager_.find(uid));
+
+        app->confirm_dialog()->confirm(); // "Remove account"
+        s.drain_workers();
+        CHECK_FALSE(s.account_manager_.find(uid));
+        CHECK(tesseract::SessionStore::load_index().user_ids.empty());
+        s.main_app_ = nullptr;
+    }
+    tesseract::SessionStore::clear_account(uid);
+    tesseract::SessionStore::save_index({});
 }

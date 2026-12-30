@@ -67,29 +67,52 @@ bool read_json_object(const std::filesystem::path& p, nlohmann::json& out)
 
 } // namespace
 
+namespace
+{
+// j.value(), but a wrong-typed field takes the default alone instead of
+// abandoning every field after it.
+template <class T>
+T get_or(const nlohmann::json& j, const char* key, T fallback)
+{
+    try
+    {
+        return j.value(key, fallback);
+    }
+    catch (const nlohmann::json::exception&)
+    {
+        return fallback;
+    }
+}
+} // namespace
+
 void Settings::load_from_disk(const std::filesystem::path& config_dir)
 {
     auto path = config_dir / "app_settings.json";
     std::error_code ec;
-    if (!std::filesystem::exists(path, ec))
-    {
-        return; // first run
-    }
+    auto corrupt = path;
+    corrupt += ".corrupt";
+    auto last_good = path;
+    last_good += ".last-good";
 
     nlohmann::json j;
-    if (!read_json_object(path, j))
+    if (!std::filesystem::exists(path, ec))
+    {
+        // First run, unless an earlier one moved a corrupt file aside and
+        // quit before saving what it recovered.
+        if (!std::filesystem::exists(corrupt, ec) || !read_json_object(last_good, j))
+        {
+            return;
+        }
+    }
+    else if (!read_json_object(path, j))
     {
         // Unreadable or not a JSON object. Never leave it where the next save
         // would overwrite it with defaults: move it aside, then fall back to
         // the last good copy kept by save_to_disk(), else to the defaults.
-        auto corrupt = path;
-        corrupt += ".corrupt";
         std::error_code mv;
         std::filesystem::rename(path, corrupt, mv);
         std::fprintf(stderr, "tesseract: %s is corrupt; moved to %s\n", path.string().c_str(),
                      corrupt.string().c_str());
-        auto last_good = path;
-        last_good += ".last-good";
         if (!read_json_object(last_good, j))
         {
             return;
@@ -99,7 +122,7 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
     try
     {
 
-        auto theme = j.value("theme", std::string("system"));
+        auto theme = get_or(j, "theme", std::string("system"));
         if (theme == "light")
         {
             theme_pref = ThemePreference::Light;
@@ -118,7 +141,7 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
         // this field existed, so System is the value that preserves that
         // existing behavior unchanged. Unrecognized garbage also falls back to
         // System for the same reason, rather than to a specific fixed color.
-        auto theme_accent_str = j.value("theme_accent", std::string("system"));
+        auto theme_accent_str = get_or(j, "theme_accent", std::string("system"));
         if (theme_accent_str == "blue")
         {
             theme_accent = ThemeAccent::Blue;
@@ -140,7 +163,7 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
             theme_accent = ThemeAccent::System;
         }
 
-        auto low_power = j.value("low_power", std::string("auto"));
+        auto low_power = get_or(j, "low_power", std::string("auto"));
         if (low_power == "on")
         {
             low_power_pref = LowPowerPreference::On;
@@ -154,31 +177,31 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
             low_power_pref = LowPowerPreference::Auto;
         }
 
-        notifications_enabled = j.value("notifications_enabled", true);
-        notification_image_previews = j.value("notification_image_previews", true);
-        notification_hide_content = j.value("notification_hide_content", false);
-        prefetch_full_media = j.value("prefetch_full_media", false);
-        recompress_images_on_send = j.value("recompress_images_on_send", true);
-        open_media_externally = j.value("open_media_externally", false);
-        send_maps_urls_as_location = j.value("send_maps_urls_as_location", false);
-        auto_replace_emoticons = j.value("auto_replace_emoticons", false);
-        send_bundled_url_previews = j.value("send_bundled_url_previews", true);
-        fetch_url_previews_directly = j.value("fetch_url_previews_directly", false);
-        url_previews_in_encrypted_rooms = j.value("url_previews_in_encrypted_rooms", false);
-        exclude_insecure_devices = j.value("exclude_insecure_devices", false);
-        block_sends_on_unverified_devices = j.value("block_sends_on_unverified_devices", true);
+        notifications_enabled = get_or(j, "notifications_enabled", true);
+        notification_image_previews = get_or(j, "notification_image_previews", true);
+        notification_hide_content = get_or(j, "notification_hide_content", false);
+        prefetch_full_media = get_or(j, "prefetch_full_media", false);
+        recompress_images_on_send = get_or(j, "recompress_images_on_send", true);
+        open_media_externally = get_or(j, "open_media_externally", false);
+        send_maps_urls_as_location = get_or(j, "send_maps_urls_as_location", false);
+        auto_replace_emoticons = get_or(j, "auto_replace_emoticons", false);
+        send_bundled_url_previews = get_or(j, "send_bundled_url_previews", true);
+        fetch_url_previews_directly = get_or(j, "fetch_url_previews_directly", false);
+        url_previews_in_encrypted_rooms = get_or(j, "url_previews_in_encrypted_rooms", false);
+        exclude_insecure_devices = get_or(j, "exclude_insecure_devices", false);
+        block_sends_on_unverified_devices = get_or(j, "block_sends_on_unverified_devices", true);
         {
-            auto pm = j.value("proxy_mode", std::string("system"));
+            auto pm = get_or(j, "proxy_mode", std::string("system"));
             proxy_mode = pm == "none"     ? ProxyMode::None
                          : pm == "manual" ? ProxyMode::Manual
                                           : ProxyMode::System;
-            proxy_url = j.value("proxy_url", std::string());
+            proxy_url = get_or(j, "proxy_url", std::string());
             proxy_creds_in_keyring = false;
             proxy_creds_unreadable = false;
             proxy_creds_saved.clear();
             // The credential was moved to the secret store when it was saved; put
             // it back so the rest of the app sees one URL.
-            if (j.value("proxy_credentials", std::string()) == "keyring" &&
+            if (get_or(j, "proxy_credentials", std::string()) == "keyring" &&
                 split_proxy_credentials(proxy_url).userinfo.empty())
             {
                 bool failed = false;
@@ -196,63 +219,64 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
                 proxy_creds_in_keyring = true;
             }
         }
-        group_inactive_rooms = j.value("group_inactive_rooms", false);
-        group_unread_rooms = j.value("group_unread_rooms", false);
-        inactive_room_threshold_days = j.value("inactive_room_threshold_days", 30);
-        autoscroll_unread_rooms = j.value("autoscroll_unread_rooms", true);
-        prefetch_unread_rooms = j.value("prefetch_unread_rooms", true);
-        launch_at_login = j.value("launch_at_login", false);
+        group_inactive_rooms = get_or(j, "group_inactive_rooms", false);
+        group_unread_rooms = get_or(j, "group_unread_rooms", false);
+        inactive_room_threshold_days = get_or(j, "inactive_room_threshold_days", 30);
+        autoscroll_unread_rooms = get_or(j, "autoscroll_unread_rooms", true);
+        prefetch_unread_rooms = get_or(j, "prefetch_unread_rooms", true);
+        launch_at_login = get_or(j, "launch_at_login", false);
 
-        close_action = close_action_from_string(
-            j.value("close_action", std::string(close_action_to_string(CloseAction::HideToTray))));
-        start_minimized = j.value("start_minimized", false);
+        close_action = close_action_from_string(get_or(
+            j, "close_action", std::string(close_action_to_string(CloseAction::HideToTray))));
+        start_minimized = get_or(j, "start_minimized", false);
 
-        send_presence = j.value("send_presence", true);
-        index_messages_for_search = j.value("index_messages_for_search", false);
-        check_for_updates = j.value("check_for_updates", true);
-        show_room_join_leave_events = j.value("show_room_join_leave_events", false);
-        show_deleted_messages = j.value("show_deleted_messages", true);
-        show_sender_status_in_timeline = j.value("show_sender_status_in_timeline", false);
-        show_composer_preview = j.value("show_composer_preview", true);
-        show_formatting_buttons = j.value("show_formatting_buttons", false);
-        show_sender_timezone_in_timeline = j.value("show_sender_timezone_in_timeline", false);
-        auto_detect_timezone = j.value("auto_detect_timezone", false);
-        animate_avatars = j.value("animate_avatars", true);
-        msc2545_legacy_compat = j.value("msc2545_legacy_compat", true);
-        developer_mode = j.value("developer_mode", false);
-        show_unhandled_events = j.value("show_unhandled_events", false);
-        show_state_events = j.value("show_state_events", false);
-        crash_reporting_enabled = j.value("crash_reporting_enabled", false);
+        send_presence = get_or(j, "send_presence", true);
+        index_messages_for_search = get_or(j, "index_messages_for_search", false);
+        check_for_updates = get_or(j, "check_for_updates", true);
+        show_room_join_leave_events = get_or(j, "show_room_join_leave_events", false);
+        show_deleted_messages = get_or(j, "show_deleted_messages", true);
+        show_sender_status_in_timeline = get_or(j, "show_sender_status_in_timeline", false);
+        show_composer_preview = get_or(j, "show_composer_preview", true);
+        show_formatting_buttons = get_or(j, "show_formatting_buttons", false);
+        show_sender_timezone_in_timeline = get_or(j, "show_sender_timezone_in_timeline", false);
+        auto_detect_timezone = get_or(j, "auto_detect_timezone", false);
+        animate_avatars = get_or(j, "animate_avatars", true);
+        msc2545_legacy_compat = get_or(j, "msc2545_legacy_compat", true);
+        developer_mode = get_or(j, "developer_mode", false);
+        plaintext_secrets_notice_shown = get_or(j, "plaintext_secrets_notice_shown", false);
+        show_unhandled_events = get_or(j, "show_unhandled_events", false);
+        show_state_events = get_or(j, "show_state_events", false);
+        crash_reporting_enabled = get_or(j, "crash_reporting_enabled", false);
 
-        audio_input_device_id = j.value("audio_input_device_id", std::string{});
-        audio_output_device_id = j.value("audio_output_device_id", std::string{});
-        camera_device_id = j.value("camera_device_id", std::string{});
-        camera_resolution = j.value("camera_resolution", std::string{});
-        camera_pixel_format = j.value("camera_pixel_format", std::string{});
+        audio_input_device_id = get_or(j, "audio_input_device_id", std::string{});
+        audio_output_device_id = get_or(j, "audio_output_device_id", std::string{});
+        camera_device_id = get_or(j, "camera_device_id", std::string{});
+        camera_resolution = get_or(j, "camera_resolution", std::string{});
+        camera_pixel_format = get_or(j, "camera_pixel_format", std::string{});
 
-        room_section_invites_collapsed = j.value("room_section_invites_collapsed", false);
-        room_section_favorites_collapsed = j.value("room_section_favorites_collapsed", false);
-        room_section_dms_collapsed = j.value("room_section_dms_collapsed", false);
-        room_section_rooms_collapsed = j.value("room_section_rooms_collapsed", false);
-        room_section_spaces_collapsed = j.value("room_section_spaces_collapsed", false);
-        room_section_inactive_collapsed = j.value("room_section_inactive_collapsed", true);
-        room_section_unread_collapsed = j.value("room_section_unread_collapsed", false);
+        room_section_invites_collapsed = get_or(j, "room_section_invites_collapsed", false);
+        room_section_favorites_collapsed = get_or(j, "room_section_favorites_collapsed", false);
+        room_section_dms_collapsed = get_or(j, "room_section_dms_collapsed", false);
+        room_section_rooms_collapsed = get_or(j, "room_section_rooms_collapsed", false);
+        room_section_spaces_collapsed = get_or(j, "room_section_spaces_collapsed", false);
+        room_section_inactive_collapsed = get_or(j, "room_section_inactive_collapsed", true);
+        room_section_unread_collapsed = get_or(j, "room_section_unread_collapsed", false);
         room_section_space_unjoined_collapsed =
-            j.value("room_section_space_unjoined_collapsed", false);
-        room_section_call_rooms_collapsed = j.value("room_section_call_rooms_collapsed", false);
-        room_section_knocks_collapsed = j.value("room_section_knocks_collapsed", false);
+            get_or(j, "room_section_space_unjoined_collapsed", false);
+        room_section_call_rooms_collapsed = get_or(j, "room_section_call_rooms_collapsed", false);
+        room_section_knocks_collapsed = get_or(j, "room_section_knocks_collapsed", false);
 
-        sidebar_width = j.value("sidebar_width", 0);
-        sidebar_collapsed = j.value("sidebar_collapsed", false);
+        sidebar_width = get_or(j, "sidebar_width", 0);
+        sidebar_collapsed = get_or(j, "sidebar_collapsed", false);
 
         if (j.contains("main_window") && j["main_window"].is_object())
         {
             const auto& mw = j["main_window"];
-            main_window_geometry.x = mw.value("x", 0);
-            main_window_geometry.y = mw.value("y", 0);
-            main_window_geometry.w = mw.value("w", 0);
-            main_window_geometry.h = mw.value("h", 0);
-            main_window_geometry.dpi = mw.value("dpi", 0);
+            main_window_geometry.x = get_or(mw, "x", 0);
+            main_window_geometry.y = get_or(mw, "y", 0);
+            main_window_geometry.w = get_or(mw, "w", 0);
+            main_window_geometry.h = get_or(mw, "h", 0);
+            main_window_geometry.dpi = get_or(mw, "dpi", 0);
             main_window_geometry.valid = (main_window_geometry.w > 0 && main_window_geometry.h > 0);
         }
 
@@ -374,7 +398,7 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
             }
         }
 
-        auto lang = j.value("language", std::string{});
+        auto lang = get_or(j, "language", std::string{});
         if (!lang.empty())
         {
             language = lang;
@@ -382,14 +406,13 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
 
         // Only override the (possibly baked-in) default when an explicit non-empty
         // key is present on disk, mirroring the language handling above.
-        auto gif_key = j.value("gif_api_key", std::string{});
         if (!gif_key.empty())
         {
             gif_api_key = gif_key;
         }
 
         {
-            auto lvl = j.value("sdk_log_level", std::string{});
+            auto lvl = get_or(j, "sdk_log_level", std::string{});
             if (!lvl.empty())
             {
                 sdk_log_level = lvl;
@@ -397,7 +420,7 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
         }
 
         {
-            auto mode = j.value("call_overlay_mode", std::string("docked"));
+            auto mode = get_or(j, "call_overlay_mode", std::string("docked"));
             if (mode == "docked_expanded")
             {
                 call_overlay_mode = CallOverlayMode::DockedExpanded;
@@ -415,15 +438,15 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
                 call_overlay_mode = CallOverlayMode::Docked;
             }
         }
-        call_overlay_float_x = j.value("call_overlay_float_x", 40.0f);
-        call_overlay_float_y = j.value("call_overlay_float_y", 40.0f);
+        call_overlay_float_x = get_or(j, "call_overlay_float_x", 40.0f);
+        call_overlay_float_y = get_or(j, "call_overlay_float_y", 40.0f);
 
         {
-            auto layout = j.value("message_layout", std::string("classic"));
+            auto layout = get_or(j, "message_layout", std::string("classic"));
             message_layout = (layout == "bubbles") ? MessageLayout::Bubbles
                              : (layout == "irc")   ? MessageLayout::Irc
                                                    : MessageLayout::Classic;
-            bubbles_show_own_avatar = j.value("bubbles_show_own_avatar", true);
+            bubbles_show_own_avatar = get_or(j, "bubbles_show_own_avatar", true);
             const auto alignment = j.find("system_message_timeline_alignment");
             system_message_timeline_alignment =
                 alignment != j.end() && alignment->is_string() && *alignment == "center"
@@ -436,10 +459,10 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
                     std::clamp(it->get<int>(), kTimelineColumnMinPct, kTimelineColumnMaxPct);
             }
             timeline_column_anchor =
-                j.value("timeline_column_anchor", std::string("left")) == "center"
+                get_or(j, "timeline_column_anchor", std::string("left")) == "center"
                     ? TimelineColumnAnchor::Center
                     : TimelineColumnAnchor::Left;
-            room_list_density = j.value("room_list_density", std::string("normal")) == "compact"
+            room_list_density = get_or(j, "room_list_density", std::string("normal")) == "compact"
                                     ? RoomListDensity::Compact
                                     : RoomListDensity::Normal;
         }
@@ -450,14 +473,14 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
             const auto fj = j.find("fonts");
             if (fj != j.end() && fj->is_object())
             {
-                fonts.base_pt = fj->value("base_pt", 0);
+                fonts.base_pt = get_or(*fj, "base_pt", 0);
                 if (fonts.base_pt != 0)
                 {
                     fonts.base_pt =
                         std::clamp(fonts.base_pt, FontPrefs::kBaseMinPt, FontPrefs::kBaseMaxPt);
                 }
-                fonts.ui_family = fj->value("ui_family", std::string{});
-                fonts.mono_family = fj->value("mono_family", std::string{});
+                fonts.ui_family = get_or(*fj, "ui_family", std::string{});
+                fonts.mono_family = get_or(*fj, "mono_family", std::string{});
                 const auto cj = fj->find("categories");
                 if (cj != fj->end() && cj->is_object())
                 {
@@ -468,9 +491,10 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
                         {
                             continue;
                         }
-                        fonts.categories[i].delta_pt = std::clamp(
-                            it->value("delta", 0), FontPrefs::kDeltaMinPt, FontPrefs::kDeltaMaxPt);
-                        fonts.categories[i].family = it->value("family", std::string{});
+                        fonts.categories[i].delta_pt =
+                            std::clamp(get_or(*it, "delta", 0), FontPrefs::kDeltaMinPt,
+                                       FontPrefs::kDeltaMaxPt);
+                        fonts.categories[i].family = get_or(*it, "family", std::string{});
                     }
                 }
             }
@@ -582,6 +606,7 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
         {"animate_avatars", animate_avatars},
         {"msc2545_legacy_compat", msc2545_legacy_compat},
         {"developer_mode", developer_mode},
+        {"plaintext_secrets_notice_shown", plaintext_secrets_notice_shown},
         {"show_unhandled_events", show_unhandled_events},
         {"show_state_events", show_state_events},
         {"crash_reporting_enabled", crash_reporting_enabled},

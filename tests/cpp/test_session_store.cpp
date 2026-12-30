@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <sstream>
 #include <string>
 #if defined(_WIN32)
 #include <process.h>
@@ -393,6 +394,217 @@ TEST_CASE("clear_account removes the entire account directory",
 
     tesseract::SessionStore::clear_account(uid);
     CHECK_FALSE(fs::exists(tesseract::SessionStore::account_dir(uid)));
+}
+
+namespace
+{
+// session.json written by hand, bypassing SessionStore and the keyring.
+void write_session_file(const std::string& uid, const std::string& body)
+{
+    fs::create_directories(tesseract::SessionStore::account_dir(uid));
+    std::ofstream(tesseract::SessionStore::account_dir(uid) / "session.json", std::ios::binary)
+        << body;
+}
+} // namespace
+
+TEST_CASE("a migrated account with no keyring entry is unreadable, not missing",
+          "[session_store][accounts][keychain]")
+{
+    KeychainFixture f;
+    const std::string uid = "@dave:example.org";
+    write_session_file(uid, R"({"v":2})");
+
+    CHECK(tesseract::SessionStore::lookup_account_with_key(uid).status ==
+          tesseract::SessionStore::AccountLookup::Status::Unreadable);
+    CHECK_FALSE(tesseract::SessionStore::load_account(uid).has_value());
+}
+
+TEST_CASE("an account with no session file is missing", "[session_store][accounts][keychain]")
+{
+    KeychainFixture f;
+    CHECK(tesseract::SessionStore::lookup_account_with_key("@dave:example.org").status ==
+          tesseract::SessionStore::AccountLookup::Status::Missing);
+}
+
+TEST_CASE("a plaintext session is found", "[session_store][accounts][keychain]")
+{
+    KeychainFixture f;
+    const std::string uid = "@dave:example.org";
+    write_session_file(uid, R"({"access_token":"t"})");
+
+    const auto found = tesseract::SessionStore::lookup_account_with_key(uid);
+    REQUIRE(found.status == tesseract::SessionStore::AccountLookup::Status::Found);
+    CHECK(found.account.session_json == R"({"access_token":"t"})");
+    CHECK(found.account.store_key.empty());
+}
+
+// The [no-keyring] tests run with the Secret Service unreachable (see
+// tests/CMakeLists.txt), so SecretStore fails for real. Anywhere the keyring
+// still answers, they skip.
+#define SKIP_IF_KEYRING_REACHABLE(uid)                                                             \
+    if (tesseract::SecretStore::save(uid, "{}"))                                                   \
+    {                                                                                              \
+        tesseract::SecretStore::remove(uid);                                                       \
+        SKIP("keyring reachable");                                                                 \
+    }
+
+namespace
+{
+std::string read_session_file(const std::string& uid)
+{
+    std::ifstream in(tesseract::SessionStore::account_dir(uid) / "session.json", std::ios::binary);
+    return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+} // namespace
+
+TEST_CASE("a refresh with an unreadable keyring writes nothing", "[session_store][no-keyring]")
+{
+    SessionFixture f;
+    const std::string uid = "@nokeyring:example.org";
+    SKIP_IF_KEYRING_REACHABLE(uid);
+    write_session_file(uid, R"({"v":2})");
+
+    CHECK_FALSE(tesseract::SessionStore::save_session_update(uid, R"({"t":2})"));
+    CHECK(read_session_file(uid) == R"({"v":2})");
+}
+
+TEST_CASE("a save does not write a migrated account in plaintext", "[session_store][no-keyring]")
+{
+    SessionFixture f;
+    const std::string uid = "@nokeyring:example.org";
+    SKIP_IF_KEYRING_REACHABLE(uid);
+    write_session_file(uid, R"({"v":2})");
+
+    CHECK_FALSE(tesseract::SessionStore::save_account(uid, R"({"t":2})"));
+    CHECK(read_session_file(uid) == R"({"v":2})");
+}
+
+TEST_CASE("a never-migrated account still saves without a keyring", "[session_store][no-keyring]")
+{
+    SessionFixture f;
+    const std::string uid = "@nokeyring:example.org";
+    SKIP_IF_KEYRING_REACHABLE(uid);
+    write_session_file(uid, R"({"t":1})");
+
+    CHECK(tesseract::SessionStore::save_session_update(uid, R"({"t":2})"));
+    CHECK(read_session_file(uid) == R"({"t":2})");
+}
+
+using Lookup = tesseract::SessionStore::AccountLookup::Status;
+
+TEST_CASE("a plaintext session wins over a stale keyring entry",
+          "[session_store][accounts][keychain]")
+{
+    KeychainFixture f;
+    const std::string uid = "@dave:example.org";
+    // Written while the keyring was locked: newer than the entry it couldn't remove.
+    if (!tesseract::SecretStore::save(uid, R"({"t":"stale"})"))
+    {
+        SKIP("no keyring");
+    }
+    write_session_file(uid, R"({"t":"newer"})");
+
+    const auto found = tesseract::SessionStore::lookup_account_with_key(uid);
+    REQUIRE(found.status == Lookup::Found);
+    CHECK(found.account.session_json == R"({"t":"newer"})");
+    CHECK(tesseract::SecretStore::load(uid) == R"({"t":"newer"})");
+    CHECK(read_session_file(uid) == R"({"v":2})");
+}
+
+TEST_CASE("no session file beside an existing matrix store is unreadable",
+          "[session_store][accounts][keychain]")
+{
+    KeychainFixture f;
+    const std::string uid = "@dave:example.org";
+    fs::create_directories(tesseract::SessionStore::sdk_store_dir(uid));
+    std::ofstream{tesseract::SessionStore::sdk_store_dir(uid) / "db.sqlite"} << "x";
+
+    CHECK(tesseract::SessionStore::lookup_account_with_key(uid).status == Lookup::Unreadable);
+}
+
+TEST_CASE("a refresh restores a deleted keyring entry with its store key",
+          "[session_store][accounts][keychain][store_key]")
+{
+    KeychainFixture f;
+    const std::string uid = "@dave:example.org";
+    const std::vector<uint8_t> key(32, 0x33);
+    REQUIRE(tesseract::SessionStore::save_account_with_key(uid, R"({"t":1})", key));
+    tesseract::SecretStore::remove(uid);
+
+    const auto cached = tesseract::SessionStore::current_account_with_key(uid);
+    REQUIRE(cached.status == Lookup::Found);
+    CHECK(cached.account.store_key == key);
+
+    REQUIRE(tesseract::SessionStore::save_session_update(uid, R"({"t":2})"));
+    const auto after = tesseract::SessionStore::lookup_account_with_key(uid);
+    REQUIRE(after.status == Lookup::Found);
+    CHECK(after.account.store_key == key);
+}
+
+TEST_CASE("clear_account forgets the cached session", "[session_store][accounts][keychain]")
+{
+    KeychainFixture f;
+    const std::string uid = "@dave:example.org";
+    REQUIRE(tesseract::SessionStore::save_account(uid, R"({"t":1})"));
+    tesseract::SessionStore::clear_account(uid);
+
+    CHECK(tesseract::SessionStore::current_account_with_key(uid).status == Lookup::Missing);
+}
+
+TEST_CASE("an aborted sign-in leaves the previous account as it was",
+          "[session_store][accounts][keychain][store_key]")
+{
+    KeychainFixture f;
+    const std::string uid = "@dave:example.org";
+    const std::vector<uint8_t> old_key(32, 0x01);
+    const std::vector<uint8_t> new_key(32, 0x02);
+    REQUIRE(tesseract::SessionStore::save_account_with_key(uid, R"({"t":"old"})", old_key));
+    const auto old_dir = tesseract::SessionStore::account_dir(uid);
+    fs::create_directories(tesseract::SessionStore::sdk_store_dir(uid));
+
+    const auto replacement = tesseract::SessionStore::begin_account_replacement(uid);
+    CHECK(replacement.dir != old_dir);
+    fs::create_directories(replacement.dir);
+    REQUIRE(tesseract::SessionStore::save_account_with_key(uid, R"({"t":"new"})", new_key));
+
+    tesseract::SessionStore::abort_account_replacement(uid, replacement);
+
+    CHECK(tesseract::SessionStore::account_dir(uid) == old_dir);
+    CHECK_FALSE(fs::exists(replacement.dir));
+    const auto found = tesseract::SessionStore::lookup_account_with_key(uid);
+    REQUIRE(found.status == Lookup::Found);
+    CHECK(found.account.session_json == R"({"t":"old"})");
+    CHECK(found.account.store_key == old_key);
+}
+
+TEST_CASE("a refused save is still the current session in memory", "[session_store][no-keyring]")
+{
+    SessionFixture f;
+    const std::string uid = "@nokeyring:example.org";
+    SKIP_IF_KEYRING_REACHABLE(uid);
+    write_session_file(uid, R"({"v":2})");
+
+    CHECK_FALSE(tesseract::SessionStore::save_account(uid, R"({"t":2})"));
+    const auto current = tesseract::SessionStore::current_account_with_key(uid);
+    REQUIRE(current.status == tesseract::SessionStore::AccountLookup::Status::Found);
+    CHECK(current.account.session_json == R"({"t":2})");
+}
+
+TEST_CASE("a new sign-in drops an unsaved session from the old one", "[session_store][no-keyring]")
+{
+    SessionFixture f;
+    const std::string uid = "@nokeyring:example.org";
+    SKIP_IF_KEYRING_REACHABLE(uid);
+    write_session_file(uid, R"({"v":2})");
+    tesseract::SessionStore::queue_session_update(uid, R"({"t":"old"})");
+    tesseract::SessionStore::flush_session_updates(); // fails; kept for a retry
+
+    // What a fresh login does before its first save.
+    tesseract::SessionStore::allow_session_updates(uid);
+    write_session_file(uid, R"({"t":"new"})");
+    tesseract::SessionStore::flush_session_updates();
+
+    CHECK(read_session_file(uid) == R"({"t":"new"})");
 }
 
 TEST_CASE("save_index + load_index round-trip", "[session_store][accounts]")
@@ -840,3 +1052,51 @@ TEST_CASE("SessionStore::save: stale tmp file's loose permissions don't carry ov
     CHECK((st.st_mode & 0777) == 0600);
 }
 #endif
+
+TEST_CASE("save_index keeps a second corrupt accounts.json too", "[session_store][accounts]")
+{
+    SessionFixture f;
+    const fs::path p = tesseract::data_dir() / "accounts.json";
+    fs::create_directories(p.parent_path());
+    const std::string older = "{older";
+    const std::string newer = "{newer";
+    std::ofstream(p.string() + ".corrupt", std::ios::binary) << older;
+    std::ofstream(p, std::ios::binary) << newer;
+
+    tesseract::SessionStore::save_index({});
+
+    int kept = 0;
+    for (const auto& e : fs::directory_iterator(p.parent_path()))
+    {
+        std::ifstream in(e.path(), std::ios::binary);
+        std::ostringstream body;
+        body << in.rdbuf();
+        kept += body.str() == older || body.str() == newer;
+    }
+    CHECK(kept == 2);
+}
+
+TEST_CASE("migrate_legacy_layout deletes nothing when the session cannot be read",
+          "[session_store][migration]")
+{
+    SessionFixture f;
+    fs::create_directories(tesseract::config_dir() / "session.json"); // unreadable
+    fs::create_directories(f.legacy_store_dir());
+
+    tesseract::SessionStore::migrate_legacy_layout();
+
+    CHECK(fs::exists(f.legacy_store_dir()));
+    CHECK(fs::exists(tesseract::config_dir() / "session.json"));
+}
+
+TEST_CASE("migrate_legacy_layout leaves the old install alone in a named profile",
+          "[session_store][migration]")
+{
+    SessionFixture f;
+    fs::create_directories(f.legacy_store_dir());
+    tesseract::set_profile("work");
+    tesseract::SessionStore::migrate_legacy_layout();
+    tesseract::set_profile("");
+
+    CHECK(fs::exists(f.legacy_store_dir()));
+}

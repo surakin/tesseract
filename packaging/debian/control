@@ -8,6 +8,8 @@ Build-Depends:
  ninja-build,
  qt6-base-dev,
  qt6-multimedia-dev,
+ libsecret-1-dev,
+ gettext,
  rustup
 Rules-Requires-Root: no
 Standards-Version: 4.6.2

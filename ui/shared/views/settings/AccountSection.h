@@ -66,6 +66,9 @@ public:
     // ----- Busy / error state -----------------------------------------------
 
     void set_name_busy(bool busy);
+    // The field holds something the server doesn't have yet.
+    bool display_name_unsaved() const;
+    bool biography_unsaved() const;
     void set_name_error(std::string error);
 
     void set_avatar_busy(bool busy);

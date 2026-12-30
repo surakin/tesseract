@@ -3,6 +3,7 @@
 #include "app/Launch.h"
 #include "app/ShellBase.h"
 #include <tesseract/crash_handler.h>
+#include <tesseract/session_store.h>
 #include <tesseract/version.h>
 #include "app/shell_helpers.h"
 #include "views/MainAppWidget.h"
@@ -2020,6 +2021,8 @@ void ShellBase::populate_settings_view_(views::SettingsView& view)
     view.load_device_lists();
     view.load_persisted_settings();
     view.set_signed_out_mode(settings_from_login_());
+    view.set_secrets_unprotected(active_account_ &&
+                                 SessionStore::secrets_unprotected(active_account_->user_id));
     refresh_launch_at_login_pref_();
     push_tray_available_ui_();
     const auto& p = own_extended_profile_;

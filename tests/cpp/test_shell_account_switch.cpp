@@ -4,6 +4,10 @@
 // the small login/pending-sync helpers. All through sessionless Clients; the
 // on-disk index lives in the per-test redirected data dir.
 
+#include <thread>
+#include <future>
+#include <fstream>
+#include <filesystem>
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/EventHandlerBase.h"
@@ -116,6 +120,8 @@ struct AsShell : tesseract::test::TestShellBase
     using ShellBase::is_secondary_window_startup_;
     using ShellBase::kRecentRoomsMax;
     using ShellBase::logout_active_account_impl_;
+    using ShellBase::mut_pool_;
+    using ShellBase::run_async_mut_;
     using ShellBase::logout_active_account_ui_;
     using ShellBase::show_sign_in_screen_ui_;
     using ShellBase::silent_recovery_setup_enabled_;
@@ -163,7 +169,6 @@ struct AsShell : tesseract::test::TestShellBase
     using ShellBase::FinalizeLoginResult;
     using ShellBase::skip_unsaved_key_check_for_next_sign_out_;
     using ShellBase::is_pinned_window;
-    using ShellBase::mut_pool_;
     using ShellBase::pool_;
     using ShellBase::retired_login_clients_;
     using ShellBase::run_async_;
@@ -488,6 +493,70 @@ TEST_CASE("logging out the last account empties the shell and the index",
     CHECK(idx.user_ids.empty());
 }
 
+TEST_CASE("signing out does not wait for jobs still holding the session",
+          "[shell][account_switch][logout]")
+{
+    AsShell s;
+    auto a = as_acct("@a:x");
+    s.account_manager_.add_account(a);
+    REQUIRE(s.switch_active_account_impl_("@a:x"));
+
+    // `a` stands for a job still running against the account.
+    const auto started = std::chrono::steady_clock::now();
+    s.logout_active_account_impl_();
+    CHECK(std::chrono::steady_clock::now() - started < std::chrono::seconds(1));
+    CHECK(s.account_manager_.is_draining("@a:x"));
+
+    a.reset();
+    CHECK(s.account_manager_.wait_until_drained("@a:x", std::chrono::seconds(10)));
+}
+
+TEST_CASE("signing out still removes the account's data if the app quits at once",
+          "[shell][account_switch][logout]")
+{
+    AsShell s;
+    s.account_manager_.add_account(as_acct("@a:x"));
+    REQUIRE(s.switch_active_account_impl_("@a:x"));
+    const auto dir = tesseract::SessionStore::account_dir("@a:x");
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir / "left.bin") << "x";
+
+    // Something else holds the mutation thread, so the clean-up is still queued.
+    std::promise<void> release;
+    s.run_async_mut_(
+        [f = release.get_future().share()]
+        {
+            f.wait();
+        });
+    s.logout_active_account_impl_();
+
+    // What quitting does: drop what has not started, then join.
+    std::thread quit(
+        [&s]
+        {
+            s.mut_pool_.drain();
+        });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    release.set_value();
+    quit.join();
+
+    CHECK_FALSE(std::filesystem::exists(dir / "left.bin"));
+    CHECK_FALSE(s.account_manager_.is_draining("@a:x"));
+}
+
+TEST_CASE("signing out drops the decrypted media cache", "[shell][account_switch][logout]")
+{
+    AsShell s;
+    s.account_manager_.add_account(as_acct("@a:x"));
+    REQUIRE(s.switch_active_account_impl_("@a:x"));
+    const auto key = tk::CacheKey::media("mxc://x/secret");
+    s.account_manager_.media_disk_cache().store(key, {1, 2, 3});
+    REQUIRE_FALSE(s.account_manager_.media_disk_cache().load(key).empty());
+
+    s.logout_active_account_impl_();
+    CHECK(s.account_manager_.media_disk_cache().load(key).empty());
+}
+
 TEST_CASE("logging out with other accounts left switches to the first survivor",
           "[shell][account_switch][logout]")
 {
@@ -545,6 +614,7 @@ TEST_CASE("relogin: an expired background account is torn down like a sign-out",
     s.base_relogin("@b:x");
 
     CHECK(s.account_manager_.find("@b:x") == nullptr);
+    REQUIRE(s.account_manager_.wait_until_drained("@b:x", std::chrono::seconds(10)));
     CHECK_FALSE(s.account_manager_.is_draining("@b:x"));
     CHECK(s.per_account_rooms_.count("@b:x") == 0);
     CHECK(s.per_account_invites_.count("@b:x") == 0);

@@ -17,6 +17,7 @@
 #include "tk/side_tab_view.h"
 #include "tk/widget.h"
 #include "tk_test_host.h"
+#include "view_test_util.h"
 #include "tk_test_surface.h"
 
 using tesseract::views::SettingsView;
@@ -822,4 +823,38 @@ TEST_CASE("ImagePacksSection: the MSC2545 checkbox stays visible when compat is 
     section.set_personal_pack_enabled(true);
     CHECK(compat_cb->visible());
     CHECK(editor->visible());
+}
+
+TEST_CASE("SettingsView: a typed bio is saved when Settings is closed", "[settings-view]")
+{
+    auto post = [](std::function<void()> fn)
+    {
+        fn();
+    };
+    auto run = [](std::function<void()> fn)
+    {
+        fn();
+    };
+    auto picker = [](std::function<void(std::vector<uint8_t>, std::string)>) {};
+    auto decode = [](const std::vector<uint8_t>&)
+    {
+        return std::shared_ptr<tk::Image>();
+    };
+    tesseract::SettingsController ctrl(nullptr, post, run, picker, decode);
+    StubHost host;
+    TkSettingsViewStage stage;
+    auto view = tk::create_root_widget<SettingsView>(&host);
+    view->set_controller(&ctrl);
+    std::vector<std::string> saved;
+    view->on_profile_field_changed = [&](const std::string& key, const std::string&)
+    {
+        saved.push_back(key);
+    };
+    view->set_profile_fields_editable(true);
+    stage.run(*view, {0, 0, 900, 700});
+
+    REQUIRE(view->bio_field());
+    view->bio_field()->set_text("about me");
+    REQUIRE(vt::press(*view, "\xE2\x86\x90 Back"));
+    CHECK(std::count(saved.begin(), saved.end(), "gay.fomx.biography") == 1);
 }

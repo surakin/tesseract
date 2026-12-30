@@ -8,6 +8,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <mutex>
@@ -60,7 +61,7 @@ Sink& sink()
     return s;
 }
 
-void recording_writer(const std::string& user, const std::string& json)
+bool recording_writer(const std::string& user, const std::string& json)
 {
     std::unique_lock<std::mutex> lk(sink().m);
     const bool gate = sink().gate_first && sink().started == 0;
@@ -79,7 +80,59 @@ void recording_writer(const std::string& user, const std::string& json)
     sink().latest[user] = json;
     ++sink().total;
     sink().cv.notify_all();
+    return true;
 }
+
+// Fails the next `failures` writes; records every attempt's json.
+struct Flaky
+{
+    std::mutex m;
+    std::condition_variable cv;
+    int failures = 0;
+    std::vector<std::string> attempts;
+
+    void reset(int n)
+    {
+        std::lock_guard<std::mutex> lk(m);
+        failures = n;
+        attempts.clear();
+    }
+    bool wait_for_attempts(std::size_t n)
+    {
+        std::unique_lock<std::mutex> lk(m);
+        return cv.wait_for(lk, std::chrono::seconds(5),
+                           [&]
+                           {
+                               return attempts.size() >= n;
+                           });
+    }
+    std::size_t count()
+    {
+        std::lock_guard<std::mutex> lk(m);
+        return attempts.size();
+    }
+};
+
+Flaky& flaky()
+{
+    static Flaky f;
+    return f;
+}
+
+bool flaky_writer(const std::string&, const std::string& json)
+{
+    std::lock_guard<std::mutex> lk(flaky().m);
+    flaky().attempts.push_back(json);
+    flaky().cv.notify_all();
+    if (flaky().failures > 0)
+    {
+        --flaky().failures;
+        return false;
+    }
+    return true;
+}
+
+using std::chrono::milliseconds;
 } // namespace
 
 TEST_CASE("SessionPersistQueue writes a single enqueued job", "[session_persist_queue]")
@@ -243,86 +296,73 @@ TEST_CASE("SessionPersistQueue discard drops pending jobs and waits for the "
     REQUIRE(sink().total == 2);
 }
 
-TEST_CASE("save_with_retries retries until an attempt succeeds", "[session_persist_queue]")
+TEST_CASE("a failed write is retried until it succeeds", "[session_persist_queue]")
 {
-    int calls = 0;
-    CHECK(tesseract::save_with_retries(
-        [&]
-        {
-            return ++calls == 3;
-        },
-        4, std::chrono::milliseconds(0)));
-    CHECK(calls == 3);
+    flaky().reset(2);
+    SessionPersistQueue q(&flaky_writer, milliseconds(1), milliseconds(5));
+    q.enqueue("@a:hs", "tok1");
+
+    REQUIRE(flaky().wait_for_attempts(3));
+    q.drain();
+    CHECK(flaky().count() == 3);
+    CHECK(q.unsaved() == 0);
 }
 
-TEST_CASE("save_with_retries gives up after its attempts, counting throws",
-          "[session_persist_queue]")
+TEST_CASE("a newer session replaces one that couldn't be written", "[session_persist_queue]")
 {
-    int calls = 0;
-    CHECK_FALSE(tesseract::save_with_retries(
-        [&]() -> bool
-        {
-            ++calls;
-            throw std::runtime_error("disk full");
-        },
-        3, std::chrono::milliseconds(0)));
-    CHECK(calls == 3);
+    flaky().reset(1);
+    SessionPersistQueue q(&flaky_writer, milliseconds(60000), milliseconds(60000));
+    q.enqueue("@a:hs", "tok1");
+    REQUIRE(flaky().wait_for_attempts(1));
+    q.enqueue("@a:hs", "tok2");
+    REQUIRE(flaky().wait_for_attempts(2));
+    q.drain();
+
+    CHECK(flaky().attempts == std::vector<std::string>{"tok1", "tok2"});
+    CHECK(q.unsaved() == 0);
 }
 
-TEST_CASE("save_with_retries stops once cancelled, mid-backoff included", "[session_persist_queue]")
+TEST_CASE("drain tries an unsaved session once more and still returns", "[session_persist_queue]")
 {
-    int calls = 0;
-    bool cancel = false;
-    const auto start = std::chrono::steady_clock::now();
-    CHECK_FALSE(tesseract::save_with_retries(
-        [&]
-        {
-            ++calls;
-            cancel = true; // the account signs out after the first failure
-            return false;
-        },
-        4, std::chrono::seconds(30),
-        [&]
-        {
-            return cancel;
-        }));
-    CHECK(calls == 1);
-    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+    flaky().reset(100);
+    SessionPersistQueue q(&flaky_writer, milliseconds(60000), milliseconds(60000));
+    q.enqueue("@a:hs", "tok1");
+    REQUIRE(flaky().wait_for_attempts(1));
+    q.drain();
+
+    CHECK(flaky().count() == 2);
+    CHECK(q.unsaved() == 1);
 }
 
-TEST_CASE("SessionPersistQueue refuses writes for a discarded user until revive",
-          "[session_persist_queue]")
+TEST_CASE("discard drops an unsaved session", "[session_persist_queue]")
 {
-    sink().reset();
-    SessionPersistQueue q(&recording_writer);
+    flaky().reset(100);
+    SessionPersistQueue q(&flaky_writer, milliseconds(60000), milliseconds(60000));
+    q.enqueue("@a:hs", "tok1");
+    REQUIRE(flaky().wait_for_attempts(1));
+    q.drain();
     q.discard("@a:hs");
-    q.enqueue("@a:hs", "a1"); // logged out: refused
-    q.enqueue("@b:hs", "b1"); // another account: unaffected
-    q.drain();
-    {
-        std::lock_guard<std::mutex> lk(sink().m);
-        REQUIRE(sink().latest.count("@a:hs") == 0);
-        REQUIRE(sink().latest["@b:hs"] == "b1");
-    }
 
-    q.revive("@a:hs");
-    q.enqueue("@a:hs", "a2"); // logged in again
+    CHECK(q.unsaved() == 0);
     q.drain();
-    std::lock_guard<std::mutex> lk(sink().m);
-    REQUIRE(sink().latest["@a:hs"] == "a2");
+    CHECK(flaky().count() == 2);
 }
 
-TEST_CASE("session save failure reports reach the registered handler until it is cleared",
-          "[session_persist_queue]")
+TEST_CASE("a session that keeps failing is reported once", "[session_persist_queue]")
 {
-    std::vector<std::string> seen;
+    flaky().reset(6);
+    std::atomic<int> reports{0};
     tesseract::set_session_save_failed_handler(
-        [&](const std::string& u)
+        [&](const std::string&)
         {
-            seen.push_back(u);
+            ++reports;
         });
-    tesseract::report_session_save_failed("@a:hs");
+    {
+        SessionPersistQueue q(&flaky_writer, milliseconds(1), milliseconds(2));
+        q.enqueue("@a:hs", "tok1");
+        REQUIRE(flaky().wait_for_attempts(7));
+        q.drain();
+    }
     tesseract::set_session_save_failed_handler({});
-    tesseract::report_session_save_failed("@b:hs"); // no handler: ignored
-    REQUIRE(seen == std::vector<std::string>{"@a:hs"});
+    CHECK(reports == 1);
 }

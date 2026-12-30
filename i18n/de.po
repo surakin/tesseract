@@ -7771,3 +7771,34 @@ msgstr "Auflösung"
 
 msgid "Starting camera..."
 msgstr "Kamera wird gestartet…"
+
+#: ui/shared/app/ShellBase_accounts.cpp
+msgid "Couldn't read your saved sign-in. Unlock your keyring and restart Tesseract."
+msgstr "Deine gespeicherte Anmeldung konnte nicht gelesen werden. Entsperre deinen Schlüsselbund und starte Tesseract neu."
+
+#: ui/shared/views/LoginView.cpp
+msgid "Saved Sign-In Unavailable"
+msgstr "Gespeicherte Anmeldung nicht verfügbar"
+
+#: ui/shared/views/LoginView.cpp
+msgid "The saved sign-in for {0} couldn't be read. If your keyring is locked, unlock it and restart Tesseract. If the saved sign-in was deleted, sign in again. Signing in again replaces the message keys stored on this computer."
+msgid_plural "The saved sign-ins for {0} couldn't be read. If your keyring is locked, unlock it and restart Tesseract. If the saved sign-ins were deleted, sign in again. Signing in again replaces the message keys stored on this computer."
+msgstr[0] "Die gespeicherte Anmeldung für {0} konnte nicht gelesen werden. Wenn dein Schlüsselbund gesperrt ist, entsperre ihn und starte Tesseract neu. Wenn die gespeicherte Anmeldung gelöscht wurde, melde dich erneut an. Eine erneute Anmeldung ersetzt die auf diesem Computer gespeicherten Nachrichtenschlüssel."
+msgstr[1] "Die gespeicherten Anmeldungen für {0} konnten nicht gelesen werden. Wenn dein Schlüsselbund gesperrt ist, entsperre ihn und starte Tesseract neu. Wenn die gespeicherten Anmeldungen gelöscht wurden, melde dich erneut an. Eine erneute Anmeldung ersetzt die auf diesem Computer gespeicherten Nachrichtenschlüssel."
+
+msgid "Still signing out of this account. Try again in a moment."
+
+msgid "Sign-in saved unencrypted"
+msgstr "Anmeldung unverschlüsselt gespeichert"
+
+msgid "No keyring was available, so your sign-in details are saved unencrypted on this computer. Anyone who gets a copy of your Tesseract data folder could use them."
+msgstr "Es war kein Schlüsselbund verfügbar, daher sind deine Anmeldedaten unverschlüsselt auf diesem Computer gespeichert. Wer eine Kopie deines Tesseract-Datenordners erhält, könnte sie verwenden."
+
+msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
+msgstr "Es war kein Schlüsselbund verfügbar: Deine Anmeldedaten sind unverschlüsselt auf diesem Computer gespeichert."
+
+msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
+msgstr "Der Schlüsselbund konnte nicht aktualisiert werden, daher sind dort möglicherweise noch Anmeldedaten für {0} gespeichert."
+
+msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
+msgstr "{0} wurde behalten: Die gespeicherte Anmeldung kann nicht gelesen werden. Entsperre den Schlüsselbund und versuche es erneut."

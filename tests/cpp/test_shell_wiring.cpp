@@ -2136,7 +2136,7 @@ TEST_CASE("relogin: the active account signs out", "[shell][signout]")
     CHECK(s.account_manager_.find("@a:x") != nullptr);
 }
 
-TEST_CASE("relogin: another account is forgotten without touching the active one",
+TEST_CASE("relogin: another account is signed out without touching the active one",
           "[shell][signout]")
 {
     tesseract::test::SettingsGuard guard;
@@ -2159,7 +2159,8 @@ TEST_CASE("relogin: another account is forgotten without touching the active one
     CHECK(s.account_manager_.find("@b:x") == nullptr);
     CHECK(s.account_manager_.find("@a:x") != nullptr);
     const auto after = tesseract::SessionStore::load_index();
-    CHECK(after.user_ids == std::vector<std::string>{"@a:x"});
+    // Still on record, so its stored data survives until a new sign-in.
+    CHECK(after.user_ids == std::vector<std::string>{"@a:x", "@b:x"});
     CHECK(after.active_user_id == "@a:x");
 }
 

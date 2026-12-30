@@ -36,6 +36,9 @@ struct RestoreResult
     // Accounts the index lists but whose saved session couldn't be loaded
     // (e.g. it lives in a keychain this build can't read).
     std::vector<std::string> missing_session_user_ids;
+    // Accounts whose saved session exists but can't be read right now (locked
+    // or unavailable keyring). Signing in again would discard their store.
+    std::vector<std::string> unreadable_session_user_ids;
     std::string active_uid; // uid to make active (empty when none)
 };
 
@@ -77,6 +80,8 @@ struct RestoreIOResult
     bool network_unavailable = false;
     // See RestoreResult::missing_session_user_ids.
     std::vector<std::string> missing_session_user_ids;
+    // See RestoreResult::unreadable_session_user_ids.
+    std::vector<std::string> unreadable_session_user_ids;
     std::string active_user_id_hint; // index.active_user_id (may name an
                                      // account that failed to restore)
 };

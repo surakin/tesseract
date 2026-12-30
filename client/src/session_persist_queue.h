@@ -16,12 +16,18 @@
 /// json replaced rather than appended, which also bounds the queue under rapid
 /// token rotation. Distinct user_ids are independent and preserve arrival order
 /// among themselves.
+///
+/// Durability: a rotated refresh token is single-use, so a session that fails to
+/// write (a locked keyring, a full disk) is kept in memory and retried with a
+/// growing delay until it lands, a newer one replaces it, or the account is
+/// signed out.
 
 #include <chrono>
 #include <condition_variable>
 #include <cstddef>
 #include <deque>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <set>
 #include <string>
@@ -30,17 +36,8 @@
 namespace tesseract
 {
 
-/// Run `attempt` until it returns true, at most `attempts` times, sleeping
-/// `first_backoff` before the second try and doubling it after each failure.
-/// An exception counts as a failure. Returns whether an attempt succeeded.
-/// `cancelled`, when set, is polled before each attempt and during each
-/// backoff; once it returns true the retries stop and the result is false.
-bool save_with_retries(const std::function<bool()>& attempt, int attempts,
-                       std::chrono::milliseconds first_backoff,
-                       const std::function<bool()>& cancelled = {});
-
 /// Called (on the writer thread) with the account's user id when a session
-/// write still failed after every retry. The handler must be quick: it runs
+/// write has failed several times in a row (it is still being retried). The handler must be quick: it runs
 /// under the lock that set_session_save_failed_handler() takes, so clearing
 /// the handler also waits for a call in progress. Pass an empty function to
 /// clear.
@@ -55,9 +52,15 @@ public:
     /// The function that actually performs the (blocking) persistence for one
     /// job. Pulled out as a parameter purely so the coalescing/ordering logic
     /// is unit-testable without touching the real credential store / disk.
-    using Writer = void (*)(const std::string& user_id, const std::string& json);
+    /// Returns false (or throws) when nothing was saved.
+    using Writer = bool (*)(const std::string& user_id, const std::string& json);
 
-    explicit SessionPersistQueue(Writer writer);
+    /// A failed write is retried after `first_retry`, then four times as long
+    /// after each further failure, up to `max_retry`. Each retry may raise a
+    /// keyring unlock prompt, hence the steep growth.
+    explicit SessionPersistQueue(Writer writer,
+                                 std::chrono::milliseconds first_retry = std::chrono::seconds(1),
+                                 std::chrono::milliseconds max_retry = std::chrono::minutes(10));
     ~SessionPersistQueue();
 
     SessionPersistQueue(const SessionPersistQueue&) = delete;
@@ -68,10 +71,11 @@ public:
     /// otherwise a new job is appended. Never blocks on I/O.
     void enqueue(std::string user_id, std::string json);
 
-    /// Block until every currently-pending job has been written. Used by
-    /// SessionStore::flush_session_updates() for the synchronous
-    /// (refresh / shutdown) path, and by tests.
-    void drain();
+    /// Give every pending and unsaved job one write attempt, and block until
+    /// they are done or `timeout` passes (a keyring prompt can block a write
+    /// indefinitely). Used by SessionStore::flush_session_updates() at
+    /// shutdown, and by tests.
+    void drain(std::chrono::milliseconds timeout = std::chrono::seconds(10));
 
     /// Drop every pending job for `user_id` and, if one is being written
     /// right now, wait for it to finish. Called before an account's
@@ -91,16 +95,31 @@ public:
     /// Test seam.
     std::size_t pending();
 
+    /// Number of sessions that failed to write and are waiting for a retry.
+    std::size_t unsaved();
+
 private:
     struct Job
     {
         std::string user_id;
         std::string json;
+        int failures = 0;
+    };
+    struct Unsaved
+    {
+        std::string json;
+        int failures;
+        std::chrono::steady_clock::time_point due;
     };
 
     void run();
+    // Both need mutex_ held.
+    void queue_unsaved_(std::chrono::steady_clock::time_point due_by);
+    std::chrono::milliseconds retry_delay_(int failures) const;
 
     Writer writer_;
+    std::chrono::milliseconds first_retry_;
+    std::chrono::milliseconds max_retry_;
 
     std::mutex mutex_;
     std::condition_variable cv_;
@@ -110,6 +129,7 @@ private:
     // Users discard()ed and not yet revive()d. A late token refresh for one of
     // them must not recreate its credentials.
     std::set<std::string> tombstones_;
+    std::map<std::string, Unsaved> unsaved_;
     bool stop_ = false;
     std::thread thread_;
 };

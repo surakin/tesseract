@@ -1070,3 +1070,38 @@ TEST_CASE("Settings open_windows round-trip")
     s.open_windows.clear();
     fs::remove_all(dir);
 }
+
+TEST_CASE("Settings: one wrong-typed field does not reset the ones after it")
+{
+    reset_settings();
+    auto dir = make_tmp_dir("wrong_type");
+    write_file(dir / "app_settings.json",
+               R"({"theme": 3, "notifications_enabled": "yes", "sidebar_width": 321})");
+
+    auto& s = tesseract::Settings::instance();
+    s.load_from_disk(dir);
+    CHECK(s.sidebar_width == 321);
+    CHECK(s.notifications_enabled);
+    CHECK(s.theme_pref == tesseract::Settings::ThemePreference::System);
+
+    fs::remove_all(dir);
+}
+
+TEST_CASE("Settings: recovered settings survive a run that saves nothing")
+{
+    reset_settings();
+    auto dir = make_tmp_dir("recovered_twice");
+    auto& s = tesseract::Settings::instance();
+    s.theme_pref = tesseract::Settings::ThemePreference::Dark;
+    s.save_to_disk(dir);
+    s.save_to_disk(dir);
+    write_file(dir / "app_settings.json", "{\"theme\": \"li");
+
+    reset_settings();
+    s.load_from_disk(dir); // recovers, and the app quits without saving
+    reset_settings();
+    s.load_from_disk(dir);
+    CHECK(s.theme_pref == tesseract::Settings::ThemePreference::Dark);
+
+    fs::remove_all(dir);
+}

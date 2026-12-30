@@ -30,6 +30,8 @@ LogoutAllReport logout_all_accounts()
     settings.load_from_disk(config_dir());
     bool settings_changed = false;
 
+    SessionStore::AccountIndex kept;
+    kept.folders = index.folders;
     for (const auto& uid : index.user_ids)
     {
         LogoutOutcome outcome;
@@ -38,8 +40,20 @@ LogoutAllReport logout_all_accounts()
         // Mirrors the per-account restore in
         // ShellBase::restore_all_accounts_blocking_, minus sync: the session
         // only needs to be live long enough to revoke it.
-        if (auto loaded = SessionStore::load_account_with_key(uid))
+        auto found = SessionStore::lookup_account_with_key(uid);
+        if (found.status == SessionStore::AccountLookup::Status::Unreadable)
         {
+            // Wiping now would delete the store but leave a working token in
+            // the keyring. Leave the account for a run that can read it.
+            outcome.error = "saved session can't be read (is the keyring locked?); account kept";
+            outcome.kept = true;
+            report.accounts.push_back(std::move(outcome));
+            kept.user_ids.push_back(uid);
+            continue;
+        }
+        if (found.status == SessionStore::AccountLookup::Status::Found)
+        {
+            const auto* loaded = &found.account;
             Client client;
             client.set_data_dir(SessionStore::sdk_store_dir(uid).string());
             if (!loaded->store_key.empty())
@@ -66,10 +80,11 @@ LogoutAllReport logout_all_accounts()
 
         // Wipe locally regardless: the user asked for these accounts to be
         // gone from this machine even if the homeserver is unreachable.
-        SessionStore::clear_account(uid);
+        outcome.secrets_removed = SessionStore::clear_account(uid);
         if (!settings.recovery_key_unsaved.contains(uid))
         {
-            SecretStore::remove_recovery_key(uid);
+            outcome.secrets_removed =
+                SecretStore::remove_recovery_key(uid) && outcome.secrets_removed;
             settings_changed |= settings.save_key_reminder_dismissals.erase(uid) > 0;
             settings_changed |= settings.save_key_reminder_snoozed_until.erase(uid) > 0;
         }
@@ -80,7 +95,15 @@ LogoutAllReport logout_all_accounts()
         settings.save_to_disk(config_dir());
     }
 
-    SessionStore::save_index({});
+    if (kept.user_ids.empty())
+    {
+        kept = {};
+    }
+    else
+    {
+        kept.active_user_id = kept.user_ids.front();
+    }
+    SessionStore::save_index(kept);
     return report;
 }
 

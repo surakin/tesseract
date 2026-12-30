@@ -380,8 +380,31 @@ pub(crate) async fn build_configured_client(
 ) -> anyhow::Result<Client> {
     // `server_name_or_homeserver_url` accepts either `matrix.org` or
     // `https://matrix.org` and performs well-known discovery.
-    let client = Client::builder()
-        .server_name_or_homeserver_url(homeserver)
+    let builder = Client::builder().server_name_or_homeserver_url(homeserver);
+    finish_client(builder, sqlite_path, store_key).await
+}
+
+/// `build_configured_client` for a homeserver URL already resolved at sign-in:
+/// no discovery, so nothing else gets to say where the tokens are sent.
+pub(crate) async fn build_client_for_homeserver(
+    url: &str,
+    sqlite_path: &std::path::Path,
+    store_key: Option<&[u8; 32]>,
+) -> anyhow::Result<Client> {
+    finish_client(
+        Client::builder().homeserver_url(url),
+        sqlite_path,
+        store_key,
+    )
+    .await
+}
+
+async fn finish_client(
+    builder: matrix_sdk::ClientBuilder,
+    sqlite_path: &std::path::Path,
+    store_key: Option<&[u8; 32]>,
+) -> anyhow::Result<Client> {
+    let client = builder
         // with_low_memory_config() caps each of the 4 independent per-store
         // pools (event cache, state, crypto, media) to 1 connection/physical
         // core (vs. new()'s default 4×) and shrinks SQLite's per-connection

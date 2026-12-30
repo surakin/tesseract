@@ -53,14 +53,31 @@ bool SecretStore::save_entry_(const std::string& storage_key, const std::string&
     return static_cast<bool>(ok);
 }
 
-void SecretStore::remove_entry_(const std::string& storage_key)
+bool SecretStore::remove_entry_(const std::string& storage_key)
 {
     GError* err = nullptr;
-    secret_password_clear_sync(&kSchema, nullptr, &err, "user-id", storage_key.c_str(), nullptr);
+    const gboolean cleared = secret_password_clear_sync(&kSchema, nullptr, &err, "user-id",
+                                                        storage_key.c_str(), nullptr);
+    if (err)
+    {
+        g_error_free(err);
+        return false;
+    }
+    if (cleared)
+    {
+        return true;
+    }
+    // Nothing was removed, which a locked entry also gives without an error:
+    // look for one, locked ones included, without loading any secret.
+    GList* left = secret_password_search_sync(&kSchema, SECRET_SEARCH_ALL, nullptr, &err, "user-id",
+                                              storage_key.c_str(), nullptr);
+    const bool gone = !err && !left;
+    g_list_free_full(left, g_object_unref);
     if (err)
     {
         g_error_free(err);
     }
+    return gone;
 }
 
 } // namespace tesseract

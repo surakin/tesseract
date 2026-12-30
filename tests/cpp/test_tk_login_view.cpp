@@ -299,6 +299,20 @@ TEST_CASE("LoginView show_missing_session_notice is safe to call repeatedly",
     lv.show_missing_session_notice({"@a:x", "@b:x"});
 }
 
+TEST_CASE("LoginView show_unreadable_session_notice is safe to call repeatedly",
+          "[tk][view][login][alert]")
+{
+    StubHost host;
+    auto lv_owner = tk::create_root_widget<LoginView>(&host);
+    LoginView& lv = *lv_owner;
+    lv.set_relayout([] {});
+    lv.finish_init();
+
+    lv.show_unreadable_session_notice({});
+    lv.show_unreadable_session_notice({"@ghost:example.org"});
+    lv.show_unreadable_session_notice({"@a:x", "@b:x"});
+}
+
 TEST_CASE("LoginView web auth: done is not called after cancel", "[tk][view][login][oauth]")
 {
     using tesseract::views::WebAuthDone;

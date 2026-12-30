@@ -7920,3 +7920,35 @@ msgstr "Resolução"
 
 msgid "Starting camera..."
 msgstr "Iniciando câmera…"
+
+#: ui/shared/app/ShellBase_accounts.cpp
+msgid "Couldn't read your saved sign-in. Unlock your keyring and restart Tesseract."
+msgstr "Não foi possível ler seu login salvo. Desbloqueie seu chaveiro e reinicie o Tesseract."
+
+#: ui/shared/views/LoginView.cpp
+msgid "Saved Sign-In Unavailable"
+msgstr "Login salvo indisponível"
+
+#: ui/shared/views/LoginView.cpp
+msgid "The saved sign-in for {0} couldn't be read. If your keyring is locked, unlock it and restart Tesseract. If the saved sign-in was deleted, sign in again. Signing in again replaces the message keys stored on this computer."
+msgid_plural "The saved sign-ins for {0} couldn't be read. If your keyring is locked, unlock it and restart Tesseract. If the saved sign-ins were deleted, sign in again. Signing in again replaces the message keys stored on this computer."
+msgstr[0] "Não foi possível ler o login salvo de {0}. Se o seu chaveiro estiver bloqueado, desbloqueie-o e reinicie o Tesseract. Se o login salvo foi excluído, entre novamente. Entrar novamente substitui as chaves de mensagens armazenadas neste computador."
+msgstr[1] "Não foi possível ler os logins salvos de {0}. Se o seu chaveiro estiver bloqueado, desbloqueie-o e reinicie o Tesseract. Se os logins salvos foram excluídos, entre novamente. Entrar novamente substitui as chaves de mensagens armazenadas neste computador."
+
+msgid "Still signing out of this account. Try again in a moment."
+msgstr "Ainda saindo desta conta. Tente novamente em instantes."
+
+msgid "Sign-in saved unencrypted"
+msgstr "Login salvo sem criptografia"
+
+msgid "No keyring was available, so your sign-in details are saved unencrypted on this computer. Anyone who gets a copy of your Tesseract data folder could use them."
+msgstr "Nenhum chaveiro estava disponível, então seus dados de login estão salvos sem criptografia neste computador. Quem obtiver uma cópia da sua pasta de dados do Tesseract poderá usá-los."
+
+msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
+msgstr "Nenhum chaveiro estava disponível: seus dados de login estão salvos sem criptografia neste computador."
+
+msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
+msgstr "Não foi possível atualizar o chaveiro, então os dados de login de {0} podem continuar nele."
+
+msgid "Kept {0}: its saved sign-in can't be read. Unlock the keyring, then try again."
+msgstr "{0} foi mantida: não é possível ler o login salvo. Desbloqueie o chaveiro e tente novamente."

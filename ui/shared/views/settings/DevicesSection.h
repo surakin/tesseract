@@ -75,6 +75,9 @@ public:
     // before the list lands.
     void set_current_device_id(std::string id);
 
+    // Shows that the sign-in is saved unencrypted, for want of a keyring.
+    void set_secrets_unprotected(bool unprotected);
+
     // Per-row state setters keyed by device id. No-op when no matching row.
     void set_device_busy(const std::string& device_id, bool busy);
     void set_device_error(const std::string& device_id, std::string error);
@@ -123,6 +126,7 @@ private:
     tk::Label* empty_label_ = nullptr;
     std::vector<DeviceRow*> rows_; // borrowed pointers; owned by list_
 
+    tk::Label* secrets_note_ = nullptr;
     tk::CheckButton* exclude_insecure_cb_ = nullptr;
     tk::CheckButton* block_unverified_cb_ = nullptr;
 

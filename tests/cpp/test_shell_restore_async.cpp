@@ -8,6 +8,7 @@
 #include <condition_variable>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -329,4 +330,35 @@ TEST_CASE("restore_all_accounts_async_ reports indexed accounts whose saved sess
     CHECK_FALSE(result.any_accounts);
     REQUIRE(result.missing_session_user_ids.size() == 1);
     CHECK(result.missing_session_user_ids[0] == "@ghost:example.org");
+}
+
+TEST_CASE("restore_all_accounts_async_ tells an unreadable session from a missing one",
+          "[shell][restore-async][keychain]")
+{
+    RestoreDirFixture dir_fixture;
+    const std::string uid = "@locked:example.org";
+    tesseract::SessionStore::AccountIndex idx;
+    idx.user_ids = {uid};
+    idx.active_user_id = uid;
+    REQUIRE(tesseract::SessionStore::save_index(idx));
+    const auto dir = tesseract::SessionStore::account_dir(uid);
+    fs::create_directories(dir);
+    std::ofstream(dir / "session.json") << R"({"v":2})";
+
+    RestoreAsyncShell s;
+    RestoreAsyncShell::RestoreResult result;
+    bool done_called = false;
+    s.restore_all_accounts_async_(
+        [&](RestoreAsyncShell::RestoreResult r)
+        {
+            done_called = true;
+            result = std::move(r);
+        });
+    s.wait_and_drain(std::chrono::seconds(5));
+
+    REQUIRE(done_called);
+    CHECK_FALSE(result.any_accounts);
+    CHECK(result.unreadable_session_user_ids == std::vector<std::string>{uid});
+    CHECK(result.missing_session_user_ids.empty());
+    CHECK(tesseract::SessionStore::load_index().user_ids == std::vector<std::string>{uid});
 }

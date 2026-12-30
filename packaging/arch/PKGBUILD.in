@@ -27,6 +27,7 @@ depends=(
     'gst-plugins-base'   # Opus decoder for MSC3245 voice messages + gstreamer-app
     'gst-plugins-good'   # additional codec support
     'ffmpeg'             # libavutil: silence av_log output at startup
+    'libsecret'          # system keyring for sign-in tokens
     'emoji-font'         # emoji glyph rendering (provided by noto-fonts-emoji)
 )
 makedepends=(
@@ -40,6 +41,8 @@ makedepends=(
     'opus'
     'gstreamer'
     'gst-plugins-base'
+    'libsecret'
+    'gettext'            # msgfmt, for the translations
 )
 source=()
 sha256sums=()
