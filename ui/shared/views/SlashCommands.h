@@ -161,6 +161,22 @@ std::string bot_command_fallback_body(const std::string& command,
 // send via `Client::send_bot_command`. Does not touch composer/UI state —
 // the caller (SlashCommandController) owns clearing the composer on success
 // and keeping the error visible (not clearing) on failure.
+// A validated invocation, ready to send.
+struct BotCommandInvocation
+{
+    bool ok = false;
+    std::string error; // as BotCommandSendResult::error
+    std::string command;
+    std::string body;
+    std::string arguments_json;
+    std::vector<std::string> mentions;
+};
+
+// The validation half of dispatch_bot_command_send(): no network.
+BotCommandInvocation prepare_bot_command_send(const std::string& room_id,
+                                              const CommandDescription& desc,
+                                              const std::string& args_text);
+
 BotCommandSendResult dispatch_bot_command_send(Client& client, const std::string& room_id,
                                                const CommandDescription& desc,
                                                const std::string& args_text);

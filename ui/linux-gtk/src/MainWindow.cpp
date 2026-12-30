@@ -1815,6 +1815,11 @@ void MainWindow::install_account_up_connector_(tesseract::AccountSession& sessio
 {
     // Per-account UnifiedPush connector.
     auto up = std::make_unique<LinuxUpConnectorGtk>();
+    up->set_run_async(
+        [&windows = account_manager_](std::function<void()> fn)
+        {
+            run_async_on_live_window_(windows, std::move(fn));
+        });
     up->start(session.client.get(), session.user_id);
     session.up_connector = std::move(up);
 }

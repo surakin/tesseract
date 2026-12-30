@@ -816,12 +816,12 @@ std::string bot_command_fallback_body(const std::string& command,
     return body;
 }
 
-BotCommandSendResult dispatch_bot_command_send(Client& client, const std::string& room_id,
-                                               const CommandDescription& desc,
-                                               const std::string& args_text)
+BotCommandInvocation prepare_bot_command_send(const std::string& room_id,
+                                              const CommandDescription& desc,
+                                              const std::string& args_text)
 {
     std::vector<std::string> tokens = tokenize_args(args_text);
-    BotCommandMatchResult match = client.match_bot_command_arguments(desc, tokens);
+    BotCommandMatchResult match = Client::match_bot_command_arguments(desc, tokens);
     if (!match.ok)
     {
         if (!match.error_parameter_key.empty())
@@ -852,8 +852,20 @@ BotCommandSendResult dispatch_bot_command_send(Client& client, const std::string
     // Fallback body for clients/bots that don't render structured commands —
     // reconstructs the typed command line.
     const std::string body = bot_command_fallback_body(desc.command, tokens);
-    std::vector<std::string> mentions = {desc.sender};
-    Result r = client.send_bot_command(room_id, body, "", mentions, desc.command, args_obj.dump());
+    return {true, "", desc.command, body, args_obj.dump(), {desc.sender}};
+}
+
+BotCommandSendResult dispatch_bot_command_send(Client& client, const std::string& room_id,
+                                               const CommandDescription& desc,
+                                               const std::string& args_text)
+{
+    const auto inv = prepare_bot_command_send(room_id, desc, args_text);
+    if (!inv.ok)
+    {
+        return {false, inv.error};
+    }
+    Result r = client.send_bot_command(room_id, inv.body, "", inv.mentions, inv.command,
+                                       inv.arguments_json);
     if (!r.ok)
     {
         return {false, r.message};

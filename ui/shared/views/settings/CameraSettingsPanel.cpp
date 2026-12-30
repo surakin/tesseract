@@ -4,6 +4,7 @@
 #include "tk/controls.h"
 #include "tk/host.h"
 #include "tk/i18n.h"
+#include "tesseract/paths.h"
 #include "tesseract/settings.h"
 
 #include <algorithm>
@@ -275,6 +276,40 @@ CameraSettingsPanel::CameraSettingsPanel(SettingBinder& binder)
     binder.bind(pixel_format_combo_, &S::camera_pixel_format, SettingKey::CameraPixelFormat);
 
     preview_ = add_child(tk::create_widget<CameraPreviewWidget>(this));
+    link_->panel = this;
+}
+
+CameraSettingsPanel::~CameraSettingsPanel()
+{
+    std::lock_guard lock(link_->mutex);
+    link_->panel = nullptr;
+}
+
+void CameraSettingsPanel::probe_(const std::string& device_id,
+                                 std::function<void(tk::CameraCapabilities)> then)
+{
+    const unsigned serial = ++probe_serial_;
+    tk::probe_camera_capabilities_async(
+        device_id,
+        [link = link_, serial, then = std::move(then)](tk::CameraCapabilities caps)
+        {
+            // Held across the post so the panel (and its host) can't go.
+            std::lock_guard lock(link->mutex);
+            if (!link->panel || !link->panel->host())
+            {
+                return;
+            }
+            link->panel->host()->post_to_ui(
+                [link, serial, then, caps = std::move(caps)]
+                {
+                    // On the UI thread, where the panel is destroyed.
+                    auto* panel = link->panel;
+                    if (panel && serial == panel->probe_serial_)
+                    {
+                        then(caps);
+                    }
+                });
+        });
 }
 
 void CameraSettingsPanel::set_devices(std::vector<tk::DeviceListing> devices)
@@ -306,7 +341,16 @@ void CameraSettingsPanel::refresh()
 {
     const auto& id = tesseract::Settings::instance().camera_device_id;
     camera_combo_->set_selected_value(id);
-    set_capabilities(tk::VideoCapture::probe_capabilities(id));
+    const bool resume = std::exchange(resume_preview_, false);
+    probe_(id,
+           [this, resume](tk::CameraCapabilities caps)
+           {
+               set_capabilities(std::move(caps));
+               if (resume)
+               {
+                   preview_->start();
+               }
+           });
 }
 
 void CameraSettingsPanel::apply_change(SettingKey key)
@@ -316,22 +360,36 @@ void CameraSettingsPanel::apply_change(SettingKey key)
     {
         return;
     }
+    if (key == SettingKey::Camera)
+    {
+        // Release the old device before probing the new one: both run in order
+        // on the camera thread.
+        resume_preview_ = resume_preview_ || preview_active();
+        preview_->stop();
+        probe_(tesseract::Settings::instance().camera_device_id,
+               [this, key](tk::CameraCapabilities caps)
+               {
+                   caps_ = std::move(caps);
+                   finish_change_(key, std::exchange(resume_preview_, false));
+               });
+        return;
+    }
+    finish_change_(key, preview_active());
+}
+
+void CameraSettingsPanel::finish_change_(SettingKey key, bool restart_preview)
+{
     auto& s = tesseract::Settings::instance();
     const auto offered = [](const std::vector<std::string>& list, const std::string& v)
     {
         return v.empty() || std::find(list.begin(), list.end(), v) != list.end();
     };
+    const std::string old_format = s.camera_pixel_format;
+    const std::string old_resolution = s.camera_resolution;
 
-    const bool was_active = preview_active();
-    if (key == SettingKey::Camera)
+    if (key == SettingKey::Camera && !offered(caps_.pixel_formats(), s.camera_pixel_format))
     {
-        // Release the old device before probing the new one.
-        preview_->stop();
-        caps_ = tk::VideoCapture::probe_capabilities(s.camera_device_id);
-        if (!offered(caps_.pixel_formats(), s.camera_pixel_format))
-        {
-            s.camera_pixel_format.clear();
-        }
+        s.camera_pixel_format.clear();
     }
     if (key != SettingKey::CameraResolution)
     {
@@ -341,7 +399,12 @@ void CameraSettingsPanel::apply_change(SettingKey key)
         }
         set_capabilities(std::move(caps_));
     }
-    if (was_active)
+    // The change that brought us here was saved before the probe answered.
+    if (s.camera_pixel_format != old_format || s.camera_resolution != old_resolution)
+    {
+        s.save_to_disk(tesseract::config_dir());
+    }
+    if (restart_preview)
     {
         preview_->start();
     }
@@ -370,6 +433,7 @@ void CameraSettingsPanel::restart_preview_if_active()
 
 void CameraSettingsPanel::stop_preview()
 {
+    resume_preview_ = false;
     if (preview_->active())
     {
         preview_->stop();

@@ -7919,6 +7919,9 @@ msgstr "No había ningún depósito de claves disponible, así que tus datos de 
 msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
 msgstr "No había ningún depósito de claves disponible: tus datos de inicio de sesión se guardan sin cifrar en este equipo."
 
+msgid "The file wasn't attached because you switched rooms"
+msgstr "El archivo no se adjuntó porque cambiaste de sala"
+
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "No se pudo actualizar el depósito de claves, así que puede que aún contenga datos de inicio de sesión de {0}."
 

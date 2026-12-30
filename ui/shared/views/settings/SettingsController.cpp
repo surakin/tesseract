@@ -53,17 +53,11 @@ void SettingsController::set_notifications_enabled(bool enabled)
         s.notifications_enabled = enabled;
         s.save_to_disk(tesseract::config_dir());
     }
-    // Drive the per-device pusher off the UI thread — register_pusher /
-    // remove_pusher are network calls. The connector is owned by the account
-    // session, which outlives this controller for the lifetime of the binding,
-    // so capturing the raw pointer is safe.
-    if (auto* connector = up_connector_)
+    // The connector keeps its state on this thread and sends the pusher
+    // requests to a worker itself.
+    if (up_connector_)
     {
-        run_async_(
-            [connector, enabled]()
-            {
-                connector->set_enabled(enabled);
-            });
+        up_connector_->set_enabled(enabled);
     }
 }
 

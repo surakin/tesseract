@@ -12,6 +12,9 @@
 #include "tk/form_layout.h"
 #include "tk/widget.h"
 
+#include <functional>
+#include <memory>
+#include <mutex>
 #include <vector>
 
 namespace tesseract::views
@@ -30,6 +33,8 @@ protected:
     TK_WIDGET_FACTORY_FRIEND(CameraSettingsPanel)
 
 public:
+    ~CameraSettingsPanel() override;
+
     // Prepends "System default" (value="").
     void set_devices(std::vector<tk::DeviceListing> devices);
     // Offers what the camera supports, keeping the stored selection.
@@ -66,6 +71,10 @@ public:
 
 private:
     void update_resolution_options_();
+    // Probes off the UI thread; `then` gets the answer on it, unless a later
+    // probe replaced this one or the panel is gone.
+    void probe_(const std::string& device_id, std::function<void(tk::CameraCapabilities)> then);
+    void finish_change_(SettingKey key, bool restart_preview);
 
     tk::CameraCapabilities caps_;
     tk::FormLayout* form_ = nullptr;
@@ -73,6 +82,18 @@ private:
     tk::ComboBox* resolution_combo_ = nullptr;
     tk::ComboBox* pixel_format_combo_ = nullptr;
     CameraPreviewWidget* preview_ = nullptr;
+
+    // The probe's way back: cleared by the destructor, so a late answer
+    // touches neither the panel nor its host.
+    struct Link
+    {
+        std::mutex mutex;
+        CameraSettingsPanel* panel = nullptr;
+    };
+    std::shared_ptr<Link> link_ = std::make_shared<Link>();
+    unsigned probe_serial_ = 0;
+    // A probe for a newly picked device is out, with the preview to resume.
+    bool resume_preview_ = false;
 };
 
 } // namespace tesseract::views

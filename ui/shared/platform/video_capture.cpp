@@ -26,9 +26,10 @@ std::unique_ptr<VideoCapture> VideoCapture::create()
 #if defined(__linux__)
     return make_video_capture_gst();
 #elif defined(__APPLE__)
-    return make_video_capture_macos();
+    return make_async_video_capture(make_video_capture_macos());
 #elif defined(_WIN32)
-    return make_video_capture_win32();
+    auto capture = make_video_capture_win32();
+    return capture ? make_async_video_capture(std::move(capture)) : nullptr;
 #else
     return nullptr;
 #endif

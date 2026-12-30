@@ -4,6 +4,8 @@
 #include "tk_test_host.h"
 #include "views/SlashCommandController.h"
 
+#include <tesseract/client.h>
+
 #include <string>
 #include <vector>
 
@@ -144,4 +146,63 @@ TEST_CASE("SlashCommandController: arg hint stays on a parameter inside an open 
     CHECK(hint("/zzbot \"hello world\" ").starts_with("second"));
     CHECK(hint("/zzbot hello ").starts_with("second"));
     CHECK(hint("/zzbot 'a b' 'c ").starts_with("second"));
+}
+
+TEST_CASE("SlashCommandController: a bot command is sent off the UI thread",
+          "[slash][bot_commands]")
+{
+    Rig rig;
+    tesseract::Client client;
+    std::function<void(tesseract::Result)> finish;
+    SlashCommandController::Hooks h;
+    h.show = [](tk::Rect, int) {};
+    h.hide = [] {};
+    h.repaint = [] {};
+    h.room_id = []
+    {
+        return std::string{"!r:x"};
+    };
+    h.client = [&client]
+    {
+        return &client;
+    };
+    h.on_command_failed = [&rig](std::string e)
+    {
+        rig.failures.push_back(e);
+    };
+    h.run_send = [&finish](std::function<tesseract::Result(tesseract::Client&)>,
+                           std::function<void(tesseract::Result)> done)
+    {
+        finish = std::move(done);
+    };
+    h.bot_commands = []
+    {
+        tesseract::CommandDescription d;
+        d.command = "zzbot";
+        d.valid = true;
+        d.sender = "@bot:h";
+        tesseract::CommandParameter p;
+        p.key = "first";
+        p.schema.kind = tesseract::ParamSchemaKind::Primitive;
+        p.schema.primitive_type = tesseract::ParamPrimitiveType::String;
+        d.parameters.push_back(p);
+        return std::vector<tesseract::CommandDescription>{d};
+    };
+    rig.ctl = std::make_unique<SlashCommandController>(rig.area.get(), &rig.popup, std::move(h));
+
+    rig.area->set_text("/zzbot");
+    REQUIRE(rig.ctl->on_text_changed("/zzbot", 6));
+    REQUIRE(rig.ctl->on_submit());
+    rig.area->set_text("/zzbot hello");
+    REQUIRE(rig.ctl->on_submit());
+
+    REQUIRE(finish);
+    CHECK(rig.area->text().empty());
+    CHECK_FALSE(rig.ctl->collecting_bot_command_args());
+
+    // A server refusal is reported and the typed line comes back.
+    finish(tesseract::Result{false, "forbidden"});
+    REQUIRE(rig.failures.size() == 1);
+    CHECK(rig.failures[0] == "forbidden");
+    CHECK(rig.area->text() == "/zzbot hello");
 }

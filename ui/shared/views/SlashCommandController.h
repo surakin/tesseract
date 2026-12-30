@@ -7,6 +7,7 @@
 #include <tesseract/client.h> // tesseract::Result
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -59,6 +60,11 @@ public:
         // shell's normal composer send path (ShellBase::dispatch_room_send_), so
         // a command behaves identically with or without the popup open.
         std::function<tesseract::Result(const std::string& body)> send_command;
+        // Run a bot command's send off the UI thread and hand its result to
+        // `done` on it. Unset: the send happens inline.
+        std::function<void(std::function<tesseract::Result(tesseract::Client&)> work,
+                           std::function<void(tesseract::Result)> done)>
+            run_send;
         // MSC4391 bot commands currently known for the active room (already
         // filtered to joined senders — see Client::list_room_bot_commands).
         // Called on every keystroke while the popup could be shown; no-op
@@ -107,6 +113,8 @@ private:
     // row and leaves the composer text untouched so the user can fix it.
     bool submit_bot_command();
 
+    // Expires with the controller, for send results that arrive late.
+    std::shared_ptr<char> alive_ = std::make_shared<char>();
     tk::TextArea* text_area_;
     SlashCommandPopup* popup_;
     Hooks hooks_;

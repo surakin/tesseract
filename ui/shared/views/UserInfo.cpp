@@ -364,7 +364,9 @@ void UserInfo::paint(tk::PaintCtx& ctx)
     // (Re)build text layouts on demand. The factory is bound to the
     // backend, so layouts must be rebuilt whenever the text changes — the
     // invalidate_text() helper drops them on every setter.
-    if (!name_layout_ && !display_name_.empty())
+    // Without a display name the Matrix ID is the primary line, and the only one.
+    const std::string& primary = display_name_.empty() ? user_id_ : display_name_;
+    if (!name_layout_ && !primary.empty())
     {
         tk::TextStyle st;
         st.role = tk::FontRole::SidebarName;
@@ -372,9 +374,9 @@ void UserInfo::paint(tk::PaintCtx& ctx)
         st.valign = tk::TextVAlign::Top;
         st.trim = tk::TextTrim::Ellipsis;
         st.max_width = text_w;
-        name_layout_ = ctx.factory.build_text(display_name_, st);
+        name_layout_ = ctx.factory.build_text(primary, st);
     }
-    if (!uid_layout_ && !user_id_.empty())
+    if (!uid_layout_ && !display_name_.empty() && !user_id_.empty())
     {
         tk::TextStyle st;
         st.role = tk::FontRole::SidebarPreview;
@@ -458,24 +460,6 @@ void UserInfo::paint(tk::PaintCtx& ctx)
     if (name_layout_)
     {
         ctx.canvas.draw_text(*name_layout_, {text_x, col_top}, row_pal.text_primary);
-    }
-    else if (display_name_.empty() && !user_id_.empty())
-    {
-        // No display name: surface the user_id as the primary line so the
-        // row isn't a lone empty avatar.
-        tk::TextStyle st;
-        st.role = tk::FontRole::SidebarName;
-        st.halign = tk::TextHAlign::Leading;
-        st.valign = tk::TextVAlign::Top;
-        st.trim = tk::TextTrim::Ellipsis;
-        st.max_width = text_w;
-        auto lay = ctx.factory.build_text(user_id_, st);
-        // build_text can return nullptr on backend/font error or OOM; the
-        // member-layout draws above guard their results, this local did not.
-        if (lay)
-        {
-            ctx.canvas.draw_text(*lay, {text_x, col_top}, row_pal.text_primary);
-        }
     }
 
     const float uid_y = col_top + name_sz.h + kUserInfoLineGap;

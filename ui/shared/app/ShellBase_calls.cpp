@@ -455,7 +455,7 @@ void ShellBase::handle_rtc_screen_frame_ui_(std::uint64_t session_id,
 
 void ShellBase::start_screen_share_()
 {
-    if (!call_session_)
+    if (!call_session_ || screen_share_starting_)
     {
         return;
     }
@@ -566,19 +566,61 @@ void ShellBase::start_screen_share_()
 void ShellBase::do_start_screen_share_(const std::string& source_id,
                                        std::unique_ptr<tk::ScreenCapture> cap)
 {
-    // Publish the LiveKit track first (blocks until SDP round-trip completes)
-    // so screen_source is set before the capture callback fires. Starting
-    // capture before publish_track finishes causes all early frames to be
-    // silently dropped inside push_screen_frame_i420 (screen_source == None).
-    // Must check the result: if the publish itself fails, screen_source is
-    // never set, so arming the capture anyway would silently drop every
-    // frame forever with no visible symptom beyond a black preview tile.
-    if (auto res = call_session_->start_screen_share(); !res)
+    if (!call_session_ || screen_share_starting_ || screen_capture_)
     {
+        return; // the call ended while the source was being picked, or
+                // a share is already on its way
     }
+    // Publish the LiveKit track first so screen_source is set before the
+    // capture callback fires; frames pushed earlier would be dropped. The
+    // publish is a network round trip, so it runs on a worker.
+    screen_share_starting_ = true;
+    const std::uint64_t serial = ++screen_share_serial_;
+    if (auto* ov = active_call_overlay_())
+    {
+        ov->set_screen_sharing(true); // so that the button stops it
+    }
+    auto held = std::make_shared<std::unique_ptr<tk::ScreenCapture>>(std::move(cap));
+    auto account = call_account_.lock();
+    tesseract::Client* client = account && account->client ? account->client.get() : client_;
+    run_async_(
+        [this, serial, source_id, held, account, client]()
+        {
+            const auto published = client ? client->rtc_start_screen_share()
+                                          : tesseract::Result{false, "not logged in"};
+            post_to_ui_alive_(
+                [this, serial, source_id, held, published]()
+                {
+                    finish_screen_share_start_(serial, source_id, std::move(*held), published);
+                });
+        });
+}
+
+void ShellBase::finish_screen_share_start_(std::uint64_t serial, const std::string& source_id,
+                                           std::unique_ptr<tk::ScreenCapture> cap,
+                                           const Result& published)
+{
+    if (!call_session_ || !cap)
+    {
+        return;
+    }
+    if (serial != screen_share_serial_)
+    {
+        // Stopped while publishing. A stop that ran before the worker got to
+        // publish left the track up.
+        if (published && !screen_share_starting_ && !screen_capture_)
+        {
+            call_session_->stop_screen_share();
+        }
+        return;
+    }
+    screen_share_starting_ = false;
+    // If the publish failed, arming the capture would silently drop every
+    // frame, with nothing to see but a black preview tile.
+    if (!published)
     {
         fprintf(stderr, "[screenshare] failed to publish screen-share track: %s\n",
-                res.message.c_str());
+                published.message.c_str());
         if (auto* ov = active_call_overlay_())
         {
             ov->set_screen_sharing(false);
@@ -599,7 +641,6 @@ void ShellBase::do_start_screen_share_(const std::string& source_id,
     // The share is announced only once capture is running. A capture that
     // ends on its own (declined portal, failed step, closed window) stops the
     // share here, rather than leaving a live track with no frames behind it.
-    const std::uint64_t serial = ++screen_share_serial_;
     cap->set_failure_callback(
         [this, serial, alive = weak_flag()]()
         {
@@ -634,6 +675,8 @@ void ShellBase::on_screen_capture_failed_(std::uint64_t serial)
 
 void ShellBase::stop_screen_share_()
 {
+    ++screen_share_serial_; // a publish still running is no longer wanted
+    screen_share_starting_ = false;
     // The picker is always mounted on main_app_ (it has no overlay stack of
     // its own when the call is popped out into a CallWindowBase — that window
     // only hosts the CallOverlayWidget). So if the user re-toggles the share
@@ -1111,6 +1154,8 @@ void ShellBase::end_call(bool wait_for_leave)
     {
         main_app_->unmount_screen_picker();
     }
+    ++screen_share_serial_;
+    screen_share_starting_ = false;
     if (screen_capture_)
     {
         screen_capture_->stop();

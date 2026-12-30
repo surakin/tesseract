@@ -298,6 +298,28 @@ TEST_CASE("stale legacy lock with no holder does not block")
     remove_new_lock_files();
 }
 
+TEST_CASE("a FIFO at the legacy lock path does not hang startup")
+{
+    ProfileGuard profile("sitestFifo");
+    const std::string legacy = legacy_lock_for_test();
+    unlink(legacy.c_str());
+    REQUIRE(mkfifo(legacy.c_str(), 0600) == 0);
+    // Bounded, so a regression fails instead of hanging the run.
+    const pid_t child = fork();
+    REQUIRE(child >= 0);
+    if (child == 0)
+    {
+        alarm(5);
+        _exit(tk::acquire_single_instance_lock(std::chrono::milliseconds(300)).acquired ? 0 : 1);
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    CHECK(WIFEXITED(status));
+    CHECK(WEXITSTATUS(status) == 0);
+    unlink(legacy.c_str());
+    remove_new_lock_files();
+}
+
 #endif
 
 TEST_CASE("a variable is read from a /proc environ block", "[single_instance]")

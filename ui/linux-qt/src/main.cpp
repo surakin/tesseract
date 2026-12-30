@@ -1,5 +1,6 @@
 #include <QApplication>
-#include <QDBusInterface>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDir>
 #include <QIcon>
 #include <QLocale>
@@ -205,9 +206,14 @@ int main(int argc, char* argv[])
     // already running sandboxed, where identity is already known — so this
     // is unconditional and best-effort, not gated to dev builds only.
     {
-        QDBusInterface registry("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
-                                "org.freedesktop.host.portal.Registry");
-        registry.call("Register", QStringLiteral("tesseract-matrix"), QVariantMap{});
+        // Sent but not waited for: later calls on this connection are
+        // handled after it, and a slow portal must not delay the window.
+        QDBusMessage reg = QDBusMessage::createMethodCall(
+            QStringLiteral("org.freedesktop.portal.Desktop"),
+            QStringLiteral("/org/freedesktop/portal/desktop"),
+            QStringLiteral("org.freedesktop.host.portal.Registry"), QStringLiteral("Register"));
+        reg << QStringLiteral("tesseract-matrix") << QVariantMap{};
+        QDBusConnection::sessionBus().asyncCall(reg);
     }
 
     install_graceful_shutdown_signal_handlers(app);

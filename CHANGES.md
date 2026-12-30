@@ -23,6 +23,8 @@ Tagged releases summarize all changes since the previous tag.
 - fix(notifications): other programs can no longer redirect Linux push notifications. ctest, cargo test, CI build
 - fix(room): people invited to a new private room or space no longer get your power level. ctest, cargo test, CI build
 - fix(app): many crashes on closing windows, signing out and quitting are fixed. ctest, cargo test, CI build
+- fix(app): signing out, quitting and startup no longer hang on a slow or unreachable service. ctest, cargo test, CI build
+- fix(ui): sending, searching, pasting and QR sign-in no longer freeze the window on slow connections. ctest, cargo test, CI build
 - fix(accounts): with several accounts, replies, downloads and settings stay with the right one. ctest, cargo test, CI build
 - fix(popouts): pop-out windows use their own account and work like the main window. ctest, cargo test, CI build
 - fix(ui): closing one of several account windows now ends its call and leaves the others working. ctest, cargo test, CI build

@@ -151,6 +151,18 @@ CameraCapabilities probe_camera_capabilities_gst(const std::string& device_id);
 CameraCapabilities probe_camera_capabilities_macos(const std::string& device_id);
 CameraCapabilities probe_camera_capabilities_win32(const std::string& device_id);
 
+// Opening, closing and probing a camera block for as long as the device takes,
+// so they run in order on one camera thread.
+
+// `inner`'s start(), stop() and destruction run on the camera thread; none of
+// them makes the caller wait. No callback is delivered after stop() returns.
+std::unique_ptr<VideoCapture> make_async_video_capture(std::unique_ptr<VideoCapture> inner);
+// VideoCapture::probe_capabilities on the camera thread; `done` runs there too.
+void probe_camera_capabilities_async(std::string device_id,
+                                     std::function<void(CameraCapabilities)> done);
+// Tests only: returns once everything queued so far has run.
+void drain_camera_tasks_for_testing();
+
 bool parse_camera_resolution(const std::string& s, std::uint32_t& w, std::uint32_t& h);
 std::vector<std::string>
 format_camera_resolutions(std::vector<std::pair<std::uint32_t, std::uint32_t>> dims);

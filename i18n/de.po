@@ -7817,6 +7817,9 @@ msgstr "Es war kein Schlüsselbund verfügbar, daher sind deine Anmeldedaten unv
 msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
 msgstr "Es war kein Schlüsselbund verfügbar: Deine Anmeldedaten sind unverschlüsselt auf diesem Computer gespeichert."
 
+msgid "The file wasn't attached because you switched rooms"
+msgstr "Die Datei wurde nicht angehängt, weil du den Raum gewechselt hast"
+
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Der Schlüsselbund konnte nicht aktualisiert werden, daher sind dort möglicherweise noch Anmeldedaten für {0} gespeichert."
 

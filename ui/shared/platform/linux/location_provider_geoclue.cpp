@@ -9,6 +9,7 @@
 // ours) as screen_capture_portal.cpp's portal dance. Requires gio-2.0
 // (already linked for the GStreamer backends).
 #include "platform/location_provider.h"
+#include "platform/linux/glib_wait.h"
 
 // Qt defines 'signals' as a keyword alias (expands to 'public'). GIO's
 // gdbusintrospection.h uses 'signals' as a struct member name, which causes a
@@ -288,11 +289,7 @@ private:
         g_variant_unref(start_ret);
 
         const gint64 deadline = g_get_monotonic_time() + kStartTimeoutUsec;
-        while (!wait.done && !g_cancellable_is_cancelled(cancel) &&
-               g_get_monotonic_time() < deadline)
-        {
-            g_main_context_iteration(glib_ctx, TRUE);
-        }
+        tesseract::platform::wait_on_context(glib_ctx, cancel, deadline, wait.done);
         g_dbus_connection_signal_unsubscribe(conn, sub);
 
         if (wait.done && !wait.new_path.empty())

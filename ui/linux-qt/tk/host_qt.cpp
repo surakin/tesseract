@@ -894,38 +894,44 @@ using tk::qt6::PropMentionDisplay;
 using tk::qt6::PropMentionIsRoom;
 using tk::qt6::PropMentionUserId;
 
+struct FileLoad
 {
+    std::vector<tk::FileDropPayload> files;
+    bool kio_fuse_missing = false;
+    bool too_large = false;
+    bool unreadable = false;
 };
 
-// Reads a local file into a tk::FileDropPayload for a clipboard file-list
-// paste (Ctrl+V of files copied in a file manager). Mirrors the size/empty
-// guards Surface::dropEvent applies to a real drag-drop of the same file
-// (kMaxDroppedFileBytes), but — unlike dropEvent — has no on_file_drop_error_
-// to report an open failure through, so it just skips the file.
-std::optional<tk::FileDropPayload> read_local_file_for_paste(const QString& path)
+// Reads one dropped or pasted file into `out`, checking its size before any of
+// it is read. Runs on a pool thread.
+void read_local_file(const QString& path, std::uint64_t limit, FileLoad& out)
 {
     const QFileInfo fi(path);
-    if (!fi.isFile())
+    if (!fi.isFile() || fi.size() <= 0)
     {
-        return std::nullopt;
+        out.unreadable = true; // folders, devices and empty files
+        return;
     }
-    const qint64 size = fi.size();
-    if (size <= 0 || std::cmp_greater(size, tk::kMaxDroppedFileBytes))
+    if (std::cmp_greater(fi.size(), limit))
     {
-        return std::nullopt;
+        out.too_large = true;
+        return;
     }
     QFile f(path);
     if (!f.open(QIODevice::ReadOnly))
     {
-        return std::nullopt;
+        out.unreadable = true;
+        return;
     }
     const QByteArray ba = f.readAll();
     if (ba.isEmpty())
     {
-        return std::nullopt;
+        out.unreadable = true;
+        return;
     }
-    QMimeDatabase db;
-    QString mime = db.mimeTypeForFileNameAndData(path, ba).name();
+    // Sniff mime by content + name. Fall back to application/octet-stream so
+    // the handler still fires.
+    QString mime = QMimeDatabase().mimeTypeForFileNameAndData(path, ba).name();
     if (mime.isEmpty())
     {
         mime = QStringLiteral("application/octet-stream");
@@ -933,7 +939,7 @@ std::optional<tk::FileDropPayload> read_local_file_for_paste(const QString& path
     std::vector<std::uint8_t> bytes(reinterpret_cast<const std::uint8_t*>(ba.constData()),
                                     reinterpret_cast<const std::uint8_t*>(ba.constData()) +
                                         ba.size());
-    return tk::FileDropPayload{std::move(bytes), mime.toStdString(), fi.fileName().toStdString()};
+    out.files.push_back({std::move(bytes), mime.toStdString(), fi.fileName().toStdString()});
 }
 
 // A URL naming a remote file (sftp://, smb://, ... from Dolphin's network
@@ -943,38 +949,87 @@ bool is_remote_url(const QUrl& u)
     return !u.isLocalFile() && tesseract::kio_fuse::is_remote_uri(u.toEncoded().toStdString());
 }
 
-struct RemoteLoad
+// Local files, and remote ones (mounted through kio-fuse), of `urls`.
+bool has_file_urls(const QList<QUrl>& urls)
 {
-    std::vector<tk::FileDropPayload> files;
-    bool kio_fuse_missing = false;
-};
+    return std::ranges::any_of(urls,
+                               [](const QUrl& u)
+                               {
+                                   return u.isLocalFile() || is_remote_url(u);
+                               });
+}
 
-// Mounts each URL through kio-fuse and reads it on a pool thread: both the
-// D-Bus call and the FUSE read wait on the network, so neither may run on
-// the UI thread.
-QFuture<RemoteLoad> load_remote_files_async(std::vector<std::string> uris)
+// Reads `urls` off the UI thread, then hands the files to `deliver` if what was
+// on screen when this began still is. `owner` going away cancels it.
+void load_file_urls(QObject* owner, const QList<QUrl>& urls, tk::Host* host,
+                    std::function<void(std::vector<tk::FileDropPayload>&)> deliver,
+                    std::function<void(const std::string&)> report)
 {
-    return QtConcurrent::run(
-        [uris = std::move(uris)]()
+    const tk::FileTarget target = host->file_target();
+    std::uint64_t limit = tk::kMaxDroppedFileBytes;
+    if (target.upload_limit > 0)
+    {
+        limit = std::min(limit, target.upload_limit);
+    }
+
+    auto* watcher = new QFutureWatcher<std::shared_ptr<FileLoad>>(owner);
+    QObject::connect(
+        watcher, &QFutureWatcher<std::shared_ptr<FileLoad>>::finished, owner,
+        [watcher, host, key = target.key, deliver = std::move(deliver), report = std::move(report)]
         {
-            RemoteLoad out;
-            for (const std::string& uri : uris)
+            const std::shared_ptr<FileLoad> load = watcher->result();
+            watcher->deleteLater();
+            if (!load->files.empty())
             {
-                const auto r = tesseract::kio_fuse::mount_url(uri);
-                if (r.status == tesseract::kio_fuse::Status::Ok)
+                if (host->file_target().key != key)
                 {
-                    if (auto p = read_local_file_for_paste(QString::fromStdString(r.path)))
-                    {
-                        out.files.push_back(std::move(*p));
-                    }
+                    report(tk::tr("The file wasn't attached because you switched rooms"));
+                    return;
                 }
-                else if (r.status == tesseract::kio_fuse::Status::Unavailable)
+                deliver(load->files);
+            }
+            if (load->too_large)
+            {
+                report(tk::tr("File exceeds the upload limit"));
+            }
+            else if (load->kio_fuse_missing)
+            {
+                report(tk::tr("Could not read the remote file (is kio-fuse installed?)"));
+            }
+            else if (load->unreadable)
+            {
+                report(tk::tr("Could not read file"));
+            }
+        });
+    watcher->setFuture(QtConcurrent::run(
+        [urls, limit]
+        {
+            auto out = std::make_shared<FileLoad>();
+            for (const QUrl& url : urls)
+            {
+                if (url.isLocalFile())
                 {
-                    out.kio_fuse_missing = true;
+                    read_local_file(url.toLocalFile(), limit, *out);
+                }
+                else if (is_remote_url(url))
+                {
+                    const auto r = tesseract::kio_fuse::mount_url(url.toEncoded().toStdString());
+                    if (r.status == tesseract::kio_fuse::Status::Ok)
+                    {
+                        read_local_file(QString::fromStdString(r.path), limit, *out);
+                    }
+                    else if (r.status == tesseract::kio_fuse::Status::Unavailable)
+                    {
+                        out->kio_fuse_missing = true;
+                    }
+                    else
+                    {
+                        out->unreadable = true;
+                    }
                 }
             }
             return out;
-        });
+        }));
 }
 
 namespace
@@ -991,6 +1046,9 @@ public:
     std::function<void()> on_return_;
     NativeTextArea::ImagePasteHandler on_image_paste_;
     NativeTextArea::FilePasteHandler on_file_paste_;
+    // Set by the Host that made this control.
+    tk::Host* file_host_ = nullptr;
+    std::function<void(const std::string&)> report_file_error_;
     std::function<bool(NativeTextArea::NavKey)> popup_nav_;
     std::function<bool()> on_edit_last_;
     NativeTextArea::ShortcutHandler on_shortcut_;
@@ -1060,52 +1118,21 @@ protected:
         if (on_file_paste_ && e->matches(QKeySequence::Paste))
         {
             const QMimeData* source = QApplication::clipboard()->mimeData();
-            if (source && source->hasUrls() && !source->hasImage())
+            if (source && source->hasUrls() && !source->hasImage() && file_host_ &&
+                has_file_urls(source->urls()))
             {
-                std::vector<tk::FileDropPayload> files;
-                std::vector<std::string> remote;
-                for (const QUrl& url : source->urls())
-                {
-                    if (is_remote_url(url))
+                load_file_urls(
+                    this, source->urls(), file_host_,
+                    [this](std::vector<tk::FileDropPayload>& files)
                     {
-                        remote.push_back(url.toEncoded().toStdString());
-                        continue;
-                    }
-                    if (!url.isLocalFile())
-                    {
-                        continue;
-                    }
-                    if (auto payload = read_local_file_for_paste(url.toLocalFile()))
-                    {
-                        files.push_back(std::move(*payload));
-                    }
-                }
-                const bool has_remote = !remote.empty();
-                if (has_remote)
-                {
-                    // Remote files arrive later, in their own paste.
-                    auto* watcher = new QFutureWatcher<RemoteLoad>(this);
-                    connect(watcher, &QFutureWatcher<RemoteLoad>::finished, this,
-                            [this, watcher]()
-                            {
-                                RemoteLoad r = watcher->result();
-                                watcher->deleteLater();
-                                if (!r.files.empty() && on_file_paste_)
-                                {
-                                    on_file_paste_(std::move(r.files));
-                                }
-                            });
-                    watcher->setFuture(load_remote_files_async(std::move(remote)));
-                }
-                if (!files.empty() || has_remote)
-                {
-                    if (!files.empty())
-                    {
-                        on_file_paste_(std::move(files));
-                    }
-                    e->accept();
-                    return;
-                }
+                        if (on_file_paste_)
+                        {
+                            on_file_paste_(std::move(files));
+                        }
+                    },
+                    report_file_error_);
+                e->accept();
+                return;
             }
         }
         if (popup_nav_)
@@ -1722,6 +1749,12 @@ public:
             edit_->on_image_paste_ = std::move(cb);
         }
     }
+    void set_file_context(tk::Host* host, std::function<void(const std::string&)> report)
+    {
+        edit_->file_host_ = host;
+        edit_->report_file_error_ = std::move(report);
+    }
+
     void set_on_file_paste(FilePasteHandler cb) override
     {
         if (edit_)
@@ -2845,7 +2878,13 @@ public:
         {
             return nullptr;
         }
-        return std::make_unique<QtNativeTextArea>(surface_, occlusion_);
+        auto area = std::make_unique<QtNativeTextArea>(surface_, occlusion_);
+        area->set_file_context(this,
+                               [this](const std::string& message)
+                               {
+                                   surface_->report_file_error(message);
+                               });
+        return area;
     }
 
     std::unique_ptr<tk::PopupSurfaceHandle> make_popup_surface() override
@@ -2867,6 +2906,16 @@ public:
     std::vector<tk::DeviceListing> enumerate_cameras() const override;
 
     EncodedImage encode_for_send(const std::uint8_t* data, std::size_t len, bool compress) override
+    {
+        return encode_image_(data, len, compress);
+    }
+
+    ImageEncoder image_encoder() override
+    {
+        return &encode_image_;
+    }
+
+    static EncodedImage encode_image_(const std::uint8_t* data, std::size_t len, bool compress)
     {
         EncodedImage out{};
         if (!data || len == 0)
@@ -3396,6 +3445,14 @@ void Surface::add_layout_listener(std::function<void()> cb)
     host_->add_layout_listener(std::move(cb));
 }
 
+void Surface::report_file_error(const std::string& message)
+{
+    if (on_file_drop_error_)
+    {
+        on_file_drop_error_(message);
+    }
+}
+
 void Surface::set_on_file_drop_error(FileDropErrorHandler cb)
 {
     on_file_drop_error_ = std::move(cb);
@@ -3773,94 +3830,24 @@ void Surface::dropEvent(QDropEvent* e)
 
     bool handled = false;
 
-    // 1) File drops — iterate over every dropped local file. Each fires
-    // the handler separately; the shell dispatches by mime.
-    if (md->hasUrls())
+    // 1) File drops. Accepted now; the files are read off the UI thread, then
+    // each is dispatched to the drop point.
+    if (md->hasUrls() && has_file_urls(md->urls()))
     {
-        QMimeDatabase db;
-        std::vector<std::string> remote;
-        for (const QUrl& u : md->urls())
-        {
-            if (is_remote_url(u))
+        load_file_urls(
+            this, md->urls(), host_.get(),
+            [this, drop_pos](std::vector<tk::FileDropPayload>& files)
             {
-                remote.push_back(u.toEncoded().toStdString());
-                continue;
-            }
-            if (!u.isLocalFile())
-            {
-                continue;
-            }
-            const QString path = u.toLocalFile();
-            const QFileInfo fi(path);
-            if (!fi.isFile())
-            {
-                continue;
-            }
-            const qint64 size = fi.size();
-            if (size <= 0 || std::cmp_greater(size, kMaxDroppedFileBytes))
-            {
-                continue;
-            }
-            QFile f(path);
-            if (!f.open(QIODevice::ReadOnly))
-            {
-                if (on_file_drop_error_)
+                for (tk::FileDropPayload& payload : files)
                 {
-                    on_file_drop_error_(f.errorString().toStdString());
+                    host_->on_file_drop(drop_pos, payload);
                 }
-                continue;
-            }
-            const QByteArray ba = f.readAll();
-            if (ba.isEmpty())
+            },
+            [this](const std::string& message)
             {
-                continue;
-            }
-
-            // Sniff mime by content + name. Fall back to
-            // application/octet-stream so the handler still fires.
-            QString mime = db.mimeTypeForFileNameAndData(path, ba).name();
-            if (mime.isEmpty())
-            {
-                mime = QStringLiteral("application/octet-stream");
-            }
-
-            std::vector<std::uint8_t> bytes(reinterpret_cast<const std::uint8_t*>(ba.constData()),
-                                            reinterpret_cast<const std::uint8_t*>(ba.constData()) +
-                                                ba.size());
-            tk::FileDropPayload payload{std::move(bytes), mime.toStdString(),
-                                        fi.fileName().toStdString()};
-            if (host_->on_file_drop(drop_pos, payload))
-            {
-                handled = true;
-            }
-        }
-
-        if (!remote.empty())
-        {
-            // The drop is accepted now; the files are mounted via kio-fuse
-            // and read off the UI thread, then dispatched to the drop point.
-            auto* watcher = new QFutureWatcher<RemoteLoad>(this);
-            connect(
-                watcher, &QFutureWatcher<RemoteLoad>::finished, this,
-                [this, watcher, drop_pos]()
-                {
-                    RemoteLoad r = watcher->result();
-                    watcher->deleteLater();
-                    for (tk::FileDropPayload& payload : r.files)
-                    {
-                        host_->on_file_drop(drop_pos, payload);
-                    }
-                    if (r.files.empty() && on_file_drop_error_)
-                    {
-                        on_file_drop_error_(
-                            r.kio_fuse_missing
-                                ? tk::tr("Could not read the remote file (is kio-fuse installed?)")
-                                : tk::tr("Could not read file"));
-                    }
-                });
-            watcher->setFuture(load_remote_files_async(std::move(remote)));
-            handled = true;
-        }
+                report_file_error(message);
+            });
+        handled = true;
     }
 
     // 2) In-app image data (e.g. drag from Firefox / a Qt app). Encode

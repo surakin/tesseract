@@ -25,6 +25,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 namespace tesseract::views
@@ -352,6 +353,13 @@ public:
         // Distinct from list *position* — never reused, never renumbered.
         std::uint32_t gen = 0;
     };
+
+    /// Decodes an attachment's thumbnail off the UI thread, scaled to fit
+    /// max_px, and calls `done` on the UI thread (null if it couldn't). Unset:
+    /// arrange() decodes it itself.
+    std::function<void(std::vector<std::uint8_t> bytes, int max_px,
+                       std::function<void(std::unique_ptr<tk::Image>)> done)>
+        decode_preview_async;
 
     /// Maximum number of attachments queueable at once (send_gallery_async
     /// beyond a single item). Not an MSC4274 wire limit (galleries reference
@@ -683,6 +691,14 @@ private:
     // not position) in update_pending_attachment() to find the right item
     // and discard results for since-removed ones.
     std::uint32_t pending_gen_ = 0;
+
+    // Fills pa.preview from the image (or video thumbnail) bytes.
+    void decode_preview_(PendingAttachment& pa, tk::CanvasFactory& factory);
+    void on_preview_decoded_(std::uint32_t gen, std::unique_ptr<tk::Image> img);
+    // Items whose thumbnail has been asked for and not yet answered.
+    std::unordered_set<std::uint32_t> decoding_;
+    // Guards the answer against this bar having gone.
+    std::shared_ptr<ComposeBar*> self_ = std::make_shared<ComposeBar*>(this);
 
     // Reply state. reply_event_id_ is empty when not in reply mode.
     std::string reply_event_id_;

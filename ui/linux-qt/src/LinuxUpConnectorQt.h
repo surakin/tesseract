@@ -18,10 +18,15 @@ public:
     void stop() override;
     void logout() override;
     void set_enabled(bool enabled) override;
+    bool wait_requests(std::chrono::milliseconds timeout) override
+    {
+        return core_.wait_idle(timeout);
+    }
 
     void set_run_async(std::function<void(std::function<void()>)> fn) override
     {
         run_async_ = std::move(fn);
+        core_.set_runner(run_async_);
     }
     void set_post_to_ui(std::function<void(std::function<void()>)> fn) override
     {

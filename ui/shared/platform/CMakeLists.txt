@@ -9,6 +9,7 @@
 set(_platform_sources
     video_capture.h
     video_capture.cpp
+    video_capture_async.cpp
     screen_capture.h
     screen_capture.cpp
     location_provider.h

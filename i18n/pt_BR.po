@@ -7968,6 +7968,9 @@ msgstr "Nenhum chaveiro estava disponível, então seus dados de login estão sa
 msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
 msgstr "Nenhum chaveiro estava disponível: seus dados de login estão salvos sem criptografia neste computador."
 
+msgid "The file wasn't attached because you switched rooms"
+msgstr "O arquivo não foi anexado porque você mudou de sala"
+
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Não foi possível atualizar o chaveiro, então os dados de login de {0} podem continuar nele."
 

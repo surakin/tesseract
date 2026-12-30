@@ -246,6 +246,23 @@ fn notif_format(is_plain: bool) -> matrix_sdk::media::MediaFormat {
     }
 }
 
+/// The most a notification waits for one of its pictures.
+#[cfg(not(test))]
+const NOTIF_FETCH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// `source` when it is worth fetching for a notification. An encrypted picture
+/// can only be downloaded whole, so one declared larger than the cap is not.
+#[cfg(not(test))]
+pub(super) fn notification_preview(
+    source: matrix_sdk::ruma::events::room::MediaSource,
+    size: Option<matrix_sdk::ruma::UInt>,
+) -> Option<matrix_sdk::ruma::events::room::MediaSource> {
+    use matrix_sdk::ruma::events::room::MediaSource;
+    let too_big = matches!(source, MediaSource::Encrypted(_))
+        && size.is_some_and(|n| u64::from(n) > NOTIF_IMAGE_CAP as u64);
+    (!too_big).then_some(source)
+}
+
 /// Best-effort fetch of a message/sticker image for a notification preview.
 /// matrix-sdk decrypts encrypted `MediaSource`s transparently. Any failure
 /// or an over-cap payload yields an empty Vec — the notification then falls
@@ -261,9 +278,8 @@ pub(super) async fn fetch_notification_image(
         matrix_sdk::ruma::events::room::MediaSource::Plain(_)
     ));
     let request = MediaRequestParameters { source, format };
-    match client.media().get_media_content(&request, true).await {
-        Ok(b) if b.len() <= NOTIF_IMAGE_CAP => b,
     let fetch = get_media_capped(client, &request, true, NOTIF_IMAGE_CAP);
+    match tokio::time::timeout(NOTIF_FETCH_TIMEOUT, fetch).await {
         Ok(Some(Ok(b))) if b.len() <= NOTIF_IMAGE_CAP => b,
         _ => Vec::new(),
     }
@@ -319,10 +335,10 @@ pub(super) async fn emit_notification(
             })
         })
         .unwrap_or_else(|| sender_id.localpart().to_string());
-    let room_avatar = room
-        .avatar(notif_format(true))
+    let room_avatar = tokio::time::timeout(NOTIF_FETCH_TIMEOUT, room.avatar(notif_format(true)))
         .await
         .ok()
+        .and_then(Result::ok)
         .flatten()
         .filter(|b| b.len() <= NOTIF_IMAGE_CAP)
         .unwrap_or_default();
@@ -334,9 +350,8 @@ pub(super) async fn emit_notification(
             source: MediaSource::Plain(url.to_owned()),
             format: notif_format(true),
         };
-        match client.media().get_media_content(&req, true).await {
-            Ok(b) if b.len() <= NOTIF_IMAGE_CAP => b,
         let fetch = get_media_capped(client, &req, true, NOTIF_IMAGE_CAP);
+        match tokio::time::timeout(NOTIF_FETCH_TIMEOUT, fetch).await {
             Ok(Some(Ok(b))) if b.len() <= NOTIF_IMAGE_CAP => b,
             _ => Vec::new(),
         }

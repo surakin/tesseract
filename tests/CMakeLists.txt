@@ -182,6 +182,7 @@ add_executable(tesseract_tests
     cpp/test_linux_notification_reply.cpp
     cpp/test_shell_send_sticker.cpp
     cpp/test_shell_send_gallery.cpp
+    cpp/test_shell_send_photo.cpp
     cpp/test_shell_media_priority.cpp
     cpp/test_shell_media_view_pagination.cpp
     cpp/test_shell_popout_media_delivery.cpp
@@ -327,6 +328,7 @@ add_executable(tesseract_tests
     cpp/test_tk_room_directory_view.cpp
     cpp/test_call_overlay_controls.cpp
     cpp/test_video_capture_errors.cpp
+    cpp/test_video_capture_async.cpp
     cpp/test_call_room_navigation.cpp
     cpp/test_emoji_skin_tone.cpp
     cpp/test_screenshot_director.cpp
@@ -384,6 +386,7 @@ if(TESSERACT_UI STREQUAL "qt6" OR TESSERACT_UI STREQUAL "gtk" OR TESSERACT_UI ST
         cpp/test_tk_gst_device_listing.cpp
         cpp/test_kio_fuse.cpp
         cpp/test_linux_autostart.cpp
+        cpp/test_linux_glib_wait.cpp
         cpp/test_linux_up_connector_core.cpp
         cpp/test_screen_capture_gst.cpp)
 endif()

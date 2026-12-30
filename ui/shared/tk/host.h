@@ -846,6 +846,14 @@ struct EncodedImage
     std::uint32_t height = 0;
 };
 
+// What a file that is still being read is meant for. A shell takes it when it
+// starts reading and only delivers the file if the key hasn't changed.
+struct FileTarget
+{
+    std::string key;                // the room and thread on screen
+    std::uint64_t upload_limit = 0; // 0: unknown
+};
+
 class Host : public EnableWeakSelf<Host>
 {
 public:
@@ -998,6 +1006,16 @@ public:
     // app. Called on the UI thread; cheap implementations only — every
     // event passes through this hook. Set to `{}` (empty std::function) to
     // disable.
+    // Set by the view that receives dropped and pasted files.
+    void set_file_target_provider(std::function<FileTarget()> provider)
+    {
+        file_target_provider_ = std::move(provider);
+    }
+    FileTarget file_target() const
+    {
+        return file_target_provider_ ? file_target_provider_() : FileTarget{};
+    }
+
     void set_on_user_activity(std::function<void()> cb)
     {
         on_user_activity_ = std::move(cb);
@@ -1182,6 +1200,19 @@ public:
     // `bytes` vector if the input can't be decoded.
     virtual EncodedImage encode_for_send(const std::uint8_t* data, std::size_t len,
                                          bool compress) = 0;
+
+    // encode_for_send as a function for a worker thread. A platform host
+    // returns one that does not depend on the host, so it stays callable after
+    // the window closes; this default is only good while the host lives.
+    using ImageEncoder =
+        std::function<EncodedImage(const std::uint8_t* data, std::size_t len, bool compress)>;
+    virtual ImageEncoder image_encoder()
+    {
+        return [this](const std::uint8_t* data, std::size_t len, bool compress)
+        {
+            return encode_for_send(data, len, compress);
+        };
+    }
 
     // Write `text` to the system clipboard as plain text.
     virtual void set_clipboard_text(std::string_view text) = 0;
@@ -1742,6 +1773,7 @@ protected:
     static constexpr int kToastDurationMs = 1500; // matches both prior per-view usages
 
 private:
+    std::function<FileTarget()> file_target_provider_;
     std::function<void()> on_user_activity_;
     std::function<void()> on_ctrl_key_up_;
     std::function<void()> pre_paint_hook_;

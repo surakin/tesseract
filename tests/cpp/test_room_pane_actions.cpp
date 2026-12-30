@@ -563,17 +563,19 @@ TEST_CASE("sending media clears the composer and needs a room and client", "[roo
     CHECK(none.view->compose_bar()->current_text() == "caption");
 }
 
-TEST_CASE("an image whose metadata cannot be stripped is refused, not sent", "[roompane][media]")
+TEST_CASE("an image whose metadata cannot be stripped is refused and given back",
+          "[roompane][media]")
 {
     RpFx f;
     f.view->set_current_text("caption");
     // Flagged animated but not a parseable image: cannot be stripped or flattened.
     f.view->on_send_image({1, 2, 3}, "image/gif", "a.gif", "cap", 10, 10, true, "");
-    CHECK(f.view->compose_bar()->current_text() == "caption"); // nothing was sent
+    f.s.pump(); // found out while preparing: the picture comes back
+    CHECK(f.view->compose_bar()->current_text() == "cap");
+    CHECK(f.view->compose_bar()->has_pending());
 }
 
-TEST_CASE("a gallery with a refused image sends nothing and keeps the composer",
-          "[roompane][media]")
+TEST_CASE("a gallery with a refused image sends nothing and is given back", "[roompane][media]")
 {
     RpFx f;
     f.view->set_current_text("caption");
@@ -594,7 +596,9 @@ TEST_CASE("a gallery with a refused image sends nothing and keeps the composer",
     also.is_animated = true;
     items.push_back(std::move(also));
     f.view->on_send_gallery(std::move(items), "cap", "");
-    CHECK(f.view->compose_bar()->current_text() == "caption");
+    f.s.pump(); // found out while preparing: the attachments come back
+    CHECK(f.view->compose_bar()->current_text() == "cap");
+    CHECK(f.view->compose_bar()->has_pending());
 }
 
 TEST_CASE("sticker picks send through the client and drop the reply", "[roompane][sticker]")

@@ -1,4 +1,10 @@
 #pragma once
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -63,12 +69,39 @@ public:
         return retired_token_;
     }
 
+    // Where the homeserver requests run. They are blocking, so a connector
+    // hands in its worker pool; unset, they run inline.
+    using Runner = std::function<void(std::function<void()>)>;
+    void set_runner(Runner runner)
+    {
+        runner_ = std::move(runner);
+    }
+
+    // Blocks until no request is queued or running; false on timeout. The one
+    // member that may be called from another thread: the jobs use the client.
+    bool wait_idle(std::chrono::milliseconds timeout);
+
     void on_new_endpoint(const std::string& endpoint);
     void set_enabled(bool enabled);
     void remove_pusher();
     void on_message(std::string_view payload);
 
 private:
+    // Requests in the order they were made, drained by one job at a time: a
+    // remove must not overtake the register before it.
+    struct Queue
+    {
+        std::mutex mutex;
+        std::condition_variable idle;
+        std::deque<std::function<void()>> pending;
+        bool running = false;
+    };
+    void request_(std::function<void()> fn);
+    void register_();
+    void unregister_(const std::string& pushkey);
+
+    Runner runner_;
+    std::shared_ptr<Queue> queue_ = std::make_shared<Queue>();
     tesseract::Client* client_ = nullptr;
     std::string token_;
     std::string retired_token_;

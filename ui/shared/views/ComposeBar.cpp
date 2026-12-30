@@ -1,4 +1,5 @@
 #include "ComposeBar.h"
+#include "tk/image_sniff.h"
 
 #include "icons.h"
 #include "format.h"
@@ -1381,6 +1382,87 @@ tk::Size ComposeBar::measure(tk::LayoutCtx& ctx, tk::Size constraints)
     return {constraints.w, natural_height_};
 }
 
+void ComposeBar::decode_preview_(PendingAttachment& pa, tk::CanvasFactory& factory)
+{
+    const bool video = pa.kind == PendingAttachment::Kind::Video;
+    if (!video && pa.kind != PendingAttachment::Kind::Image)
+    {
+        return;
+    }
+    const auto& bytes = video ? pa.thumb_bytes_raw : pa.bytes;
+    if (pa.preview || pa.decode_failed || bytes.empty() || decoding_.contains(pa.gen))
+    {
+        return;
+    }
+    std::uint32_t& width = video ? pa.thumb_width : pa.width;
+    std::uint32_t& height = video ? pa.thumb_height : pa.height;
+    // Chip-sized: twenty full-resolution photos would hold about a gigabyte
+    // of pixels while staged.
+    constexpr int kMaxPx = static_cast<int>(kPreviewBandH) * 4;
+
+    // The send needs the full size, which only the header gives without
+    // decoding; a format it can't read is decoded here.
+    const auto dims = tk::probe_image_dimensions(bytes);
+    if (decode_preview_async && dims)
+    {
+        width = dims->width;
+        height = dims->height;
+        decoding_.insert(pa.gen);
+        decode_preview_async(
+            bytes, kMaxPx,
+            [self = std::weak_ptr<ComposeBar*>(self_), gen = pa.gen](std::unique_ptr<tk::Image> img)
+            {
+                if (auto bar = self.lock())
+                {
+                    (*bar)->on_preview_decoded_(gen, std::move(img));
+                }
+            });
+        return;
+    }
+
+    auto img = factory.decode_image(std::span<const std::uint8_t>(bytes.data(), bytes.size()));
+    if (!img)
+    {
+        pa.decode_failed = true;
+        return;
+    }
+    width = static_cast<std::uint32_t>(img->width());
+    height = static_cast<std::uint32_t>(img->height());
+    auto scaled = factory.scale_image(*img, kMaxPx, kMaxPx);
+    pa.preview = scaled ? std::move(scaled) : std::move(img);
+}
+
+void ComposeBar::on_preview_decoded_(std::uint32_t gen, std::unique_ptr<tk::Image> img)
+{
+    decoding_.erase(gen);
+    for (auto& pa : pending_)
+    {
+        if (pa.gen != gen)
+        {
+            continue;
+        }
+        if (!img)
+        {
+            pa.decode_failed = true;
+        }
+        else
+        {
+            const bool video = pa.kind == PendingAttachment::Kind::Video;
+            std::uint32_t& width = video ? pa.thumb_width : pa.width;
+            std::uint32_t& height = video ? pa.thumb_height : pa.height;
+            // The decoder applies a photo's rotation; the header doesn't.
+            if ((img->width() > img->height() && width < height) ||
+                (img->width() < img->height() && width > height))
+            {
+                std::swap(width, height);
+            }
+            pa.preview = std::move(img);
+        }
+        notify_size_changed_();
+        return;
+    }
+}
+
 void ComposeBar::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
 {
     bounds_ = bounds;
@@ -1391,28 +1473,9 @@ void ComposeBar::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
     if (pending_.size() == 1)
     {
         PendingAttachment& pa = pending_.front();
-        if (pa.kind == PendingAttachment::Kind::Image && !pa.preview && !pa.decode_failed)
+        if (pa.kind == PendingAttachment::Kind::Image)
         {
-            auto img = ctx.factory.decode_image(
-                std::span<const std::uint8_t>(pa.bytes.data(), pa.bytes.size()));
-            if (!img)
-            {
-                pa.decode_failed = true;
-            }
-            if (img)
-            {
-                pa.width = static_cast<std::uint32_t>(img->width());
-                pa.height = static_cast<std::uint32_t>(img->height());
-                constexpr int kMaxPx = static_cast<int>(kPreviewBandH) * 4;
-                if (auto scaled = ctx.factory.scale_image(*img, kMaxPx, kMaxPx))
-                {
-                    pa.preview = std::move(scaled);
-                }
-                else
-                {
-                    pa.preview = std::move(img);
-                }
-            }
+            decode_preview_(pa, ctx.factory);
         }
 
         // ── Decode animated frames once is_animated is confirmed ────────
@@ -1428,30 +1491,10 @@ void ComposeBar::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
             }
         }
 
-        // ── Decode video thumbnail lazily once extraction fills thumb_bytes_raw ──
-        if (pa.kind == PendingAttachment::Kind::Video && !pa.preview && !pa.decode_failed &&
-            !pa.thumb_bytes_raw.empty())
+        // ── Video thumbnail, once extraction fills thumb_bytes_raw ──
+        if (pa.kind == PendingAttachment::Kind::Video)
         {
-            auto img = ctx.factory.decode_image(std::span<const std::uint8_t>(
-                pa.thumb_bytes_raw.data(), pa.thumb_bytes_raw.size()));
-            if (!img)
-            {
-                pa.decode_failed = true;
-            }
-            if (img)
-            {
-                pa.thumb_width = static_cast<std::uint32_t>(img->width());
-                pa.thumb_height = static_cast<std::uint32_t>(img->height());
-                constexpr int kMaxPx = static_cast<int>(kPreviewBandH) * 4;
-                if (auto scaled = ctx.factory.scale_image(*img, kMaxPx, kMaxPx))
-                {
-                    pa.preview = std::move(scaled);
-                }
-                else
-                {
-                    pa.preview = std::move(img);
-                }
-            }
+            decode_preview_(pa, ctx.factory);
         }
 
         // ── Build (or refresh) cached text layouts for file/video/audio chips ──
@@ -1494,49 +1537,10 @@ void ComposeBar::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
     }
     else if (pending_.size() >= 2)
     {
-        // Multi-attachment mode: decode each item's thumbnail lazily. The
-        // chips are small, so the decoded copy is scaled down to chip size.
+        // Multi-attachment mode: decode each item's thumbnail lazily.
         for (auto& pa : pending_)
         {
-            if (pa.kind == PendingAttachment::Kind::Image && !pa.preview && !pa.decode_failed)
-            {
-                if (auto img = ctx.factory.decode_image(
-                        std::span<const std::uint8_t>(pa.bytes.data(), pa.bytes.size())))
-                {
-                    pa.width = static_cast<std::uint32_t>(img->width());
-                    pa.height = static_cast<std::uint32_t>(img->height());
-                    // Keep a chip-sized copy: twenty full-resolution photos
-                    // would hold about a gigabyte of pixels while staged.
-                    constexpr int kChipPx = static_cast<int>(kPreviewBandH) * 4;
-                    if (auto scaled = ctx.factory.scale_image(*img, kChipPx, kChipPx))
-                    {
-                        pa.preview = std::move(scaled);
-                    }
-                    else
-                    {
-                        pa.preview = std::move(img);
-                    }
-                }
-                else
-                {
-                    pa.decode_failed = true;
-                }
-            }
-            else if (pa.kind == PendingAttachment::Kind::Video && !pa.preview &&
-                     !pa.decode_failed && !pa.thumb_bytes_raw.empty())
-            {
-                if (auto img = ctx.factory.decode_image(std::span<const std::uint8_t>(
-                        pa.thumb_bytes_raw.data(), pa.thumb_bytes_raw.size())))
-                {
-                    pa.thumb_width = static_cast<std::uint32_t>(img->width());
-                    pa.thumb_height = static_cast<std::uint32_t>(img->height());
-                    pa.preview = std::move(img);
-                }
-                else
-                {
-                    pa.decode_failed = true;
-                }
-            }
+            decode_preview_(pa, ctx.factory);
         }
     }
 

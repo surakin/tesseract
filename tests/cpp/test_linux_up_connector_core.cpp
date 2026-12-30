@@ -1,3 +1,5 @@
+#include <vector>
+#include <functional>
 #include <tesseract/session_store.h>
 #include <filesystem>
 #include <catch2/catch_test_macros.hpp>
@@ -91,6 +93,64 @@ TEST_CASE("extract_push_room_id rejects malformed payloads", "[linux_up]")
     CHECK_FALSE(extract_push_room_id(R"({"notification":{"room_id":""}})"));
     CHECK_FALSE(extract_push_room_id("not json"));
     CHECK_FALSE(extract_push_room_id(""));
+}
+
+TEST_CASE("pusher requests run on the given executor, one at a time", "[linux_up]")
+{
+    tesseract::Client client;
+    tesseract::up::PusherCore core;
+    std::vector<std::function<void()>> jobs;
+    core.set_runner(
+        [&jobs](std::function<void()> fn)
+        {
+            jobs.push_back(std::move(fn));
+        });
+    REQUIRE(core.begin(&client, "@alice:example.org"));
+    core.on_new_endpoint("https://ntfy.example.org/upAbC123?up=1");
+    core.remove_pusher();
+
+    // Nothing ran inline, and the second request waits behind the first.
+    REQUIRE(jobs.size() == 1);
+    jobs.front()();
+    CHECK(jobs.size() == 1);
+}
+
+TEST_CASE("sign-out can wait for the pusher requests still queued", "[linux_up]")
+{
+    tesseract::Client client;
+    tesseract::up::PusherCore core;
+    std::vector<std::function<void()>> jobs;
+    core.set_runner(
+        [&jobs](std::function<void()> fn)
+        {
+            jobs.push_back(std::move(fn));
+        });
+    REQUIRE(core.begin(&client, "@alice:example.org"));
+    core.on_new_endpoint("https://ntfy.example.org/upAbC123?up=1");
+
+    CHECK_FALSE(core.wait_idle(std::chrono::milliseconds(0)));
+    REQUIRE(jobs.size() == 1);
+    jobs.front()();
+    CHECK(core.wait_idle(std::chrono::milliseconds(0)));
+}
+
+TEST_CASE("a pusher job dropped by its pool does not stall later requests", "[linux_up]")
+{
+    tesseract::Client client;
+    tesseract::up::PusherCore core;
+    std::vector<std::function<void()>> jobs;
+    core.set_runner(
+        [&jobs](std::function<void()> fn)
+        {
+            jobs.push_back(std::move(fn));
+        });
+    REQUIRE(core.begin(&client, "@alice:example.org"));
+    core.on_new_endpoint("https://ntfy.example.org/upAbC123?up=1");
+    jobs.clear(); // as a pool does with what is still queued when it drains
+
+    CHECK(core.wait_idle(std::chrono::milliseconds(0)));
+    core.remove_pusher();
+    CHECK(jobs.size() == 1);
 }
 
 TEST_CASE("the distributor token is random, private and kept per account", "[linux_up]")

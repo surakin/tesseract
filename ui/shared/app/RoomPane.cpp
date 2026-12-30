@@ -463,6 +463,40 @@ void RoomPane::wire_room_view_()
     // main_room_pane_->attach()) re-enables it there when a capture device is
     // available.
     rv->compose_bar()->set_mic_available(false);
+    // Large queued photos are decoded on a worker rather than during layout.
+    rv->compose_bar()->decode_preview_async =
+        [weak = weak_self<RoomPane>()](std::vector<std::uint8_t> bytes, int max_px,
+                                       std::function<void(std::unique_ptr<tk::Image>)> done)
+    {
+        const auto pane = weak.lock();
+        if (!pane)
+        {
+            return;
+        }
+        ShellBase* shell = pane->shell_;
+        auto ui = pane->ui_poster(RoomPane::shell_poster(shell));
+        pane->run_async_(
+            [shell, bytes = std::move(bytes), max_px, done = std::move(done), ui]
+            {
+                if (!ui.owner_alive())
+                {
+                    return;
+                }
+                // Shared: the UI task must be copyable.
+                auto decoded =
+                    std::make_shared<DecodedImage>(shell->decode_image_(bytes, max_px, max_px));
+                ui(
+                    [decoded, done]
+                    {
+                        auto img = std::move(decoded->still);
+                        if (!img && !decoded->frames.empty())
+                        {
+                            img = std::move(decoded->frames.front());
+                        }
+                        done(std::move(img));
+                    });
+            });
+    };
     rv->on_bridge_avatar_needed = [this](const std::string& mxc)
     {
         const ShellBase::MediaAccountScope media_scope(*shell_, session_());
@@ -1432,6 +1466,12 @@ void RoomPane::wire_room_view_()
     {
         copy_event_source_to_clipboard_(event_id);
     };
+    rv->account_id_provider = [weak = weak_self<RoomPane>()]
+    {
+        const auto pane = weak.lock();
+        const auto sess = pane ? pane->session_() : nullptr;
+        return sess ? sess->user_id : std::string{};
+    };
     rv->on_save_sticker_requested =
         [this](const std::string& mxc, const std::string& body, const std::string& info)
     {
@@ -1755,10 +1795,61 @@ void RoomPane::wire_room_view_()
                 shell_->restore_failed_upload_(d);
             });
     };
-    rv->on_send_image = [this, clear_composer, new_draft,
-                         refuse](std::vector<std::uint8_t> bytes, std::string mime,
-                                 std::string filename, std::string caption, int w, int h,
-                                 bool is_animated, std::string reply_event_id)
+    // Attachment sends go through the shell's send queue: in the order they
+    // were made, on the &mut worker, with any slow preparation on the read
+    // pool first. `send` runs on a worker, possibly after this pane is gone.
+    auto queue = [this](std::function<void()> prepare, std::function<void(tesseract::Client&)> send)
+    {
+        SendPipeline::Prepare step;
+        if (prepare)
+        {
+            step = [prepare = std::move(prepare)]
+            {
+                prepare();
+                return std::string{};
+            };
+        }
+        shell_->send_pipeline_.submit(
+            room_id_, std::move(step),
+            [sess = session_(), client = pane_client_(), send = std::move(send)](const std::string&)
+            {
+                send(*client);
+            });
+    };
+    // A send given up on after the composer was cleared: give its contents
+    // back and say why (nothing to say when `why` is empty).
+    auto abandon = [shell = shell_, ui = ui_poster(shell_poster(shell_))](
+                       std::uint64_t request_id, std::shared_ptr<UploadDraft> d, std::string why)
+    {
+        ui(
+            [shell, request_id, d = std::move(d), why = std::move(why)]
+            {
+                if (!why.empty())
+                {
+                    shell->show_status_message_(why);
+                }
+                shell->upload_drafts_.erase(request_id);
+                shell->restore_failed_upload_(d);
+            });
+    };
+    // Photo preparation settings and encoder, taken on the UI thread.
+    auto prepare_photo = [this](std::vector<std::uint8_t> bytes, std::string mime,
+                                std::string filename, std::uint32_t w, std::uint32_t h,
+                                bool is_animated)
+    {
+        return std::make_shared<ImagePreparation>(
+            std::move(bytes), std::move(mime), std::move(filename), w, h, is_animated,
+            tesseract::Settings::instance().recompress_images_on_send,
+            deps_.host ? deps_.host->image_encoder() : EncodeForSendFn{},
+            [](std::span<const std::uint8_t> b, std::string_view m)
+            {
+                return tesseract::image_metadata_strippable(b, m);
+            });
+    };
+    rv->on_send_image = [this, clear_composer, new_draft, refuse, queue, abandon,
+                         prepare_photo](std::vector<std::uint8_t> bytes, std::string mime,
+                                        std::string filename, std::string caption, int w, int h,
+                                        bool is_animated, std::string reply_event_id)
     {
         if (bytes.empty())
         {
@@ -1783,37 +1874,38 @@ void RoomPane::wire_room_view_()
         }
         // Animated images go out untouched (and flagged); stills are
         // recompressed only when enabled and only if that is smaller.
-        auto prepared = tesseract::prepare_image_for_send(
-            std::move(bytes), std::move(mime), std::move(filename),
-            static_cast<std::uint32_t>(w < 0 ? 0 : w), static_cast<std::uint32_t>(h < 0 ? 0 : h),
-            is_animated, tesseract::Settings::instance().recompress_images_on_send,
-            [this](const std::uint8_t* d, std::size_t n, bool compress)
-            {
-                return deps_.host->encode_for_send(d, n, compress);
-            },
-            [](std::span<const std::uint8_t> b, std::string_view m)
-            {
-                return tesseract::image_metadata_strippable(b, m);
-            });
-        if (prepared.refused)
-        {
-            shell_show_status_message_(
-                tk::tr("This image can't be sent because its metadata can't be removed."));
-            refuse(draft);
-            return;
-        }
+        auto job = prepare_photo(std::move(bytes), std::move(mime), std::move(filename),
+                                 static_cast<std::uint32_t>(w < 0 ? 0 : w),
+                                 static_cast<std::uint32_t>(h < 0 ? 0 : h), is_animated);
 
         // Read the composer's mention draft before it is cleared.
         const auto cap = composed_caption_(caption);
         clear_composer();
         const auto request_id = shell_->account_manager_.next_upload_request_id();
         shell_->remember_upload_draft_(request_id, draft);
-        pane_client_()->send_image_async(request_id, room_id_, prepared.bytes, prepared.mime,
-                                         prepared.filename, cap.body, cap.formatted, prepared.width,
-                                         prepared.height, prepared.is_animated, reply_event_id,
-                                         active_thread_root_for_send_());
+        queue(
+            [job]
+            {
+                job->get();
+            },
+            [job, abandon, draft, request_id, rid = room_id_, cap, reply_event_id,
+             root = active_thread_root_for_send_()](tesseract::Client& client)
+            {
+                const auto& prepared = job->get();
+                if (prepared.refused)
+                {
+                    abandon(request_id, draft,
+                            tk::tr("This image can't be sent because its metadata can't be "
+                                   "removed."));
+                    return;
+                }
+                client.send_image_async(request_id, rid, prepared.bytes, prepared.mime,
+                                        prepared.filename, cap.body, cap.formatted, prepared.width,
+                                        prepared.height, prepared.is_animated, reply_event_id,
+                                        root);
+            });
     };
-    rv->on_send_video = [this, clear_composer, new_draft,
+    rv->on_send_video = [this, clear_composer, new_draft, queue,
                          refuse](std::vector<std::uint8_t> bytes, std::string mime,
                                  std::string filename, std::string caption, int w, int h,
                                  std::vector<std::uint8_t> thumb_bytes, int thumb_w, int thumb_h,
@@ -1841,14 +1933,19 @@ void RoomPane::wire_room_view_()
         clear_composer();
         const auto request_id = shell_->account_manager_.next_upload_request_id();
         shell_->remember_upload_draft_(request_id, draft);
-        // Sent from the draft's own bytes: no second copy of a large video.
-        const auto& it = draft->items.front();
-        pane_client_()->send_video_async(
-            request_id, room_id_, it.bytes, it.mime, it.filename, cap.body, cap.formatted, it.width,
-            it.height, it.thumb_bytes_raw, it.thumb_width, it.thumb_height, it.duration_ms,
-            reply_event_id, active_thread_root_for_send_());
+        // Sent from the draft's own bytes: no second copy of a large attachment.
+        queue({},
+              [draft, request_id, rid = room_id_, cap, reply_event_id,
+               root = active_thread_root_for_send_()](tesseract::Client& client)
+              {
+                  const auto& it = draft->items.front();
+                  client.send_video_async(request_id, rid, it.bytes, it.mime, it.filename, cap.body,
+                                          cap.formatted, it.width, it.height, it.thumb_bytes_raw,
+                                          it.thumb_width, it.thumb_height, it.duration_ms,
+                                          reply_event_id, root);
+              });
     };
-    rv->on_send_audio = [this, clear_composer, new_draft,
+    rv->on_send_audio = [this, clear_composer, new_draft, queue,
                          refuse](std::vector<std::uint8_t> bytes, std::string mime,
                                  std::string filename, std::string caption,
                                  std::uint64_t duration_ms, std::string reply_event_id)
@@ -1870,12 +1967,17 @@ void RoomPane::wire_room_view_()
         clear_composer();
         const auto request_id = shell_->account_manager_.next_upload_request_id();
         shell_->remember_upload_draft_(request_id, draft);
-        const auto& it = draft->items.front();
-        pane_client_()->send_audio_async(request_id, room_id_, it.bytes, it.mime, it.filename,
-                                         cap.body, cap.formatted, it.duration_ms, reply_event_id,
-                                         active_thread_root_for_send_());
+        // Sent from the draft's own bytes: no second copy of a large attachment.
+        queue({},
+              [draft, request_id, rid = room_id_, cap, reply_event_id,
+               root = active_thread_root_for_send_()](tesseract::Client& client)
+              {
+                  const auto& it = draft->items.front();
+                  client.send_audio_async(request_id, rid, it.bytes, it.mime, it.filename, cap.body,
+                                          cap.formatted, it.duration_ms, reply_event_id, root);
+              });
     };
-    rv->on_send_file = [this, clear_composer, new_draft, refuse](
+    rv->on_send_file = [this, clear_composer, new_draft, queue, refuse](
                            std::vector<std::uint8_t> bytes, std::string mime, std::string filename,
                            std::string caption, std::string reply_event_id)
     {
@@ -1895,14 +1997,19 @@ void RoomPane::wire_room_view_()
         clear_composer();
         const auto request_id = shell_->account_manager_.next_upload_request_id();
         shell_->remember_upload_draft_(request_id, draft);
-        const auto& it = draft->items.front();
-        pane_client_()->send_file_async(request_id, room_id_, it.bytes, it.mime, it.filename,
-                                        cap.body, cap.formatted, reply_event_id,
-                                        active_thread_root_for_send_());
+        // Sent from the draft's own bytes: no second copy of a large attachment.
+        queue({},
+              [draft, request_id, rid = room_id_, cap, reply_event_id,
+               root = active_thread_root_for_send_()](tesseract::Client& client)
+              {
+                  const auto& it = draft->items.front();
+                  client.send_file_async(request_id, rid, it.bytes, it.mime, it.filename, cap.body,
+                                         cap.formatted, reply_event_id, root);
+              });
     };
-    rv->on_send_gallery =
-        [this, clear_composer, new_draft, refuse](std::vector<PendingAttachment> items,
-                                                  std::string caption, std::string reply_event_id)
+    rv->on_send_gallery = [this, clear_composer, new_draft, refuse, queue, abandon,
+                           prepare_photo](std::vector<PendingAttachment> items, std::string caption,
+                                          std::string reply_event_id)
     {
         auto draft = new_draft(caption);
         if (room_id_.empty() || !pane_client_())
@@ -1912,110 +2019,123 @@ void RoomPane::wire_room_view_()
             return;
         }
 
-        const bool recompress = tesseract::Settings::instance().recompress_images_on_send;
-
-        std::vector<tesseract::GalleryItemOut> out_items;
-        out_items.reserve(items.size());
-        int refused_count = 0;
-        for (auto& pa : items)
+        // One preparation per photo, at its item's index (null for the rest).
+        using Kind = PendingAttachment::Kind;
+        std::vector<std::shared_ptr<ImagePreparation>> jobs;
+        jobs.reserve(items.size());
+        for (const auto& pa : items)
         {
-            tesseract::GalleryItemOut item;
-            item.width = pa.width;
-            item.height = pa.height;
-            item.is_animated = pa.is_animated;
-            item.thumbnail_bytes = pa.thumb_bytes_raw; // small; the original stays in the draft
-            item.thumb_width = pa.thumb_width;
-            item.thumb_height = pa.thumb_height;
-            item.duration_ms = pa.duration_ms;
-
-            using Kind = PendingAttachment::Kind;
-            if (pa.kind == Kind::Image)
-            {
-                // Same policy as the single-image path: animated images are
-                // untouched and flagged, stills recompressed only when that
-                // is enabled and smaller.
-                auto prepared = tesseract::prepare_image_for_send(
-                    std::vector<std::uint8_t>(pa.bytes), std::string(pa.mime),
-                    std::string(pa.filename), pa.width, pa.height, pa.is_animated, recompress,
-                    [this](const std::uint8_t* d, std::size_t n, bool compress)
-                    {
-                        return deps_.host->encode_for_send(d, n, compress);
-                    },
-                    [](std::span<const std::uint8_t> b, std::string_view m)
-                    {
-                        return tesseract::image_metadata_strippable(b, m);
-                    });
-                if (prepared.refused)
-                {
-                    ++refused_count; // never sent: its metadata cannot be stripped
-                    continue;
-                }
-                if (prepared.bytes.empty())
-                {
-                    continue; // skip an empty item
-                }
-                item.bytes = std::move(prepared.bytes);
-                item.mime_type = std::move(prepared.mime);
-                item.width = prepared.width;
-                item.height = prepared.height;
-                item.filename = std::move(prepared.filename);
-                item.is_animated = prepared.is_animated;
-            }
-            else
-            {
-                item.bytes = pa.bytes;
-                item.mime_type = pa.mime;
-                item.filename = pa.filename;
-            }
-
-            switch (pa.kind)
-            {
-            case Kind::Image:
-                item.kind = tesseract::GalleryItemOut::Kind::Image;
-                break;
-            case Kind::Video:
-                item.kind = tesseract::GalleryItemOut::Kind::Video;
-                break;
-            case Kind::Audio:
-                item.kind = tesseract::GalleryItemOut::Kind::Audio;
-                break;
-            case Kind::File:
-                item.kind = tesseract::GalleryItemOut::Kind::File;
-                break;
-            }
-            out_items.push_back(std::move(item));
+            jobs.push_back(pa.kind == Kind::Image
+                               ? prepare_photo(pa.bytes, pa.mime, pa.filename, pa.width, pa.height,
+                                               pa.is_animated)
+                               : nullptr);
         }
         draft->items = std::move(items);
 
-        // One refused image aborts the whole send; the attachments go back to
-        // the composer so nothing is silently dropped and the user can remove it.
-        if (refused_count > 0)
-        {
-            shell_show_status_message_(
-                tk::trf(tk::trn("{0} image can't be sent because its metadata can't be removed. "
-                                "Remove it to send the rest.",
-                                "{0} images can't be sent because their metadata can't be removed. "
-                                "Remove them to send the rest.",
-                                static_cast<long>(refused_count)),
-                        {std::to_string(refused_count)}));
-            refuse(draft);
-            return;
-        }
-        if (out_items.empty())
-        {
-            refuse(draft);
-            return;
-        }
         const auto cap = composed_caption_(caption);
         clear_composer();
         const auto request_id = shell_->account_manager_.next_upload_request_id();
         shell_->remember_upload_draft_(request_id, draft);
-        // The synthesized "Sent N items" fallback stays plain (`cap.formatted`
-        // is empty whenever `cap.body` is).
-        pane_client_()->send_gallery_async(
-            request_id, room_id_, out_items,
-            shell_helpers::gallery_caption_or_fallback(cap.body, out_items.size()), cap.formatted,
-            reply_event_id, active_thread_root_for_send_());
+        queue(
+            [jobs]
+            {
+                for (const auto& job : jobs)
+                {
+                    if (job)
+                    {
+                        job->get();
+                    }
+                }
+            },
+            [jobs, abandon, draft, request_id, rid = room_id_, cap, reply_event_id,
+             root = active_thread_root_for_send_()](tesseract::Client& client)
+            {
+                std::vector<tesseract::GalleryItemOut> out_items;
+                out_items.reserve(draft->items.size());
+                int refused_count = 0;
+                for (std::size_t i = 0; i < draft->items.size(); ++i)
+                {
+                    const auto& pa = draft->items[i];
+                    tesseract::GalleryItemOut item;
+                    item.width = pa.width;
+                    item.height = pa.height;
+                    item.is_animated = pa.is_animated;
+                    item.thumbnail_bytes =
+                        pa.thumb_bytes_raw; // small; the draft keeps the original
+                    item.thumb_width = pa.thumb_width;
+                    item.thumb_height = pa.thumb_height;
+                    item.duration_ms = pa.duration_ms;
+
+                    if (jobs[i])
+                    {
+                        const auto& prepared = jobs[i]->get();
+                        if (prepared.refused)
+                        {
+                            ++refused_count; // never sent: its metadata cannot be stripped
+                            continue;
+                        }
+                        if (prepared.bytes.empty())
+                        {
+                            continue; // skip an empty item
+                        }
+                        item.bytes = prepared.bytes;
+                        item.mime_type = prepared.mime;
+                        item.width = prepared.width;
+                        item.height = prepared.height;
+                        item.filename = prepared.filename;
+                        item.is_animated = prepared.is_animated;
+                    }
+                    else
+                    {
+                        item.bytes = pa.bytes;
+                        item.mime_type = pa.mime;
+                        item.filename = pa.filename;
+                    }
+
+                    switch (pa.kind)
+                    {
+                    case Kind::Image:
+                        item.kind = tesseract::GalleryItemOut::Kind::Image;
+                        break;
+                    case Kind::Video:
+                        item.kind = tesseract::GalleryItemOut::Kind::Video;
+                        break;
+                    case Kind::Audio:
+                        item.kind = tesseract::GalleryItemOut::Kind::Audio;
+                        break;
+                    case Kind::File:
+                        item.kind = tesseract::GalleryItemOut::Kind::File;
+                        break;
+                    }
+                    out_items.push_back(std::move(item));
+                }
+
+                // One refused image aborts the whole send; the attachments go
+                // back to the composer so nothing is silently dropped and the
+                // user can remove it.
+                if (refused_count > 0)
+                {
+                    abandon(request_id, draft,
+                            tk::trf(tk::trn("{0} image can't be sent because its metadata can't be "
+                                            "removed. Remove it to send the rest.",
+                                            "{0} images can't be sent because their metadata can't "
+                                            "be removed. Remove them to send the rest.",
+                                            static_cast<long>(refused_count)),
+                                    {std::to_string(refused_count)}));
+                    return;
+                }
+                if (out_items.empty())
+                {
+                    abandon(request_id, draft, {});
+                    return;
+                }
+                // The synthesized "Sent N items" fallback stays plain
+                // (`cap.formatted` is empty whenever `cap.body` is).
+                client.send_gallery_async(
+                    request_id, rid, out_items,
+                    shell_helpers::gallery_caption_or_fallback(cap.body, out_items.size()),
+                    cap.formatted, reply_event_id, root);
+            });
     };
 
     // ── Local media viewer ───────────────────────────────────────────────
@@ -5171,6 +5291,25 @@ void RoomPane::wire_slash_hooks_(views::SlashCommandController::Hooks& hooks)
     {
         shell_->show_status_message_(tk::trf(tk::tr("Command failed: {0}"), {std::move(error)}),
                                      8000);
+    };
+    hooks.run_send = [this](std::function<tesseract::Result(tesseract::Client&)> work,
+                            std::function<void(tesseract::Result)> done)
+    {
+        run_async_mut_(
+            [sess = session_(), work = std::move(work), done = std::move(done),
+             ui = ui_poster(shell_poster(shell_))]() mutable
+            {
+                if (!ui.owner_alive() || !sess || !sess->client)
+                {
+                    return;
+                }
+                auto r = work(*sess->client);
+                ui(
+                    [done = std::move(done), r = std::move(r)]
+                    {
+                        done(r);
+                    });
+            });
     };
     // Arg-less commands accepted from the popup take the same path as a typed
     // and sent command (interception ladder + send pipeline + error report).

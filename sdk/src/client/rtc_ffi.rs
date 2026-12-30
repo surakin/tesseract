@@ -601,23 +601,33 @@ impl ClientFfi {
     }
 
     /// Start publishing a local screen share track. Blocks until the LiveKit
-    /// SDP round-trip completes so the caller can immediately begin pushing
-    /// frames without racing against a None screen_source.
-    pub fn rtc_start_screen_share(&mut self) -> crate::ffi::OpResult {
+    /// SDP round-trip completes, so call it off the UI thread; it holds no
+    /// lock meanwhile, and a stop in between undoes the publish.
+    pub fn rtc_start_screen_share(&self) -> crate::ffi::OpResult {
         let handle = self.rt.handle().clone();
-        let call = self.rtc_call.lock();
-        match &*call {
-            CallState::Active(session) => match session.start_screen_share(handle) {
-                Ok(()) => ok("screen share started"),
-                Err(e) => err(e.to_string()),
-            },
-            CallState::Starting(_) => err("the call is still connecting"),
-            CallState::Idle => err("no active call"),
+        let publisher = match &*self.rtc_call.lock() {
+            CallState::Active(session) => session.screen_publisher(),
+            CallState::Starting(_) => return err("the call is still connecting"),
+            CallState::Idle => return err("no active call"),
+        };
+        // A dedicated thread (same pattern as rtc_start_call) so the LiveKit
+        // SDP round-trip doesn't overflow the caller's stack.
+        let published = std::thread::Builder::new()
+            .stack_size(16 * 1024 * 1024)
+            .spawn(move || handle.block_on(publisher.start_screen_share()))
+            .map_err(|e| anyhow::anyhow!("failed to spawn screen share thread: {e}"))
+            .and_then(|t| {
+                t.join()
+                    .unwrap_or_else(|_| Err(anyhow::anyhow!("screen share thread panicked")))
+            });
+        match published {
+            Ok(()) => ok("screen share started"),
+            Err(e) => err(e.to_string()),
         }
     }
 
     /// Stop the local screen share track. No-op when no call is active.
-    pub fn rtc_stop_screen_share(&mut self) {
+    pub fn rtc_stop_screen_share(&self) {
         let _guard = self.rt.enter();
         if let Some(session) = self.rtc_call.lock().session() {
             session.stop_screen_share();

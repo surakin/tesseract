@@ -273,8 +273,21 @@ std::vector<std::uint8_t> Client::fetch_login_icon(const std::string& homeserver
 
 Client::QrGrantBitmap Client::begin_qr_grant()
 {
-    MUT_FFI;
-    return from_ffi(impl_->ffi->qr_grant_start());
+    {
+        MUT_FFI;
+        auto started = impl_->ffi->qr_grant_start();
+        if (!started.pending)
+        {
+            return from_ffi(started);
+        }
+    }
+    // Waits in slices (see run_slices), so that nothing else is held up.
+    return from_ffi(run_slices(
+        [this]
+        {
+            SH_FFI;
+            return impl_->ffi->qr_grant_wait_bitmap();
+        }));
 }
 
 Result Client::await_qr_scanned()
@@ -3568,13 +3581,13 @@ void Client::rtc_push_video_frame_i420(const std::uint8_t* y, const std::uint8_t
 
 Result Client::rtc_start_screen_share()
 {
-    MUT_FFI;
+    SH_FFI;
     return from_ffi(impl_->ffi->rtc_start_screen_share());
 }
 
 void Client::rtc_stop_screen_share()
 {
-    MUT_FFI;
+    SH_FFI;
     impl_->ffi->rtc_stop_screen_share();
 }
 

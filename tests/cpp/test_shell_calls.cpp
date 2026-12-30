@@ -68,7 +68,12 @@ struct CallShell : tesseract::test::TestShellBase
     using ShellBase::call_audio_session_id_;
     using ShellBase::call_window_;
     using ShellBase::do_start_screen_share_;
+    using ShellBase::finish_screen_share_start_;
+    using ShellBase::screen_capture_;
+    using ShellBase::screen_share_serial_;
+    using ShellBase::screen_share_starting_;
     using ShellBase::switch_active_account_impl_;
+    using ShellBase::stop_screen_share_;
     using ShellBase::push_call_audio_bgnd_;
     using ShellBase::call_auto_floated_;
     using ShellBase::call_banner_rosters_;
@@ -887,6 +892,41 @@ TEST_CASE("a screen picked after the call ended is ignored", "[shell][calls]")
     REQUIRE_FALSE(s.call_session_);
     s.do_start_screen_share_("screen:0", std::make_unique<IdleScreenCapture>());
     CHECK(s.status.empty());
+}
+
+TEST_CASE("a screen share starts in the background and can be stopped while starting",
+          "[shell][calls]")
+{
+    tesseract::Client c; // outlives the shell (its CallSession hangs up on it)
+    CallShell s;
+    shell_calls_install_session(s, c, "!r:x");
+    auto cap = []
+    {
+        return std::make_unique<IdleScreenCapture>();
+    };
+
+    // Publishing is a network round trip: nothing is armed before it returns.
+    s.do_start_screen_share_("screen:0", cap());
+    CHECK(s.screen_share_starting_);
+    CHECK_FALSE(s.screen_capture_);
+
+    const auto stopped = s.screen_share_serial_;
+    s.stop_screen_share_();
+    CHECK_FALSE(s.screen_share_starting_);
+    s.finish_screen_share_start_(stopped, "screen:0", cap(), {true, ""});
+    CHECK_FALSE(s.screen_capture_);
+    s.drain_workers(); // the real publish fails without a session; ignored
+
+    s.screen_share_starting_ = true;
+    s.finish_screen_share_start_(++s.screen_share_serial_, "screen:0", cap(), {true, ""});
+    CHECK(s.screen_capture_);
+    CHECK_FALSE(s.screen_share_starting_);
+    s.stop_screen_share_();
+
+    s.screen_share_starting_ = true;
+    s.finish_screen_share_start_(++s.screen_share_serial_, "screen:0", cap(), {false, "no"});
+    CHECK_FALSE(s.screen_capture_);
+    CHECK_FALSE(s.screen_share_starting_);
 }
 
 TEST_CASE("switching accounts by any route hangs up", "[shell][calls]")

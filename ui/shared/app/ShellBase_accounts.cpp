@@ -2189,9 +2189,14 @@ void ShellBase::drain_and_destroy_session_(const std::string& uid,
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }
+            // Its requests run on whichever window's pool was live.
             if (sess && sess->up_connector &&
                 !sess->up_connector->wait_requests(kAccountDrainTimeout))
+            {
+                // Destroying the client under a running request would crash;
+                // leaking a session that is being signed out does not.
                 new std::shared_ptr<AccountSession>(std::move(sess));
+            }
             sess.reset();
             if (!keep_local_data)
             {
@@ -3300,6 +3305,8 @@ void ShellBase::handle_sync_error_impl_(std::string context, std::string user_id
                         }
                         const bool restored =
                             static_cast<bool>(sess->client->restore_session(loaded.session_json));
+                            name = sess->client->get_display_name();
+                            avatar = sess->client->get_avatar_url();
                         post_to_ui_alive_(
                             [this, sess, restored]
                             {

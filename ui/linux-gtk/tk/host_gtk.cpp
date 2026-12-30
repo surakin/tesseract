@@ -3236,6 +3236,16 @@ public:
 
     EncodedImage encode_for_send(const std::uint8_t* data, std::size_t len, bool compress) override
     {
+        return encode_image_(data, len, compress);
+    }
+
+    ImageEncoder image_encoder() override
+    {
+        return &encode_image_;
+    }
+
+    static EncodedImage encode_image_(const std::uint8_t* data, std::size_t len, bool compress)
+    {
         EncodedImage out{};
         if (!data || len == 0)
         {

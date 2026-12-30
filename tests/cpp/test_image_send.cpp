@@ -248,3 +248,17 @@ TEST_CASE("prepare_image_for_send: filename without extension gets .jpg appended
                                                true, host.fn(), host.ok());
     CHECK(p.filename == "clipboard.jpg");
 }
+
+TEST_CASE("a photo preparation runs once, whoever asks first", "[image_send]")
+{
+    using namespace image_send_test;
+    FakeHost host;
+    // The send step asks for the result itself when quitting hands it over
+    // before the prepare step has run.
+    tesseract::ImagePreparation job(Bytes(100, 1), "image/png", "a.png", 100, 50, false,
+                                    /*recompress=*/true, host.fn(), host.ok());
+
+    CHECK(job.get().mime == "image/jpeg");
+    CHECK(job.get().bytes.size() == host.compressed_size);
+    CHECK(host.compress_calls == 1);
+}

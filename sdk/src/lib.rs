@@ -721,6 +721,7 @@ pub mod ffi {
         pub message: String,
         pub pixels: Vec<u8>,
         pub side: u32,
+        pub pending: bool,
     }
 
     #[derive(Debug, PartialEq, Default)]

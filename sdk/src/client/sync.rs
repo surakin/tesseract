@@ -304,6 +304,8 @@ impl ClientFfi {
         self.stop_encryption_sync();
 
         self.resume_sends();
+        // Fetches the upload limit ahead of the first drop or paste.
+        self.media_upload_limit();
         // A new run: `request_stop` must work again.
         self.stop_requested
             .store(false, std::sync::atomic::Ordering::SeqCst);
@@ -337,6 +339,7 @@ impl ClientFfi {
         {
             use matrix_sdk::ruma::events::OriginalSyncMessageLikeEvent;
             let h = Arc::clone(&handler);
+            let tasks = Arc::clone(&self.notification_tasks);
             let client_clone = client.clone();
             self.event_handler_handles.push(client.add_event_handler(
                 move |ev: OriginalSyncMessageLikeEvent<RoomMessageEventContent>,
@@ -345,7 +348,18 @@ impl ClientFfi {
                     let h = Arc::clone(&h);
                     let client_clone = client_clone.clone();
                     let raw = raw.get().to_owned();
-                    handle_message_notification(ev, raw, room, client_clone, h, session_start_ms)
+                    spawn_notification(
+                        &tasks,
+                        handle_message_notification(
+                            ev,
+                            raw,
+                            room,
+                            client_clone,
+                            h,
+                            session_start_ms,
+                        ),
+                    );
+                    std::future::ready(())
                 },
             ));
         }
@@ -358,6 +372,7 @@ impl ClientFfi {
             use matrix_sdk::ruma::events::sticker::StickerEventContent;
             use matrix_sdk::ruma::events::OriginalSyncMessageLikeEvent;
             let h = Arc::clone(&handler);
+            let tasks = Arc::clone(&self.notification_tasks);
             let client_clone = client.clone();
             self.event_handler_handles.push(client.add_event_handler(
                 move |ev: OriginalSyncMessageLikeEvent<StickerEventContent>,
@@ -366,7 +381,18 @@ impl ClientFfi {
                     let h = Arc::clone(&h);
                     let client_clone = client_clone.clone();
                     let raw = raw.get().to_owned();
-                    handle_sticker_notification(ev, raw, room, client_clone, h, session_start_ms)
+                    spawn_notification(
+                        &tasks,
+                        handle_sticker_notification(
+                            ev,
+                            raw,
+                            room,
+                            client_clone,
+                            h,
+                            session_start_ms,
+                        ),
+                    );
+                    std::future::ready(())
                 },
             ));
         }
@@ -1517,6 +1543,8 @@ impl ClientFfi {
         for h in lock_or_recover(&self.verification_tasks).drain(..) {
             h.abort();
         }
+        let mut notifications = std::mem::take(&mut *self.notification_tasks.lock());
+        self.rt.block_on(notifications.shutdown());
         // Async media downloads (fetch_media_async / get_url_preview_async) hold
         // cloned handler Arcs and would call back through on_media_ready after
         // the handler was taken. Abort every group before the slot detaches.
@@ -2066,7 +2094,9 @@ async fn handle_message_notification(
     }
     // Image messages carry a preview picture; other msgtypes get none.
     let preview_source = match &ev.content.msgtype {
-        MessageType::Image(i) => Some(i.source.clone()),
+        MessageType::Image(i) => {
+            media::notification_preview(i.source.clone(), i.info.as_ref().and_then(|n| n.size))
+        }
         _ => None,
     };
     media::emit_notification(
@@ -2082,6 +2112,16 @@ async fn handle_message_notification(
         &h,
     )
     .await;
+}
+
+/// Run `fut` beside sync rather than inside it, dropping finished entries.
+fn spawn_notification(
+    tasks: &parking_lot::Mutex<tokio::task::JoinSet<()>>,
+    fut: impl std::future::Future<Output = ()> + Send + 'static,
+) {
+    let mut tasks = tasks.lock();
+    while tasks.try_join_next().is_some() {}
+    tasks.spawn(fut);
 }
 
 /// Notification-handler body for `m.sticker` events.
@@ -2106,6 +2146,8 @@ async fn handle_sticker_notification(
         StickerMediaSource::Encrypted(f) => Some(MediaSource::Encrypted(f.clone())),
         _ => None,
     };
+    let preview_source =
+        preview_source.and_then(|src| media::notification_preview(src, ev.content.info.size));
     media::emit_notification(
         &client,
         room,

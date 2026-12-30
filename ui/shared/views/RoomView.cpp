@@ -2666,6 +2666,16 @@ bool RoomView::scroll_to_event_id(const std::string& id)
 
 void RoomView::set_room(const tesseract::RoomInfo& info)
 {
+    if (host())
+    {
+        host()->set_file_target_provider(
+            [weak = weak_self<RoomView>()]
+            {
+                auto self = weak.lock();
+                return self ? self->file_target_() : tk::FileTarget{};
+            });
+    }
+
     // The lobby is a pre-join step for the specific room it was opened for
     // — compared against its own room_id() rather than gated on
     // room_changed below, since set_room() can otherwise be re-entered for
@@ -3097,6 +3107,17 @@ void RoomView::set_room_members(std::vector<tesseract::RoomMember> members)
     {
         room_members_ = std::move(members);
     }
+}
+
+tk::FileTarget RoomView::file_target_() const
+{
+    std::string key = account_id_provider ? account_id_provider() : std::string{};
+    key += '\n' + current_room_info_.id;
+    if (thread_panel_state_ == ThreadPanelState::Open)
+    {
+        key += '\n' + thread_panel_root_;
+    }
+    return {std::move(key), media_upload_limit_provider ? media_upload_limit_provider() : 0};
 }
 
 // ── Thread panel ──────────────────────────────────────────────────────────

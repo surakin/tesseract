@@ -986,6 +986,8 @@ pub mod ffi {
         message: String,
         pixels: Vec<u8>, // RGBA, side×side×4 bytes
         side: u32,       // width == height (QR is always square)
+        /// Not ready yet: wait with `qr_grant_wait_bitmap`.
+        pending: bool,
     }
 
     /// Returned when the QR grant flow reaches the WaitingForAuth phase.
@@ -2594,6 +2596,10 @@ pub mod ffi {
         /// Start a QR grant flow (existing device generates QR for new device to scan).
         /// Blocks until the QR bitmap is ready; returns RGBA pixel data.
         fn qr_grant_start(self: &mut ClientFfi) -> QrGrantBitmap;
+
+        /// One slice of waiting for the bitmap after `qr_grant_start` returned
+        /// `pending`.
+        fn qr_grant_wait_bitmap(self: &ClientFfi) -> QrGrantBitmap;
         /// One slice (about 50 ms) of waiting for the new device to scan the QR
         /// code. Returns `pending` while the flow still runs, so the caller
         /// releases its FFI lock and asks again. Uses &self, so SH_FFI is held.
@@ -4909,10 +4915,10 @@ pub mod ffi {
         );
 
         /// Start publishing a local screen share track. No-op when no call is active.
-        fn rtc_start_screen_share(self: &mut ClientFfi) -> OpResult;
+        fn rtc_start_screen_share(self: &ClientFfi) -> OpResult;
 
         /// Stop the local screen share track. No-op when no call is active.
-        fn rtc_stop_screen_share(self: &mut ClientFfi);
+        fn rtc_stop_screen_share(self: &ClientFfi);
 
         /// Inject a raw I420 screen frame into the live session. No-op when no call active.
         fn rtc_push_screen_frame_i420(

@@ -895,6 +895,10 @@ pub struct ClientFfi {
     /// so they stop firing into a destroyed handler.
     #[cfg(not(test))]
     pub(super) event_handler_handles: Vec<matrix_sdk::event_handler::EventHandlerHandle>,
+    /// Notifications being put together. The SDK awaits event handlers while
+    /// it processes a sync response, so their downloads must not run in one.
+    #[cfg(not(test))]
+    pub(super) notification_tasks: Arc<parking_lot::Mutex<tokio::task::JoinSet<()>>>,
     /// Whether the to-device `m.key.verification.request` handler is in
     /// `event_handler_handles` already. Registered by whichever of
     /// `start_encryption_sync` / `start_sync` runs first (never twice, or every
@@ -916,8 +920,11 @@ pub struct ClientFfi {
     #[cfg(not(test))]
     pub(super) imported_keys: Arc<AtomicU64>,
     /// Cached homeserver media upload limit in bytes. 0 = unknown / unfetched.
-    /// Populated lazily on first `media_upload_limit()` call after login.
-    pub(super) media_upload_limit: AtomicU64,
+    /// Fetched in the background when sync starts.
+    pub(super) media_upload_limit: std::sync::Arc<AtomicU64>,
+    /// Rooms whose backed-up keys a jump-to-event has already asked for.
+    #[cfg(not(test))]
+    pub(super) room_keys_fetched: Arc<parking_lot::Mutex<std::collections::HashSet<OwnedRoomId>>>,
     /// Cached MSC2545 image packs (user pack + every enabled room pack).
     /// Rebuilt by `refresh_image_packs_async` whenever sync delivers a
     /// relevant event; read by the FFI list/* accessors without blocking.
@@ -1552,6 +1559,8 @@ impl ClientFfi {
             #[cfg(not(test))]
             event_handler_handles: Vec::new(),
             #[cfg(not(test))]
+            notification_tasks: Default::default(),
+            #[cfg(not(test))]
             verification_request_handler_registered: false,
             #[cfg(not(test))]
             encryption_presync: None,
@@ -1559,7 +1568,9 @@ impl ClientFfi {
             backup_state_code: Arc::new(std::sync::atomic::AtomicU8::new(BACKUP_STATE_UNKNOWN)),
             #[cfg(not(test))]
             imported_keys: Arc::new(AtomicU64::new(0)),
-            media_upload_limit: AtomicU64::new(0),
+            media_upload_limit: Default::default(),
+            #[cfg(not(test))]
+            room_keys_fetched: Default::default(),
             #[cfg(not(test))]
             image_packs: Arc::new(Mutex::new(Vec::new())),
             #[cfg(not(test))]
@@ -1732,7 +1743,9 @@ impl ClientFfi {
             teardown: watch::Sender::new(false),
             oauth_flow: None,
             qr_grant: None,
-            media_upload_limit: AtomicU64::new(0),
+            media_upload_limit: Default::default(),
+            #[cfg(not(test))]
+            room_keys_fetched: Default::default(),
             data_dir: default_data_dir(),
             store_key: None,
             http_client: reqwest::Client::new(),

@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <mutex>
 #include <span>
 #include <string>
 #include <string_view>
@@ -54,5 +55,33 @@ PreparedImage prepare_image_for_send(std::vector<std::uint8_t> bytes, std::strin
                                      std::string filename, std::uint32_t width,
                                      std::uint32_t height, bool is_animated_flag, bool recompress,
                                      const EncodeForSendFn& encode, const StrippableFn& strippable);
+
+// One photo's prepare_image_for_send, run by whoever asks first. Sending a
+// photo queues it as the prepare step; the send step asks too, so a send that
+// quitting hands over early still has its picture. Thread-safe, provided the
+// encoder and the strippable check are.
+class ImagePreparation
+{
+public:
+    ImagePreparation(std::vector<std::uint8_t> bytes, std::string mime, std::string filename,
+                     std::uint32_t width, std::uint32_t height, bool is_animated_flag,
+                     bool recompress, EncodeForSendFn encode, StrippableFn strippable);
+
+    // Blocks while another thread is preparing.
+    const PreparedImage& get();
+
+private:
+    std::once_flag once_;
+    std::vector<std::uint8_t> bytes_;
+    std::string mime_;
+    std::string filename_;
+    std::uint32_t width_;
+    std::uint32_t height_;
+    bool is_animated_flag_;
+    bool recompress_;
+    EncodeForSendFn encode_;
+    StrippableFn strippable_;
+    PreparedImage result_;
+};
 
 } // namespace tesseract

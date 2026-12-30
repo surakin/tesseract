@@ -2778,17 +2778,15 @@ impl ClientFfi {
         let Some(client) = self.client.clone() else {
             return 0;
         };
-        let limit = self.rt.block_on(async move {
-            client
-                .load_or_fetch_max_upload_size()
-                .await
-                .map(u64::from)
-                .unwrap_or(0)
+        // Asked from the drop and paste paths on the UI thread, so never
+        // wait for the server: unknown this time, cached for the next.
+        let cache = Arc::clone(&self.media_upload_limit);
+        self.rt.spawn(async move {
+            if let Ok(limit) = client.load_or_fetch_max_upload_size().await {
+                cache.store(u64::from(limit), Ordering::Relaxed);
+            }
         });
-        if limit != 0 {
-            self.media_upload_limit.store(limit, Ordering::Relaxed);
-        }
-        limit
+        0
     }
 
     #[cfg(test)]

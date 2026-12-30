@@ -16,6 +16,7 @@ use futures_util::StreamExt as _;
 use tokio::task::AbortHandle;
 use tracing::{info, warn};
 
+use super::publish_slot::PublishSlot;
 use super::RtcParticipantInfo;
 use crate::client::rtc::{
     audio_mix::RemoteAudioMixer, e2ee::SecretBytes, identity::IdentityMap, RtcEventSink,
@@ -655,8 +656,8 @@ pub struct LiveKitRoom {
     video_unmute_pending: StdMutex<bool>,
     /// Separate gate for the local self-view loopback.
     local_video_in_flight: Arc<AtomicBool>,
-    screen_source: StdMutex<Option<NativeVideoSource>>,
     /// Screen share source and track; None until start_screen_share().
+    screen: PublishSlot<(NativeVideoSource, LocalVideoTrack)>,
     /// Separate in-flight gate for screen frames â€” must not share with camera.
     screen_frame_in_flight: Arc<AtomicBool>,
     /// Separate gate for the local screen-share self-view loopback.
@@ -849,7 +850,7 @@ impl LiveKitRoom {
             video_track,
             video_unmute_pending: StdMutex::new(false),
             local_video_in_flight,
-            screen_source: StdMutex::new(None),
+            screen: Default::default(),
             screen_frame_in_flight,
             local_screen_in_flight,
             local_identity,
@@ -956,11 +957,20 @@ impl LiveKitRoom {
             source: TrackSource::Screenshare,
             ..Default::default()
         };
+        let ticket = self.screen.ticket();
         self.room
             .local_participant()
             .publish_track(LocalTrack::Video(screen_track.clone()), opts)
             .await?;
-        *self.screen_source.lock().unwrap_or_else(|e| e.into_inner()) = Some(screen_source);
+        match self.screen.fill(ticket, (screen_source, screen_track)) {
+            Ok(Some((_, displaced))) => self.unpublish(displaced),
+            Ok(None) => {}
+            Err((_, track)) => {
+                // Stopped (or hung up) while we were publishing.
+                self.unpublish(track);
+                return Ok(());
+            }
+        }
         // LocalTrackPublished only logs (see spawn_event_task below) — emit the
         // participant update ourselves so the UI creates the local ":screen"
         // tile. Without this, is_screen_sharing never flips true for the local
@@ -995,17 +1005,22 @@ impl LiveKitRoom {
     }
 
     fn unpublish_screen_share(&self) {
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take();
-        *self.screen_source.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            let room = Arc::clone(&self.room);
-            tokio::spawn(async move {
-                if let Err(e) = room.local_participant().unpublish_track(&sid).await {
-                    warn!("rtc: failed to unpublish screen share track: {e}");
-                }
-            });
+        if let Some((_, track)) = self.screen.clear() {
+            self.unpublish(track);
         }
+    }
+
+    /// Needs a tokio runtime context.
+    fn unpublish(&self, track: LocalVideoTrack) {
+        track.mute();
+        // The track's sid follows it through a reconnect's republish.
+        let sid = track.sid();
+        let room = Arc::clone(&self.room);
+        tokio::spawn(async move {
+            if let Err(e) = room.local_participant().unpublish_track(&sid).await {
+                warn!("rtc: failed to unpublish screen share track: {e}");
+            }
+        });
     }
 
     /// Stop sending anything of ours: the mic, the camera and the screen share.
@@ -1035,8 +1050,9 @@ impl LiveKitRoom {
         stride_u: u32,
         stride_v: u32,
     ) {
-        let src_guard = self.screen_source.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(ref src) = *src_guard else { return };
+        let Some(src) = self.screen.with(|s| s.map(|(source, _)| source.clone())) else {
+            return;
+        };
         if self
             .screen_frame_in_flight
             .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)

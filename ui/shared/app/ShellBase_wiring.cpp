@@ -1951,9 +1951,12 @@ void ShellBase::wire_voice_capture_(views::RoomView* rv, std::function<void()> r
                 // request ID lets platform shells aggregate taskbar progress.
                 const auto request_id = account_manager_.next_upload_request_id();
                 auto alive = weak_flag();
-                run_async_mut_(
+                // Queued, so it does not overtake a photo still being prepared.
+                send_pipeline_.submit(
+                    rid, {},
                     [this, alive, sess, request_id, rid, pcm = std::move(pcm),
-                     waveform = std::move(waveform), duration_ms, caption, reply_id]() mutable
+                     waveform = std::move(waveform), duration_ms, caption,
+                     reply_id](const std::string&)
                     {
                         if (!sess || !sess->client)
                         {

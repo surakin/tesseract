@@ -8268,6 +8268,9 @@ msgstr "Não havia nenhum porta-chaves disponível, pelo que os seus dados de in
 msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
 msgstr "Não havia nenhum porta-chaves disponível: os seus dados de início de sessão estão guardados sem encriptação neste computador."
 
+msgid "The file wasn't attached because you switched rooms"
+msgstr "O ficheiro não foi anexado porque mudou de sala"
+
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Não foi possível atualizar o porta-chaves, pelo que os dados de início de sessão de {0} podem continuar lá."
 

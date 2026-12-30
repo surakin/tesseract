@@ -2,6 +2,7 @@
 #include "platform/linux/linux_up_connector_core.h"
 #include <tesseract/up_connector.h>
 #include <gio/gio.h>
+#include <functional>
 #include <string>
 
 class LinuxUpConnectorGtk final : public tesseract::IUpConnector
@@ -14,6 +15,15 @@ public:
     void stop() override;
     void logout() override;
     void set_enabled(bool enabled) override;
+    bool wait_requests(std::chrono::milliseconds timeout) override
+    {
+        return core_.wait_idle(timeout);
+    }
+    void set_run_async(std::function<void(std::function<void()>)> fn) override
+    {
+        core_.set_runner(std::move(fn));
+    }
+
     // Whether the D-Bus caller `sender` is the distributor we registered with.
     bool is_distributor(GDBusConnection* bus, const char* sender) const;
 

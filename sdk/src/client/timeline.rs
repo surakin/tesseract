@@ -1920,9 +1920,17 @@ impl ClientFfi {
         // bounded `GET /room_keys/keys/{roomId}`, a no-op when backup is not
         // set up) lets the `/context` events decrypt inline during the build.
         // Best-effort: a failure here must not block the jump.
+        // Once per room, and only waited for briefly: the download is the
+        // room's whole backup and this is the thread that serialises sends.
+        // It carries on behind if it takes longer.
+        if !matches!(
+            room.encryption_state(),
+            matrix_sdk::EncryptionState::NotEncrypted
+        ) && self.room_keys_fetched.lock().insert(room_id.clone())
         {
             let room_for_keys = room.clone();
-            self.rt.block_on(async move {
+            let fetched = Arc::clone(&self.room_keys_fetched);
+            let download = self.rt.spawn(async move {
                 if let Err(e) = room_for_keys
                     .client()
                     .encryption()
@@ -1931,7 +1939,11 @@ impl ClientFfi {
                     .await
                 {
                     tracing::warn!("jump-to-date: failed to download backup room keys: {e}");
+                    fetched.lock().remove(room_for_keys.room_id());
                 }
+            });
+            self.block_on_cancellable(async move {
+                let _ = tokio::time::timeout(std::time::Duration::from_secs(5), download).await;
             });
         }
 

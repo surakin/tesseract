@@ -1,7 +1,6 @@
 #pragma once
 #include <tesseract/notifier.h>
 #include "platform/linux/linux_notification_reply.h"
-#include <QDBusInterface>
 #include <QObject>
 #include <functional>
 #include <string>
@@ -40,23 +39,13 @@ private slots:
 
 private:
     static bool use_portal();
+    void probe_capabilities_();
 
-    QDBusInterface iface_;
-    QDBusInterface portal_;
     std::string account_id_;
     std::function<void(std::string, std::string, std::string)> on_activate_;
     std::function<void(std::string, std::string, std::string)> on_reply_;
-    // Both probed ONCE, synchronously, in the constructor — deliberately NOT
-    // a lazily-computed function-local static. A blocking QDBusInterface
-    // call pumps the Qt event loop while it waits for the reply; if that
-    // pump dispatches a *different* account's queued notify() call before
-    // the first probe's magic-static initialization completes, the second
-    // call reenters the same not-yet-initialized static from the same
-    // thread — undefined behavior (observed in practice as a permanent
-    // wedge: notify() calls stop reaching the daemon at all, for every
-    // account, for the rest of the process). Doing the probe once up front,
-    // before this object is reachable from any notify() call, avoids the
-    // hazard entirely; the minor per-account redundancy is a fair trade.
+    // Probed once per notifier, asynchronously; false (no inline reply) until
+    // the answer arrives.
     bool legacy_reply_supported_ = false;
     bool portal_reply_supported_ = false;
     // Notification-id <-> room/event correlation and pending activation

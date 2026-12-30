@@ -3991,6 +3991,11 @@ protected:
     // Final step of start_screen_share_(): configures and starts the capture
     // object with the chosen source, then wires it to the live session.
     // Called either directly (single source) or from the picker callback.
+    // Arms the capture once the track is published. `serial` is the value of
+    // screen_share_serial_ at the start; a stop since then changed it.
+    void finish_screen_share_start_(std::uint64_t serial, const std::string& source_id,
+                                    std::unique_ptr<tk::ScreenCapture> cap,
+                                    const Result& published);
     void do_start_screen_share_(const std::string& source_id,
                                 std::unique_ptr<tk::ScreenCapture> cap);
 
@@ -4069,6 +4074,7 @@ protected:
     // Bumped for each share started, so a failure from an earlier capture
     // cannot stop the one that replaced it.
     std::uint64_t screen_share_serial_ = 0;
+    bool screen_share_starting_ = false; // publishing, on a worker
     std::unique_ptr<tk::LocationProvider> location_provider_;
     // Background worker that fills in screen-picker tile thumbnails (see
     // start_screen_share_()). Joined before starting a new one and in

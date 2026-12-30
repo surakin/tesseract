@@ -264,6 +264,95 @@ bool PusherCore::begin(tesseract::Client* client, const std::string& user_id)
     return true;
 }
 
+void PusherCore::request_(std::function<void()> fn)
+{
+    if (!runner_)
+    {
+        fn();
+        return;
+    }
+    {
+        std::lock_guard lock(queue_->mutex);
+        queue_->pending.push_back(std::move(fn));
+        if (queue_->running)
+        {
+            return;
+        }
+        queue_->running = true;
+    }
+    // A pool being drained drops queued jobs without running them; the queue
+    // must not be left waiting for one that will never come.
+    struct Claim
+    {
+        std::shared_ptr<Queue> queue;
+        bool ran = false;
+        ~Claim()
+        {
+            if (!ran)
+            {
+                std::lock_guard lock(queue->mutex);
+                queue->pending.clear();
+                queue->running = false;
+                queue->idle.notify_all();
+            }
+        }
+    };
+    auto claim = std::make_shared<Claim>();
+    claim->queue = queue_;
+    runner_(
+        [queue = queue_, claim]
+        {
+            claim->ran = true;
+            for (;;)
+            {
+                std::function<void()> next;
+                {
+                    std::lock_guard lock(queue->mutex);
+                    if (queue->pending.empty())
+                    {
+                        queue->running = false;
+                        queue->idle.notify_all();
+                        return;
+                    }
+                    next = std::move(queue->pending.front());
+                    queue->pending.pop_front();
+                }
+                next();
+            }
+        });
+}
+
+bool PusherCore::wait_idle(std::chrono::milliseconds timeout)
+{
+    std::unique_lock lock(queue_->mutex);
+    return queue_->idle.wait_for(lock, timeout,
+                                 [this]
+                                 {
+                                     return !queue_->running;
+                                 });
+}
+
+// The client is taken by pointer: sign-out calls wait_idle() before destroying
+// it.
+void PusherCore::register_()
+{
+    request_(
+        [client = client_, pushkey = pushkey_, gateway = gateway_url_]
+        {
+            client->register_pusher(pushkey, kPusherAppId, kPusherAppName, kPusherDeviceName,
+                                    gateway, kPusherLang);
+        });
+}
+
+void PusherCore::unregister_(const std::string& pushkey)
+{
+    request_(
+        [client = client_, pushkey]
+        {
+            client->remove_pusher(pushkey, kPusherAppId);
+        });
+}
+
 void PusherCore::on_new_endpoint(const std::string& endpoint)
 {
     if (!client_)
@@ -281,12 +370,14 @@ void PusherCore::on_new_endpoint(const std::string& endpoint)
         return;
     }
     gateway_url_ = std::move(*gateway);
+        unregister_(pushkey_);
     if (!enabled_)
     {
         return; // user disabled notifications; keep the endpoint cached
     }
     client_->register_pusher(token_, kPusherAppId, kPusherAppName, kPusherDeviceName, gateway_url_,
                              kPusherLang);
+    register_();
 }
 
 void PusherCore::set_enabled(bool enabled)
@@ -305,7 +396,7 @@ void PusherCore::set_enabled(bool enabled)
         if (!gateway_url_.empty())
         {
             client_->register_pusher(token_, kPusherAppId, kPusherAppName, kPusherDeviceName,
-                                     gateway_url_, kPusherLang);
+            register_();
         }
     }
     else
@@ -313,6 +404,7 @@ void PusherCore::set_enabled(bool enabled)
         // remove_pusher is idempotent on the homeserver, so calling it when
         // no pusher exists is harmless.
         client_->remove_pusher(token_, kPusherAppId);
+            unregister_(pushkey_);
     }
 }
 
@@ -323,6 +415,7 @@ void PusherCore::remove_pusher()
         return;
     }
     client_->remove_pusher(token_, kPusherAppId);
+    unregister_(pushkey_);
 }
 
 void PusherCore::on_message(std::string_view payload)

@@ -8419,6 +8419,9 @@ msgstr "Сховище ключів було недоступне, тому ва
 msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
 msgstr "Сховище ключів було недоступне: ваші дані входу збережено на цьому комп’ютері без шифрування."
 
+msgid "The file wasn't attached because you switched rooms"
+msgstr "Файл не прикріплено, бо ви перейшли в іншу кімнату"
+
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Не вдалося оновити сховище ключів, тому в ньому могли залишитися дані входу для {0}."
 

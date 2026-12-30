@@ -166,6 +166,7 @@ public:
     std::unique_ptr<VideoPlayer> make_video_player() override;
     std::unique_ptr<AudioPlayback> make_audio_playback() override;
     EncodedImage encode_for_send(const std::uint8_t* data, std::size_t len, bool compress) override;
+    ImageEncoder image_encoder() override;
     void set_clipboard_text(std::string_view text) override;
     void set_clipboard_secret(std::string_view text) override;
     bool set_clipboard_image(std::span<const std::uint8_t> encoded_bytes) override;
@@ -3575,7 +3576,10 @@ std::unique_ptr<tk::AudioPlayback> Host::make_audio_playback()
     return ::tk::make_audio_playback_macos();
 }
 
-EncodedImage Host::encode_for_send(const std::uint8_t* data, std::size_t len, bool compress)
+namespace
+{
+
+EncodedImage encode_image(const std::uint8_t* data, std::size_t len, bool compress)
 {
     EncodedImage out{};
     // Huge dimensions would allocate gigabytes on decode.
@@ -3744,6 +3748,25 @@ EncodedImage Host::encode_for_send(const std::uint8_t* data, std::size_t len, bo
     out.height = static_cast<std::uint32_t>(dst_h);
     CFRelease(out_data);
     return out;
+}
+
+} // namespace
+
+EncodedImage Host::encode_for_send(const std::uint8_t* data, std::size_t len, bool compress)
+{
+    return encode_image(data, len, compress);
+}
+
+Host::ImageEncoder Host::image_encoder()
+{
+    // Worker threads have no autorelease pool of their own.
+    return [](const std::uint8_t* data, std::size_t len, bool compress)
+    {
+        @autoreleasepool
+        {
+            return encode_image(data, len, compress);
+        }
+    };
 }
 
 void Host::set_clipboard_text(std::string_view text)

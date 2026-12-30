@@ -11,6 +11,7 @@ pub mod livekit_room;
 pub mod members;
 pub mod model;
 pub mod mrtc_membership;
+mod publish_slot;
 pub mod session;
 pub mod sfu_set;
 pub mod signaling;

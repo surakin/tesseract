@@ -7821,6 +7821,9 @@ msgstr "Aucun trousseau de clés n’était disponible : vos informations de con
 msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
 msgstr "Aucun trousseau de clés n’était disponible : vos informations de connexion sont enregistrées sans chiffrement sur cet ordinateur."
 
+msgid "The file wasn't attached because you switched rooms"
+msgstr "Le fichier n’a pas été joint, car vous avez changé de salon"
+
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Le trousseau de clés n’a pas pu être mis à jour : il contient peut-être encore les informations de connexion de {0}."
 

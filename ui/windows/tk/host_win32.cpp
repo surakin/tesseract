@@ -3830,6 +3830,26 @@ public:
 
     EncodedImage encode_for_send(const std::uint8_t* data, std::size_t len, bool compress) override
     {
+        return encode_image_(data, len, compress);
+    }
+
+    ImageEncoder image_encoder() override
+    {
+        // WIC needs COM on the calling thread; the UI thread already has it.
+        return [](const std::uint8_t* data, std::size_t len, bool compress)
+        {
+            const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            EncodedImage out = encode_image_(data, len, compress);
+            if (SUCCEEDED(com))
+            {
+                CoUninitialize();
+            }
+            return out;
+        };
+    }
+
+    static EncodedImage encode_image_(const std::uint8_t* data, std::size_t len, bool compress)
+    {
         EncodedImage out{};
         // Huge dimensions would allocate gigabytes on decode.
         if (!data || len == 0 || !tk::decode_size_allowed({data, len}, /*animated=*/false))

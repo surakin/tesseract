@@ -93,6 +93,8 @@ public:
 
     // Called when a drop fails because the file could not be read.
     void set_on_file_drop_error(FileDropErrorHandler cb) override;
+    // Passes a dropped or pasted file's problem to that handler.
+    void report_file_error(const std::string& message);
 
 protected:
     // Qt's own QWidget::event() intercepts Key_Tab/Key_Backtab for its

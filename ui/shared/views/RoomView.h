@@ -818,6 +818,8 @@ public:
     // room/space image-pack grid, which claims it first via
     // RoomSettingsView being the active overlay panel).
     std::function<std::uint64_t()> media_upload_limit_provider;
+    // The account this view sends as; part of what a loading file is meant for.
+    std::function<std::string()> account_id_provider;
     MediaInfoExtractor media_info_extractor;
     std::function<void(FileDropOutcome)> on_file_drop_outcome;
 
@@ -1131,6 +1133,8 @@ private:
     RoomSearchBar* room_search_bar_ = nullptr;
     ThreadPanelState thread_panel_state_ = ThreadPanelState::Closed;
     std::string thread_panel_root_;
+    // Where a dropped or pasted file would go right now.
+    tk::FileTarget file_target_() const;
     bool thread_subscriptions_supported_ = false;
     std::unordered_set<std::string> followed_threads_;
     void refresh_thread_follow_state_();

@@ -306,14 +306,28 @@ bool SlashCommandController::submit_bot_command()
     desc.sender = active_bot_command_->bot_sender_id;
     desc.parameters = active_bot_command_->bot_parameters;
 
-    auto result = tesseract::dispatch_bot_command_send(*c, rid, desc, args_text);
-    if (!result.ok)
+    const auto inv = tesseract::prepare_bot_command_send(rid, desc, args_text);
+    if (!inv.ok)
     {
         // Keep the composer text intact and show the error in place of the
         // hint — the MSC's whole point is not regressing "no feedback on
         // bad input", so a failed send must never silently no-op.
-        update_arg_hint(args_text, result.error);
+        update_arg_hint(args_text, inv.error);
         return true;
+    }
+    auto send = [rid, inv](tesseract::Client& client)
+    {
+        return client.send_bot_command(rid, inv.body, "", inv.mentions, inv.command,
+                                       inv.arguments_json);
+    };
+    if (!hooks_.run_send)
+    {
+        const tesseract::Result r = send(*c);
+        if (!r.ok)
+        {
+            update_arg_hint(args_text, r.message);
+            return true;
+        }
     }
 
     text_area_->set_text("");
@@ -322,6 +336,28 @@ bool SlashCommandController::submit_bot_command()
         hooks_.clear_composer();
     }
     hide();
+    if (hooks_.run_send)
+    {
+        // The composer is already clear; a refusal brings the line back if
+        // nothing else has been typed in that room.
+        hooks_.run_send(std::move(send),
+                        [this, rid, text, alive = std::weak_ptr<char>(alive_)](tesseract::Result r)
+                        {
+                            if (r.ok || alive.expired())
+                            {
+                                return;
+                            }
+                            if (hooks_.on_command_failed)
+                            {
+                                hooks_.on_command_failed(r.message);
+                            }
+                            if (hooks_.room_id && hooks_.room_id() == rid &&
+                                text_area_->text().empty())
+                            {
+                                text_area_->set_text(text);
+                            }
+                        });
+    }
     return true;
 }
 

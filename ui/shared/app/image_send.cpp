@@ -51,7 +51,7 @@ PreparedImage prepare_image_for_send(std::vector<std::uint8_t> bytes, std::strin
     };
 
     // Can the SDK vouch for stripping the original's metadata on upload? The
-    // check runs the whole strip (this is the UI thread), so it is evaluated
+    // check runs the whole strip, so it is evaluated
     // only where the original is actually a candidate: never when a smaller
     // recompression wins, which is the common case for photos.
     bool original_ok_known = false;
@@ -107,6 +107,28 @@ PreparedImage prepare_image_for_send(std::vector<std::uint8_t> bytes, std::strin
     }
     out.bytes = std::move(enc.bytes);
     return out;
+}
+
+ImagePreparation::ImagePreparation(std::vector<std::uint8_t> bytes, std::string mime,
+                                   std::string filename, std::uint32_t width, std::uint32_t height,
+                                   bool is_animated_flag, bool recompress, EncodeForSendFn encode,
+                                   StrippableFn strippable)
+    : bytes_(std::move(bytes)), mime_(std::move(mime)), filename_(std::move(filename)),
+      width_(width), height_(height), is_animated_flag_(is_animated_flag), recompress_(recompress),
+      encode_(std::move(encode)), strippable_(std::move(strippable))
+{
+}
+
+const PreparedImage& ImagePreparation::get()
+{
+    std::call_once(once_,
+                   [this]
+                   {
+                       result_ = prepare_image_for_send(
+                           std::move(bytes_), std::move(mime_), std::move(filename_), width_,
+                           height_, is_animated_flag_, recompress_, encode_, strippable_);
+                   });
+    return result_;
 }
 
 } // namespace tesseract

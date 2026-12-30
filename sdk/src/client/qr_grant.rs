@@ -24,7 +24,7 @@ use crate::ffi::{OpResult, QrGrantBitmap, QrWaitStep};
 // Public handle — stored in ClientFfi
 // ---------------------------------------------------------------------------
 
-/// Channels kept after `qr_grant_start` returns the bitmap to C++.
+/// Channels kept after `qr_grant_start` returns.
 ///
 /// All receive-side channels are wrapped in `Mutex<Option<…>>` so the five
 /// "await / submit / cancel" bridge methods can take `&self` (→ SH_FFI on the
@@ -33,6 +33,8 @@ use crate::ffi::{OpResult, QrGrantBitmap, QrWaitStep};
 /// proceed concurrently — avoiding the deadlock where a long-running grant wait
 /// starves `can_pin_in_room` and similar read calls.
 pub(super) struct QrGrantHandle {
+    /// Fires once the QR bitmap is rendered.
+    bitmap_rx: std::sync::Mutex<Option<oneshot::Receiver<(Vec<u8>, u32)>>>,
     /// Fires once the new device has scanned the QR code.
     scanned_rx: std::sync::Mutex<Option<oneshot::Receiver<()>>>,
     /// Sender for the check code entered by the user.
@@ -74,24 +76,48 @@ impl ClientFfi {
             client, bitmap_tx, scanned_tx, check_rx, auth_tx, done_tx, cancel_rx,
         ));
 
-        // Block until the QR bitmap is ready (or the flow fails immediately).
-        match self.rt.block_on(bitmap_rx) {
-            Ok((pixels, side)) => {
-                self.qr_grant = Some(QrGrantHandle {
-                    scanned_rx: std::sync::Mutex::new(Some(scanned_rx)),
-                    check_code_tx: std::sync::Mutex::new(Some(check_tx)),
-                    auth_rx: std::sync::Mutex::new(Some(auth_rx)),
-                    done_rx: std::sync::Mutex::new(Some(done_rx)),
-                    cancel_tx,
-                });
-                QrGrantBitmap {
-                    ok: true,
-                    message: String::new(),
-                    pixels,
-                    side,
-                }
+        // Returns at once: this holds the exclusive FFI lock, and the bitmap
+        // takes network requests. See `qr_grant_wait_bitmap`.
+        self.qr_grant = Some(QrGrantHandle {
+            bitmap_rx: std::sync::Mutex::new(Some(bitmap_rx)),
+            scanned_rx: std::sync::Mutex::new(Some(scanned_rx)),
+            check_code_tx: std::sync::Mutex::new(Some(check_tx)),
+            auth_rx: std::sync::Mutex::new(Some(auth_rx)),
+            done_rx: std::sync::Mutex::new(Some(done_rx)),
+            cancel_tx,
+        });
+        QrGrantBitmap {
+            ok: true,
+            message: String::new(),
+            pixels: Vec::new(),
+            side: 0,
+            pending: true,
+        }
+    }
+
+    /// One slice of waiting for the QR bitmap.
+    pub fn qr_grant_wait_bitmap(&self) -> QrGrantBitmap {
+        let Some(h) = self.qr_grant.as_ref() else {
+        };
+        let mut slot = h.bitmap_rx.lock().unwrap();
+        if slot.is_none() {
+        }
+        match wait_slice(&self.rt, &mut slot) {
+            None => QrGrantBitmap {
+                ok: true,
+                message: String::new(),
+                pixels: Vec::new(),
+                side: 0,
+                pending: true,
+            },
+            Some(Ok((pixels, side))) => QrGrantBitmap {
+                ok: true,
+                message: String::new(),
+                pixels,
+                side,
+                pending: false,
+            },
             }
-            Err(_) => bitmap_err("QR grant flow failed before producing a bitmap"),
         }
     }
 
@@ -386,6 +412,7 @@ fn render_qr(data: &QrCodeData) -> Option<(Vec<u8>, u32)> {
 
 fn bitmap_err(msg: &str) -> QrGrantBitmap {
     QrGrantBitmap {
+        pending: false,
         ok: false,
         message: msg.into(),
         pixels: vec![],
@@ -581,6 +608,7 @@ mod tests {
         let (done_tx, done_rx) = oneshot::channel();
         let (cancel_tx, cancel_rx) = watch::channel(false);
         c.qr_grant = Some(QrGrantHandle {
+            bitmap_rx: std::sync::Mutex::new(None),
             scanned_rx: std::sync::Mutex::new(Some(scanned_rx)),
             check_code_tx: std::sync::Mutex::new(Some(check_tx)),
             auth_rx: std::sync::Mutex::new(Some(auth_rx)),

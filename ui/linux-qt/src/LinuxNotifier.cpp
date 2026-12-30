@@ -1,9 +1,10 @@
 #include "LinuxNotifier.h"
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
-#include <QDBusReply>
+#include <QDBusVariant>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
@@ -20,9 +21,22 @@
 namespace
 {
 
-// Bound on each synchronous notification-daemon call. QDBusInterface's default
-// is about 25 s, which froze the UI for that long when a daemon hung.
-constexpr int kNotifyBusTimeoutMs = 3000;
+// Always QDBusMessage + asyncCall: a QDBusInterface introspects its service
+// synchronously when constructed, so a hung or slow-to-activate one stalls the
+// UI thread.
+QDBusMessage notifications_call(const QString& method)
+{
+    return QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.Notifications"),
+                                          QStringLiteral("/org/freedesktop/Notifications"),
+                                          QStringLiteral("org.freedesktop.Notifications"), method);
+}
+
+QDBusMessage portal_call(const QString& interface, const QString& method)
+{
+    return QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.portal.Desktop"),
+                                          QStringLiteral("/org/freedesktop/portal/desktop"),
+                                          interface, method);
+}
 
 // Several notification daemons (dunst, mako, GNOME Shell) render a subset
 // of Pango markup in the body. Server-supplied message text must be escaped
@@ -103,16 +117,9 @@ QString write_image_path(const std::vector<uint8_t>& pic)
 LinuxNotifierQt::LinuxNotifierQt(
     std::string account_id, std::function<void(std::string, std::string, std::string)> on_activate,
     std::function<void(std::string, std::string, std::string)> on_reply, QObject* parent)
-    : QObject(parent), iface_("org.freedesktop.Notifications", "/org/freedesktop/Notifications",
-                              "org.freedesktop.Notifications", QDBusConnection::sessionBus()),
-      portal_("org.freedesktop.portal.Desktop", "/org/freedesktop/portal/desktop",
-              "org.freedesktop.portal.Notification", QDBusConnection::sessionBus()),
-      on_activate_(std::move(on_activate)), on_reply_(std::move(on_reply))
     : QObject(parent), account_id_(std::move(account_id)), on_activate_(std::move(on_activate)),
       on_reply_(std::move(on_reply))
 {
-    iface_.setTimeout(kNotifyBusTimeoutMs);
-    portal_.setTimeout(kNotifyBusTimeoutMs);
     QDBusConnection::sessionBus().connect("org.freedesktop.Notifications",
                                           "/org/freedesktop/Notifications",
                                           "org.freedesktop.Notifications", "ActionInvoked", this,
@@ -149,25 +156,52 @@ LinuxNotifierQt::LinuxNotifierQt(
         "org.freedesktop.portal.Notification", "ActionInvoked", this,
         SLOT(onPortalActionInvoked(QString, QString, QVariantList)));
 
-    // Capability probes, done once here rather than lazily from notify() —
-    // see the header comment on legacy_reply_supported_/portal_reply_supported_
-    // for why a lazily-cached shared static is unsafe for this.
-    QDBusReply<QStringList> caps = iface_.call("GetCapabilities");
-    if (caps.isValid())
     {
-        std::vector<std::string> v;
-        v.reserve(static_cast<std::size_t>(caps.value().size()));
-        for (const QString& s : caps.value())
         {
-            v.push_back(s.toStdString());
         }
-        legacy_reply_supported_ = tesseract::linux_notify::supports_inline_reply(v);
     }
 
-    const QVariant portal_version = portal_.property("version");
-    portal_reply_supported_ =
-        portal_version.isValid() &&
-        portal_version.toUInt() >= tesseract::linux_notify::kPortalReplyMinVersion;
+    probe_capabilities_();
+}
+
+void LinuxNotifierQt::probe_capabilities_()
+{
+    auto bus = QDBusConnection::sessionBus();
+
+    auto* caps = new QDBusPendingCallWatcher(
+        bus.asyncCall(notifications_call(QStringLiteral("GetCapabilities"))), this);
+    connect(caps, &QDBusPendingCallWatcher::finished, this,
+            [this](QDBusPendingCallWatcher* w)
+            {
+                QDBusPendingReply<QStringList> reply = *w;
+                if (!reply.isError())
+                {
+                    std::vector<std::string> v;
+                    v.reserve(static_cast<std::size_t>(reply.value().size()));
+                    for (const QString& s : reply.value())
+                    {
+                        v.push_back(s.toStdString());
+                    }
+                    legacy_reply_supported_ = tesseract::linux_notify::supports_inline_reply(v);
+                }
+                w->deleteLater();
+            });
+
+    QDBusMessage get =
+        portal_call(QStringLiteral("org.freedesktop.DBus.Properties"), QStringLiteral("Get"));
+    get << QStringLiteral("org.freedesktop.portal.Notification") << QStringLiteral("version");
+    auto* version = new QDBusPendingCallWatcher(bus.asyncCall(get), this);
+    connect(version, &QDBusPendingCallWatcher::finished, this,
+            [this](QDBusPendingCallWatcher* w)
+            {
+                QDBusPendingReply<QDBusVariant> reply = *w;
+                if (!reply.isError())
+                {
+                    portal_reply_supported_ = reply.value().variant().toUInt() >=
+                                              tesseract::linux_notify::kPortalReplyMinVersion;
+                }
+                w->deleteLater();
+            });
 }
 
 bool LinuxNotifierQt::use_portal()
@@ -231,7 +265,10 @@ void LinuxNotifierQt::notify(const tesseract::Notification& n)
         // over Qt D-Bus, so skip for now — the app icon fallback is fine.
         // Asynchronous: a slow or starting portal must not hold the UI thread.
         // The portal's reply is not used.
-        portal_.asyncCall("AddNotification", pid, portalMap);
+        QDBusMessage add = portal_call(QStringLiteral("org.freedesktop.portal.Notification"),
+                                       QStringLiteral("AddNotification"));
+        add << pid << portalMap;
+        QDBusConnection::sessionBus().asyncCall(add);
         return;
     }
 
@@ -287,6 +324,9 @@ void LinuxNotifierQt::notify(const tesseract::Notification& n)
     QDBusPendingCall pending =
         iface_.asyncCall("Notify", QString("Tesseract"), 0u, QString(""), escape_markup(n.sender),
                          escape_markup(n.body), actions, hints, 5000);
+    QDBusMessage call = notifications_call(QStringLiteral("Notify"));
+         << escape_markup(n.body) << actions << hints << 5000;
+    QDBusPendingCall pending = QDBusConnection::sessionBus().asyncCall(call);
     auto* watcher = new QDBusPendingCallWatcher(pending, this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
             [this, room_id = n.room_id, event_id = n.event_id](QDBusPendingCallWatcher* w)

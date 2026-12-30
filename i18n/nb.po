@@ -6183,6 +6183,9 @@ msgstr "Ingen nøkkelring var tilgjengelig, så innloggingsopplysningene dine er
 msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
 msgstr "Ingen nøkkelring var tilgjengelig: innloggingsopplysningene dine er lagret ukryptert på denne datamaskinen."
 
+msgid "The file wasn't attached because you switched rooms"
+msgstr "Filen ble ikke lagt ved fordi du byttet rom"
+
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "Nøkkelringen kunne ikke oppdateres, så den kan fortsatt inneholde innloggingsopplysninger for {0}."
 

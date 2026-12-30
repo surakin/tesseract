@@ -422,6 +422,42 @@ TEST_CASE("ComposeBar animated pending image sets anim_preview and fires repaint
     CHECK(repaint_delay <= 200);
 }
 
+TEST_CASE("queued images are decoded by the owner, off the layout pass",
+          "[tk][view][compose][media]")
+{
+    ComposeBarMediaStage st;
+    auto bar_owner = tk::create_root_widget<ComposeBar>(nullptr);
+    ComposeBar& bar = *bar_owner;
+    std::vector<std::function<void(std::unique_ptr<tk::Image>)>> asked;
+    bar.decode_preview_async =
+        [&](std::vector<std::uint8_t>, int, std::function<void(std::unique_ptr<tk::Image>)> done)
+    {
+        asked.push_back(std::move(done));
+    };
+
+    const std::vector<std::uint8_t> gif(std::begin(kMinAnimGif), std::end(kMinAnimGif));
+    bar.add_pending_image(gif, "image/gif", "a.gif");
+    bar.add_pending_image(gif, "image/gif", "b.gif");
+    st.run(bar, {0, 0, 640, 200});
+    st.run(bar, {0, 0, 640, 200}); // a second pass doesn't ask again
+
+    REQUIRE(asked.size() == 2);
+    CHECK(bar.pending_for_test(0)->preview == nullptr);
+    CHECK(bar.pending_for_test(0)->width == 1); // known without decoding
+
+    asked[0](st.surface->factory().decode_image(gif));
+    asked[1](nullptr);
+    CHECK(bar.pending_for_test(0)->preview != nullptr);
+    CHECK(bar.pending_for_test(1)->decode_failed);
+
+    // An answer that arrives after the bar is gone is ignored.
+    bar.add_pending_image(gif, "image/gif", "c.gif");
+    st.run(bar, {0, 0, 640, 200});
+    REQUIRE(asked.size() == 3);
+    bar_owner.reset();
+    asked[2](nullptr);
+}
+
 TEST_CASE("restored attachments each get their own thumbnail", "[tk][view][compose][media]")
 {
     ComposeBarMediaStage st;

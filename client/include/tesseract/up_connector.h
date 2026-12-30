@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include <functional>
 #include <string>
 
@@ -48,6 +49,14 @@ public:
     }
     virtual void set_post_to_ui(std::function<void(std::function<void()>)>)
     {
+    }
+
+    /// Blocks until no homeserver request is queued or running, so the client
+    /// given to start() can be destroyed. False if it gave up after `timeout`.
+    /// Call off the UI thread.
+    virtual bool wait_requests(std::chrono::milliseconds /*timeout*/)
+    {
+        return true;
     }
 };
 

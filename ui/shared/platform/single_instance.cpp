@@ -62,7 +62,9 @@ std::string legacy_socket_path()
 // Never creates the file.
 bool legacy_instance_alive()
 {
-    const int fd = open(legacy_lock_path().c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    // O_NONBLOCK: anyone can plant a FIFO at this /tmp path, and opening one
+    // for reading would otherwise wait for a writer forever.
+    const int fd = open(legacy_lock_path().c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0)
     {
         return false;

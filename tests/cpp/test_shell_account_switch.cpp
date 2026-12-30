@@ -8,7 +8,9 @@
 #include <future>
 #include <fstream>
 #include <filesystem>
+#include <atomic>
 #include <tesseract/notifier.h>
+#include <tesseract/up_connector.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/EventHandlerBase.h"
@@ -550,6 +552,48 @@ TEST_CASE("signing out still removes the account's data if the app quits at once
 
     CHECK_FALSE(std::filesystem::exists(dir / "left.bin"));
     CHECK_FALSE(s.account_manager_.is_draining("@a:x"));
+}
+
+TEST_CASE("signing out lets the push connector finish before dropping the session",
+          "[shell][account_switch][logout]")
+{
+    struct Connector final : tesseract::IUpConnector
+    {
+        explicit Connector(std::atomic<bool>& waited) : waited_(waited)
+        {
+        }
+        void start(tesseract::Client*, const std::string&) override
+        {
+        }
+        void stop() override
+        {
+        }
+        void logout() override
+        {
+        }
+        void set_enabled(bool) override
+        {
+        }
+        bool wait_requests(std::chrono::milliseconds) override
+        {
+            waited_ = true;
+            return true;
+        }
+        std::atomic<bool>& waited_;
+    };
+
+    std::atomic<bool> waited{false};
+    AsShell s;
+    {
+        auto a = as_acct("@a:x");
+        a->up_connector = std::make_unique<Connector>(waited);
+        s.account_manager_.add_account(std::move(a));
+    }
+    REQUIRE(s.switch_active_account_impl_("@a:x"));
+
+    s.logout_active_account_impl_();
+    CHECK(s.account_manager_.wait_until_drained("@a:x", std::chrono::seconds(10)));
+    CHECK(waited);
 }
 
 TEST_CASE("signing out drops the decrypted media cache", "[shell][account_switch][logout]")

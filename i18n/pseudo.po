@@ -8305,6 +8305,9 @@ msgstr "[Ñö kéyrîñg wàš àvàîlàblé, šö yöür šîgñ-îñ déţà�
 msgid "No keyring was available: your sign-in details are saved unencrypted on this computer."
 msgstr "[Ñö kéyrîñg wàš àvàîlàblé: yöür šîgñ-îñ déţàîlš àré šàvéd üñéñcrypţéd öñ ţhîš cömpüţér.]"
 
+msgid "The file wasn't attached because you switched rooms"
+msgstr "[Ţhé fîlé wàšñ'ţ àţţàchéd bécàüšé yöü šwîţchéd röömš]"
+
 msgid "The keyring could not be updated, so sign-in details for {0} may remain in it."
 msgstr "[Ţhé kéyrîñg cöüld ñöţ bé üpdàţéd, šö šîgñ-îñ déţàîlš för {0} mày rémàîñ îñ îţ.]"
 

@@ -233,14 +233,22 @@ tk::VideoCapture::Error classify_ns_error(NSError* err)
     }
 }
 
+// Runs on the camera thread (see make_async_video_capture), where start() and
+// stop() may block.
 class VideoCaptureMacOS : public tk::VideoCapture
 {
 public:
+    VideoCaptureMacOS()
+    {
+        link_->capture = this;
+    }
+
     ~VideoCaptureMacOS() override
     {
         stop();
-        // Invalidate any permission completion still queued for main.
-        alive_.reset();
+        // Waits for an observer block already running on main.
+        std::lock_guard lock(link_->mutex);
+        link_->capture = nullptr;
     }
 
     void set_callback(tk::VideoCapture::FrameCallback cb) override
@@ -257,7 +265,7 @@ public:
 
     void start() override
     {
-        if (running_ || start_pending_)
+        if (running_)
         {
             return;
         }
@@ -271,35 +279,27 @@ public:
             return;
         }
 
-        start_pending_ = true;
-        std::weak_ptr<int> weak = alive_;
+        // Wait for the answer here: the session must start on this thread.
+        __block BOOL allowed = NO;
+        dispatch_semaphore_t answered = dispatch_semaphore_create(0);
         [AVCaptureDevice requestAccessForMediaType:AVMediaTypeVideo
                                  completionHandler:^(BOOL granted) {
-                                     dispatch_async(dispatch_get_main_queue(), ^{
-                                         if (weak.expired())
-                                         {
-                                             return; // capture destroyed meanwhile
-                                         }
-                                         if (!start_pending_)
-                                         {
-                                             return; // stop() ran meanwhile
-                                         }
-                                         start_pending_ = false;
-                                         if (granted)
-                                         {
-                                             start_session_();
-                                         }
-                                         else
-                                         {
-                                             report_error_(Error::PermissionDenied);
-                                         }
-                                     });
+                                     allowed = granted;
+                                     dispatch_semaphore_signal(answered);
                                  }];
+        dispatch_semaphore_wait(answered, DISPATCH_TIME_FOREVER);
+        if (allowed)
+        {
+            start_session_();
+        }
+        else
+        {
+            report_error_(Error::PermissionDenied);
+        }
     }
 
     void stop() override
     {
-        start_pending_ = false;
         remove_observers_();
         if (!running_)
         {
@@ -425,22 +425,32 @@ private:
     }
 
     // Observer blocks run on the main queue. stop() removes them, but one
+    // already queued still runs, so each reaches us through link_.
     void add_observers_(AVCaptureDevice* device)
     {
         NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
         NSOperationQueue* main = [NSOperationQueue mainQueue];
-        runtime_error_observer_ = [nc addObserverForName:AVCaptureSessionRuntimeErrorNotification
-                                                  object:session_
-                                                   queue:main
-                                              usingBlock:^(NSNotification* note) {
-                                                  NSError* e =
-                                                      note.userInfo[AVCaptureSessionErrorKey];
-                                              }];
+        std::shared_ptr<Link> link = link_;
+        runtime_error_observer_ =
+            [nc addObserverForName:AVCaptureSessionRuntimeErrorNotification
+                            object:session_
+                             queue:main
+                        usingBlock:^(NSNotification* note) {
+                            NSError* e = note.userInfo[AVCaptureSessionErrorKey];
+                            std::lock_guard lock(link->mutex);
+                            if (link->capture)
+                            {
+                                link->capture->report_error_(classify_ns_error(e));
+                            }
+                        }];
         disconnect_observer_ = [nc addObserverForName:AVCaptureDeviceWasDisconnectedNotification
                                                object:device
                                                 queue:main
                                            usingBlock:^(NSNotification*) {
+                                               std::lock_guard lock(link->mutex);
+                                               if (link->capture)
                                                {
+                                                   link->capture->report_error_(Error::NoDevice);
                                                }
                                            }];
     }
@@ -460,8 +470,12 @@ private:
         }
     }
 
-    std::shared_ptr<int> alive_ = std::make_shared<int>(0);
-    bool start_pending_ = false;
+    struct Link
+    {
+        std::mutex mutex;
+        VideoCaptureMacOS* capture = nullptr;
+    };
+    std::shared_ptr<Link> link_ = std::make_shared<Link>();
     id runtime_error_observer_ = nil;
     id disconnect_observer_ = nil;
     bool running_ = false;
