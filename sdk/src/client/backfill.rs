@@ -1466,11 +1466,14 @@ pub(super) fn prune_stale_backoff_and_cache_rows(conn: &rusqlite::Connection) {
 /// Separate from `app_cache.db` so the FTS5 tables live in their own file
 /// and can be cleared independently of the backfill state.
 /// Returns `None` on any I/O or SQL error (treated as a soft failure).
-#[cfg(not(test))]
 pub(super) fn open_search_db(data_dir: &std::path::Path) -> Option<rusqlite::Connection> {
     let path = data_dir.join("search_index.db");
+    #[cfg(unix)]
+    restrict_app_cache_to_owner(&path);
     let conn = rusqlite::Connection::open(&path).ok()?;
-    conn.execute_batch("PRAGMA journal_mode=WAL;").ok()?;
+    // secure_delete: redacted text must not linger in freed pages.
+    conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA secure_delete=ON;")
+        .ok()?;
     super::search::ensure_schema(&conn).ok()?;
     Some(conn)
 }
@@ -1486,9 +1489,10 @@ pub(super) fn open_search_db(data_dir: &std::path::Path) -> Option<rusqlite::Con
 /// SDK state store (element-hq/synapse#17247), so the optimistic marker
 /// `ClientFfi::thread_read_markers` writes here has to be durable.
 /// Returns `None` on any I/O or SQL error (treated as a soft failure).
-#[cfg(not(test))]
 pub(super) fn open_thread_read_db(data_dir: &std::path::Path) -> Option<rusqlite::Connection> {
     let path = data_dir.join("thread_read_state.db");
+    #[cfg(unix)]
+    restrict_app_cache_to_owner(&path);
     let conn = rusqlite::Connection::open(&path).ok()?;
     conn.execute_batch(
         "PRAGMA journal_mode=WAL;
@@ -2651,5 +2655,26 @@ mod backfill_ts_reset_tests {
             .unwrap();
         reset_backfill_ts_once(&c);
         assert_eq!(rows(&c), 1, "a second run must not clear again");
+    }
+}
+
+#[cfg(all(test, unix))]
+mod db_mode_tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn decrypted_text_databases_are_owner_only() {
+        let dir = std::env::temp_dir().join(format!("tesseract-db-mode-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(super::open_search_db(&dir).is_some());
+        assert!(super::open_thread_read_db(&dir).is_some());
+        for name in ["search_index.db", "thread_read_state.db"] {
+            let mode = std::fs::metadata(dir.join(name))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600, "{name}");
+        }
     }
 }

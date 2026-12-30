@@ -11,11 +11,8 @@
 //! split used throughout `client/`). Indexing is gated by an opt-in setting at
 //! the `ClientFfi` layer; this module just reads and writes the tables.
 
-use rusqlite::Connection;
-
-#[cfg(not(test))]
 use parking_lot::Mutex;
-#[cfg(not(test))]
+use rusqlite::Connection;
 use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(not(test))]
 use std::sync::Arc;
@@ -271,41 +268,26 @@ pub fn clear_file(path: &std::path::Path) -> rusqlite::Result<()> {
 ///
 /// Raw user text fed to `MATCH` is a query language: bare punctuation,
 /// unbalanced quotes, or operator words (`AND`, `OR`, `NEAR`, `*`) throw a SQL
-/// error or do something surprising. We split on whitespace, strip characters
-/// that aren't alphanumeric (Unicode) and wrap each surviving token in double
-/// quotes, turning every token into a literal phrase. A trailing `*` is
-/// appended to the final token so partial words match as the user types.
+/// error or do something surprising. Each whitespace-separated word becomes one
+/// quoted phrase of its alphanumeric (any script) runs, split where the
+/// `unicode61` tokenizer split the indexed text. A trailing `*` on the final
+/// phrase lets partial words match as the user types.
 /// Returns `None` when nothing searchable remains.
 pub fn build_match_query(input: &str) -> Option<String> {
-    let mut tokens: Vec<String> = Vec::new();
-    for raw in input.split_whitespace() {
-        // Keep alphanumerics (any script) and intra-token marks SQLite's
-        // unicode61 tokenizer would itself split on are dropped; doubled quotes
-        // inside are escaped by FTS5's "" convention (none survive the filter,
-        // but be defensive).
-        let cleaned: String = raw.chars().filter(|c| c.is_alphanumeric()).collect();
-        if !cleaned.is_empty() {
-            tokens.push(cleaned);
-        }
-    }
-    if tokens.is_empty() {
-        return None;
-    }
-    let last = tokens.len() - 1;
-    let mut out = String::new();
-    for (i, tok) in tokens.iter().enumerate() {
-        if i > 0 {
-            out.push(' ');
-        }
-        out.push('"');
-        out.push_str(tok);
-        out.push('"');
-        // Prefix-match the final token for incremental-typing UX.
-        if i == last {
-            out.push('*');
-        }
-    }
-    Some(out)
+    let phrases: Vec<String> = input
+        .split_whitespace()
+        .filter_map(|word| {
+            let parts: Vec<&str> = word
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|p| !p.is_empty())
+                .collect();
+            // No quote survives the split, so none needs escaping.
+            (!parts.is_empty()).then(|| format!("\"{}\"", parts.join(" ")))
+        })
+        .collect();
+    (!phrases.is_empty()).then(|| phrases.join(" ") + "*")
+}
+
 }
 
 /// Full-text search. `room_filter` of `Some(id)` scopes to one room (in-room
@@ -377,6 +359,23 @@ fn is_indexable(msg_type: &str) -> bool {
         || msg_type == "m.room.member")
 }
 
+/// Run `write` on the index only while indexing is on. The gate is read under
+/// the connection lock: turning indexing off takes that lock before clearing, so
+/// no write can land after the clear.
+fn index_if_enabled(
+    db: &Mutex<Option<Connection>>,
+    enabled: &AtomicBool,
+    write: impl FnOnce(&Connection),
+) {
+    let guard = db.lock();
+    if !enabled.load(Ordering::Relaxed) {
+        return;
+    }
+    if let Some(conn) = guard.as_ref() {
+        write(conn);
+    }
+}
+
 /// Handle to the per-account index plus the opt-in gate, cloned into the
 /// timeline streaming/pagination/backfill tasks so they can index events
 /// without holding `&ClientFfi`. Cheap to clone (two `Arc`s).
@@ -399,6 +398,9 @@ impl SearchIndexCtx {
             return;
         }
         let guard = self.db.lock();
+        if !self.enabled.load(Ordering::Relaxed) {
+            return;
+        }
         let Some(conn) = guard.as_ref() else { return };
         // A local echo has no event id yet. Indexing it would write one
         // `event_id = ''` row that the next echo overwrites and nothing ever
@@ -510,8 +512,7 @@ async fn index_room_history(
         }
         if let Some(ev) = timeline_item_to_ffi(item, &room_id, room, me).await {
             if is_indexable(&ev.msg_type) && !ev.body.trim().is_empty() {
-                let guard = db.lock();
-                if let Some(conn) = guard.as_ref() {
+                index_if_enabled(&db, &enabled, |conn| {
                     let _ = index_record(
                         conn,
                         &ev.event_id,
@@ -522,7 +523,7 @@ async fn index_room_history(
                         &ev.body,
                         &ev.thread_root_id,
                     );
-                }
+                });
             }
         }
     }
@@ -563,6 +564,9 @@ impl ClientFfi {
             // searches on the shared one are not held up behind it.
             let path = self.data_dir.join("search_index.db");
             self.rt.spawn_blocking(move || {
+            let shared = Arc::clone(&self.search_db);
+                // Let a write that passed the gate just before it closed finish.
+                drop(shared.lock());
                 let _job = super::activity::begin(
                     "search-index-clear",
                     "Search",
@@ -615,10 +619,9 @@ impl ClientFfi {
 
     /// Spawn a bounded-concurrency pass that indexes the recent history of every
     /// joined room. Shares `warm_semaphore` with the other warm-up tasks so the
-    /// combined pagination load stays bounded. Skips rooms with a live
-    /// foreground timeline (building a second timeline for them would paginate
-    /// history into the stream the user is viewing); their current messages are
-    /// indexed by the live path instead. Runs only once per index — the
+    /// combined pagination load stays bounded. Rooms with a live foreground
+    /// timeline aren't paginated (that would push history into the stream the
+    /// user is viewing), only their current messages indexed. Runs only once per index — the
     /// completion marker, set after a full pass, makes re-enables a no-op while
     /// still resuming an interrupted crawl. Waits (bounded) for the room list
     /// to populate before crawling, so a call right after `clear_caches` +
@@ -698,9 +701,13 @@ impl ClientFfi {
                 if !wait_out_low_power(&low_power, &enabled).await {
                     break;
                 }
-                if skip.contains(room.room_id()) {
-                    continue;
-                }
+                // A room on screen isn't paginated, only what it already
+                // holds is indexed: the live path sees just what arrives.
+                let target = if skip.contains(room.room_id()) {
+                    0
+                } else {
+                    500
+                };
                 let db = Arc::clone(&db);
                 let enabled = Arc::clone(&enabled);
                 let low_power = Arc::clone(&low_power);
@@ -714,7 +721,7 @@ impl ClientFfi {
                     if !wait_out_low_power(&low_power, &enabled).await {
                         return;
                     }
-                    index_room_history(&room, &db, &enabled, me.as_deref(), 500).await;
+                    index_room_history(&room, &db, &enabled, me.as_deref(), target).await;
                 });
             }
             while joinset.join_next().await.is_some() {}
@@ -807,6 +814,18 @@ mod tests {
     }
 
     #[test]
+    fn nothing_is_written_once_indexing_is_off() {
+        let db = Mutex::new(Some(db()));
+        let on = AtomicBool::new(false);
+        index_if_enabled(&db, &on, |conn| {
+            idx(conn, "$e1", "!r:x", "@a:x", "A", 1, "zanzibar").unwrap();
+        });
+        let guard = db.lock();
+        let hits = search(guard.as_ref().unwrap(), "zanzibar", None, None, 10).unwrap();
+        assert!(hits.is_empty());
+    }
+
+    #[test]
     fn fts5_is_available() {
         // The smoke test the plan calls for: if the linked SQLite lacks FTS5,
         // `ensure_schema` fails here and the whole feature is a non-starter.
@@ -864,6 +883,24 @@ mod tests {
         idx(&conn, "$e1", "!r:x", "@a:x", "A", 1, "Café Crème").unwrap();
         assert_eq!(search_room(&conn, "cafe", None, 10).unwrap().len(), 1);
         assert_eq!(search_room(&conn, "CREME", None, 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn words_with_punctuation_are_found() {
+        let conn = db();
+        let body = "don't e-mail @alice:example.org about foo_bar";
+        idx(&conn, "$e1", "!r:x", "@a:x", "A", 1, body).unwrap();
+        for q in [
+            "don't",
+            "e-mail",
+            "example.org",
+            "example.o",
+            "@alice:example.org",
+            "foo_bar",
+        ] {
+            assert_eq!(search_room(&conn, q, None, 10).unwrap().len(), 1, "{q}");
+        }
+        assert_eq!(search_room(&conn, "mail-e", None, 10).unwrap().len(), 0);
     }
 
     #[test]
