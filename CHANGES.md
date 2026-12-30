@@ -6,6 +6,7 @@ Tagged releases summarize all changes since the previous tag.
 ## Unreleased
 
 - fix(cli): `--logoutall` no longer says an account was removed when it was kept. Linux build, ctest
+- feat(accounts): password accounts can sign out other devices and reset their digital identity. ctest, cargo test, CI build
 - feat(accounts): Tesseract now says when your sign-in is saved unencrypted for want of a keyring. ctest, cargo test, CI build
 - feat(accounts): an account the server signed out can be removed from this computer. ctest, cargo test, CI build
 - feat(calls): up to 16 other homeservers can take part in a call, instead of 4. ctest, cargo test, CI build

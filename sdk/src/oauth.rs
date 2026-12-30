@@ -814,43 +814,48 @@ pub fn deliver_callback(flow: &PendingFlow, url: &str) -> anyhow::Result<()> {
     deliver_to(&flow.cancel, url)
 }
 
+/// The most a sign-in button waits for a homeserver's OAuth metadata.
+const METADATA_PROBE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Fetch `homeserver`'s authorization-server metadata, `None` on any error.
+/// Bounded: by default the SDK retries 429 and 5xx answers for 15 minutes,
+/// with the sign-in buttons disabled all that time.
+async fn probe_oauth_metadata(
+    homeserver: &str,
+) -> Option<matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::AuthorizationServerMetadata>
+{
+    tokio::time::timeout(METADATA_PROBE_TIMEOUT, async {
+        let client = Client::builder()
+            .server_name_or_homeserver_url(homeserver)
+            .user_agent(build_user_agent())
+            .http_client(build_sdk_http_client())
+            .request_config(RequestConfig::short_retry())
+            .build()
+            .await
+            .ok()?;
+        client.oauth().server_metadata().await.ok()
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
 /// Best-effort check whether `homeserver` allows account registration via the
 /// OIDC `prompt=create` flow. Builds a throwaway client and inspects the OAuth
 /// authorization-server metadata. Returns `false` on any error (non-OAuth
 /// server, network failure, missing metadata).
 pub async fn supports_registration(homeserver: &str) -> bool {
     use matrix_sdk::ruma::api::client::discovery::get_authorization_server_metadata::v1::Prompt;
-    let client = match Client::builder()
-        .server_name_or_homeserver_url(homeserver)
-        .user_agent(build_user_agent())
-        .http_client(build_sdk_http_client())
-        .build()
+    probe_oauth_metadata(homeserver)
         .await
-    {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
-    match client.oauth().server_metadata().await {
-        Ok(meta) => meta.prompt_values_supported.contains(&Prompt::Create),
-        Err(_) => false,
-    }
+        .is_some_and(|meta| meta.prompt_values_supported.contains(&Prompt::Create))
 }
 
 /// Best-effort check whether `homeserver` advertises OAuth2/OIDC support at
 /// all (its authorization-server metadata is fetchable). Returns `false` on
 /// any error (non-OAuth server, network failure).
 pub async fn supports_oauth(homeserver: &str) -> bool {
-    let client = match Client::builder()
-        .server_name_or_homeserver_url(homeserver)
-        .user_agent(build_user_agent())
-        .http_client(build_sdk_http_client())
-        .build()
-        .await
-    {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
-    client.oauth().server_metadata().await.is_ok()
+    probe_oauth_metadata(homeserver).await.is_some()
 }
 
 #[cfg(test)]
@@ -1466,5 +1471,16 @@ mod external_redirect_tests {
         // A loopback flow has nothing to deliver to; the browser hits the listener.
         let cancel = RedirectCancel::Loopback(dummy_shutdown_handle().await);
         assert!(deliver_to(&cancel, "io.github.surakin:/callback?code=a").is_err());
+    }
+}
+
+#[cfg(test)]
+mod probe_tests {
+    #[tokio::test]
+    async fn a_failing_metadata_endpoint_does_not_hold_the_sign_in() {
+        let (base, _) = crate::client::test_server::serve((502, "{}")).await;
+        let started = std::time::Instant::now();
+        assert!(!super::supports_oauth(&base).await);
+        assert!(started.elapsed() < std::time::Duration::from_secs(30));
     }
 }

@@ -70,6 +70,7 @@ async fn oauth_delete_device_begin(
         needs_uia: false,
         fallback_url: String::new(),
         session: String::new(),
+        needs_password: false,
     };
     let metadata = match client.oauth().server_metadata().await {
         Ok(m) => m,
@@ -84,6 +85,7 @@ async fn oauth_delete_device_begin(
             needs_uia: true,
             fallback_url: url.to_string(),
             session: String::new(),
+            needs_password: false,
         },
         None => fail(super::NO_ACCOUNT_MANAGEMENT_PAGE.into()),
     }
@@ -1234,6 +1236,7 @@ impl ClientFfi {
                 needs_uia: false,
                 fallback_url: String::new(),
                 session: String::new(),
+                needs_password: false,
             };
         };
         let homeserver = client.homeserver().to_string();
@@ -1259,23 +1262,24 @@ impl ClientFfi {
                     needs_uia: false,
                     fallback_url: String::new(),
                     session: String::new(),
+                    needs_password: false,
                 },
                 Err(http_err) => {
                     if let Some(info) = http_err.as_uiaa_response() {
                         let session = info.session.clone().unwrap_or_default();
-                        let stage = info
-                            .flows
-                            .first()
-                            .and_then(|f| f.stages.first())
-                            .map(|s| s.as_ref().to_owned())
-                            .unwrap_or_default();
-                        let fallback_url = build_uia_fallback_url(&homeserver, &stage, &session);
+                        let (needs_password, fallback_url) = match super::uia::method_for(info) {
+                            super::uia::UiaMethod::Password => (true, String::new()),
+                            super::uia::UiaMethod::Fallback(stage) => {
+                                (false, build_uia_fallback_url(&homeserver, &stage, &session))
+                            }
+                        };
                         crate::ffi::DeleteDeviceBegin {
                             ok: true,
                             message: String::new(),
                             needs_uia: true,
                             fallback_url,
                             session,
+                            needs_password,
                         }
                     } else {
                         crate::ffi::DeleteDeviceBegin {
@@ -1284,6 +1288,7 @@ impl ClientFfi {
                             needs_uia: false,
                             fallback_url: String::new(),
                             session: String::new(),
+                            needs_password: false,
                         }
                     }
                 }
@@ -1298,7 +1303,55 @@ impl ClientFfi {
             needs_uia: false,
             fallback_url: String::new(),
             session: String::new(),
+            needs_password: false,
         }
+    }
+
+    #[cfg(not(test))]
+    pub fn complete_delete_device_with_password(
+        &self,
+        device_id: &str,
+        session: &str,
+        password: &str,
+    ) -> OpResult {
+        use matrix_sdk::ruma::api::client::uiaa;
+        let Some(client) = self.client.clone() else {
+            return err("not logged in");
+        };
+        let Some(user) = client.user_id().map(|u| u.to_string()) else {
+            return err("not logged in");
+        };
+        let mut auth = uiaa::Password::new(
+            uiaa::UserIdentifier::Matrix(uiaa::MatrixUserIdentifier::new(user)),
+            password.to_owned(),
+        );
+        auth.session = Some(session.to_owned());
+        let owned: matrix_sdk::ruma::OwnedDeviceId = device_id.into();
+        let _guard = super::InFlightGuard::new(
+            &self.in_flight,
+            &self.handler,
+            #[cfg(debug_assertions)]
+            &self.in_flight_urls,
+            #[cfg(debug_assertions)]
+            "account/complete_delete_device".to_string(),
+        );
+        match self.rt.block_on(async move {
+            client
+                .delete_devices(&[owned], Some(uiaa::AuthData::Password(auth)))
+                .await
+        }) {
+            Ok(_) => ok(""),
+            Err(e) => err(e.to_string()),
+        }
+    }
+    #[cfg(test)]
+    pub fn complete_delete_device_with_password(
+        &self,
+        _device_id: &str,
+        _session: &str,
+        _password: &str,
+    ) -> OpResult {
+        err("not logged in")
     }
 
     #[cfg(not(test))]

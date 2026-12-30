@@ -463,8 +463,9 @@ TEST_CASE("SettingsController: device deletion on a session-less client fails "
     };
     r.ctl->delete_device("D1");
     r.ctl->confirm_device_deletion("D1", "sess");
+    r.ctl->confirm_device_deletion_with_password("D1", "sess", "pw");
     r.ctl->rename_device("D1", "name");
-    CHECK(deleted == 2);
+    CHECK(deleted == 3);
     CHECK(uia == 0);
     CHECK(renamed == 1);
 }

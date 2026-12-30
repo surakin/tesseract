@@ -41,6 +41,12 @@ public:
         // `on_secondary`. The card widens to fit three buttons.
         std::string secondary_label;
         std::function<void()> on_secondary;
+        // Show a password field instead. Its text reaches `on_password`
+        // untrimmed; confirming while it's empty does nothing.
+        bool password_field = false;
+        std::function<void(std::string password)> on_password;
+        // Fires when the user dismisses the dialog without confirming.
+        std::function<void()> on_cancel;
     };
 
     ConfirmDialog();
@@ -52,6 +58,8 @@ public:
     // already up replaces the contents (mirrors RoomInfoPanel::open).
     void open(Options opts, std::function<void()> on_confirm);
     void close();
+    // Same as clicking Cancel, the backdrop or pressing Escape.
+    void cancel();
     bool is_open() const
     {
         return open_;
@@ -59,7 +67,7 @@ public:
     // Same as clicking the confirm button (Enter in the reason field, tests).
     void confirm();
 
-    // The Options::reason_field input; null without a Host.
+    // The reason_field / password_field input; null without a Host.
     tk::TextField* reason_field() const
     {
         return reason_field_;

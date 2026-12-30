@@ -39,7 +39,15 @@ ConfirmDialog::ConfirmDialog()
         {
             // Capture the callbacks locally before close() so re-entrant open()
             // calls inside on_confirm_ see the new state, not the previous one.
+            const bool secret = opts_.password_field;
+            if (secret && (!reason_field_ || reason_field_->text().empty()))
+            {
+                return;
+            }
             auto cb = std::move(on_confirm_);
+            auto password_cb =
+                secret ? std::move(opts_.on_password) : std::function<void(std::string)>{};
+            std::string password = secret ? reason_field_->text() : std::string();
             auto reason_cb = opts_.reason_field ? std::move(opts_.on_reason)
                                                 : std::function<void(std::string)>{};
             std::string reason = reason_field_ ? text::trim(reason_field_->text()) : std::string();
@@ -47,6 +55,10 @@ ConfirmDialog::ConfirmDialog()
             if (reason_cb)
             {
                 reason_cb(std::move(reason));
+            }
+            if (password_cb)
+            {
+                password_cb(std::move(password));
             }
             if (cb)
             {
@@ -69,7 +81,7 @@ ConfirmDialog::ConfirmDialog()
                 {
                     return false;
                 }
-                close();
+                cancel();
                 return true;
             });
         field->set_visible(false);
@@ -78,7 +90,7 @@ ConfirmDialog::ConfirmDialog()
     cancel_btn_->set_on_click(
         [this]()
         {
-            close();
+            cancel();
         });
 
     // Closed-by-default overlay. Same idiom as RoomInfoPanel: tying widget
@@ -90,6 +102,8 @@ ConfirmDialog::ConfirmDialog()
 void ConfirmDialog::open(Options opts, std::function<void()> on_confirm)
 {
     const bool was_open = open_;
+    // Whoever opened the dialog being replaced still waits for an answer.
+    auto displaced = was_open ? std::move(opts_.on_cancel) : std::function<void()>{};
 
     opts_ = std::move(opts);
     on_confirm_ = std::move(on_confirm);
@@ -114,9 +128,12 @@ void ConfirmDialog::open(Options opts, std::function<void()> on_confirm)
     if (reason_field_)
     {
         reason_field_->set_text("");
-        reason_field_->set_placeholder(opts_.reason_placeholder);
-        reason_field_->set_visible(opts_.reason_field);
-        if (opts_.reason_field)
+        reason_field_->set_password(opts_.password_field);
+        reason_field_->set_placeholder(opts_.password_field ? tk::tr("Password")
+                                                            : opts_.reason_placeholder);
+        const bool field = opts_.reason_field || opts_.password_field;
+        reason_field_->set_visible(field);
+        if (field)
         {
             reason_field_->set_focused(true);
         }
@@ -129,6 +146,10 @@ void ConfirmDialog::open(Options opts, std::function<void()> on_confirm)
     {
         on_layout_changed();
     }
+    if (displaced)
+    {
+        displaced();
+    }
 }
 
 void ConfirmDialog::confirm()
@@ -136,6 +157,16 @@ void ConfirmDialog::confirm()
     if (open_ && confirm_btn_)
     {
         confirm_btn_->click();
+    }
+}
+
+void ConfirmDialog::cancel()
+{
+    auto cb = std::move(opts_.on_cancel);
+    close();
+    if (cb)
+    {
+        cb();
     }
 }
 
@@ -151,6 +182,7 @@ void ConfirmDialog::close()
     if (reason_field_)
     {
         reason_field_->set_focused(false);
+        reason_field_->set_text(""); // don't keep a password around
         reason_field_->set_visible(false);
     }
     if (was_open && on_layout_changed)
@@ -205,7 +237,7 @@ void ConfirmDialog::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
     }
     const float title_h = title_layout_ ? std::max(title_layout_->measure().h, kTitleH) : kTitleH;
 
-    const bool show_field = opts_.reason_field && reason_field_;
+    const bool show_field = (opts_.reason_field || opts_.password_field) && reason_field_;
 
     // Card grows to fit the content, but never taller than the surface.
     const float card_h = kCardPad * 2 + title_h +
@@ -324,8 +356,9 @@ void ConfirmDialog::paint_before_children(tk::PaintCtx& ctx)
         }
         if (body_layout_)
         {
-            const float field_h =
-                (opts_.reason_field && reason_field_) ? kTitleGap + kFieldH : 0.0f;
+            const float field_h = ((opts_.reason_field || opts_.password_field) && reason_field_)
+                                      ? kTitleGap + kFieldH
+                                      : 0.0f;
             tk::ClipScope clip(cv, {card_rect_.x, card_rect_.y, card_rect_.w,
                                     card_rect_.h - kCardPad - kBtnH - kBodyGap - field_h});
             cv.draw_text(*body_layout_, {text_x, y}, pal.text_secondary);
@@ -370,7 +403,7 @@ void ConfirmDialog::on_pointer_up(tk::Point local, bool inside_self)
     const tk::Point w{local.x + bounds().x, local.y + bounds().y};
     if (!rect_contains(card_rect_, w))
     {
-        close();
+        cancel();
     }
 }
 

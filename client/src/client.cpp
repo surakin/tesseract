@@ -62,6 +62,8 @@ void set_log_filter_override(std::string filter)
 struct Client::Impl
 {
     rust::Box<tesseract_ffi::ClientFfi> ffi;
+    // Used without ffi_mu: a sign-in holds it exclusively while it starts.
+    rust::Box<tesseract_ffi::LoginAbort> login_abort;
     // Shared, mutex-guarded slot holding the IEventHandler the sync bridge
     // dispatches to. Created on demand in start_sync and detached in stop_sync
     // so a sync-task callback that fires after stop_sync() (tokio abort only
@@ -99,7 +101,8 @@ struct Client::Impl
 
     explicit Impl()
         : ffi(tesseract_ffi::client_create(Settings::instance().sdk_log_level.c_str(),
-                                           log_filter_override_storage().c_str()))
+                                           log_filter_override_storage().c_str())),
+          login_abort(ffi->login_abort_handle())
     {
     }
 };
@@ -233,8 +236,15 @@ Result Client::deliver_oauth_callback(const std::string& url)
     return from_ffi(impl_->ffi->oauth_deliver_callback(url));
 }
 
+void Client::reset_login_cancel()
+{
+    impl_->login_abort->reset();
+}
+
 void Client::cancel_oauth()
 {
+    // A sign-in that is still starting holds the lock: end it first.
+    impl_->login_abort->abort();
     // SH_FFI: each await slice holds the shared lock only briefly, so this gets in
     // between slices.
     SH_FFI;
@@ -1604,7 +1614,16 @@ Client::DeleteDeviceBegin Client::begin_delete_device(const std::string& device_
     out.needs_uia = r.needs_uia;
     out.fallback_url = std::string(r.fallback_url);
     out.session = std::string(r.session);
+    out.needs_password = r.needs_password;
     return out;
+}
+
+Result Client::complete_delete_device_with_password(const std::string& device_id,
+                                                    const std::string& session,
+                                                    const std::string& password)
+{
+    SH_FFI;
+    return from_ffi(impl_->ffi->complete_delete_device_with_password(device_id, session, password));
 }
 
 Result Client::complete_delete_device(const std::string& device_id, const std::string& session)
@@ -3392,7 +3411,14 @@ Client::CryptoResetBegin Client::begin_reset_crypto_identity()
     out.message = std::string(r.message);
     out.needs_approval = r.needs_approval;
     out.approval_url = std::string(r.approval_url);
+    out.needs_password = r.needs_password;
     return out;
+}
+
+Result Client::reset_crypto_identity_with_password(const std::string& password)
+{
+    MUT_FFI;
+    return from_ffi(impl_->ffi->reset_crypto_identity_with_password(password));
 }
 
 void Client::cancel_reset_crypto_identity()

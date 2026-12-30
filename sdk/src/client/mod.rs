@@ -38,6 +38,7 @@ pub(crate) mod identity;
 mod image_packs;
 mod knock;
 pub(crate) mod legacy_login_ffi;
+pub mod login_abort;
 mod maps;
 pub(crate) mod media;
 mod media_gate;
@@ -101,6 +102,7 @@ mod server_list {
 mod thread;
 mod timeline;
 mod timeline_convert;
+mod uia;
 mod update;
 mod url_preview_gen;
 mod verification;
@@ -708,6 +710,7 @@ pub struct ClientFfi {
     /// that: see `block_on_send`.
     pub(super) teardown: watch::Sender<bool>,
     pub(super) oauth_flow: Option<oauth::PendingFlow>,
+    pub(super) login_abort: watch::Sender<bool>,
     qr_grant: Option<qr_grant::QrGrantHandle>,
     #[cfg(not(test))]
     pub(super) handler: Option<Arc<Mutex<SendHandler>>>,
@@ -1501,6 +1504,7 @@ impl ClientFfi {
             stop_requested: std::sync::atomic::AtomicBool::new(false),
             teardown: watch::Sender::new(false),
             oauth_flow: None,
+            login_abort: watch::Sender::new(false),
             qr_grant: None,
             #[cfg(not(test))]
             handler: None,
@@ -1745,6 +1749,7 @@ impl ClientFfi {
             stop_requested: std::sync::atomic::AtomicBool::new(false),
             teardown: watch::Sender::new(false),
             oauth_flow: None,
+            login_abort: watch::Sender::new(false),
             qr_grant: None,
             media_upload_limit: Default::default(),
             #[cfg(not(test))]

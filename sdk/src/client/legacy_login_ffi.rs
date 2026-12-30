@@ -44,9 +44,13 @@ impl ClientFfi {
                 .store_key
                 .get_or_insert_with(crate::oauth::generate_store_key);
 
-            match self.rt.block_on(crate::password_login::login(
-                &hs, &path, &username, &password, &key,
-            )) {
+            let Some(result) = self.rt.block_on(super::login_abort::unless_aborted(
+                &self.login_abort,
+                crate::password_login::login(&hs, &path, &username, &password, &key),
+            )) else {
+                return err("sign-in cancelled");
+            };
+            match result {
                 Ok(client) => {
                     // Enter the runtime so any prior Client we're overwriting
                     // drops with a tokio context in TLS — matrix-sdk's

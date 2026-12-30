@@ -69,6 +69,9 @@ public:
     void rename_device(std::string device_id, std::string name);
     void delete_device(std::string device_id);
     void confirm_device_deletion(std::string device_id, std::string session);
+    // The same, for a server that asked for the account password.
+    void confirm_device_deletion_with_password(std::string device_id, std::string session,
+                                               std::string password);
     // Abandon a pending UIA flow for `device_id` without contacting the
     // homeserver. Releases the per-device in-flight slot held by
     // delete_device's UIA branch so a fresh delete can be initiated later.
@@ -102,6 +105,9 @@ public:
     std::function<void(std::string device_id, bool ok, std::string error)> on_device_renamed;
     std::function<void(std::string device_id, std::string fallback_url, std::string session)>
         on_device_needs_uia;
+    // Ask for the password, then call
+    // confirm_device_deletion_with_password (or cancel_device_deletion).
+    std::function<void(std::string device_id, std::string session)> on_device_needs_password;
     std::function<void(std::string device_id, bool ok, std::string error)> on_device_deleted;
 
     // Emitted once load_mentions_settings()'s round trip completes.

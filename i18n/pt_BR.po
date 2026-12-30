@@ -7959,6 +7959,18 @@ msgstr "{0} está conectado a esta chamada, mas não entrou nela na sala. Seu mi
 msgid "Stay"
 msgstr "Ficar"
 
+msgid "Sign out this device?"
+msgstr "Desconectar este dispositivo?"
+
+msgid "Enter your account password to sign it out."
+msgstr "Digite a senha da sua conta para desconectá-lo."
+
+msgid "Enter the password of {0} to reset its digital identity."
+msgstr "Digite a senha de {0} para redefinir a identidade digital."
+
+msgid "Your digital identity is being reset. This will continue on its own."
+msgstr "Sua identidade digital está sendo redefinida. Isso continua automaticamente."
+
 msgid "Show all"
 msgstr "Mostrar tudo"
 

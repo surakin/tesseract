@@ -7910,6 +7910,18 @@ msgstr "{0} está conectado a esta llamada, pero no se ha unido a ella en la sal
 msgid "Stay"
 msgstr "Quedarse"
 
+msgid "Sign out this device?"
+msgstr "¿Cerrar la sesión de este dispositivo?"
+
+msgid "Enter your account password to sign it out."
+msgstr "Introduce la contraseña de tu cuenta para cerrar su sesión."
+
+msgid "Enter the password of {0} to reset its digital identity."
+msgstr "Introduce la contraseña de {0} para restablecer su identidad digital."
+
+msgid "Your digital identity is being reset. This will continue on its own."
+msgstr "Se está restableciendo tu identidad digital. Continuará automáticamente."
+
 msgid "Show all"
 msgstr "Mostrar todo"
 

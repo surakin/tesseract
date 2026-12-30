@@ -1813,8 +1813,8 @@ void ShellBase::begin_crypto_identity_reset_()
             }
             auto r = sess->client->begin_reset_crypto_identity();
             post_to_ui_alive_(
-                [this, ok = r.ok, needs = r.needs_approval, msg = std::string(r.message),
-                 url = std::string(r.approval_url)]()
+                [this, sess, ok = r.ok, needs = r.needs_approval, password = r.needs_password,
+                 msg = std::string(r.message), url = std::string(r.approval_url)]()
                 {
                     auto* o = main_app_ ? main_app_->encryption_setup() : nullptr;
                     if (!o)
@@ -1824,6 +1824,10 @@ void ShellBase::begin_crypto_identity_reset_()
                     if (!ok)
                     {
                         o->report_reset_error(msg);
+                    }
+                    else if (password)
+                    {
+                        ask_reset_password_(sess);
                     }
                     else if (!needs)
                     {
@@ -1841,6 +1845,55 @@ void ShellBase::begin_crypto_identity_reset_()
                     request_relayout_();
                 });
         });
+}
+
+void ShellBase::ask_reset_password_(const std::shared_ptr<AccountSession>& sess)
+{
+    auto* o = main_app_ ? main_app_->encryption_setup() : nullptr;
+    auto* dialog = main_app_ ? main_app_->confirm_dialog() : nullptr;
+    if (!o || !dialog)
+    {
+        return;
+    }
+    o->set_reset_uses_password();
+
+    views::ConfirmDialog::Options opts;
+    opts.title = tk::tr("Reset digital identity?");
+    opts.body = tk::trf(tk::tr("Enter the password of {0} to reset its digital identity."),
+                        {sess->user_id});
+    opts.confirm_label = tk::tr("Reset");
+    opts.destructive = true;
+    opts.password_field = true;
+    opts.on_password = [this, sess](std::string password)
+    {
+        run_async_mut_(
+            [this, sess, password = std::move(password)]()
+            {
+                if (!sess->client)
+                {
+                    return;
+                }
+                const auto r = sess->client->reset_crypto_identity_with_password(password);
+                if (!r.ok)
+                {
+                    post_to_ui_alive_(
+                        [this, msg = r.message]
+                        {
+                            handle_crypto_reset_result_ui_(false, msg);
+                        });
+                }
+            });
+    };
+    opts.on_cancel = [this]
+    {
+        auto* overlay = main_app_ ? main_app_->encryption_setup() : nullptr;
+        if (overlay && overlay->on_cancel_reset)
+        {
+            overlay->on_cancel_reset();
+        }
+    };
+    dialog->open(std::move(opts), {});
+    request_relayout_();
 }
 
 void ShellBase::handle_crypto_reset_result_ui_(bool ok, std::string message)

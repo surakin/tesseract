@@ -7808,6 +7808,18 @@ msgstr "{0} ist mit diesem Anruf verbunden, aber ihm im Raum nicht beigetreten. 
 msgid "Stay"
 msgstr "Bleiben"
 
+msgid "Sign out this device?"
+msgstr "Dieses Gerät abmelden?"
+
+msgid "Enter your account password to sign it out."
+msgstr "Gib dein Kontopasswort ein, um es abzumelden."
+
+msgid "Enter the password of {0} to reset its digital identity."
+msgstr "Gib das Passwort von {0} ein, um die digitale Identität zurückzusetzen."
+
+msgid "Your digital identity is being reset. This will continue on its own."
+msgstr "Deine digitale Identität wird zurückgesetzt. Es geht von selbst weiter."
+
 msgid "Show all"
 msgstr "Alle anzeigen"
 

@@ -636,3 +636,69 @@ TEST_CASE("RoomInfoPanel: member rows carry role labels against the room default
         }
     }
 }
+
+TEST_CASE("ConfirmDialog: a password is passed on as typed, and cancelling is reported",
+          "[dialog][confirm]")
+{
+    StubHost host;
+    auto dlg = tk::create_root_widget<tesseract::views::ConfirmDialog>(&host);
+    REQUIRE(dlg->reason_field());
+
+    std::vector<std::string> events;
+    tesseract::views::ConfirmDialog::Options opts;
+    opts.title = "Sign out device?";
+    opts.password_field = true;
+    opts.on_password = [&](std::string p)
+    {
+        events.push_back("password:" + p);
+    };
+    opts.on_cancel = [&]
+    {
+        events.emplace_back("cancel");
+    };
+
+    dlg->open(opts, [] {});
+    dlg->confirm(); // nothing typed: stays open
+    CHECK(dlg->is_open());
+    CHECK(events.empty());
+    dlg->reason_field()->set_text("  pw  ");
+    dlg->confirm();
+    CHECK_FALSE(dlg->is_open());
+    CHECK(events == std::vector<std::string>{"password:  pw  "});
+
+    events.clear();
+    dlg->open(opts, [] {});
+    CHECK(dlg->reason_field()->text().empty()); // not kept from last time
+    dlg->cancel();
+    CHECK(events == std::vector<std::string>{"cancel"});
+}
+
+TEST_CASE("ConfirmDialog: opening over an open dialog cancels the one it replaces",
+          "[dialog][confirm]")
+{
+    StubHost host;
+    auto dlg = tk::create_root_widget<tesseract::views::ConfirmDialog>(&host);
+
+    std::vector<std::string> events;
+    const auto options = [&](const std::string& name)
+    {
+        tesseract::views::ConfirmDialog::Options opts;
+        opts.title = name;
+        opts.on_cancel = [&events, name]
+        {
+            events.push_back("cancel " + name);
+        };
+        return opts;
+    };
+
+    dlg->open(options("first"), [] {});
+    dlg->open(options("second"), [] {});
+    CHECK(dlg->is_open());
+    CHECK(events == std::vector<std::string>{"cancel first"});
+
+    // A dialog that was answered is not cancelled by the next one.
+    events.clear();
+    dlg->confirm();
+    dlg->open(options("third"), [] {});
+    CHECK(events.empty());
+}

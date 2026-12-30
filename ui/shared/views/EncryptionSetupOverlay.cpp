@@ -1886,6 +1886,11 @@ void EncryptionSetupOverlay::paint(tk::PaintCtx& ctx)
         {
             body = error_msg_;
         }
+        else if (reset_uses_password_)
+        {
+            body = tk::tr("Your digital identity is being reset. This will continue "
+                          "on its own.");
+        }
         else if (reset_account_.empty())
         {
             body = tk::tr("Approve the digital identity reset in the browser window "
@@ -1918,7 +1923,7 @@ void EncryptionSetupOverlay::paint(tk::PaintCtx& ctx)
                 host()->request_repaint(); // self-drive the spinner
             }
 
-            if (elapsed_ms >= kResetHintAfterMs && !reset_account_.empty())
+            if (elapsed_ms >= kResetHintAfterMs && !reset_account_.empty() && !reset_uses_password_)
             {
                 const std::string hint =
                     tk::trf(tk::tr("Still waiting? Check that you approved it as "

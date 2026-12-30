@@ -459,6 +459,7 @@ SettingsView::~SettingsView()
         ctrl_->on_devices_loaded = nullptr;
         ctrl_->on_device_renamed = nullptr;
         ctrl_->on_device_needs_uia = nullptr;
+        ctrl_->on_device_needs_password = nullptr;
         ctrl_->on_device_deleted = nullptr;
         ctrl_->on_mentions_settings_loaded = nullptr;
         ctrl_->on_mentions_toggle_result = nullptr;
@@ -1207,6 +1208,36 @@ void SettingsView::set_controller(tesseract::SettingsController* ctrl)
             return;
         }
         devices_->enter_uia_state(id, std::move(fallback_url), std::move(session));
+        request_relayout();
+    };
+    ctrl->on_device_needs_password = [this, ctrl](std::string id, std::string session)
+    {
+        if (!devices_ || !confirm_dialog_)
+        {
+            ctrl->cancel_device_deletion(id);
+            return;
+        }
+        ConfirmDialog::Options opts;
+        opts.title = tk::tr("Sign out this device?");
+        opts.body = tk::tr("Enter your account password to sign it out.");
+        opts.confirm_label = tk::tr("Sign out");
+        opts.destructive = true;
+        opts.password_field = true;
+        opts.on_password = [this, ctrl, id, session](std::string password)
+        {
+            ctrl->confirm_device_deletion_with_password(id, session, std::move(password));
+            request_relayout();
+        };
+        opts.on_cancel = [this, ctrl, id]
+        {
+            ctrl->cancel_device_deletion(id);
+            if (devices_)
+            {
+                devices_->set_device_busy(id, false);
+            }
+            request_relayout();
+        };
+        confirm_dialog_->open(std::move(opts), {});
         request_relayout();
     };
     ctrl->on_device_deleted = [this, ctrl](std::string id, bool ok, std::string err)

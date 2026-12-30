@@ -463,7 +463,13 @@ impl ClientFfi {
         // never retroactively given one.
         let key = *self.store_key.get_or_insert_with(oauth::generate_store_key);
 
-        match self.rt.block_on(begin(path, key)) {
+        let Some(result) = self.rt.block_on(super::login_abort::unless_aborted(
+            &self.login_abort,
+            begin(path, key),
+        )) else {
+            return oauth_err("sign-in cancelled");
+        };
+        match result {
             Ok(begin) => {
                 let auth_url = begin.auth_url;
                 let redirect_uri = begin.redirect_uri;
@@ -576,6 +582,12 @@ impl ClientFfi {
             Ok(()) => ok(""),
             Err(e) => err(format!("{e:#}")),
         }
+    }
+
+    /// The handle that cancels a sign-in still in `begin_login_flow` or
+    /// `login_password`.
+    pub fn login_abort_handle(&self) -> Box<super::login_abort::LoginAbort> {
+        Box::new(super::login_abort::LoginAbort(self.login_abort.clone()))
     }
 
     // `&self`, like `oauth_await_slice` above — this is the one thing

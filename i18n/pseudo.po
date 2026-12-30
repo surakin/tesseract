@@ -8296,6 +8296,18 @@ msgstr "[{0} îš çöññéçtéd tö thîš çàll bût hàšñ't jöîñéd �
 msgid "Stay"
 msgstr "[Štàý]"
 
+msgid "Sign out this device?"
+msgstr "[Šîgñ öût thîš dévîçé?]"
+
+msgid "Enter your account password to sign it out."
+msgstr "[Éñtér ýöûr àççöûñt pàššwörd tö šîgñ ît öût.]"
+
+msgid "Enter the password of {0} to reset its digital identity."
+msgstr "[Éñtér thé pàššwörd öf {0} tö réšét îtš dîgîtàl îdéñtîtý.]"
+
+msgid "Your digital identity is being reset. This will continue on its own."
+msgstr "[Ýöûr dîgîtàl îdéñtîtý îš béîñg réšét. Thîš wîll çöñtîñûé öñ îtš öwñ.]"
+
 msgid "Show all"
 msgstr "[Šhöw àll]"
 

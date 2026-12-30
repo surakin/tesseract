@@ -8259,6 +8259,18 @@ msgstr "{0} está ligado a esta chamada, mas não se juntou a ela na sala. O mic
 msgid "Stay"
 msgstr "Ficar"
 
+msgid "Sign out this device?"
+msgstr "Terminar a sessão neste dispositivo?"
+
+msgid "Enter your account password to sign it out."
+msgstr "Introduza a palavra-passe da conta para terminar a sessão."
+
+msgid "Enter the password of {0} to reset its digital identity."
+msgstr "Introduza a palavra-passe de {0} para repor a identidade digital."
+
+msgid "Your digital identity is being reset. This will continue on its own."
+msgstr "A sua identidade digital está a ser reposta. Continua automaticamente."
+
 msgid "Show all"
 msgstr "Mostrar tudo"
 

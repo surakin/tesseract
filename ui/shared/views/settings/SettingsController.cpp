@@ -872,6 +872,16 @@ void SettingsController::delete_device(std::string device_id)
                         }
                         return;
                     }
+                    if (begin.needs_uia && begin.needs_password)
+                    {
+                        // Slot held until the password is sent or cancelled.
+                        if (on_device_needs_password)
+                        {
+                            on_device_needs_password(std::move(device_id),
+                                                     std::move(begin.session));
+                        }
+                        return;
+                    }
                     if (begin.needs_uia)
                     {
                         // Leave the op slot held — the second call from
@@ -925,6 +935,52 @@ void SettingsController::confirm_device_deletion(std::string device_id, std::str
                 return;
             }
             auto result = c->complete_delete_device(device_id, session);
+            ui(
+                [this, c, device_id = std::move(device_id), result = std::move(result)]() mutable
+                {
+                    release_device_op_(device_id);
+                    if (c != client_)
+                    {
+                        return;
+                    }
+                    if (on_device_deleted)
+                    {
+                        on_device_deleted(std::move(device_id), result.ok,
+                                          device_error_text_(std::move(result.message)));
+                    }
+                });
+        });
+}
+
+void SettingsController::confirm_device_deletion_with_password(std::string device_id,
+                                                               std::string session,
+                                                               std::string password)
+{
+    auto* c = client_;
+    if (!c)
+    {
+        release_device_op_(device_id);
+        post_to_ui_(guarded(
+            [this, device_id]() mutable
+            {
+                if (on_device_deleted)
+                {
+                    on_device_deleted(std::move(device_id), false, tk::tr("not logged in"));
+                }
+            }));
+        return;
+    }
+
+    run_async_(
+        [this, c, device_id = std::move(device_id), session = std::move(session),
+         password = std::move(password), owner = client_owner_,
+         ui = ui_poster(post_to_ui_)]() mutable
+        {
+            if (!ui.owner_alive()) // owner gone before the job started
+            {
+                return;
+            }
+            auto result = c->complete_delete_device_with_password(device_id, session, password);
             ui(
                 [this, c, device_id = std::move(device_id), result = std::move(result)]() mutable
                 {

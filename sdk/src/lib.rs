@@ -582,6 +582,7 @@ pub mod ffi {
         pub needs_uia: bool,
         pub fallback_url: String,
         pub session: String,
+        pub needs_password: bool,
     }
 
     #[derive(Debug, PartialEq, Default)]

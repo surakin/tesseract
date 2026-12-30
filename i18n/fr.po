@@ -7812,6 +7812,18 @@ msgstr "{0} est connecté à cet appel sans l'avoir rejoint dans le salon. Votre
 msgid "Stay"
 msgstr "Rester"
 
+msgid "Sign out this device?"
+msgstr "Déconnecter cet appareil ?"
+
+msgid "Enter your account password to sign it out."
+msgstr "Saisissez le mot de passe de votre compte pour le déconnecter."
+
+msgid "Enter the password of {0} to reset its digital identity."
+msgstr "Saisissez le mot de passe de {0} pour réinitialiser son identité numérique."
+
+msgid "Your digital identity is being reset. This will continue on its own."
+msgstr "Votre identité numérique est en cours de réinitialisation. La suite est automatique."
+
 msgid "Show all"
 msgstr "Tout afficher"
 

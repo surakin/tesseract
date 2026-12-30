@@ -2851,6 +2851,8 @@ protected:
     // EventHandlerBase::on_crypto_reset_result). Advances the overlay into
     // recovery setup on success, or shows the error on failure / cancellation.
     void handle_crypto_reset_result_ui_(bool ok, std::string message);
+    // The identity reset of `sess` wants the account password.
+    void ask_reset_password_(const std::shared_ptr<AccountSession>& sess);
 
     // Returns the current RecoveryState byte from the SDK client.
     // Virtual so tests can inject a stub without a real client_.

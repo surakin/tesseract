@@ -8410,6 +8410,18 @@ msgstr "{0} під’єднано до цього дзвінка, але не п
 msgid "Stay"
 msgstr "Залишитися"
 
+msgid "Sign out this device?"
+msgstr "Вийти на цьому пристрої?"
+
+msgid "Enter your account password to sign it out."
+msgstr "Введіть пароль облікового запису, щоб вийти на ньому."
+
+msgid "Enter the password of {0} to reset its digital identity."
+msgstr "Введіть пароль {0}, щоб скинути цифрову ідентичність."
+
+msgid "Your digital identity is being reset. This will continue on its own."
+msgstr "Вашу цифрову ідентичність скидають. Далі все відбудеться саме."
+
 msgid "Show all"
 msgstr "Показати все"
 

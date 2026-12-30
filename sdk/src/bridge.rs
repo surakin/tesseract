@@ -1,3 +1,4 @@
+pub use super::client::login_abort::LoginAbort;
 pub use super::client::{image_metadata_strippable, ClientFfi};
 pub use super::jxl::{jxl_decoder_new, jxl_is_animated, jxl_is_data, JxlDecoder};
 pub use super::webp_anim::{webp_anim_decoder_new, webp_is_data, WebpAnimDecoder};
@@ -1363,6 +1364,9 @@ pub mod ffi {
         needs_uia: bool,
         fallback_url: String,
         session: String,
+        /// Finish with `complete_delete_device_with_password` instead of a
+        /// browser page.
+        needs_password: bool,
     }
 
     /// Result of `begin_reset_crypto_identity`. On `needs_approval == true`
@@ -1376,6 +1380,8 @@ pub mod ffi {
         message: String,
         needs_approval: bool,
         approval_url: String,
+        /// Continue with `reset_crypto_identity_with_password`.
+        needs_password: bool,
     }
 
     /// MSC4278 global media-preview config. `media_previews` is a u8 because
@@ -2351,6 +2357,12 @@ pub mod ffi {
     // -------------------------------------------------------------------------
     extern "Rust" {
         type ClientFfi;
+
+        /// Cancels a sign-in from any thread, without the client lock.
+        type LoginAbort;
+        fn login_abort_handle(self: &ClientFfi) -> Box<LoginAbort>;
+        fn abort(self: &LoginAbort);
+        fn reset(self: &LoginAbort);
 
         /// `filter_override`: a `--log-level`/`--verbose` command-line value
         /// (bare level or full EnvFilter directives); empty when not given.
@@ -4402,6 +4414,19 @@ pub mod ffi {
         /// browser. `session` is the value returned by `begin_delete_device`.
         /// Blocks — worker thread.
         fn complete_delete_device(self: &ClientFfi, device_id: &str, session: &str) -> OpResult;
+
+        /// Finish a delete that asked for the account password. The password
+        /// is used for this request only. Blocks — worker thread.
+        fn complete_delete_device_with_password(
+            self: &ClientFfi,
+            device_id: &str,
+            session: &str,
+            password: &str,
+        ) -> OpResult;
+
+        /// Continue a pending identity reset that asked for the account
+        /// password; `on_crypto_reset_result` reports the outcome.
+        fn reset_crypto_identity_with_password(self: &mut ClientFfi, password: &str) -> OpResult;
 
         // ----- Presence -----
 

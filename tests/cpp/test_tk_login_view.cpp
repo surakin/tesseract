@@ -683,3 +683,41 @@ TEST_CASE("LoginView shows a downloaded SSO icon after layout", "[tk][view][logi
 }
 
 #endif
+
+#ifdef TESSERACT_LEGACY_LOGIN_ENABLED
+TEST_CASE("LoginView reset forgets a typed password", "[tk][view][login]")
+{
+    StubHost host;
+    auto lv_owner = tk::create_root_widget<LoginView>(&host);
+    LoginView& lv = *lv_owner;
+    lv.set_relayout([] {});
+    lv.finish_init();
+    // A password-only server shows the form, which creates the native fields.
+    TkLoginViewStage st;
+    st.run(lv, {0, 0, 640, 480});
+    lv.simulate_discovery_result(true, "https://example.org", /*supports_password=*/true);
+    lv.simulate_oauth_probe_result(false);
+    st.run(lv, {0, 0, 640, 480});
+    REQUIRE_FALSE(host.fields_created.empty());
+    host.fields_created.front()->on_submit(); // Enter on the homeserver
+    st.run(lv, {0, 0, 640, 480});
+    REQUIRE(host.fields_created.size() >= 3); // homeserver, user name, password
+    for (auto* field : host.fields_created)
+    {
+        field->set_text("hunter2");
+        if (field->on_changed)
+        {
+            field->on_changed("hunter2");
+        }
+    }
+
+    lv.reset();
+
+    int cleared = 0;
+    for (auto* field : host.fields_created)
+    {
+        cleared += field->text().empty() ? 1 : 0;
+    }
+    CHECK(cleared >= 1);
+}
+#endif

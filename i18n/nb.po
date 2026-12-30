@@ -6174,6 +6174,18 @@ msgstr "{0} er koblet til samtalen, men har ikke blitt med i den i rommet. Mikro
 msgid "Stay"
 msgstr "Bli"
 
+msgid "Sign out this device?"
+msgstr "Logge ut denne enheten?"
+
+msgid "Enter your account password to sign it out."
+msgstr "Skriv inn kontopassordet ditt for å logge den ut."
+
+msgid "Enter the password of {0} to reset its digital identity."
+msgstr "Skriv inn passordet til {0} for å tilbakestille den digitale identiteten."
+
+msgid "Your digital identity is being reset. This will continue on its own."
+msgstr "Den digitale identiteten din tilbakestilles. Dette fortsetter av seg selv."
+
 msgid "Show all"
 msgstr "Vis alle"
 

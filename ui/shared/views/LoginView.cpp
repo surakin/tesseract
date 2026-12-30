@@ -808,6 +808,7 @@ void LoginView::reset()
     if (password_field_)
     {
         password_field_->set_enabled(true);
+        password_field_->set_text("");
     }
 #endif
     if (relayout_)
@@ -886,6 +887,7 @@ void LoginView::start_browser_flow_(BrowserFlow kind, std::string idp_id)
     }
 
     auto* c = client_; // snapshot: set_client() may race with this worker
+    c->reset_login_cancel();
     const bool external = web_auth_start_ && web_auth_available_ && web_auth_available_();
     worker_ = std::thread(
         [this, hs, c, kind, register_account, user_id_hint, idp_id = std::move(idp_id), external]
@@ -1819,6 +1821,7 @@ void LoginView::submit_password_()
     }
 
     auto* c = client_; // snapshot: set_client() may race with this worker
+    c->reset_login_cancel();
     worker_ = std::thread(
         [this, hs, c, username, password]
         {

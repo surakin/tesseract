@@ -174,8 +174,15 @@ public:
     // Enter the "approve in your browser…" wait step. The caller should have
     // already reset(Mode::Fresh) + re-wired callbacks so the post-approval
     // hand-off lands in the Fresh recovery-key flow.
+    // The reset is authorised with the password, not in a browser.
+    void set_reset_uses_password()
+    {
+        reset_uses_password_ = true;
+    }
     void begin_reset_wait()
     {
+        reset_uses_password_ = false;
+        reset_approval_url_.clear();
         advance_step_(Step::ResetApproving);
     }
     // The account being reset, named on the approval step (the browser
@@ -530,8 +537,9 @@ private:
     // whichever side started it.
     bool incoming_own_device_ = true;
     bool can_retry_ = false;
-    std::string reset_account_;      // ResetApproving: whose reset this is
-    std::string reset_approval_url_; // ResetApproving: "Copy link" payload
+    std::string reset_account_;
+    bool reset_uses_password_ = false; // ResetApproving: whose reset this is
+    std::string reset_approval_url_;   // ResetApproving: "Copy link" payload
     bool link_copied_ = false;
     // Where an incoming request interrupted the user; see return_to_start().
     std::optional<Step> resume_step_;

@@ -268,6 +268,10 @@ public:
     bool homeserver_supports_oauth(const std::string& homeserver);
 
     Result await_oauth();
+    /// Allow sign-in again after cancel_oauth(). Call before starting an
+    /// attempt, on the thread that would cancel it. Never blocks.
+    void reset_login_cancel();
+
     void cancel_oauth();
 
 #ifdef TESSERACT_LEGACY_LOGIN_ENABLED
@@ -1234,6 +1238,8 @@ public:
         {
             return ok;
         }
+        /// Ask for the account password instead of opening a browser.
+        bool needs_password = false;
     };
 
     /// Returns the current device ID (e.g. "ABCDEFGHIJ"), or an empty
@@ -1258,6 +1264,12 @@ public:
     /// `session` is the value from `DeleteDeviceBegin::session`.
     /// Blocks — worker thread.
     Result complete_delete_device(const std::string& device_id, const std::string& session);
+
+    /// Finish a delete that returned `needs_password`. The password is used
+    /// for this request only. Blocks — worker thread.
+    Result complete_delete_device_with_password(const std::string& device_id,
+                                                const std::string& session,
+                                                const std::string& password);
 
     // ------------------------------------------------------------------
     // Presence
@@ -2303,6 +2315,8 @@ public:
         {
             return ok;
         }
+        /// Ask for the account password instead of opening a browser.
+        bool needs_password = false;
     };
 
     /// Begin resetting the user's cross-signing identity ("Reset cryptographic
@@ -2316,6 +2330,10 @@ public:
     /// Abort an in-progress cross-signing reset before
     /// `on_crypto_reset_result` fires. No-op when none is pending.
     void cancel_reset_crypto_identity();
+
+    /// Continue a reset that returned `needs_password`;
+    /// `on_crypto_reset_result` reports the outcome.
+    Result reset_crypto_identity_with_password(const std::string& password);
 
     /// Enable or disable background presence polling. Thread-safe; may be
     /// called from the UI thread.
