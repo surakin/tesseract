@@ -1,5 +1,6 @@
 #include "app/WorkerPool.h"
 
+#include <memory>
 #include <cassert>
 #include <cstdio>
 #include <exception>
@@ -52,6 +53,7 @@ WorkerPool::WorkerPool(int threads)
                     {
                         std::fprintf(stderr, "[worker] task threw a non-standard exception\n");
                     }
+                    task = nullptr; // its captures go before the pool reads as idle
                     // task() may have captured a shared_ptr<AccountSession>
                     // (or similar) that only releases when it returns here —
                     // wait_idle() waits on in_flight_, not pending_, exactly
@@ -127,6 +129,38 @@ void WorkerPool::post(std::function<void()> fn)
     {
         notify();
     }
+}
+
+bool run_all_and_wait(WorkerPool& pool, std::vector<std::function<void()>> tasks,
+                      std::chrono::milliseconds timeout)
+{
+    struct Latch
+    {
+        std::mutex mu;
+        std::condition_variable done;
+        std::size_t left = 0;
+    };
+    auto latch = std::make_shared<Latch>(); // outlives this call if a task does
+    latch->left = tasks.size();
+    for (auto& task : tasks)
+    {
+        pool.post(
+            [latch, task = std::move(task)]
+            {
+                task();
+                std::lock_guard<std::mutex> lk(latch->mu);
+                if (--latch->left == 0)
+                {
+                    latch->done.notify_all();
+                }
+            });
+    }
+    std::unique_lock<std::mutex> lk(latch->mu);
+    return latch->done.wait_for(lk, timeout,
+                                [&]
+                                {
+                                    return latch->left == 0;
+                                });
 }
 
 } // namespace tesseract

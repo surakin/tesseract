@@ -119,3 +119,29 @@ TEST_CASE("the emoji picker fits a pane narrower than itself", "[screenshot][roo
     CHECK(picker.y >= 0.0f);
     CHECK(picker.y + picker.h <= 250.0f);
 }
+
+TEST_CASE("a composer repaint timer does nothing once the room view is gone",
+          "[screenshot][room_view]")
+{
+    TestHost host(nullptr);
+    auto view = tk::create_root_widget<RoomView>(&host);
+    std::vector<std::function<void()>> timers;
+    int repaints = 0;
+    view->set_post_delayed(
+        [&timers](int, std::function<void()> fn)
+        {
+            timers.push_back(std::move(fn));
+        });
+    view->set_repaint_requester(
+        [&repaints]
+        {
+            ++repaints;
+        });
+    REQUIRE(view->compose_bar()->on_request_anim_repaint_);
+    view->compose_bar()->on_request_anim_repaint_(10);
+    REQUIRE(timers.size() == 1);
+
+    view.reset(); // the window closed with the timer still armed
+    timers.front()();
+    CHECK(repaints == 0);
+}

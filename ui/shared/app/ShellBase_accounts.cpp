@@ -1959,10 +1959,51 @@ void ShellBase::on_window_closing_()
     // when nothing changed since the last debounced save, and otherwise
     // waits (bounded) for the PUT to actually land before returning.
     const bool is_last_window = account_manager_.window_count() <= 1;
+    cancel_qr_grant_(); // quitting waits for the pool it runs on
     forget_window_();
     persist_room_layout_pref_(/*blocking=*/is_last_window);
     window_closing_handled_ = true;
     hand_over_accounts_();
+}
+
+ShellBase* ShellBase::live_window_(const AccountManager& windows)
+{
+    if (ShellBase* primary = windows.primary_window())
+    {
+        return primary;
+    }
+    const auto all = windows.all_windows();
+    return all.empty() ? nullptr : all.front();
+}
+
+void ShellBase::deliver_notification_click_(const AccountManager& windows,
+                                            const std::string& user_id, std::string room_id,
+                                            std::string event_id, std::string token)
+{
+    if (ShellBase* window = live_window_(windows))
+    {
+        window->on_notification_clicked_(user_id, std::move(room_id), std::move(event_id),
+                                         std::move(token));
+    }
+}
+
+void ShellBase::deliver_notification_reply_(const AccountManager& windows,
+                                            const std::string& user_id, std::string room_id,
+                                            std::string event_id, std::string text)
+{
+    if (ShellBase* window = live_window_(windows))
+    {
+        window->send_notification_reply_(user_id, std::move(room_id), std::move(event_id),
+                                         std::move(text));
+    }
+}
+
+void ShellBase::run_async_on_live_window_(const AccountManager& windows, std::function<void()> fn)
+{
+    if (ShellBase* window = live_window_(windows))
+    {
+        window->run_async_(std::move(fn));
+    }
 }
 
 // Hands every account bridge that targets this window (not only the active
@@ -1971,6 +2012,32 @@ void ShellBase::on_window_closing_()
 // The primary uses hide-to-tray and is never destroyed while secondaries
 // live; if the primary itself is closing, any other window will do. Touches
 // only AccountManager and sessions, so ~ShellBase may call it.
+bool ShellBase::stop_shared_sync_on_close_()
+{
+    for (ShellBase* window : account_manager_.all_windows())
+    {
+        if (window != this && !account_manager_.app_quitting())
+        {
+            return false;
+        }
+    }
+    for (auto& a : account_manager_.accounts())
+    {
+        if (a && a->client)
+        {
+            a->client->request_stop();
+        }
+    }
+    for (auto& a : account_manager_.accounts())
+    {
+        if (a && a->client)
+        {
+            a->client->stop_sync();
+        }
+    }
+    return true;
+}
+
 void ShellBase::hand_over_accounts_()
 {
     ShellBase* heir = account_manager_.primary_window();
@@ -2043,6 +2110,18 @@ void ShellBase::forget_account_(const std::string& uid)
     notify_tray_unread_();
 }
 
+std::shared_ptr<AccountSession> ShellBase::session_owning_(const tesseract::Client* client) const
+{
+    for (const auto& a : account_manager_.accounts())
+    {
+        if (a && a->client.get() == client)
+        {
+            return a;
+        }
+    }
+    return nullptr;
+}
+
 // Destroys `sess` (and clears its account dir) once stale workers have let go
 // of it, all off the UI thread: the uid stays flagged draining until then.
 // UI thread.
@@ -2098,7 +2177,16 @@ void ShellBase::drain_and_destroy_session_(const std::string& uid,
             shell->account_manager_.clear_draining(uid);
         }
     };
+    // The notifier and push connector are UI-thread objects (D-Bus signals are
+    // delivered to them there), so they go now. A connector with a request
+    // still running stays: the worker waits for it.
+    draining_sess->notifier.reset();
+    if (draining_sess->up_connector &&
+        draining_sess->up_connector->wait_requests(std::chrono::milliseconds(0)))
+    {
+        draining_sess->up_connector.reset();
     }
+
     auto teardown = std::make_shared<Teardown>();
     teardown->shell = this;
     teardown->uid = uid;
@@ -2164,6 +2252,7 @@ ShellBase::LogoutResult ShellBase::logout_active_account_impl_()
     {
         end_call(true);
     }
+    cancel_qr_grant_();
 
     const std::string uid = active_account_->user_id;
     // Signing out because the session expired, not because the user asked.
@@ -2473,6 +2562,7 @@ void ShellBase::request_relogin_(const std::string& user_id)
     if (auto sess = account_manager_.find(user_id))
     {
         const std::string uid = user_id; // may alias sess->user_id
+        cancel_qr_grant_();
         if (sess->client)
         {
             sess->client->request_stop();

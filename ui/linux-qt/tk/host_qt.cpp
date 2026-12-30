@@ -289,7 +289,9 @@ protected:
     // used for Tesseract's own QMenus (see build_menu_qss).
     void contextMenuEvent(QContextMenuEvent* e) override
     {
-        std::unique_ptr<QMenu> menu(createStandardContextMenu());
+        // popup(), not exec(): the window can be destroyed while the menu is
+        // up, which deletes the menu with its parent.
+        QMenu* menu = createStandardContextMenu();
         if (!menu)
         {
             return;
@@ -298,7 +300,8 @@ protected:
         {
             menu->setStyleSheet(build_menu_qss(surf->theme()));
         }
-        menu->exec(e->globalPos());
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->popup(e->globalPos());
     }
 };
 
@@ -1294,7 +1297,9 @@ protected:
     // stylesheet; see QtNativeTextArea's ctor), same fix.
     void contextMenuEvent(QContextMenuEvent* e) override
     {
-        std::unique_ptr<QMenu> menu(createStandardContextMenu());
+        // popup(), not exec(): the window can be destroyed while the menu is
+        // up, which deletes the menu with its parent.
+        QMenu* menu = createStandardContextMenu();
         if (!menu)
         {
             return;
@@ -1303,7 +1308,8 @@ protected:
         {
             menu->setStyleSheet(build_menu_qss(surf->theme()));
         }
-        menu->exec(e->globalPos());
+        menu->setAttribute(Qt::WA_DeleteOnClose);
+        menu->popup(e->globalPos());
     }
 };
 
@@ -2971,7 +2977,7 @@ public:
 
     bool set_clipboard_image(std::span<const std::uint8_t> encoded_bytes) override
     {
-        if (encoded_bytes.empty())
+        if (encoded_bytes.empty() || !tk::decode_size_allowed(encoded_bytes, /*animated=*/false))
         {
             return false;
         }

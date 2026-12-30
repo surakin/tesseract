@@ -8,6 +8,9 @@
 #include <mutex>
 #include <stdexcept>
 #include <thread>
+#include <vector>
+#include <memory>
+#include <future>
 
 using namespace std::chrono_literals;
 
@@ -80,4 +83,45 @@ TEST_CASE("wait_idle does not take the wake-up meant for a worker", "[worker_poo
     release_cv.notify_all();
     waiter.join();
     CHECK(pool.wait_idle(2000ms));
+}
+
+TEST_CASE("wait_idle returns only once a task's captures are gone", "[worker_pool]")
+{
+    struct SlowToDie
+    {
+        std::atomic<bool>& gone;
+        ~SlowToDie()
+        {
+            std::this_thread::sleep_for(50ms);
+            gone = true;
+        }
+    };
+    std::atomic<bool> gone{false};
+    tesseract::WorkerPool pool(1);
+    pool.post([keep = std::make_shared<SlowToDie>(gone)] {});
+
+    REQUIRE(pool.wait_idle(2000ms));
+    CHECK(gone.load());
+}
+
+TEST_CASE("run_all_and_wait gives up on a stuck task", "[worker_pool]")
+{
+    tesseract::WorkerPool pool(2);
+    std::atomic<bool> quick{false};
+    std::promise<void> release;
+    std::vector<std::function<void()>> tasks;
+    tasks.push_back(
+        [&]
+        {
+            quick = true;
+        });
+    tasks.push_back(
+        [f = release.get_future().share()]
+        {
+            f.wait();
+        });
+
+    CHECK_FALSE(tesseract::run_all_and_wait(pool, std::move(tasks), 100ms));
+    CHECK(quick.load());
+    release.set_value();
 }

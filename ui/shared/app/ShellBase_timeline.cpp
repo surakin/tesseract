@@ -325,6 +325,7 @@ void ShellBase::flush_fully_read_(const std::string& key)
 
 void ShellBase::flush_pending_fully_read_now_(const std::string& user_id)
 {
+    std::vector<std::function<void()>> sends;
     for (auto it = pending_fully_read_.begin(); it != pending_fully_read_.end();)
     {
         const PendingFullyRead& p = it->second;
@@ -333,13 +334,21 @@ void ShellBase::flush_pending_fully_read_now_(const std::string& user_id)
             ++it;
             continue;
         }
-        // Best-effort and synchronous: the caller is about to stop this
-        // client, which would cancel a queued worker.
         if (p.sess && p.sess->client)
         {
-            (void)p.sess->client->set_fully_read_marker(p.room_id, p.event_id);
+            sends.push_back(
+                [p]
+                {
+                    (void)p.sess->client->set_fully_read_marker(p.room_id, p.event_id);
+                });
         }
         it = pending_fully_read_.erase(it); // the armed timer finds nothing
+    }
+    // Best-effort, and bounded: the caller is about to stop the client, which
+    // cancels whatever a slow or dead server is still holding.
+    if (!sends.empty())
+    {
+        run_all_and_wait(pool_, std::move(sends), std::chrono::milliseconds(1500));
     }
     if (user_id.empty())
     {

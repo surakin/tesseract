@@ -22,6 +22,8 @@ Tagged releases summarize all changes since the previous tag.
 - fix(security): crafted messages, images and files can no longer crash the app or exhaust memory. ctest, cargo test, CI build
 - fix(notifications): other programs can no longer redirect Linux push notifications. ctest, cargo test, CI build
 - fix(room): people invited to a new private room or space no longer get your power level. ctest, cargo test, CI build
+- fix(app): many crashes on closing windows, signing out and quitting are fixed. ctest, cargo test, CI build
+- fix(ui): closing one of several account windows now ends its call and leaves the others working. ctest, cargo test, CI build
 - fix(calls): encryption key changes, reconnects and mute state are handled reliably. ctest, cargo test, CI build
 - fix(calls): camera and screen sharing start, stop and display correctly. ctest, cargo test, CI build
 - fix(calls): sharing a window shares only that window, on X11 too where a compositor is running. Linux build, ctest

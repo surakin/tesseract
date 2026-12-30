@@ -274,10 +274,18 @@ async fn run_grant_flow(
                         if let Some(tx) = scanned_tx.take() {
                             let _ = tx.send(());
                         }
-                        // Wait for C++ to supply the check code.
+                        // Wait for C++ to supply the check code, or give up.
                         if let Some(rx) = check_rx.take() {
-                            if let Ok(code) = rx.await {
-                                let _ = sender.send(code).await;
+                            match check_code_or_cancel(rx, &mut cancel_rx).await {
+                                Some(code) => {
+                                    let _ = sender.send(code).await;
+                                }
+                                None => {
+                                    if let Some(tx) = done_tx.take() {
+                                        let _ = tx.send(Err("cancelled".into()));
+                                    }
+                                    return;
+                                }
                             }
                         }
                     }
@@ -312,6 +320,19 @@ async fn run_grant_flow(
                 }
             }
         }
+    }
+}
+
+/// The user's check code, or `None` once the flow is cancelled. This wait sits
+/// inside the flow's `select!`, so it has to watch for the cancel itself.
+async fn check_code_or_cancel(
+    check_rx: oneshot::Receiver<u8>,
+    cancel_rx: &mut watch::Receiver<bool>,
+) -> Option<u8> {
+    tokio::select! {
+        biased;
+        _ = cancel_rx.changed() => None,
+        code = check_rx => code.ok(),
     }
 }
 
@@ -706,5 +727,42 @@ mod tests {
         assert!(!*ends.cancel_rx.borrow());
         c.qr_grant_cancel();
         assert!(*ends.cancel_rx.borrow());
+    }
+
+    use std::time::Duration;
+
+    fn rt() -> tokio::runtime::Runtime {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .build()
+            .unwrap()
+    }
+
+    #[test]
+    fn cancel_ends_the_wait_for_the_check_code() {
+        rt().block_on(async {
+            let (_code_tx, code_rx) = oneshot::channel::<u8>();
+            let (cancel_tx, mut cancel_rx) = watch::channel(false);
+            cancel_tx.send(true).unwrap();
+            let got = tokio::time::timeout(
+                Duration::from_secs(5),
+                check_code_or_cancel(code_rx, &mut cancel_rx),
+            )
+            .await;
+            assert_eq!(got, Ok(None));
+        });
+    }
+
+    #[test]
+    fn a_submitted_check_code_is_returned() {
+        rt().block_on(async {
+            let (code_tx, code_rx) = oneshot::channel::<u8>();
+            let (_cancel_tx, mut cancel_rx) = watch::channel(false);
+            code_tx.send(42).unwrap();
+            assert_eq!(
+                check_code_or_cancel(code_rx, &mut cancel_rx).await,
+                Some(42)
+            );
+        });
     }
 }

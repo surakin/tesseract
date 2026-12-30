@@ -67,7 +67,10 @@ public:
     // Called by ShellBase on every track-start/play/pause/seek/progress tick.
     // `controls` defaults to empty for callers (tests) that only care about
     // current() state, not about dispatching Play/Pause/Seek.
-    void report(NowPlaying state, Controls controls = {});
+    // `owner` is whatever must outlive the controls; it calls release().
+    void report(NowPlaying state, Controls controls = {}, const void* owner = nullptr);
+    // Clears everything if `owner` made the current report.
+    void release(const void* owner);
     // Clears current()/controls (nothing playing app-wide).
     void report_stopped();
 
@@ -120,6 +123,7 @@ public:
 private:
     NowPlaying current_;
     Controls controls_;
+    const void* owner_ = nullptr;
 };
 
 } // namespace tesseract

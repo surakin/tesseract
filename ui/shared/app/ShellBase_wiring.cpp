@@ -1248,7 +1248,7 @@ void ShellBase::wire_main_app_widget_(views::MainAppWidget* app)
                 {
                     ml->playback_controller().seek_active(off);
                 };
-                hub.report(std::move(np), std::move(ctl));
+                hub.report(std::move(np), std::move(ctl), this);
             });
     }
     app->room_view()->set_preview_provider(

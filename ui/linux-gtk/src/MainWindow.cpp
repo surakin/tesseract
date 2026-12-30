@@ -1647,36 +1647,17 @@ MainWindow::~MainWindow()
     // without blocking.  The invariant "no worker is calling client_->*
     // when the client is destroyed" is still satisfied because drain()
     // runs before the client destructor.
-    // Multi-window: only the primary (non-pinned) window tears down the SHARED
-    // accounts' background sync (its destruction == app shutdown). A secondary
-    // (pinned) window closing must leave every account syncing for the surviving
-    // windows; it still drains its own per-window pools below.
+    // Each window hangs up its own call, while the SDK can still send the
+    // leave: afterwards the call would only end with the session, and others
+    // would still see us in it.
+    end_call(true);
+    // The startup window only goes away when the app does.
     if (!is_pinned_window_)
     {
-        // Hang up an active call while the SDK can still send the leave. Once
-        // request_stop() and stop_sync() run, the call would only end when the
-        // session is destroyed, and the others would still see us in it.
-        end_call(true);
-        // Signal every account first, in its own pass, before any stop_sync()
-        // call below: request_stop() only needs a shared FFI lock, so it wins
-        // the race against a concurrent send_message/subscribe_room on that
-        // (or any other) account instead of queuing behind stop_sync()'s
-        // exclusive lock — see Client::request_stop().
-        for (auto& sess : account_manager_.accounts())
-        {
-            if (sess->sync_started)
-            {
-                sess->client->request_stop();
-            }
-        }
-        for (auto& sess : account_manager_.accounts())
-        {
-            if (sess->sync_started)
-            {
-                sess->client->stop_sync();
-            }
-        }
+        account_manager_.set_app_quitting();
     }
+    join_screen_thumb_worker_();
+    stop_shared_sync_on_close_();
     if (pending_login_client_)
     {
         pending_login_client_->request_stop();
@@ -1813,18 +1794,20 @@ void MainWindow::install_account_notifier_(tesseract::AccountSession& session)
     // Per-account notifier: click switches to this account then navigates.
     const std::string notif_uid = session.user_id;
     session.notifier = std::make_unique<LinuxNotifierGtk>(
-        [this, notif_uid](std::string room_id, std::string event_id, std::string token)
         notif_uid,
+        [&windows = account_manager_, notif_uid](std::string room_id, std::string event_id,
+                                                 std::string token)
         {
-            on_notification_clicked_(notif_uid, std::move(room_id), std::move(event_id),
-                                     std::move(token));
+            deliver_notification_click_(windows, notif_uid, std::move(room_id), std::move(event_id),
+                                        std::move(token));
         },
-        [this, notif_uid](std::string room_id, std::string event_id, std::string reply_text)
+        [&windows = account_manager_, notif_uid](std::string room_id, std::string event_id,
+                                                 std::string reply_text)
         {
             // Deliberately does not switch account or navigate — matches
             // KDE's own reply UX of not raising the app on submit.
-            send_notification_reply_(notif_uid, std::move(room_id), std::move(event_id),
-                                     std::move(reply_text));
+            deliver_notification_reply_(windows, notif_uid, std::move(room_id), std::move(event_id),
+                                        std::move(reply_text));
         });
 }
 

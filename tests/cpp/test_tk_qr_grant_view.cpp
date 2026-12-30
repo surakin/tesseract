@@ -6,6 +6,8 @@
 #include <tesseract/client.h>
 
 #include <functional>
+#include <memory>
+#include <vector>
 #include <string>
 
 using tesseract::views::QRGrantView;
@@ -16,7 +18,8 @@ namespace
 struct QrStage : vt::Stage
 {
     std::unique_ptr<QRGrantView> view = tk::create_root_widget<QRGrantView>(&host);
-    tesseract::Client client; // never logged in: every grant step fails
+    // never logged in: every grant step fails
+    std::shared_ptr<tesseract::Client> client = std::make_shared<tesseract::Client>();
     int relayouts = 0;
     QrStage()
     {
@@ -35,7 +38,7 @@ struct QrStage : vt::Stage
             {
                 ++relayouts;
             });
-        view->set_client(&client);
+        view->set_client(client);
         mount(*view, {0, 0, 600, 600});
     }
     void run()
@@ -112,4 +115,32 @@ TEST_CASE("QRGrantView only opens https verification URIs", "[tk][view][qr_grant
     CHECK_FALSE(QRGrantView::is_secure_auth_uri("javascript:alert(1)"));
     CHECK_FALSE(QRGrantView::is_secure_auth_uri("com.example.app://callback"));
     CHECK_FALSE(QRGrantView::is_secure_auth_uri(" https://auth.example.org"));
+}
+
+TEST_CASE("a QR grant step that runs after its view is gone does nothing", "[tk][view][qr_grant]")
+{
+    vt::Stage stage;
+    auto view = tk::create_root_widget<QRGrantView>(&stage.host);
+    auto client = std::make_shared<tesseract::Client>();
+    std::vector<std::function<void()>> tasks;
+    int posts = 0;
+    view->set_post_to_ui(
+        [&posts](std::function<void()>)
+        {
+            ++posts;
+        });
+    view->set_run_async(
+        [&tasks](std::function<void()> f)
+        {
+            tasks.push_back(std::move(f));
+        });
+    view->set_client(client);
+    view->start();
+    REQUIRE(tasks.size() == 1);
+    // The queued task keeps the account's client alive.
+    CHECK(client.use_count() > 1);
+
+    view.reset();
+    tasks.front()();
+    CHECK(posts == 0);
 }

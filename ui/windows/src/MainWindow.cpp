@@ -1566,22 +1566,20 @@ MainWindow::~MainWindow()
 
     // Popup windows anchor to main_app_surface_: they go first.
     release_popups_();
+    // Pop-outs and the call window use taskbar_ as they close, so they go while
+    // this object still exists.
+    destroy_secondary_windows_();
 
-    // Multi-window: only the primary (non-pinned) window tears down the SHARED
-    // accounts' background sync (its destruction == app shutdown). A secondary
-    // (pinned) window closing must leave every account syncing for the survivors.
+    // The startup window only goes away when the app does.
     if (!is_pinned_window_)
     {
-        for (auto& s : account_manager_.accounts())
-        {
-            if (s && s->client)
-            {
-                s->client->stop_sync();
-            }
-        }
+        account_manager_.set_app_quitting();
     }
+    join_screen_thumb_worker_();
+    stop_shared_sync_on_close_();
     if (pending_login_client_)
     {
+        pending_login_client_->request_stop();
         pending_login_client_->stop_sync();
     }
     // Release the login page while the client pointers it is bound to are
@@ -2041,26 +2039,15 @@ void MainWindow::on_destroy()
     // Send this window's deferred "New messages" moves before the clients
     // stop.
     flush_pending_fully_read_now_();
-    // Multi-window: only the primary (non-pinned) window tears down the SHARED
-    // accounts' background sync (its destruction == app shutdown). A secondary
-    // (pinned) window closing must leave every account syncing for the survivors;
-    // it still drains its own per-window pools below.
-    if (!is_pinned_window_)
-    {
-        // Hang up an active call while the SDK can still send the leave. Once the
-        // sync stops, the call would only end with the session, and others would
-        // still see us in it.
-        end_call(true);
-        for (auto& s : account_manager_.accounts())
-        {
-            if (s && s->client)
-            {
-                s->client->stop_sync();
-            }
-        }
-    }
+    // Each window hangs up its own call, while the SDK can still send the
+    // leave: afterwards the call would only end with the session, and others
+    // would still see us in it.
+    end_call(true);
+    join_screen_thumb_worker_();
+    stop_shared_sync_on_close_();
     if (pending_login_client_)
     {
+        pending_login_client_->request_stop();
         pending_login_client_->stop_sync();
     }
 

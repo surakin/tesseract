@@ -625,6 +625,43 @@ TEST_CASE("closing a window forgets it unless the app quits or it is the last",
     first.account_manager_.unregister_window(&second);
 }
 
+TEST_CASE("callbacks kept on an account find a window that is still open",
+          "[shell][accounts][windows]")
+{
+    AccountsShell first;
+    AccountsShell second(first.account_manager_);
+    first.account_manager_.register_window(&first);
+    first.account_manager_.register_window(&second);
+    CHECK(AccountsShell::live_window_(first.account_manager_) == &first);
+
+    first.account_manager_.unregister_window(&second);
+    CHECK(AccountsShell::live_window_(first.account_manager_) == &first);
+
+    first.account_manager_.unregister_window(&first);
+    CHECK(AccountsShell::live_window_(first.account_manager_) == nullptr);
+}
+
+TEST_CASE("destroying a window takes its media controls with it", "[shell][accounts][windows]")
+{
+    AccountsShell first;
+    auto& hub = first.account_manager_.media_playback_hub();
+    int presses = 0;
+    {
+        AccountsShell second(first.account_manager_);
+        tesseract::NowPlaying np;
+        np.kind = tesseract::NowPlaying::Kind::Voice;
+        tesseract::MediaPlaybackHub::Controls controls;
+        controls.play = [&presses]
+        {
+            ++presses;
+        };
+        hub.report(np, controls, &second);
+    }
+    hub.play();
+    CHECK(presses == 0);
+    CHECK(hub.current().kind == tesseract::NowPlaying::Kind::None);
+}
+
 TEST_CASE("a repeated expiry keeps the account's prompt answerable",
           "[shell][accounts][sync_error][keychain]")
 {

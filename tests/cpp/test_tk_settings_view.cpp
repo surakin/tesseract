@@ -21,6 +21,10 @@
 #include "view_test_util.h"
 #include "tk_test_surface.h"
 
+#include <algorithm>
+#include <cstring>
+#include <new>
+
 using tesseract::views::SettingsView;
 
 namespace
@@ -824,6 +828,40 @@ TEST_CASE("ImagePacksSection: the MSC2545 checkbox stays visible when compat is 
     section.set_personal_pack_enabled(true);
     CHECK(compat_cb->visible());
     CHECK(editor->visible());
+}
+
+TEST_CASE("closing a settings view whose controller was replaced is safe", "[settings][view]")
+{
+    auto post = [](std::function<void()> fn)
+    {
+        fn();
+    };
+    auto run = [](std::function<void()> fn)
+    {
+        fn();
+    };
+    auto picker = [](std::function<void(std::vector<uint8_t>, std::string)>) {};
+    auto decode = [](const std::vector<uint8_t>&)
+    {
+        return std::shared_ptr<tk::Image>();
+    };
+    // Built in our own storage, so a write after destruction shows.
+    using Ctrl = tesseract::SettingsController;
+    alignas(Ctrl) static unsigned char storage[sizeof(Ctrl)];
+    Ctrl* ctrl = new (storage) Ctrl(nullptr, post, run, picker, decode);
+
+    TestHost host(nullptr);
+    auto view = tk::create_root_widget<SettingsView>(&host);
+    view->set_controller(ctrl);
+    ctrl->~Ctrl();
+    std::memset(storage, 0xAB, sizeof(storage));
+    view.reset();
+
+    CHECK(std::all_of(std::begin(storage), std::end(storage),
+                      [](unsigned char c)
+                      {
+                          return c == 0xAB;
+                      }));
 }
 
 TEST_CASE("SettingsView: a typed bio is saved when Settings is closed", "[settings-view]")

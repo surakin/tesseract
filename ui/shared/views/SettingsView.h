@@ -369,6 +369,9 @@ private:
     // callbacks it installed. Non-owning — see set_controller()'s doc
     // comment for the lifetime relationship.
     tesseract::SettingsController* ctrl_ = nullptr;
+    // A sign-in replaces the controller while this view's teardown is still
+    // queued, so the destructor has to know whether ctrl_ is still there.
+    std::weak_ptr<bool> ctrl_alive_;
 
     // Bound preference controls: every section registers its Settings-backed
     // controls here; changes arrive as on_changed(key). Declared before the

@@ -80,4 +80,10 @@ struct WorkerPool
     std::function<void()> on_change_;
 };
 
+// Runs `tasks` on `pool` and waits up to `timeout` for all of them. For calls
+// that must not hold the UI thread for as long as the network takes: a task
+// that is still running is left to finish (or to be cancelled by its client).
+bool run_all_and_wait(WorkerPool& pool, std::vector<std::function<void()>> tasks,
+                      std::chrono::milliseconds timeout);
+
 } // namespace tesseract

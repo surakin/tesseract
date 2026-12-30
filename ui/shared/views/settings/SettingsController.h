@@ -21,6 +21,12 @@ namespace tesseract
 class SettingsController : public tk::EnableWeakSelf<SettingsController>
 {
 public:
+    // Expired once the controller is destroyed, for holders of a raw pointer.
+    std::weak_ptr<bool> alive_token() const
+    {
+        return weak_flag();
+    }
+
     SettingsController(tesseract::Client* client,
                        std::function<void(std::function<void()>)> post_to_ui,
                        std::function<void(std::function<void()>)> run_async,

@@ -421,6 +421,39 @@ ShellBase::ShellBase(AccountManager& account_manager) : account_manager_(account
         {
             post_to_ui_(std::move(fn));
         })));
+void ShellBase::join_screen_thumb_worker_()
+{
+    if (screen_thumb_worker_.joinable())
+    {
+        screen_thumb_worker_.join();
+    }
+}
+
+void ShellBase::destroy_secondary_windows_()
+{
+    // Their closing must not call back into the shell.
+    if (call_window_)
+    {
+        call_window_->on_window_closed = nullptr;
+        call_window_.reset();
+    }
+
+    // Prevent save_settings_debounced_() from calling post_to_ui_after_()
+    // (pure virtual at this point in teardown) when ~RoomWindowBase runs below.
+    tearing_down_ = true;
+
+    // Tear down pop-out windows while the registries they unregister from are
+    // still alive. Members are destroyed in reverse declaration order, so the
+    // owned-window vector (declared before secondary_windows_ /
+    // room_subscription_refs_) would otherwise be destroyed *last* — each
+    // ~RoomWindowBase would then call unregister_room_window_() /
+    // release_room_subscription_() on already-freed maps, a use-after-free that
+    // crashes on shutdown whenever a pop-out is open. Clearing here runs every
+    // ~RoomWindowBase while those maps are intact.
+    teardown_activity_monitor_();
+    owned_secondary_windows_.clear();
+}
+
 ShellBase::~ShellBase()
 {
     tesseract::SessionStore::set_save_failure_handler({});
@@ -428,6 +461,16 @@ ShellBase::~ShellBase()
     // Signal any UI-thread continuations queued via post_to_ui_alive_ that this
     // shell is gone; they will no-op rather than dereference freed members.
     invalidate_weak_self();
+
+    // The media keys would otherwise call into this window's message list.
+    account_manager_.media_playback_hub().release(this);
+
+    // The call pop-out is destroyed with the members, after the derived window:
+    // its closing must not call back into the shell.
+    if (call_window_)
+    {
+        call_window_->on_window_closed = nullptr;
+    }
 
     // A window destroyed without a close event still hands its bridges over.
     if (!window_closing_handled_)
@@ -465,10 +508,7 @@ ShellBase::~ShellBase()
     // ~ShellBase() returned. Bounded: it checks liveness between sources and
     // each capture_thumbnail() call is itself short (one PrintWindow/DXGI
     // acquire), so this is a brief wait, not an indefinite block.
-    if (screen_thumb_worker_.joinable())
-    {
-        screen_thumb_worker_.join();
-    }
+    join_screen_thumb_worker_();
 
     // Cancel an in-flight known-user roster build so its worker loop bails
     // between rooms instead of finishing a full member sweep — otherwise the
@@ -478,20 +518,7 @@ ShellBase::~ShellBase()
         roster_build_cancel_->store(true);
     }
 
-    // Prevent save_settings_debounced_() from calling post_to_ui_after_()
-    // (pure virtual at this point in teardown) when ~RoomWindowBase runs below.
-    tearing_down_ = true;
-
-    // Tear down pop-out windows while the registries they unregister from are
-    // still alive. Members are destroyed in reverse declaration order, so the
-    // owned-window vector (declared before secondary_windows_ /
-    // room_subscription_refs_) would otherwise be destroyed *last* — each
-    // ~RoomWindowBase would then call unregister_room_window_() /
-    // release_room_subscription_() on already-freed maps, a use-after-free that
-    // crashes on shutdown whenever a pop-out is open. Clearing here runs every
-    // ~RoomWindowBase while those maps are intact.
-    teardown_activity_monitor_();
-    owned_secondary_windows_.clear();
+    destroy_secondary_windows_();
 
     // ~RoomPane drops its entries from media_view_paginate_owners_, which is
     // declared after main_room_pane_ and so would already be destroyed when the

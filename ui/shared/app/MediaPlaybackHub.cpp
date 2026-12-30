@@ -18,8 +18,9 @@ bool meaningfully_changed(const NowPlaying& a, const NowPlaying& b)
 }
 } // namespace
 
-void MediaPlaybackHub::report(NowPlaying state, Controls controls)
+void MediaPlaybackHub::report(NowPlaying state, Controls controls, const void* owner)
 {
+    owner_ = owner;
     const bool changed = meaningfully_changed(current_, state);
     current_ = std::move(state);
     controls_ = std::move(controls);
@@ -34,9 +35,18 @@ void MediaPlaybackHub::report_stopped()
     const bool was_playing = current_.kind != NowPlaying::Kind::None;
     current_ = NowPlaying{};
     controls_ = Controls{};
+    owner_ = nullptr;
     if (was_playing && on_changed)
     {
         on_changed();
+    }
+}
+
+void MediaPlaybackHub::release(const void* owner)
+{
+    if (owner && owner == owner_)
+    {
+        report_stopped();
     }
 }
 

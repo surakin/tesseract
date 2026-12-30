@@ -575,6 +575,8 @@ void ShellBase::do_start_screen_share_(const std::string& source_id,
     // frame forever with no visible symptom beyond a black preview tile.
     if (auto res = call_session_->start_screen_share(); !res)
     {
+    }
+    {
         fprintf(stderr, "[screenshare] failed to publish screen-share track: %s\n",
                 res.message.c_str());
         if (auto* ov = active_call_overlay_())
@@ -1103,6 +1105,12 @@ void ShellBase::end_call(bool wait_for_leave)
     }
 
     stop_call_video_capture_();
+    // The picker sits on the main window, so a hang-up from a popped-out call
+    // would leave it open.
+    if (main_app_ && main_app_->screen_picker_open())
+    {
+        main_app_->unmount_screen_picker();
+    }
     if (screen_capture_)
     {
         screen_capture_->stop();

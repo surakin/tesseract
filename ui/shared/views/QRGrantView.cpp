@@ -91,11 +91,9 @@ void QRGrantView::rebuild_tree_()
                 // Not a number; handled below.
             }
             // A bad or empty code keeps Confirm enabled so it can be corrected.
-            if (!client_ || v < 0 || v > 255)
             {
                 return;
             }
-            client_->submit_qr_check_code(static_cast<uint8_t>(v));
             // Prevent double-submit while the worker is still in await_qr_auth().
             confirm_btn_->set_enabled(false);
         });
@@ -107,11 +105,6 @@ void QRGrantView::rebuild_tree_()
     cancel->set_on_click(
         [this]
         {
-            cancelled_.store(true);
-            if (client_)
-            {
-                client_->cancel_qr_grant();
-            }
             if (on_cancel_)
             {
                 on_cancel_();
@@ -230,7 +223,7 @@ void QRGrantView::set_state_(State s)
 // Client wiring
 // ---------------------------------------------------------------------------
 
-void QRGrantView::set_client(tesseract::Client* c)
+void QRGrantView::set_client(std::shared_ptr<tesseract::Client> c)
 {
     client_ = c;
 }
@@ -241,13 +234,18 @@ void QRGrantView::set_client(tesseract::Client* c)
 
 void QRGrantView::start()
 {
-    if (!client_)
+    const auto client = client_.lock();
+    if (!client)
     {
         return;
     }
+    if (cancelled_)
+    {
+        cancelled_->store(true); // a previous run, if any, is now stale
+    }
     join_worker_();
     alive_ = std::make_shared<bool>(true);
-    cancelled_.store(false);
+    cancelled_ = std::make_shared<std::atomic<bool>>(false);
     qr_pixels_.clear();
     qr_image_.reset();
     set_state_(State::Loading);
@@ -256,19 +254,20 @@ void QRGrantView::start()
         relayout_();
     }
 
-    auto* c = client_;
-    auto run = [this, c]
+    // `this` is only used inside the posted closures, behind `alive`.
+    auto run = [this, c = client, cancelled = cancelled_, post = post_to_ui_,
+                alive = std::weak_ptr<bool>(alive_)]
     {
         // Step 1: generate QR bitmap
         auto bitmap = c->begin_qr_grant();
-        if (cancelled_.load())
+        if (cancelled->load())
         {
             return;
         }
         if (!bitmap)
         {
-            post_to_ui_(
-                [alive = std::weak_ptr<bool>(alive_), this, msg = bitmap.message]
+            post(
+                [alive, this, msg = bitmap.message]
                 {
                     if (auto p = alive.lock())
                     {
@@ -284,8 +283,8 @@ void QRGrantView::start()
         }
 
         // Step 2: show QR
-        post_to_ui_(
-            [alive = std::weak_ptr<bool>(alive_), this, pixels = bitmap.pixels, side = bitmap.side]
+        post(
+            [alive, this, pixels = bitmap.pixels, side = bitmap.side]
             {
                 if (auto p = alive.lock())
                 {
@@ -303,14 +302,14 @@ void QRGrantView::start()
 
         // Step 3: wait for phone scan
         auto scanned = c->await_qr_scanned();
-        if (cancelled_.load())
+        if (cancelled->load())
         {
             return;
         }
         if (!scanned)
         {
-            post_to_ui_(
-                [alive = std::weak_ptr<bool>(alive_), this, msg = scanned.message]
+            post(
+                [alive, this, msg = scanned.message]
                 {
                     if (auto p = alive.lock())
                     {
@@ -324,8 +323,8 @@ void QRGrantView::start()
                 });
             return;
         }
-        post_to_ui_(
-            [alive = std::weak_ptr<bool>(alive_), this]
+        post(
+            [alive, this]
             {
                 if (auto p = alive.lock())
                 {
@@ -339,14 +338,14 @@ void QRGrantView::start()
 
         // Step 4: blocks until check code is submitted AND Rust reaches WaitingForAuth
         auto auth = c->await_qr_auth();
-        if (cancelled_.load())
+        if (cancelled->load())
         {
             return;
         }
         if (!auth)
         {
-            post_to_ui_(
-                [alive = std::weak_ptr<bool>(alive_), this, msg = auth.message]
+            post(
+                [alive, this, msg = auth.message]
                 {
                     if (auto p = alive.lock())
                     {
@@ -360,8 +359,8 @@ void QRGrantView::start()
                 });
             return;
         }
-        post_to_ui_(
-            [alive = std::weak_ptr<bool>(alive_), this, uri = auth.verification_uri]
+        post(
+            [alive, this, uri = auth.verification_uri]
             {
                 if (auto p = alive.lock())
                 {
@@ -391,14 +390,14 @@ void QRGrantView::start()
 
         // Step 5: wait for completion
         auto complete = c->await_qr_complete();
-        if (cancelled_.load())
+        if (cancelled->load())
         {
             return;
         }
         if (!complete)
         {
-            post_to_ui_(
-                [alive = std::weak_ptr<bool>(alive_), this, msg = complete.message]
+            post(
+                [alive, this, msg = complete.message]
                 {
                     if (auto p = alive.lock())
                     {
@@ -412,8 +411,8 @@ void QRGrantView::start()
                 });
             return;
         }
-        post_to_ui_(
-            [alive = std::weak_ptr<bool>(alive_), this]
+        post(
+            [alive, this]
             {
                 if (auto p = alive.lock())
                 {
@@ -438,12 +437,23 @@ void QRGrantView::start()
 
 void QRGrantView::shutdown()
 {
-    cancelled_.store(true);
-    if (client_)
+    // Only a view that started a grant cancels one: another window sharing
+    // this client may be running its own.
+    if (cancelled_)
     {
-        client_->cancel_qr_grant();
+        cancelled_->store(true);
+        if (const auto client = client_.lock())
+        {
+            client->cancel_qr_grant();
+        }
+        cancelled_.reset();
     }
     join_worker_();
+}
+
+QRGrantView::~QRGrantView()
+{
+    shutdown();
 }
 
 void QRGrantView::join_worker_()

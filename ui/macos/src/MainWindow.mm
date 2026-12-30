@@ -2484,20 +2484,13 @@ void MainWindow::stop_sync()
     // without blocking.  The invariant "no worker is calling client_->*
     // when the client is destroyed" is still satisfied because drain()
     // runs before the client destructor.
-    // Multi-window: only the primary (non-pinned) window tears down the SHARED
-    // accounts' background sync (its destruction == app shutdown). A secondary
-    // (pinned) window closing must leave every account syncing for the survivors;
-    // it still drains its own per-window pools below.
+    // The startup window only goes away when the app does.
     if (!is_pinned_window_)
     {
-        for (auto& acc : account_manager_.accounts())
-        {
-            if (acc->sync_started)
-            {
-                acc->client->stop_sync();
-            }
-        }
+        account_manager_.set_app_quitting();
     }
+    join_screen_thumb_worker_();
+    stop_shared_sync_on_close_();
     pool_.drain();
     mut_pool_.drain();
     media_prefetch_pool_.drain();

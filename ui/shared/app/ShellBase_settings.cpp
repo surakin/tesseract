@@ -333,9 +333,21 @@ void ShellBase::trigger_update_check_()
     }
     update_checker_ = std::make_unique<AurUpdateChecker>(
         *client_,
-        [this](std::function<void()> fn)
+        [this, account = std::weak_ptr(session_owning_(client_)),
+         owned = session_owning_(client_) != nullptr](std::function<void()> fn)
         {
-            run_async_("update-check", std::move(fn));
+            // The job calls into the client, so it holds the session while it
+            // runs; skipped if that account signed out before it was queued.
+            auto keep = account.lock();
+            if (owned && !keep)
+            {
+                return;
+            }
+            run_async_("update-check",
+                       [keep = std::move(keep), fn = std::move(fn)]
+                       {
+                           fn();
+                       });
         },
         [this](std::function<void()> fn)
         {
@@ -350,9 +362,21 @@ void ShellBase::trigger_update_check_()
     }
     update_checker_ = std::make_unique<GithubUpdateChecker>(
         *client_,
-        [this](std::function<void()> fn)
+        [this, account = std::weak_ptr(session_owning_(client_)),
+         owned = session_owning_(client_) != nullptr](std::function<void()> fn)
         {
-            run_async_("update-check", std::move(fn));
+            // The job calls into the client, so it holds the session while it
+            // runs; skipped if that account signed out before it was queued.
+            auto keep = account.lock();
+            if (owned && !keep)
+            {
+                return;
+            }
+            run_async_("update-check",
+                       [keep = std::move(keep), fn = std::move(fn)]
+                       {
+                           fn();
+                       });
         },
         [this](std::function<void()> fn)
         {

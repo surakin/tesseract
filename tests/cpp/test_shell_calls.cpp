@@ -6,7 +6,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/CallWindowBase.h"
 #include "app/ShellBase.h"
+#include "platform/screen_capture.h"
 #include "settings_guard.h"
 #include "shell_test_double.h"
 #include "tk/theme.h"
@@ -64,6 +66,8 @@ struct CallShell : tesseract::test::TestShellBase
     using ShellBase::call_account_;
     using ShellBase::call_audio_output_;
     using ShellBase::call_audio_session_id_;
+    using ShellBase::call_window_;
+    using ShellBase::do_start_screen_share_;
     using ShellBase::push_call_audio_bgnd_;
     using ShellBase::call_auto_floated_;
     using ShellBase::call_banner_rosters_;
@@ -112,6 +116,37 @@ struct CallShell : tesseract::test::TestShellBase
     {
         return pending_call_invites_.count(CallInviteKey{account, room});
     }
+};
+
+// A call pop-out that reports closing, as the native ones do, when destroyed.
+struct ClosingCallWindow final : tesseract::CallWindowBase
+{
+    ClosingCallWindow(ShellBase* shell, int& closes) : CallWindowBase(shell), closes_(closes)
+    {
+    }
+    ~ClosingCallWindow() override
+    {
+        if (on_window_closed)
+        {
+            ++closes_;
+        }
+    }
+    void bring_to_front() override
+    {
+    }
+    void close_window() override
+    {
+    }
+    void apply_theme(const tk::Theme&) override
+    {
+    }
+    void apply_scale_change(float) override
+    {
+    }
+    void request_relayout() override
+    {
+    }
+    int& closes_;
 };
 
 // Counts the frames the shell lets through to the speaker.
@@ -843,4 +878,39 @@ TEST_CASE("pending invites are capped across rooms, dropping the soonest to expi
     CHECK(total == cap);
     CHECK(s.invite_entries_of("", "!room0:x") == 0);
     CHECK(s.invite_entries_of("", "!room" + std::to_string(sent - 1) + ":x") == 1);
+}
+
+TEST_CASE("a screen picked after the call ended is ignored", "[shell][calls]")
+{
+    CallShell s;
+    REQUIRE_FALSE(s.call_session_);
+    s.do_start_screen_share_("screen:0", std::make_unique<IdleScreenCapture>());
+    CHECK(s.status.empty());
+}
+
+TEST_CASE("hanging up closes the screen picker", "[shell][calls]")
+{
+    tesseract::Client c; // outlives the shell (its CallSession hangs up on it)
+    auto surface = TestSurface::create(1000, 700);
+    auto app = tk::create_root_widget<tesseract::views::MainAppWidget>(nullptr);
+    CallShell s;
+    s.main_app_ = app.get();
+    shell_calls_install_session(s, c, "!r:x");
+    app->mount_screen_picker(IdleScreenCapture{}.enumerate_sources(), [](std::string) {}, [] {});
+    REQUIRE(app->screen_picker_open());
+
+    s.end_call(false);
+    CHECK_FALSE(app->screen_picker_open());
+}
+
+TEST_CASE("destroying a window disarms its call pop-out first", "[shell][calls]")
+{
+    int closes = 0;
+    {
+        CallShell s;
+        auto window = std::make_unique<ClosingCallWindow>(&s, closes);
+        window->on_window_closed = [] {};
+        s.call_window_ = std::move(window);
+    }
+    CHECK(closes == 0);
 }

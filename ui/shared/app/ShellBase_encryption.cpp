@@ -399,9 +399,17 @@ void ShellBase::wire_encryption_setup_callbacks_(views::EncryptionSetupOverlay& 
     };
 }
 
+void ShellBase::cancel_qr_grant_()
+{
+    if (auto* view = main_app_ ? main_app_->qr_grant_view() : nullptr)
+    {
+        view->shutdown();
+    }
+}
+
 void ShellBase::start_qr_grant_overlay()
 {
-    if (!client_ || !main_app_)
+    if (!client_ || !active_account_ || !main_app_)
     {
         return;
     }
@@ -415,7 +423,8 @@ void ShellBase::start_qr_grant_overlay()
         return;
     }
 
-    view->set_client(client_);
+    // Shares ownership with the session, so a running grant keeps it alive.
+    view->set_client(std::shared_ptr<tesseract::Client>(active_account_, client_));
     view->set_post_to_ui(
         [this](auto fn)
         {

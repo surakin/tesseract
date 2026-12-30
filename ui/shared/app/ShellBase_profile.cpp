@@ -1020,10 +1020,11 @@ void ShellBase::handle_user_query_(const std::string& query)
         }
         auto req_id = next_request_id_++;
         pending_resolve_requests_[req_id] = {query, gen};
-        // Capture client_ on the UI thread; don't read it from the worker.
+        // Capture client_ on the UI thread; don't read it from the worker. The
+        // session comes along so sign-out cannot destroy the client meanwhile.
         auto* c = client_;
         run_async_(
-            [this, c, req_id, mxid = query, gen]()
+            [this, c, keep = session_owning_(c), req_id, mxid = query, gen]()
             {
                 std::this_thread::sleep_for(std::chrono::milliseconds(250));
                 if (user_resolve_gen_.load() != gen)
@@ -1262,7 +1263,7 @@ void ShellBase::resolve_invite_user_(const std::string& user_id, bool debounce,
     // Capture acting_client on the UI thread; don't read it from the worker.
     auto* c = acting_client;
     run_async_(
-        [this, c, req_id, mxid = user_id, gen]()
+        [this, c, keep = session_owning_(c), req_id, mxid = user_id, gen]()
         {
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
             if (invite_resolve_gen_.load() != gen)

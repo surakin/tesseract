@@ -1868,11 +1868,10 @@ impl ClientFfi {
             "timeline/load".to_string(),
         );
 
-        // No shutdown-race here: timestamp lookups are typically fast (single HTTP
-        // round-trip) and not in a loop, so blocking the thread is acceptable.
-        match self.rt.block_on(async move { client.send(req).await }) {
-            Ok(resp) => ok(resp.event_id.to_string()),
-            Err(e) => err(e.to_string()),
+        match self.block_on_cancellable(async move { client.send(req).await }) {
+            Some(Ok(resp)) => ok(resp.event_id.to_string()),
+            Some(Err(e)) => err(e.to_string()),
+            None => err("shutting down"),
         }
     }
 
@@ -1952,7 +1951,7 @@ impl ClientFfi {
         let handle = self.rt.handle().clone();
         let unhandled_filter = unhandled_event_filter(Arc::clone(&self.show_unhandled_events));
         let unhandled_generation = self.unhandled_generation.load(Ordering::Acquire);
-        let timeline = match self.rt.block_on(self.rt.spawn_blocking(move || {
+        let build = self.rt.spawn_blocking(move || {
             handle.block_on(async move {
                 room_for_build
                     .timeline_builder()
@@ -1961,7 +1960,11 @@ impl ClientFfi {
                     .build()
                     .await
             })
-        })) {
+        });
+        let Some(built) = self.block_on_cancellable(build) else {
+            return err("shutting down");
+        };
+        let timeline = match built {
             Ok(Ok(t)) => Arc::new(t),
             Ok(Err(e)) => return err(format!("build focused timeline: {e}")),
             Err(e) => return err(format!("build focused timeline task: {e}")),

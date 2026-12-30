@@ -216,8 +216,8 @@ impl ClientFfi {
         };
         let _in_flight = self.in_flight_guard("thread-paginate");
         match self
-            .rt
-            .block_on(async move { tl.paginate_backwards(count).await })
+            .block_on_cancellable(async move { tl.paginate_backwards(count).await })
+            .unwrap_or(Ok(false))
         {
             Ok(reached_start) => PaginateResult {
                 ok: true,
@@ -863,7 +863,16 @@ impl ClientFfi {
         let svc_for_spawn = std::sync::Arc::clone(&svc);
         let _in_flight = self.in_flight_guard("thread-list-paginate");
         let join = self.rt.spawn(async move { svc_for_spawn.paginate().await });
-        match self.rt.block_on(join) {
+        // A quit leaves the request running behind rather than waiting for it.
+        let Some(joined) = self.block_on_cancellable(join) else {
+            return PaginateResult {
+                ok: false,
+                message: "shutting down".to_owned(),
+                reached_start: false,
+                reached_end: false,
+            };
+        };
+        match joined {
             Ok(Ok(())) => {
                 use matrix_sdk_ui::timeline::ThreadListPaginationState;
                 let reached_start = matches!(

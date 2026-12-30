@@ -470,6 +470,18 @@ public:
         static void enter(views::RoomListView* rlv);
     };
 
+    // For callbacks kept on an AccountSession (notifier, push connector): the
+    // account outlives the window that installed them, so they hold the
+    // AccountManager and pick a live window when they fire.
+    static ShellBase* live_window_(const AccountManager& windows);
+    static void deliver_notification_click_(const AccountManager& windows,
+                                            const std::string& user_id, std::string room_id,
+                                            std::string event_id, std::string token);
+    static void deliver_notification_reply_(const AccountManager& windows,
+                                            const std::string& user_id, std::string room_id,
+                                            std::string event_id, std::string text);
+    static void run_async_on_live_window_(const AccountManager& windows, std::function<void()> fn);
+
 protected:
     // Per-slot debounce state (see debounce_). Keyed by
     // static_cast<int>(DebounceSlot).
@@ -561,6 +573,12 @@ protected:
     // (0 = not in flight, restored at once). On a failure the composer content
     // goes back (see restore_failed_upload_); on success it is dropped.
     std::unordered_map<std::uint64_t, std::shared_ptr<UploadDraft>> upload_drafts_;
+    // Each shell's destructor calls this: the share picker's thumbnail thread
+    // posts through post_to_ui_, which is gone once the derived window is.
+    void join_screen_thumb_worker_();
+    // Destroys the call window and pop-outs. A shell whose windows reach into
+    // its own members calls this from its destructor; else ~ShellBase does.
+    void destroy_secondary_windows_();
     void remember_upload_draft_(std::uint64_t request_id, std::shared_ptr<UploadDraft> draft);
     // Put a failed attachment send back where it came from, like
     // report_unsent_message_ does for text: the sender's pop-out or the main
@@ -2340,6 +2358,12 @@ protected:
     void on_window_closing_();
     // The account hand-over part of on_window_closing_(). Calls no virtuals, so
     // ~ShellBase runs it for a window destroyed without a close event.
+    // Called by a closing window before it drains its pools. The accounts'
+    // sync is shared, so it stops only when no other window remains or the app
+    // is quitting; then every
+    // account is signalled before any is stopped, or a stop would wait for
+    // requests nothing has cancelled. Returns whether it stopped them.
+    bool stop_shared_sync_on_close_();
     void hand_over_accounts_();
     bool window_closing_handled_ = false;
     // True while any account's event bridge still targets this window, i.e. SDK
@@ -2535,6 +2559,9 @@ protected:
     // The two halves of removing an account's session that the active and
     // non-active (request_relogin_) sign-outs share.
     void forget_account_(const std::string& uid);
+    // The signed-in session owning `client`, for a job to hold while it uses
+    // the client; null when no account does.
+    std::shared_ptr<AccountSession> session_owning_(const tesseract::Client* client) const;
     void drain_and_destroy_session_(const std::string& uid,
                                     std::shared_ptr<AccountSession> draining_sess,
                                     bool keep_local_data = false);
@@ -2744,6 +2771,8 @@ protected:
     // and shows the overlay. QRGrantView owns its check-code tk::TextField
     // directly, so no shell-side native-field wiring is needed here.
     void start_qr_grant_overlay();
+    // Before the account is torn down or this window closes.
+    void cancel_qr_grant_();
 
     // Called when the forward picker opens: shell focuses its native text field.
     // Called when the forward picker closes: shell hides its native text field.

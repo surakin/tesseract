@@ -847,10 +847,14 @@ void RoomView::wire_internal_callbacks()
         {
             anim_repaint_pending_ = true;
             post_delayed_(delay_ms,
-                          [this]
+                          [weak = tk::track(this)]
                           {
-                              anim_repaint_pending_ = false;
-                              repaint_requester_();
+                              // The window may have closed with this armed.
+                              if (const auto self = weak.lock())
+                              {
+                                  self->anim_repaint_pending_ = false;
+                                  self->repaint_requester_();
+                              }
                           });
         }
     };

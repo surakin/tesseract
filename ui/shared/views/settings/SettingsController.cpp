@@ -1031,44 +1031,48 @@ void SettingsController::export_room_keys()
 
     show_passphrase_prompt(
         tk::tr("Export message keys"),
-        [this](std::string passphrase)
-        {
-            if (passphrase.empty())
+        guarded(
+            [this](std::string passphrase)
             {
-                return;
-            }
-
-            show_save_file_dialog(
-                "room-keys.txt",
-                [this, passphrase = std::move(passphrase)](std::string path) mutable
+                if (passphrase.empty())
                 {
-                    if (path.empty())
-                    {
-                        return;
-                    }
+                    return;
+                }
 
-                    auto* c = client_;
-                    run_async_(
-                        [this, c, path = std::move(path), passphrase = std::move(passphrase),
-                         owner = client_owner_, ui = ui_poster(post_to_ui_)]() mutable
+                show_save_file_dialog(
+                    "room-keys.txt",
+                    guarded(
+                        [this, passphrase = std::move(passphrase)](std::string path) mutable
                         {
-                            if (!ui.owner_alive()) // owner gone before the job started
+                            if (path.empty())
                             {
                                 return;
                             }
-                            auto result = c ? c->export_room_keys(path, passphrase)
-                                            : tesseract::Result{false, tk::tr("not logged in")};
-                            ui(
-                                [this, result = std::move(result)]()
+
+                            auto* c = client_;
+                            run_async_(
+                                [this, c, path = std::move(path),
+                                 passphrase = std::move(passphrase), owner = client_owner_,
+                                 ui = ui_poster(post_to_ui_)]() mutable
                                 {
-                                    if (on_export_keys_result)
+                                    if (!ui.owner_alive()) // owner gone before the job started
                                     {
-                                        on_export_keys_result(result.ok, result.message);
+                                        return;
                                     }
+                                    auto result =
+                                        c ? c->export_room_keys(path, passphrase)
+                                          : tesseract::Result{false, tk::tr("not logged in")};
+                                    ui(
+                                        [this, result = std::move(result)]()
+                                        {
+                                            if (on_export_keys_result)
+                                            {
+                                                on_export_keys_result(result.ok, result.message);
+                                            }
+                                        });
                                 });
-                        });
-                });
-        });
+                        }));
+            }));
 }
 
 void SettingsController::import_room_keys()
@@ -1078,7 +1082,7 @@ void SettingsController::import_room_keys()
         return;
     }
 
-    show_open_file_dialog(
+    show_open_file_dialog(guarded(
         [this](std::string path)
         {
             if (path.empty())
@@ -1088,35 +1092,36 @@ void SettingsController::import_room_keys()
 
             show_passphrase_prompt(
                 tk::tr("Import message keys"),
-                [this, path = std::move(path)](std::string passphrase) mutable
-                {
-                    if (passphrase.empty())
+                guarded(
+                    [this, path = std::move(path)](std::string passphrase) mutable
                     {
-                        return;
-                    }
-
-                    auto* c = client_;
-                    run_async_(
-                        [this, c, path = std::move(path), passphrase = std::move(passphrase),
-                         owner = client_owner_, ui = ui_poster(post_to_ui_)]() mutable
+                        if (passphrase.empty())
                         {
-                            if (!ui.owner_alive()) // owner gone before the job started
+                            return;
+                        }
+
+                        auto* c = client_;
+                        run_async_(
+                            [this, c, path = std::move(path), passphrase = std::move(passphrase),
+                             owner = client_owner_, ui = ui_poster(post_to_ui_)]() mutable
                             {
-                                return;
-                            }
-                            auto result = c ? c->import_room_keys(path, passphrase)
-                                            : tesseract::Result{false, tk::tr("not logged in")};
-                            ui(
-                                [this, result = std::move(result)]()
+                                if (!ui.owner_alive()) // owner gone before the job started
                                 {
-                                    if (on_import_keys_result)
+                                    return;
+                                }
+                                auto result = c ? c->import_room_keys(path, passphrase)
+                                                : tesseract::Result{false, tk::tr("not logged in")};
+                                ui(
+                                    [this, result = std::move(result)]()
                                     {
-                                        on_import_keys_result(result.ok, result.message);
-                                    }
-                                });
-                        });
-                });
-        });
+                                        if (on_import_keys_result)
+                                        {
+                                            on_import_keys_result(result.ok, result.message);
+                                        }
+                                    });
+                            });
+                    }));
+        }));
 }
 
 } // namespace tesseract

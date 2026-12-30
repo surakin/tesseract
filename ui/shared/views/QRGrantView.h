@@ -88,13 +88,16 @@ public:
         on_cancel_ = std::move(fn);
     }
 
-    void set_client(tesseract::Client* c);
+    // The view only borrows the client; each run holds it until it ends.
+    void set_client(std::shared_ptr<tesseract::Client> c);
 
     // Start the QR grant flow (call after all set_* above).
     void start();
 
-    // Tear down in-flight work. Call from the host before the surface tears down.
+    // Cancel a running grant. Call before the client is torn down or the app
+    // quits; the destructor calls it too.
     void shutdown();
+    ~QRGrantView() override;
 
     // NOT the same contract as tk::EnableWeakSelf-backed alive_token()
     // accessors on sibling views (LoginView, ScreenPickerWidget): those are
@@ -145,9 +148,10 @@ private:
     std::string check_code_text_;
 
     // Worker machinery
-    tesseract::Client* client_ = nullptr;
+    std::weak_ptr<tesseract::Client> client_;
     std::thread worker_;
-    std::atomic<bool> cancelled_{false};
+    // One per run, shared with its worker, which must not touch the view.
+    std::shared_ptr<std::atomic<bool>> cancelled_;
     std::shared_ptr<bool> alive_{std::make_shared<bool>(true)};
 
     // Injected platform hooks

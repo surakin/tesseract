@@ -110,3 +110,16 @@ TEST_CASE("seek/pause/play_pause/stop no-op when no controls are set", "[media_p
     // Reaching here without crashing is the assertion.
     SUCCEED();
 }
+
+TEST_CASE("release only clears the reporting owner's controls", "[media_playback_hub]")
+{
+    MediaPlaybackHub hub;
+    const int a = 0, b = 0;
+    tesseract::NowPlaying np;
+    np.kind = tesseract::NowPlaying::Kind::Audio;
+    hub.report(np, {}, &a);
+    hub.release(&b);
+    CHECK(hub.current().kind == tesseract::NowPlaying::Kind::Audio);
+    hub.release(&a);
+    CHECK(hub.current().kind == tesseract::NowPlaying::Kind::None);
+}

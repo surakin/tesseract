@@ -8,6 +8,7 @@
 #include <future>
 #include <fstream>
 #include <filesystem>
+#include <tesseract/notifier.h>
 #include <catch2/catch_test_macros.hpp>
 
 #include "app/EventHandlerBase.h"
@@ -37,6 +38,7 @@ namespace
 struct AsShell : tesseract::test::TestShellBase
 {
     AsShell() = default;
+    using TestShellBase::stop_shared_sync_on_close_;
     explicit AsShell(tesseract::AccountManager& am) : TestShellBase(am)
     {
     }
@@ -1261,4 +1263,50 @@ TEST_CASE("finishing a restore adds the accounts and picks the hinted active one
     auto r3 = s3.finish_restore_accounts_ui_({});
     CHECK_FALSE(r3.any_accounts);
     CHECK(r3.active_uid.empty());
+}
+
+TEST_CASE("shared sync stops only when the last window closes", "[shell][account_switch][windows]")
+{
+    AsShell a;
+    AsShell b(a.account_manager_);
+    a.account_manager_.register_window(&a);
+    a.account_manager_.register_window(&b);
+    a.account_manager_.add_account(as_acct("@x:x"));
+
+    // Closing the startup window must leave the other one receiving.
+    CHECK_FALSE(a.stop_shared_sync_on_close_());
+    a.account_manager_.unregister_window(&a);
+    CHECK(b.stop_shared_sync_on_close_());
+    a.account_manager_.unregister_window(&b);
+}
+
+TEST_CASE("signing out destroys the notifier on the UI thread", "[shell][account_switch][logout]")
+{
+    struct Notifier final : tesseract::INotifier
+    {
+        explicit Notifier(std::thread::id& where) : where_(where)
+        {
+        }
+        ~Notifier() override
+        {
+            where_ = std::this_thread::get_id();
+        }
+        void notify(const tesseract::Notification&) override
+        {
+        }
+        std::thread::id& where_;
+    };
+
+    std::thread::id destroyed_on;
+    AsShell s;
+    {
+        auto a = as_acct("@a:x");
+        a->notifier = std::make_unique<Notifier>(destroyed_on);
+        s.account_manager_.add_account(std::move(a));
+    }
+    REQUIRE(s.switch_active_account_impl_("@a:x"));
+    s.logout_active_account_impl_();
+    REQUIRE(s.account_manager_.wait_until_drained("@a:x", std::chrono::seconds(10)));
+
+    CHECK(destroyed_on == std::this_thread::get_id());
 }
