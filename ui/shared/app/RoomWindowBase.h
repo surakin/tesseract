@@ -185,6 +185,8 @@ public:
     // visible emoji/sticker pickers; subclasses override to also tick their
     // composer popups (ComposerPopups::repaint_anim_frame).
     virtual void repaint_anim_frame();
+    // Each shell's window calls this when it is minimised or restored.
+    void set_window_minimized(bool minimized);
 
     // Returns true if this secondary window is currently on-screen (not
     // minimized, not hidden). Default: true — conservative, so platforms

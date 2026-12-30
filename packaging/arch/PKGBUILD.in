@@ -22,6 +22,7 @@ options=('!lto')
 depends=(
     'qt6-base'
     'qt6-multimedia'
+    'libxcb'             # window sharing under X11
     'opus'               # Opus codec (voice messages)
     'gstreamer'          # GStreamer core runtime
     'gst-plugins-base'   # Opus decoder for MSC3245 voice messages + gstreamer-app

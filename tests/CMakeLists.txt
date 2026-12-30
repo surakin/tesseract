@@ -384,7 +384,8 @@ if(TESSERACT_UI STREQUAL "qt6" OR TESSERACT_UI STREQUAL "gtk" OR TESSERACT_UI ST
         cpp/test_tk_gst_device_listing.cpp
         cpp/test_kio_fuse.cpp
         cpp/test_linux_autostart.cpp
-        cpp/test_linux_up_connector_core.cpp)
+        cpp/test_linux_up_connector_core.cpp
+        cpp/test_screen_capture_gst.cpp)
 endif()
 
 # tk_test_surface implementation is per-backend; only the one matching

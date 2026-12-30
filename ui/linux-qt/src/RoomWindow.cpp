@@ -430,6 +430,15 @@ void RoomWindow::moveEvent(QMoveEvent* ev)
     save_popout_geometry_(r.x(), r.y(), r.width(), r.height());
 }
 
+void RoomWindow::changeEvent(QEvent* ev)
+{
+    QWidget::changeEvent(ev);
+    if (ev->type() == QEvent::WindowStateChange)
+    {
+        set_window_minimized(isMinimized());
+    }
+}
+
 void RoomWindow::closeEvent(QCloseEvent* ev)
 {
     schedule_self_close_();

@@ -1,4 +1,5 @@
 #include "app/RoomWindowBase.h"
+#include "views/PopoutRoomWidget.h"
 #include "app/ShellBase.h"
 #include "views/MediaViewerOverlay.h"
 
@@ -43,6 +44,14 @@ RoomWindowBase::~RoomWindowBase()
         remove_popout_from_settings_();
         shell_->unregister_room_window_(this);
         shell_->release_room_subscription_(owner_.lock(), room_id_);
+    }
+}
+
+void RoomWindowBase::set_window_minimized(bool minimized)
+{
+    if (auto* popout = pane_ ? pane_->popout_widget() : nullptr)
+    {
+        popout->set_window_minimized(minimized);
     }
 }
 

@@ -174,6 +174,9 @@ struct PortalCtx
     std::mutex mu; // guards callback only
     tk::ScreenCapture::FrameCallback callback;
 
+    // Streaming thread only: when the next frame may be forwarded.
+    std::chrono::steady_clock::time_point next_frame{};
+
     std::mutex stop_mu;
     std::condition_variable stop_cv; // wakes the pipeline-phase wait
 
@@ -265,7 +268,11 @@ public:
             ctx->callback = nullptr;
         }
 
-        ctx->running = false;
+        {
+            // Under the mutex, or the worker can miss it just before it waits.
+            std::lock_guard<std::mutex> lk(ctx->stop_mu);
+            ctx->running = false;
+        }
         ctx->stop_cv.notify_one();
         if (ctx->cancel)
         {
@@ -720,8 +727,9 @@ private:
 
         // No framerate constraint and no videorate: videorate doesn't propagate
         // NO_PREROLL for live sources, which stalls the PAUSED→PLAYING transition
-        // and prevents appsink from ever emitting new-sample.  Let pipewiresrc
-        // deliver at its native rate; the RTC layer handles timing.
+        // and prevents appsink from ever emitting new-sample. pipewiresrc
+        // delivers at its native rate; the leaky queue keeps only the newest
+        // frame while on_new_sample_ waits out the ~15 fps slot.
         //
         // video/x-raw(memory:SystemMemory) immediately after pipewiresrc:
         // pipewiresrc can offer DMA-BUF-featured caps on compositors with a
@@ -766,6 +774,8 @@ private:
                             "video/x-raw(memory:SystemMemory) ! "
                             "videoconvert ! "
                             "video/x-raw,format=I420 ! "
+                            "queue leaky=downstream max-size-buffers=1 max-size-bytes=0 "
+                            "max-size-time=0 ! "
                             "appsink name=ssink emit-signals=true max-buffers=2 drop=true",
                             pw_fd, node_id);
 
@@ -835,16 +845,36 @@ private:
             }
         }
 
-        // Wait until stop() sets running=false and notifies.  A condition
-        // variable is used instead of g_main_context_iteration because the
-        // D-Bus connection is gone by this point.
+        // Wait until stop() sets running=false and notifies, looking at the bus
+        // meanwhile: "Stop sharing" in the compositor, or a closed window, ends
+        // the stream with an error or end-of-stream.
         {
+            GstBus* bus = gst_element_get_bus(pipeline);
             std::unique_lock<std::mutex> lk(ctx->stop_mu);
-            ctx->stop_cv.wait(lk,
-                              [&]
-                              {
-                                  return !ctx->running.load();
-                              });
+            bool reported = false;
+            while (ctx->running.load())
+            {
+                ctx->stop_cv.wait_for(lk, std::chrono::milliseconds(250),
+                                      [&]
+                                      {
+                                          return !ctx->running.load();
+                                      });
+                GstMessage* msg = gst_bus_pop_filtered(
+                    bus, static_cast<GstMessageType>(GST_MESSAGE_ERROR | GST_MESSAGE_EOS));
+                if (!msg)
+                {
+                    continue;
+                }
+                gst_message_unref(msg);
+                if (!reported && ctx->running.load() && ctx->on_failure)
+                {
+                    reported = true;
+                    lk.unlock(); // the owner may call stop()
+                    ctx->on_failure();
+                    lk.lock();
+                }
+            }
+            gst_object_unref(bus);
         }
 
         // Tear down on this thread — never on stop()'s caller (the UI
@@ -862,6 +892,11 @@ private:
     static GstFlowReturn on_new_sample_(GstElement* sink, gpointer user_data)
     {
         auto* ctx = static_cast<PortalCtx*>(user_data);
+
+        // Wait out the slot; the queue ahead keeps only the newest frame
+        // meanwhile, so the last change on a still screen is not lost.
+        std::this_thread::sleep_until(ctx->next_frame);
+        ctx->next_frame = std::chrono::steady_clock::now() + std::chrono::milliseconds(66);
 
         GstSample* sample = gst_app_sink_pull_sample(GST_APP_SINK(sink));
         if (!sample)

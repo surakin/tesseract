@@ -384,6 +384,20 @@ RoomWindow::RoomWindow(MainWindow* parent_shell, const std::string& room_id)
     // already gone; schedule the C++ object deletion for next idle.
     g_signal_connect(window_, "destroy", G_CALLBACK(on_destroy_), this);
 
+    // The GdkToplevel, whose state has the minimised bit, exists once the
+    // window is realized.
+    g_signal_connect(window_, "realize",
+                     G_CALLBACK(+[](GtkWidget* w, gpointer self)
+                                {
+                                    auto* surf = gtk_native_get_surface(GTK_NATIVE(w));
+                                    if (surf)
+                                    {
+                                        g_signal_connect(surf, "notify::state",
+                                                         G_CALLBACK(on_toplevel_state_), self);
+                                    }
+                                }),
+                     this);
+
     // Escape key: close open viewer overlays regardless of focused widget.
     {
         GtkEventController* key_ctl = gtk_event_controller_key_new();
@@ -419,6 +433,10 @@ RoomWindow::~RoomWindow()
             copy_ctx_menu_ = nullptr;
         }
         g_signal_handlers_disconnect_by_data(window_, this);
+        if (auto* surf = gtk_native_get_surface(GTK_NATIVE(window_)))
+        {
+            g_signal_handlers_disconnect_by_data(surf, this);
+        }
         gtk_window_destroy(window_);
         window_ = nullptr;
     }
@@ -432,6 +450,13 @@ void RoomWindow::on_copy_action_(GSimpleAction* /*action*/, GVariant* /*paramete
     {
         w->room_view_->copy_context_menu_target();
     }
+}
+
+// static
+void RoomWindow::on_toplevel_state_(GdkToplevel* toplevel, GParamSpec*, gpointer self)
+{
+    const bool minimized = gdk_toplevel_get_state(toplevel) & GDK_TOPLEVEL_STATE_MINIMIZED;
+    static_cast<RoomWindow*>(self)->set_window_minimized(minimized);
 }
 
 // static

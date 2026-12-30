@@ -1,6 +1,8 @@
 # Tesseract — Implemented Features
 
 Snapshot of every feature that has landed on `main`. Last updated **2026-12-20**. 4106 C++ + 1770 Rust tests.
+> other homeservers, and sharing a single window under X11 now shares only that
+> window instead of the whole screen. The full list is in CHANGES.md.
 
 > **Matrix SDK 0.21, presence and power levels (2026-12-20, v0.9.11).**
 > The Matrix SDK is updated to 0.21.0, which fixes critical flaws in device

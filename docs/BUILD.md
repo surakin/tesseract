@@ -143,12 +143,13 @@ platform — there is no opt-in flag.
 **Linux** — one extra package beyond the base prerequisites above:
 
 ```bash
-sudo apt install libxtst-dev      # Ubuntu/Debian
-# sudo dnf install libXtst-devel  # Fedora/RHEL
+sudo apt install libxtst-dev libxcb-composite0-dev libxcb-xfixes0-dev  # Ubuntu/Debian
+# sudo dnf install libXtst-devel libxcb-devel                           # Fedora/RHEL
 ```
 
 `libxtst-dev` provides XTest/XRecord headers required by livekit-webrtc's Linux
-screen-capture backend.
+screen-capture backend; the XCB ones are used to share a single window under X11.
+The tests for that need `Xvfb` and are skipped without it.
 
 **macOS** — no extra `brew install` needed. All required frameworks
 (CoreAudio, CoreMedia, CoreVideo, IOKit, IOSurface, Metal, VideoToolbox) are part of

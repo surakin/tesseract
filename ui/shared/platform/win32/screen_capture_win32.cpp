@@ -11,9 +11,11 @@
 
 #include "platform/screen_capture.h"
 #include "tk/i18n.h"
+#include "tk/pixel_orientation.h"
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -63,6 +65,89 @@ void bgra_to_i420(const std::uint8_t* bgra, std::uint32_t w, std::uint32_t h, st
             dv[col / 2] = static_cast<std::uint8_t>(((112 * r - 94 * g - 18 * b + 128) >> 8) + 128);
         }
     }
+}
+
+/// Desktop Duplication hands out the panel's own orientation; this is how the
+/// picture is turned to match the desktop.
+tk::QuarterTransform upright_transform(DXGI_MODE_ROTATION rotation)
+{
+    switch (rotation)
+    {
+    case DXGI_MODE_ROTATION_ROTATE90:
+        return {0, 1, -1, 0};
+    case DXGI_MODE_ROTATION_ROTATE180:
+        return {-1, 0, 0, -1};
+    case DXGI_MODE_ROTATION_ROTATE270:
+        return {0, -1, 1, 0};
+    default:
+        return {};
+    }
+}
+
+/// Reads an acquired desktop texture into `out` as upright, tightly packed BGRA.
+/// `staging` is (re)created to match the texture, which changes with the mode.
+bool read_desktop_bgra(ID3D11Device* device, ID3D11DeviceContext* context, ID3D11Texture2D* tex,
+                       DXGI_MODE_ROTATION rotation, ID3D11Texture2D*& staging,
+                       std::vector<std::uint8_t>& out, UINT& out_w, UINT& out_h)
+{
+    D3D11_TEXTURE2D_DESC desc{};
+    tex->GetDesc(&desc);
+    if (staging)
+    {
+        D3D11_TEXTURE2D_DESC have{};
+        staging->GetDesc(&have);
+        if (have.Width != desc.Width || have.Height != desc.Height || have.Format != desc.Format)
+        {
+            staging->Release();
+            staging = nullptr;
+        }
+    }
+    if (!staging)
+    {
+        D3D11_TEXTURE2D_DESC wanted{};
+        wanted.Width = desc.Width;
+        wanted.Height = desc.Height;
+        wanted.MipLevels = 1;
+        wanted.ArraySize = 1;
+        wanted.Format = desc.Format;
+        wanted.SampleDesc.Count = 1;
+        wanted.Usage = D3D11_USAGE_STAGING;
+        wanted.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        if (FAILED(device->CreateTexture2D(&wanted, nullptr, &staging)))
+        {
+            return false;
+        }
+    }
+
+    context->CopyResource(staging, tex);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)))
+    {
+        return false;
+    }
+    const tk::QuarterTransform turn = upright_transform(rotation);
+    const auto size =
+        tk::oriented_size(static_cast<int>(desc.Width), static_cast<int>(desc.Height), turn);
+    out_w = static_cast<UINT>(size.first);
+    out_h = static_cast<UINT>(size.second);
+    out.resize(static_cast<std::size_t>(out_w) * out_h * 4);
+    const auto* src = static_cast<const std::uint8_t*>(mapped.pData);
+    if (turn.identity())
+    {
+        for (UINT row = 0; row < out_h; ++row)
+        {
+            std::memcpy(out.data() + static_cast<std::size_t>(row) * out_w * 4,
+                        src + static_cast<std::size_t>(row) * mapped.RowPitch,
+                        static_cast<std::size_t>(out_w) * 4);
+        }
+    }
+    else
+    {
+        tk::orient_pixels(src, static_cast<int>(desc.Width), static_cast<int>(desc.Height),
+                          mapped.RowPitch, turn, out.data(), static_cast<std::size_t>(out_w) * 4);
+    }
+    context->Unmap(staging, 0);
+    return true;
 }
 
 /// BGRA (B,G,R,A byte order) → RGBA (R,G,B,A byte order) swizzle, used for
@@ -328,48 +413,51 @@ private:
 
         DXGI_OUTDUPL_DESC dup_desc{};
         duplication->GetDesc(&dup_desc);
-        const UINT w = dup_desc.ModeDesc.Width;
-        const UINT h = dup_desc.ModeDesc.Height;
-        const UINT w_uv = (w + 1) / 2;
-        const UINT h_uv = (h + 1) / 2;
-        std::vector<std::uint8_t> bgra_buf(w * h * 4);
-        std::vector<std::uint8_t> i420_buf(w * h + 2 * w_uv * h_uv);
-        std::uint8_t* dst_y = i420_buf.data();
-        std::uint8_t* dst_u = dst_y + w * h;
-        std::uint8_t* dst_v = dst_u + w_uv * h_uv;
-
-        // Create a staging texture for CPU readback.
-        D3D11_TEXTURE2D_DESC tex_desc{};
-        tex_desc.Width = w;
-        tex_desc.Height = h;
-        tex_desc.MipLevels = 1;
-        tex_desc.ArraySize = 1;
-        tex_desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-        tex_desc.SampleDesc.Count = 1;
-        tex_desc.Usage = D3D11_USAGE_STAGING;
-        tex_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         ID3D11Texture2D* staging = nullptr;
-        if (FAILED(d3d_dev->CreateTexture2D(&tex_desc, nullptr, &staging)))
-        {
-            duplication->Release();
-            dxgi_out1->Release();
-            dxgi_output->Release();
-            dxgi_adapter->Release();
-            dxgi_dev->Release();
-            d3d_ctx->Release();
-            d3d_dev->Release();
-            return;
-        }
+        std::vector<std::uint8_t> bgra_buf;
+        std::vector<std::uint8_t> i420_buf;
 
-        // ~15 fps capture loop.
+        // ~15 fps: AcquireNextFrame returns as soon as anything changes, so wait
+        // out the rest of the slot first. Changes made meanwhile arrive together.
         constexpr DWORD frame_ms = 67;
+        auto next_frame = std::chrono::steady_clock::now();
+        int failed_reopens = 0;
+        bool sent = false;
         while (running_.load())
         {
+            std::this_thread::sleep_until(next_frame);
+            if (!duplication)
+            {
+                const HRESULT reopened = dxgi_out1->DuplicateOutput(d3d_dev, &duplication);
+                if (FAILED(reopened))
+                {
+                    duplication = nullptr;
+                    // Refused for as long as a UAC prompt or the lock screen is
+                    // up; anything else is given about ten seconds.
+                    if (reopened != E_ACCESSDENIED && ++failed_reopens > 50)
+                    {
+                        break;
+                    }
+                    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                    continue;
+                }
+                failed_reopens = 0;
+                sent = false;
+                duplication->GetDesc(&dup_desc);
+            }
+
             IDXGIResource* res = nullptr;
             DXGI_OUTDUPL_FRAME_INFO fi{};
             HRESULT hr = duplication->AcquireNextFrame(frame_ms, &fi, &res);
             if (hr == DXGI_ERROR_WAIT_TIMEOUT)
             {
+                continue;
+            }
+            if (hr == DXGI_ERROR_ACCESS_LOST)
+            {
+                // Routine: desktop switch, mode change, full-screen app.
+                duplication->Release();
+                duplication = nullptr;
                 continue;
             }
             if (FAILED(hr))
@@ -378,19 +466,8 @@ private:
             }
 
             ID3D11Texture2D* tex = nullptr;
-            if (SUCCEEDED(res->QueryInterface(IID_PPV_ARGS(&tex))))
             {
-                d3d_ctx->CopyResource(staging, tex);
-                D3D11_MAPPED_SUBRESOURCE mapped{};
-                if (SUCCEEDED(d3d_ctx->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)))
                 {
-                    const auto* src = reinterpret_cast<const std::uint8_t*>(mapped.pData);
-                    for (UINT row = 0; row < h; ++row)
-                    {
-                        std::memcpy(bgra_buf.data() + row * w * 4, src + row * mapped.RowPitch,
-                                    w * 4);
-                    }
-                    d3d_ctx->Unmap(staging, 0);
                     bgra_to_i420(bgra_buf.data(), w, h, dst_y, dst_u, dst_v);
                     tk::ScreenCapture::FrameCallback cb;
                     {
@@ -411,6 +488,8 @@ private:
                         cb(f);
                     }
                 }
+            const bool unchanged = sent && fi.LastPresentTime.QuadPart == 0;
+            if (!unchanged && SUCCEEDED(res->QueryInterface(IID_PPV_ARGS(&tex))))
                 tex->Release();
             }
             if (res)
@@ -420,8 +499,14 @@ private:
             duplication->ReleaseFrame();
         }
 
-        staging->Release();
-        duplication->Release();
+        if (staging)
+        {
+            staging->Release();
+        }
+        if (duplication)
+        {
+            duplication->Release();
+        }
         dxgi_out1->Release();
         dxgi_output->Release();
         dxgi_adapter->Release();
@@ -442,7 +527,12 @@ private:
         constexpr DWORD frame_ms = 67;
         while (running_.load())
         {
-            if (!IsWindow(hwnd) || !IsWindowVisible(hwnd))
+            if (!IsWindow(hwnd))
+            {
+                return; // closed: capture_loop_() reports it
+            }
+            // PrintWindow waits on the target, and stop() joins this thread.
+            if (!IsWindowVisible(hwnd) || IsHungAppWindow(hwnd))
             {
                 Sleep(frame_ms);
                 continue;
@@ -476,7 +566,7 @@ private:
             HDC hdc_mem = CreateCompatibleDC(hdc_win);
             HBITMAP bmp =
                 CreateCompatibleBitmap(hdc_win, static_cast<int>(ww), static_cast<int>(wh));
-            SelectObject(hdc_mem, bmp);
+            const HGDIOBJ previous = SelectObject(hdc_mem, bmp);
             // PW_RENDERFULLCONTENT (Win8.1+) is required for GPU-composited
             // windows (browsers, Electron, D3D/D2D apps) — plain PW_CLIENTONLY
             // renders black for these since they don't paint through GDI. This
@@ -525,6 +615,8 @@ private:
                 cb(f);
             }
 
+            SelectObject(hdc_mem, previous); // a selected bitmap is not deleted
+
             DeleteObject(bmp);
             DeleteDC(hdc_mem);
             ReleaseDC(hwnd, hdc_win);
@@ -540,6 +632,11 @@ private:
     {
         HWND hwnd = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(std::stoull(sid.substr(7))));
         if (!IsWindow(hwnd) || !IsWindowVisible(hwnd))
+        {
+            return false;
+        }
+
+        if (IsHungAppWindow(hwnd))
         {
             return false;
         }
@@ -569,7 +666,7 @@ private:
         HDC hdc_win = GetDC(hwnd);
         HDC hdc_mem = CreateCompatibleDC(hdc_win);
         HBITMAP bmp = CreateCompatibleBitmap(hdc_win, static_cast<int>(ww), static_cast<int>(wh));
-        SelectObject(hdc_mem, bmp);
+        const HGDIOBJ previous = SelectObject(hdc_mem, bmp);
         PrintWindow(hwnd, hdc_mem, PW_RENDERFULLCONTENT);
 
         BITMAPINFOHEADER bih{};
@@ -583,6 +680,8 @@ private:
         std::vector<std::uint8_t> bgra_buf(static_cast<std::size_t>(ww) * wh * 4);
         GetDIBits(hdc_mem, bmp, 0, wh, bgra_buf.data(), reinterpret_cast<BITMAPINFO*>(&bih),
                   DIB_RGB_COLORS);
+
+        SelectObject(hdc_mem, previous); // a selected bitmap is not deleted
 
         DeleteObject(bmp);
         DeleteDC(hdc_mem);
@@ -689,61 +788,42 @@ private:
 
         DXGI_OUTDUPL_DESC dup_desc{};
         duplication->GetDesc(&dup_desc);
-        const UINT w = dup_desc.ModeDesc.Width;
-        const UINT h = dup_desc.ModeDesc.Height;
-
-        D3D11_TEXTURE2D_DESC tex_desc{};
-        tex_desc.Width = w;
-        tex_desc.Height = h;
-        tex_desc.MipLevels = 1;
-        tex_desc.ArraySize = 1;
-        tex_desc.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
-        tex_desc.SampleDesc.Count = 1;
-        tex_desc.Usage = D3D11_USAGE_STAGING;
-        tex_desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
         ID3D11Texture2D* staging = nullptr;
+        std::vector<std::uint8_t> bgra_buf;
         bool ok = false;
-        if (SUCCEEDED(d3d_dev->CreateTexture2D(&tex_desc, nullptr, &staging)))
+        for (int attempt = 0; attempt < 5 && !ok; ++attempt)
         {
-            std::vector<std::uint8_t> bgra_buf(static_cast<std::size_t>(w) * h * 4);
-            for (int attempt = 0; attempt < 5 && !ok; ++attempt)
+            IDXGIResource* res = nullptr;
+            DXGI_OUTDUPL_FRAME_INFO fi{};
+            HRESULT hr = duplication->AcquireNextFrame(200, &fi, &res);
+            if (hr == DXGI_ERROR_WAIT_TIMEOUT)
             {
-                IDXGIResource* res = nullptr;
-                DXGI_OUTDUPL_FRAME_INFO fi{};
-                HRESULT hr = duplication->AcquireNextFrame(200, &fi, &res);
-                if (hr == DXGI_ERROR_WAIT_TIMEOUT)
-                {
-                    continue;
-                }
-                if (FAILED(hr))
-                {
-                    break;
-                }
-
-                ID3D11Texture2D* tex = nullptr;
-                if (SUCCEEDED(res->QueryInterface(IID_PPV_ARGS(&tex))))
-                {
-                    d3d_ctx->CopyResource(staging, tex);
-                    D3D11_MAPPED_SUBRESOURCE mapped{};
-                    if (SUCCEEDED(d3d_ctx->Map(staging, 0, D3D11_MAP_READ, 0, &mapped)))
-                    {
-                        const auto* src = reinterpret_cast<const std::uint8_t*>(mapped.pData);
-                        for (UINT row = 0; row < h; ++row)
-                        {
-                            std::memcpy(bgra_buf.data() + static_cast<std::size_t>(row) * w * 4,
-                                        src + row * mapped.RowPitch, w * 4);
-                        }
-                        d3d_ctx->Unmap(staging, 0);
-                        bgra_to_rgba(bgra_buf.data(), w, h, w * 4, out_rgba);
-                        out_w = w;
-                        out_h = h;
-                        ok = true;
-                    }
-                    tex->Release();
-                }
-                res->Release();
-                duplication->ReleaseFrame();
+                continue;
             }
+            if (FAILED(hr))
+            {
+                break;
+            }
+
+            ID3D11Texture2D* tex = nullptr;
+            if (SUCCEEDED(res->QueryInterface(IID_PPV_ARGS(&tex))))
+            {
+                UINT w = 0, h = 0;
+                if (read_desktop_bgra(d3d_dev, d3d_ctx, tex, dup_desc.Rotation, staging, bgra_buf,
+                                      w, h))
+                {
+                    bgra_to_rgba(bgra_buf.data(), w, h, w * 4, out_rgba);
+                    out_w = w;
+                    out_h = h;
+                    ok = true;
+                }
+                tex->Release();
+            }
+            res->Release();
+            duplication->ReleaseFrame();
+        }
+        if (staging)
+        {
             staging->Release();
         }
 

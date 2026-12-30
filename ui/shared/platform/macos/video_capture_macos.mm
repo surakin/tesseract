@@ -424,8 +424,7 @@ private:
         running_ = true;
     }
 
-    // Observer blocks run on the main queue and capture a raw `this`;
-    // stop() (and so the destructor) removes them first.
+    // Observer blocks run on the main queue. stop() removes them, but one
     void add_observers_(AVCaptureDevice* device)
     {
         NSNotificationCenter* nc = [NSNotificationCenter defaultCenter];
@@ -436,13 +435,13 @@ private:
                                               usingBlock:^(NSNotification* note) {
                                                   NSError* e =
                                                       note.userInfo[AVCaptureSessionErrorKey];
-                                                  report_error_(classify_ns_error(e));
                                               }];
         disconnect_observer_ = [nc addObserverForName:AVCaptureDeviceWasDisconnectedNotification
                                                object:device
                                                 queue:main
                                            usingBlock:^(NSNotification*) {
-                                               report_error_(Error::NoDevice);
+                                               {
+                                               }
                                            }];
     }
 

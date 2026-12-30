@@ -45,6 +45,7 @@ private:
     // gtk4::MainWindow::dismiss_popups_on_resize_ for why.
     void dismiss_popups_on_resize_();
 
+    static void on_toplevel_state_(GdkToplevel* toplevel, GParamSpec*, gpointer self);
     static void on_destroy_(GtkWidget* widget, gpointer self);
     static gboolean on_key_pressed_(GtkEventControllerKey*, guint keyval, guint, GdkModifierType,
                                     gpointer self);

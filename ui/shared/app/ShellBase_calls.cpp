@@ -470,9 +470,10 @@ void ShellBase::start_screen_share_()
         return;
     }
 
-    if (sources.size() == 1)
+    if (sources.size() == 1 && !cap->confirm_single_source())
     {
-        // Only one source (single monitor, no windows) — skip the picker.
+        // Only one source (single monitor, no windows, or a backend with its
+        // own dialog) — skip the picker.
         do_start_screen_share_(sources[0].id, std::move(cap));
         return;
     }

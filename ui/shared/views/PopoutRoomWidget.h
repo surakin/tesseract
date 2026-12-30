@@ -77,6 +77,10 @@ public:
     void open_camera_overlay(std::function<bool()> is_call_active,
                              CameraOverlayHost::CapturedFn on_captured);
 
+    // Nobody can see a minimised window, so its cameras are released: the call
+    // lobby's preview is suspended and the selfie overlay closed.
+    void set_window_minimized(bool minimized);
+
     // Escape closes the camera overlay or the poll form.
     bool on_key_down(const tk::KeyEvent& event) override;
 

@@ -757,6 +757,7 @@ LRESULT RoomWindow::handle_msg_(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
     }
 
     case WM_SIZE:
+        set_window_minimized(wParam == SIZE_MINIMIZED);
         if (wParam != SIZE_MINIMIZED && surface_)
         {
             // See CustomTitleBar::invalidate_strip's comment: the button

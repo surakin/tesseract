@@ -30,6 +30,8 @@ if(TESSERACT_UI STREQUAL "qt6" OR TESSERACT_UI STREQUAL "gtk" OR TESSERACT_UI ST
     list(APPEND _platform_sources
         linux/video_capture_gst.cpp
         linux/screen_capture_gst.cpp
+        linux/x11_window_capture.h
+        linux/x11_window_capture.cpp
         linux/screen_capture_portal.cpp
         linux/location_provider_geoclue.cpp
         linux/video_decode_gst.cpp
@@ -101,8 +103,15 @@ if(TESSERACT_UI STREQUAL "qt6" OR TESSERACT_UI STREQUAL "gtk" OR TESSERACT_UI ST
         gstreamer-video-1.0
         gio-2.0
     )
+    # Sharing one window under X11 (linux/x11_window_capture.cpp).
+    pkg_check_modules(PLATFORM_X11 REQUIRED IMPORTED_TARGET
+        xcb
+        xcb-composite
+        xcb-xfixes
+    )
     target_link_libraries(tesseract_platform PUBLIC
         PkgConfig::PLATFORM_GST
+        PkgConfig::PLATFORM_X11
         ${CMAKE_DL_LIBS}
     )
     tesseract_target_pch(tesseract_platform

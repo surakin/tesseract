@@ -254,7 +254,7 @@ jobs:
             libgstreamer-plugins-base1.0-dev \
             libsecret-1-dev \
             libwayland-dev \
-            libxtst-dev \
+            libxtst-dev libxcb-composite0-dev libxcb-xfixes0-dev \
             gstreamer1.0-plugins-base \
             gstreamer1.0-plugins-good \
             gstreamer1.0-libav \

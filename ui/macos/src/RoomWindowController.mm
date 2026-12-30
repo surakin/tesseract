@@ -625,6 +625,24 @@ void MacRoomWindow::surface_repaint_()
     }
 }
 
+- (void)windowDidMiniaturize:(NSNotification*)notification
+{
+    (void)notification;
+    if (_cppWindow)
+    {
+        _cppWindow->set_window_minimized(true);
+    }
+}
+
+- (void)windowDidDeminiaturize:(NSNotification*)notification
+{
+    (void)notification;
+    if (_cppWindow)
+    {
+        _cppWindow->set_window_minimized(false);
+    }
+}
+
 - (void)windowWillClose:(NSNotification*)notification
 {
     (void)notification;

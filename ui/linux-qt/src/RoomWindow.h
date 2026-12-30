@@ -37,6 +37,7 @@ protected:
     void resizeEvent(QResizeEvent* ev) override;
     void moveEvent(QMoveEvent* ev) override;
     void closeEvent(QCloseEvent* ev) override;
+    void changeEvent(QEvent* ev) override;
     void keyPressEvent(QKeyEvent* ev) override;
 
     void surface_repaint_() override;

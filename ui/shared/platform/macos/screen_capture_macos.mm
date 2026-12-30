@@ -11,6 +11,7 @@
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #include <atomic>
 #include <cstring>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -19,14 +20,18 @@
 // SCStreamOutput delegate
 // ---------------------------------------------------------------------------
 API_AVAILABLE(macos(12.3))
-@interface TKScreenStreamOutput : NSObject <SCStreamOutput>
+@interface TKScreenStreamOutput : NSObject <SCStreamOutput, SCStreamDelegate>
 {
 @public
     tk::ScreenCapture::FrameCallback callback_;
+    // Run when the stream ends by itself (menu bar "Stop sharing", window
+    // closed); cleared by a stop we asked for.
+    std::function<void()> stopped_;
 @public
     std::mutex mu_;
 }
 - (void)setCallback:(tk::ScreenCapture::FrameCallback)cb;
+- (void)setStopped:(std::function<void()>)stopped;
 @end
 
 API_AVAILABLE(macos(12.3))
@@ -36,6 +41,26 @@ API_AVAILABLE(macos(12.3))
 {
     std::lock_guard<std::mutex> lk(mu_);
     callback_ = std::move(cb);
+}
+
+- (void)setStopped:(std::function<void()>)stopped
+{
+    std::lock_guard<std::mutex> lk(mu_);
+    stopped_ = std::move(stopped);
+}
+
+- (void)stream:(SCStream*)stream didStopWithError:(NSError*)error
+{
+    std::function<void()> stopped;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        stopped = std::move(stopped_);
+        stopped_ = nullptr;
+    }
+    if (stopped)
+    {
+        stopped();
+    }
 }
 
 - (void)stream:(SCStream*)stream
@@ -61,11 +86,10 @@ API_AVAILABLE(macos(12.3))
     const std::uint32_t w_uv = (w + 1) / 2;
     const std::uint32_t h_uv = (h + 1) / 2;
 
-    tk::ScreenCapture::FrameCallback cb;
-    {
-        std::lock_guard<std::mutex> lk(mu_);
-        cb = callback_;
-    }
+    // Held while the callback runs, so clearing it in stop() waits for a
+    // frame in flight.
+    std::lock_guard<std::mutex> lk(mu_);
+    const auto& cb = callback_;
 
     if (cb && (fmt == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange ||
                fmt == kCVPixelFormatType_420YpCbCr8BiPlanarFullRange))
@@ -215,6 +239,7 @@ public:
         }
 
         output_ = [[TKScreenStreamOutput alloc] init];
+        [output_ setStopped:on_failure_];
         if (cb)
         {
             [output_ setCallback:std::move(cb)];
@@ -253,6 +278,12 @@ public:
                             break;
                         }
                     }
+                    if (!filter)
+                    {
+                        // Never share a whole display in place of a window.
+                        dispatch_semaphore_signal(sem);
+                        return;
+                    }
                 }
                 if (!filter && content.displays.count > 0)
                 {
@@ -289,7 +320,7 @@ public:
                 cfg.minimumFrameInterval = CMTimeMake(1, 15); // 15 fps
                 cfg.showsCursor = YES;
 
-                strm = [[SCStream alloc] initWithFilter:filter configuration:cfg delegate:nil];
+                strm = [[SCStream alloc] initWithFilter:filter configuration:cfg delegate:out];
                 NSError* addErr = nil;
                 [strm addStreamOutput:out
                                   type:SCStreamOutputTypeScreen
@@ -313,6 +344,9 @@ public:
             stream_ = strm;
             running_ = true;
         }
+        {
+            report_failure_();
+        }
     }
 
     void stop() override
@@ -322,6 +356,8 @@ public:
             return;
         }
         running_ = false;
+        [output_ setStopped:nullptr];
+        [output_ setCallback:{}]; // no frames after stop() returns
         SCStream* s = stream_;
         stream_ = nil;
         if (s)
@@ -384,7 +420,7 @@ private:
                             }
                         }
                     }
-                    if (!filter && content.displays.count > 0)
+                    if (!filter && sid.rfind("window:", 0) != 0 && content.displays.count > 0)
                     {
                         SCDisplay* target = content.displays.firstObject;
                         if (sid.rfind("display:", 0) == 0)

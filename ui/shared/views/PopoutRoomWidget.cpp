@@ -1,5 +1,6 @@
 #include "PopoutRoomWidget.h"
 
+#include "CallLobbyView.h"
 namespace tesseract::views
 {
 
@@ -58,6 +59,15 @@ void PopoutRoomWidget::open_camera_overlay(std::function<bool()> is_call_active,
     camera_overlay_->is_call_active = std::move(is_call_active);
     camera_overlay_->on_captured = std::move(on_captured);
     camera_overlay_->open();
+}
+
+void PopoutRoomWidget::set_window_minimized(bool minimized)
+{
+    room_view_->call_lobby()->set_camera_suspended(minimized);
+    if (minimized && camera_overlay_ && camera_overlay_->is_open())
+    {
+        camera_overlay_->close();
+    }
 }
 
 bool PopoutRoomWidget::on_key_down(const tk::KeyEvent& event)

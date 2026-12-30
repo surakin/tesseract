@@ -76,6 +76,7 @@ Settings → Appearance lets you choose how messages look:
 ## 6. Calls
 
 Voice, video and screen-sharing calls work inside rooms (they use MatrixRTC, the same as Element Call). Click the call button in the room header and choose **Audio call** or **Video call**. Others in the room see a banner with a **Join** button, which opens a lobby with **Join call**. You need permission in that room to start or join calls. The call button is hidden in bridged rooms and on servers without call support.
+Voice, video and screen-sharing calls work inside rooms (they use MatrixRTC, the same as Element Call). Click the call button in the room header and choose **Audio call** or **Video call**. Others in the room see a banner with a **Join** button, which opens a lobby with **Join call**. You need permission in that room to start or join calls. The call button is hidden in bridged rooms and on servers without call support. On Linux under X11, sharing a single window needs a compositor, which desktops such as KDE, GNOME and Xfce run by default.
 
 ## 7. Privacy and encryption
 

@@ -39,6 +39,13 @@ public:
 
     virtual ~ScreenCapture() = default;
 
+    // Whether the picker is shown even for a single source. True where nothing
+    // else would ask the user before the screen is shared.
+    virtual bool confirm_single_source() const
+    {
+        return false;
+    }
+
     /// Enumerate available capture sources (monitors + application windows).
     /// Synchronous; safe to call before start(). Returns at least one entry
     /// (the primary monitor) on any supported platform.
