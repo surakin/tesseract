@@ -170,7 +170,9 @@ void ShellBase::wire_encryption_setup_callbacks_(views::EncryptionSetupOverlay& 
             return;
         }
         dialog_recovery_setup_users_.insert(sess->user_id);
-        run_async_mut_(
+        // Not the mutating pool: this waits until every room key is uploaded,
+        // and sends and room opens would queue behind it.
+        run_async_(
             [this, sess, passphrase, replace_backup]()
             {
                 if (sess->client)

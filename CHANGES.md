@@ -65,6 +65,9 @@ Tagged releases summarize all changes since the previous tag.
 - fix(macos): audio device changes, video rotation, playback speed and screen share failures are handled. macOS CI build
 - fix(macos): notifications, Spotlight and saved sessions behave correctly across accounts and profiles. macOS CI build
 - fix(proxy): maps, GIFs, avatars and calls work behind local or named proxies. ctest, cargo test, CI build
+- perf(timeline): busy rooms scroll and update with much less work. ctest, cargo test, CI build
+- perf(media): large images and animations use far less memory. ctest, cargo test, CI build
+- perf(app): less needless downloading, decoding and redrawing. ctest, cargo test, CI build
 - fix(packaging): Linux packages declare their dependencies, and macOS install no longer deletes folders. CMake configure
 - ci(release): signing and the Flatpak repository are safer. YAML parse
 - feat(settings): camera settings now have a live preview and resolution and pixel-format selectors. Linux release build, ctest 4159/4159

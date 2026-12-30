@@ -83,14 +83,16 @@ void collect_list_rows(ListView* list, std::vector<AccessNode>& out)
         // logic). List rows have no children to flatten through, unlike a
         // Role::None Widget elsewhere in the tree, so skip entirely rather
         // than push an empty node.
-        if (accessible->access_role_for_row(i) == Role::None)
+        // Asked once: an adapter may have to build the name to answer.
+        const Role role = accessible->access_role_for_row(i);
+        if (role == Role::None)
         {
             continue;
         }
 
         AccessNode node;
         node.widget = list;
-        node.role = accessible->access_role_for_row(i);
+        node.role = role;
         node.name = accessible->access_name_for_row(i);
         node.state = accessible->access_state_for_row(i);
         node.description = accessible->access_description_for_row(i);
@@ -130,14 +132,15 @@ void collect_grid_cells(GridView* grid, std::vector<AccessNode>& out)
     out.reserve(out.size() + n);
     for (std::size_t i = 0; i < n; ++i)
     {
-        if (accessible->access_role_for_cell(i) == Role::None)
+        const Role role = accessible->access_role_for_cell(i);
+        if (role == Role::None)
         {
             continue;
         }
 
         AccessNode node;
         node.widget = grid;
-        node.role = accessible->access_role_for_cell(i);
+        node.role = role;
         node.name = accessible->access_name_for_cell(i);
         node.state = accessible->access_state_for_cell(i);
         node.description = accessible->access_description_for_cell(i);

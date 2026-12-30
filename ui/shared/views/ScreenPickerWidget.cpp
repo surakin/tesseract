@@ -185,11 +185,24 @@ void ScreenPickerWidget::paint_before_children(tk::PaintCtx& ctx)
     ctx.canvas.fill_rect(card, col.card_bg);
     ctx.canvas.stroke_rect(card, col.card_bd, 1.0f);
 
+    if (layout_factory_ != &ctx.factory)
+    {
+        layout_factory_ = &ctx.factory;
+        title_layout_.reset();
+        for (auto& t : thumbs_)
+        {
+            t.label.reset();
+        }
+    }
+
     {
         tk::TextStyle ts{};
         ts.role = tk::FontRole::SenderName;
-        auto layout = ctx.factory.build_text(tk::tr("Select what to share"), ts);
-        if (layout)
+        if (!title_layout_)
+        {
+            title_layout_ = ctx.factory.build_text(tk::tr("Select what to share"), ts);
+        }
+        if (auto* layout = title_layout_.get())
         {
             const tk::Size sz = layout->measure();
             const float ty = header_rect_.y + (header_rect_.h - sz.h) * 0.5f;
@@ -255,14 +268,8 @@ void ScreenPickerWidget::paint_before_children(tk::PaintCtx& ctx)
             ctx.canvas.stroke_rect(r, hov ? col.tile_bd_h : col.tile_bd_n,
                                    ctx.theme.high_contrast && hov ? 3.0f : 1.5f);
 
-            const std::string& label =
-                sources_[i].is_window ? sources_[i].display_name : std::string(tk::tr("Screen"));
-            tk::TextStyle ts{};
-            ts.role = tk::FontRole::Body;
-            ts.trim = tk::TextTrim::Ellipsis;
-            ts.max_width = r.w - 16.0f;
-            auto lbl = ctx.factory.build_text(label, ts);
-            if (lbl)
+            if (!thumb.label || thumb.label_w != r.w)
+            {
                 // Numbered like the accessible names, so monitors can be told
                 // apart.
                 std::string label = sources_[i].display_name;
@@ -275,6 +282,14 @@ void ScreenPickerWidget::paint_before_children(tk::PaintCtx& ctx)
                     }
                     label = tk::trf(tk::tr("Screen {0}"), {std::to_string(number)});
                 }
+                tk::TextStyle ts{};
+                ts.role = tk::FontRole::Body;
+                ts.trim = tk::TextTrim::Ellipsis;
+                ts.max_width = r.w - 16.0f;
+                thumb.label = ctx.factory.build_text(label, ts);
+                thumb.label_w = r.w;
+            }
+            if (auto* lbl = thumb.label.get())
             {
                 const tk::Size sz = lbl->measure();
                 const tk::Point lp{r.x + 8.0f, r.y + r.h - sz.h - 8.0f};

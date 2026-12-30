@@ -1155,13 +1155,7 @@ rust::String gallery_item_kind_str(GalleryItemOut::Kind kind)
 
 rust::Vec<std::uint8_t> to_rust_vec(const std::vector<std::uint8_t>& bytes)
 {
-    rust::Vec<std::uint8_t> out;
-    out.reserve(bytes.size());
-    for (auto b : bytes)
-    {
-        out.push_back(b);
-    }
-    return out;
+    return tesseract_ffi::copy_bytes(rust::Slice<const std::uint8_t>{bytes.data(), bytes.size()});
 }
 } // namespace
 

@@ -650,6 +650,12 @@ void ImagePackSectionList::paint(tk::PaintCtx& ctx)
             const auto& images = (*packs_)[i].images;
             for (std::size_t t = 0; t < sec.tiles.size(); ++t)
             {
+                const float tile_top = origin.y + sec.tiles[t].y;
+                // Each tile asks for its image and shapes its label.
+                if (tile_top + sec.tiles[t].h <= bounds_.y || tile_top >= bounds_.y + bounds_.h)
+                {
+                    continue;
+                }
                 if (t < images.size())
                 {
                     const bool hovered = can_edit_ && hovered_tile_ && hovered_tile_->first == i &&

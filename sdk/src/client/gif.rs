@@ -593,6 +593,7 @@ impl ClientFfi {
         let stop_rx = self.stop_rx.clone();
         let in_flight = self.in_flight_ctx();
 
+        let guarded_clients = Arc::clone(&self.guarded_clients);
         self.rt.spawn(async move {
             let _in_flight = in_flight.guard("gif-send");
             // Fetch image and preview in parallel.
@@ -600,7 +601,7 @@ impl ClientFfi {
             let (image_bytes, preview_bytes) = tokio::join!(
                 async {
                     tokio::select! {
-                        b = super::media::download_guarded(&image_url, super::media::MAX_MEDIA_BYTES, super::media::FULL_MEDIA_FETCH_TIMEOUT) => b,
+                        b = super::media::download_guarded(&guarded_clients, &image_url, super::media::MAX_MEDIA_BYTES, super::media::FULL_MEDIA_FETCH_TIMEOUT) => b,
                         _ = tokio::time::sleep(super::media::FULL_MEDIA_FETCH_TIMEOUT) => Vec::new(),
                         _ = super::stop_fut(stop_rx) => Vec::new(),
                     }
@@ -610,7 +611,7 @@ impl ClientFfi {
                         Vec::new()
                     } else {
                         tokio::select! {
-                            b = super::media::download_guarded(&preview_url, super::media::MAX_URL_BYTES, super::media::THUMBNAIL_FETCH_TIMEOUT) => b,
+                            b = super::media::download_guarded(&guarded_clients, &preview_url, super::media::MAX_URL_BYTES, super::media::THUMBNAIL_FETCH_TIMEOUT) => b,
                             _ = tokio::time::sleep(super::media::THUMBNAIL_FETCH_TIMEOUT) => Vec::new(),
                             _ = super::stop_fut(stop2) => Vec::new(),
                         }

@@ -353,9 +353,12 @@ std::vector<TextSpan> segment_emoji_runs(const TextSpan& src)
     std::vector<TextSpan> result;
     result.reserve(runs.size());
     std::size_t byte_pos = 0;
+    // The formatting without the text: copying that per run is quadratic.
+    TextSpan format = src;
+    format.text.clear();
     for (const auto& run : runs)
     {
-        TextSpan sp = src;
+        TextSpan sp = format;
         sp.text = src.text.substr(byte_pos, run.end - byte_pos);
         sp.is_emoji_run = run.emoji;
         result.push_back(std::move(sp));

@@ -189,6 +189,7 @@ struct MediaShell : tesseract::test::TestShellBase
     using ShellBase::ensure_media_image_;
     using ShellBase::ensure_media_thumbnail_;
     using ShellBase::ensure_picker_image_;
+    using ShellBase::finalize_picker_image_;
     using ShellBase::ensure_picker_sticker_;
     using ShellBase::ensure_room_avatar_;
     using ShellBase::ensure_room_preview_override_;
@@ -616,6 +617,27 @@ TEST_CASE("picker images fetch, decode and land in the image cache",
     CHECK(f.s.picker_repaints >= 1);
 
     f.s.ensure_picker_image_(f.url, false); // cached: nothing in flight
+    CHECK(f.s.emoji_fetches_in_flight_.empty());
+}
+
+TEST_CASE("a picker image that failed to load is not fetched again at once",
+          "[shell][media_images][picker]")
+{
+    MiFx f;
+    f.s.ensure_picker_image_(f.url, false);
+    f.s.pump();
+    f.s.handle_media_ready_ui_(f.s.only_pending(), {});
+    f.s.pump();
+    f.s.ensure_picker_image_(f.url, false);
+    CHECK(f.s.emoji_fetches_in_flight_.empty());
+}
+
+TEST_CASE("a picker image that does not decode is not fetched again",
+          "[shell][media_images][picker]")
+{
+    MiFx f;
+    f.s.finalize_picker_image_(f.url, false, {});
+    f.s.ensure_picker_image_(f.url, false);
     CHECK(f.s.emoji_fetches_in_flight_.empty());
 }
 

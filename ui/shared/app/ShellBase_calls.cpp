@@ -1046,22 +1046,18 @@ void ShellBase::request_call_(const std::string& room_id, const std::string& slo
             });
     }
 
+    // Asked on every paint of a lobby that repaints with each camera frame, so
+    // it reads the cached roster rather than copying the member list each time.
     lobby->set_avatar_provider(
         [this, room_id](const std::string& user_id) -> const tk::Image*
         {
-            if (!client_)
+            const auto& people = call_overlay_roster_for_(room_id).people;
+            const auto it = people.find(user_id);
+            if (it == people.end() || it->second.second.empty())
             {
                 return nullptr;
             }
-            const auto members = client_->get_room_members(room_id);
-            for (const auto& mem : members)
-            {
-                if (mem.user_id == user_id && !mem.avatar_url.empty())
-                {
-                    return call_avatar_image_(mem.avatar_url);
-                }
-            }
-            return nullptr;
+            return call_avatar_image_(it->second.second);
         });
 
     lobby->on_join = [this](const std::string& rid, const std::string& sid,

@@ -304,6 +304,48 @@ async fn guarded_walk(
     None
 }
 
+/// [`guarded_client`]s kept for reuse, so that fetching many tiles or GIFs from
+/// one host does not set up TLS for each. Owned per account: a client's pooled
+/// connections belong to the runtime they were opened on.
+#[derive(Default)]
+pub(crate) struct GuardedClients {
+    built: parking_lot::Mutex<Vec<(crate::net_proxy::ProxyMode, Duration, reqwest::Client)>>,
+}
+
+impl GuardedClients {
+    pub(crate) fn get(&self, total_timeout: Duration) -> Option<reqwest::Client> {
+        let mode = crate::net_proxy::current();
+        let mut built = self.built.lock();
+        // A proxy change makes every earlier client wrong.
+        built.retain(|(m, _, _)| *m == mode);
+        if let Some((_, _, client)) = built.iter().find(|(_, t, _)| *t == total_timeout) {
+            return Some(client.clone());
+        }
+        let client = guarded_client(total_timeout)?;
+        built.push((mode, total_timeout, client.clone()));
+        Some(client)
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.built.lock().len()
+    }
+}
+
+#[cfg(test)]
+mod guarded_clients_tests {
+    use super::*;
+
+    #[test]
+    fn one_client_is_kept_per_timeout() {
+        let clients = GuardedClients::default();
+        for secs in [10, 10, 60, 10] {
+            assert!(clients.get(Duration::from_secs(secs)).is_some());
+        }
+        assert_eq!(clients.len(), 2);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

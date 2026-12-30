@@ -349,6 +349,7 @@ struct ShortcodeRig
     std::unique_ptr<tk::TextArea> area = tk::create_root_widget<tk::TextArea>(&host, 40.0f);
     ShortcodePopup popup;
     int shown = 0, hidden = 0, sel_repaints = 0;
+    int pack_copies = 0;
     std::vector<tesseract::ImagePackImage> packs;
     std::vector<std::string> fetched;
     std::function<bool()> emoticons_enabled;
@@ -372,6 +373,7 @@ struct ShortcodeRig
         };
         h.emoticons = [this]
         {
+            ++pack_copies;
             return packs;
         };
         h.fetch_image = [this](const std::string& u)
@@ -390,6 +392,18 @@ struct ShortcodeRig
 };
 
 } // namespace
+
+TEST_CASE("ShortcodeController: text without a shortcode does not copy the packs",
+          "[composer][shortcode]")
+{
+    ShortcodeRig rig;
+    rig.build();
+    rig.type("see https://example.org at 10:00 ");
+    rig.type("plain words");
+    CHECK(rig.pack_copies == 0);
+    rig.type(":smi");
+    CHECK(rig.pack_copies == 1);
+}
 
 TEST_CASE("ShortcodeController: one typed character does not open the popup",
           "[composer_controllers][shortcode]")

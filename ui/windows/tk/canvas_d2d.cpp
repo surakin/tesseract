@@ -2047,6 +2047,13 @@ struct Surface::Impl
     {
     }
 
+    // Cached images keep the device context alive (they remember which one
+    // drew them), so unbind the back buffers or they outlive the window.
+    ~Impl()
+    {
+        drop_target();
+    }
+
     // Fetches the current back buffer at `buffer_index` and binds it as
     // the D2D render target. Called every begin_paint() (not just at
     // surface creation/resize) since flip-model back-buffer identity

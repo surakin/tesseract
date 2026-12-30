@@ -985,13 +985,37 @@ mod apply_stop_at_ts_ms_tests {
 /// image pass if requested, persists a checkpoint, then returns which
 /// direction to continue in. The timeline is dropped when this returns —
 /// that drop is the memory bound the whole windowed design exists for.
+/// The ids already written, kept as hashes: the whole export's ids as strings
+/// run to tens of MB in a large room.
+#[cfg(not(test))]
+#[derive(Default)]
+struct SeenIds {
+    keys: std::collections::hash_map::RandomState,
+    hashes: std::collections::HashSet<u64>,
+}
+
+#[cfg(not(test))]
+impl SeenIds {
+    fn hash(&self, id: &str) -> u64 {
+        std::hash::BuildHasher::hash_one(&self.keys, id)
+    }
+    fn contains(&self, id: &str) -> bool {
+        self.hashes.contains(&self.hash(id))
+    }
+    /// True if `id` was not there yet.
+    fn insert(&mut self, id: &str) -> bool {
+        let hash = self.hash(id);
+        self.hashes.insert(hash)
+    }
+}
+
 #[cfg(not(test))]
 #[allow(clippy::too_many_arguments)]
 async fn run_window(
     ctx: &ExportCtx,
     focus_event_id: OwnedEventId,
     seed_seen: Option<&str>,
-    seen: &mut HashSet<String>,
+    seen: &mut SeenIds,
     written_roots: &mut HashSet<String>,
     window_events: u32,
     sink: &dyn ExportSink,
@@ -1005,7 +1029,7 @@ async fn run_window(
     roots: &HashMap<String, Option<u64>>,
 ) -> WindowOutcome {
     if let Some(id) = seed_seen {
-        seen.insert(id.to_string());
+        seen.insert(id);
     }
 
     let timeline = match build_focused_timeline(&ctx.room, focus_event_id, &ctx.rt_handle).await {
@@ -1147,7 +1171,7 @@ async fn run_window(
             continue;
         }
         if let Some(id) = real_id {
-            seen.insert(id);
+            seen.insert(&id);
         }
         window_events_vec.push(ev);
     }
@@ -1183,6 +1207,7 @@ async fn run_window(
             }
         };
         for reply in replies {
+            if seen.insert(&reply.event_id) {
                 reply_ids.insert(reply.event_id.clone());
                 with_threads.push(reply);
             }
@@ -1669,7 +1694,7 @@ async fn run_export(mut ctx: ExportCtx) {
             };
             break 'setup (
                 focus,
-                HashSet::new(),
+                SeenIds::default(),
                 writer,
                 totals,
                 Some(cp.oldest_event_id),
@@ -1718,6 +1743,7 @@ async fn run_export(mut ctx: ExportCtx) {
             newest_ts_ms,
             ..Default::default()
         };
+        (focus, SeenIds::default(), writer, totals, None)
     };
 
     let window_events = if ctx.options.window_events == 0 {

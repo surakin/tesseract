@@ -1228,6 +1228,11 @@ void LoginView::hs_changed_(const std::string& text)
     // detached thread for backward compat.
     auto body = [this, gen, snap, effective]
     {
+        // Superseded while queued: don't hold the pool thread for the delay.
+        if (gen != discovery_gen_.load())
+        {
+            return;
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
         if (gen != discovery_gen_.load())
         {

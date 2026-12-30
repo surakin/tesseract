@@ -320,26 +320,8 @@ void ShellBase::setup_dm_callbacks()
         return !find_existing_dm_(user_id).empty();
     };
 
-    if (auto* panel = room_view_->user_profile_panel())
-    {
-        // The panel shows the avatar much larger than every other avatar
-        // context (room list, message senders), so it needs the actual
-        // source image rather than the shared small thumbnail — reuse the
-        // image viewer's full-resolution fetch/cache instead of
-        // RoomView::set_avatar_provider's shared thumbnail-only provider.
-        panel->set_avatar_provider(
-            [this](const std::string& mxc) -> const tk::Image*
-            {
-                return viewer_image_lookup_(mxc);
-            });
-        panel->on_avatar_needed = [this](const std::string& mxc)
-        {
-            ensure_viewer_fullres_(mxc);
-        };
-        // The trust row's callbacks are wired per pane (RoomPane::
-        // wire_room_view_, via main_room_pane_->attach()) — don't set
-        // on_trust_requested / on_verify_user / on_withdraw_verification here.
-    }
+    // The user panel's avatar, profile, common-room and trust callbacks are
+    // wired per pane (RoomPane).
 }
 
 void ShellBase::handle_open_dm_(const std::string& user_id, const std::string& reason)

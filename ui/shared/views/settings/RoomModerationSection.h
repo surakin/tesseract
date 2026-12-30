@@ -80,6 +80,9 @@ private:
     bool loading_ = false;
     bool incomplete_ = false; // the fetch did not fully sync the member list
     std::vector<tesseract::BannedMember> members_;
+    // A large public room has thousands of bans; a row is built for this many.
+    static constexpr std::size_t kBanPage = 100;
+    std::size_t shown_limit_ = kBanPage;
     std::vector<std::string> pending_; // user_ids with an unban in flight
 
     SettingsGroup* group_ = nullptr;

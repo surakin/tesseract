@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace tk
@@ -94,6 +95,18 @@ private:
 
     static Layout layout_(const MessageRowData& m, tk::CanvasFactory& factory, float col_w,
                           bool show_end);
+
+    struct Painted
+    {
+        std::string signature;
+        Layout layout;
+    };
+    static constexpr std::size_t kKeptLayouts = 32;
+    static std::string signature_(const MessageRowData& m, float col_w);
+    const Layout& painted_layout_(const MessageRowData& m, tk::CanvasFactory& factory, float col_w,
+                                  bool show_end);
+    std::unordered_map<std::string, Painted> painted_;
+    tk::CanvasFactory* painted_factory_ = nullptr;
 
     std::vector<Hit> geom_;
 };

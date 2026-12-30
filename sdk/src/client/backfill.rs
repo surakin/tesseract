@@ -149,9 +149,13 @@ impl ClientFfi {
     // given room list. Callers are responsible for the idempotency guard and
     // for ensuring `to_backfill` is already filtered. No-op on empty input.
     #[cfg(not(test))]
-    fn launch_backfill_task_(&self, client: matrix_sdk::Client, to_backfill: Vec<OwnedRoomId>) {
+    fn launch_backfill_task_(
+        &self,
+        client: matrix_sdk::Client,
+        to_backfill: Vec<OwnedRoomId>,
+    ) -> Option<tokio::task::AbortHandle> {
         if to_backfill.is_empty() {
-            return;
+            return None;
         }
 
         let handler = self.handler.clone();
@@ -294,23 +298,18 @@ impl ClientFfi {
                 }
             })
             .abort_handle();
-
-        *self.backfill_task.lock() = Some(abort);
+        Some(abort)
     }
 
     #[cfg(not(test))]
     pub fn start_background_backfill(&self, room_ids: &Vec<String>) -> OpResult {
         // Idempotent: if a previous orchestrator is still running, leave it
         // alone. Finished/aborted handles can be replaced.
-        {
-            let guard = self.backfill_task.lock();
-            if let Some(h) = guard.as_ref() {
-                if !h.is_finished() {
-                    return ok("");
-                }
-            }
+        // Held until the new handle is stored, so two callers cannot both spawn.
+        let mut running = self.backfill_task.lock();
+        if running.as_ref().is_some_and(|h| !h.is_finished()) {
+            return ok("");
         }
-        *self.backfill_task.lock() = None;
 
         let Some(client) = self.client.clone() else {
             return err("not logged in");
@@ -357,7 +356,7 @@ impl ClientFfi {
             }
         }
 
-        self.launch_backfill_task_(client, to_backfill);
+        *running = self.launch_backfill_task_(client, to_backfill);
         ok("")
     }
 
@@ -617,27 +616,7 @@ impl ClientFfi {
         let ids: Vec<matrix_sdk::ruma::OwnedRoomId> =
             room_ids.iter().filter_map(|s| s.parse().ok()).collect();
 
-        // A check is still running: hand it the newest set to process when its
-        // current pass finishes (coalesced, only the latest is kept) so rooms
-        // scrolled into view mid-check are not dropped.
-        {
-            let guard = self.bridge_check_task.lock();
-            if let Some(h) = guard.as_ref() {
-                if !h.is_finished() {
-                    *self.pending_bridge_check.lock() = Some(ids);
-                    return ok("");
-                }
-            }
-        }
-        *self.bridge_check_task.lock() = None;
-        *self.pending_bridge_check.lock() = None;
-
-        let uncached = uncached_bridge_rooms(&self.app_cache_db, ids);
-        if uncached.is_empty() {
-            return ok("");
-        }
-        let pending = Arc::clone(&self.pending_bridge_check);
-
+        let pending = Arc::clone(&self.bridge_check);
         let handler = self.handler.clone();
         let preview_cache = Arc::clone(&self.backfill_previews);
         let db_conn = Arc::clone(&self.app_cache_db);
@@ -645,85 +624,90 @@ impl ClientFfi {
         #[cfg(debug_assertions)]
         let in_flight_urls = Arc::clone(&self.in_flight_urls);
 
-        let handle = self.rt.spawn(async move {
-            let _job = super::activity::begin(
-                "bridge-status-check",
-                "Backfill",
-                super::activity::JobKind::OneShot,
-            );
-            let mut uncached = uncached;
-            loop {
-                // Fetch all rooms in parallel — room state is independent,
-                // no ordering needed.
-                #[allow(clippy::type_complexity)]
-                let mut joinset: tokio::task::JoinSet<
-                    Option<(matrix_sdk::ruma::OwnedRoomId, BridgeStatus)>,
-                > = tokio::task::JoinSet::new();
-                // Full room state can be tens of megabytes per room, so only a few
-                // lookups run at once.
-                let permits = Arc::new(tokio::sync::Semaphore::new(BRIDGE_CHECK_CONCURRENCY));
-                for room_id in uncached {
-                    let client = client.clone();
-                    let permits = Arc::clone(&permits);
-                    let in_flight = Arc::clone(&in_flight);
-                    let handler = handler.clone();
-                    #[cfg(debug_assertions)]
-                    let in_flight_urls = Arc::clone(&in_flight_urls);
-                    #[cfg(debug_assertions)]
-                    let label = format!("bridge/{room_id}");
-                    joinset.spawn(async move {
-                        let _guard = super::InFlightGuard::new(
-                            &in_flight,
-                            &handler,
-                            #[cfg(debug_assertions)]
-                            &in_flight_urls,
-                            #[cfg(debug_assertions)]
-                            label,
-                        );
-                        let Ok(_permit) = permits.acquire().await else {
-                            return None;
-                        };
-                        let status = fetch_bridge_status(&client, &room_id).await?;
-                        Some((room_id, status))
-                    });
-                }
-
-                let mut any_bridged = false;
-                while let Some(joined) = joinset.join_next().await {
-                    let Ok(Some((room_id, status))) = joined else {
-                        continue;
-                    };
-                    store_bridge_status(&db_conn, &room_id, &status);
-                    if status.bridged {
-                        any_bridged = true;
+        // A check still running is handed the newest set when its current pass
+        // ends, so rooms scrolled into view meanwhile are not dropped.
+        self.bridge_check.submit(ids, |ids, generation| {
+            let uncached = uncached_bridge_rooms(&self.app_cache_db, ids);
+            if uncached.is_empty() {
+                return None;
+            }
+            let handle = self.rt.spawn(async move {
+                let _job = super::activity::begin(
+                    "bridge-status-check",
+                    "Backfill",
+                    super::activity::JobKind::OneShot,
+                );
+                let mut uncached = uncached;
+                loop {
+                    // Fetch all rooms in parallel — room state is independent,
+                    // no ordering needed.
+                    #[allow(clippy::type_complexity)]
+                    let mut joinset: tokio::task::JoinSet<
+                        Option<(matrix_sdk::ruma::OwnedRoomId, BridgeStatus)>,
+                    > = tokio::task::JoinSet::new();
+                    // Full room state can be tens of megabytes per room, so only a few
+                    // lookups run at once.
+                    let permits = Arc::new(tokio::sync::Semaphore::new(BRIDGE_CHECK_CONCURRENCY));
+                    for room_id in uncached {
+                        let client = client.clone();
+                        let permits = Arc::clone(&permits);
+                        let in_flight = Arc::clone(&in_flight);
+                        let handler = handler.clone();
+                        #[cfg(debug_assertions)]
+                        let in_flight_urls = Arc::clone(&in_flight_urls);
+                        #[cfg(debug_assertions)]
+                        let label = format!("bridge/{room_id}");
+                        joinset.spawn(async move {
+                            let _guard = super::InFlightGuard::new(
+                                &in_flight,
+                                &handler,
+                                #[cfg(debug_assertions)]
+                                &in_flight_urls,
+                                #[cfg(debug_assertions)]
+                                label,
+                            );
+                            let Ok(_permit) = permits.acquire().await else {
+                                return None;
+                            };
+                            let status = fetch_bridge_status(&client, &room_id).await?;
+                            Some((room_id, status))
+                        });
                     }
-                }
 
-                // Always re-emit after the check so the UI picks up the confirmed
-                // is_bridged values (even if none are bridged, the C++ side needs
-                // the updated data to re-evaluate the call button / badge).
-                let _ = any_bridged; // suppress unused-variable warning when no rooms bridged
-                if let Some(ref h) = handler {
-                    let mut rooms = super::build_room_infos(&client, &db_conn).await;
-                    apply_backfill_previews(&mut rooms, &preview_cache);
-                    let guard = h.lock();
-                    guard.on_rooms_updated(&rooms);
-                }
-
-                // Pick up a set requested while this pass ran.
-                match pending.lock().take() {
-                    Some(next) => {
-                        uncached = uncached_bridge_rooms(&db_conn, next);
-                        if uncached.is_empty() {
-                            break;
+                    let mut any_bridged = false;
+                    while let Some(joined) = joinset.join_next().await {
+                        let Ok(Some((room_id, status))) = joined else {
+                            continue;
+                        };
+                        store_bridge_status(&db_conn, &room_id, &status);
+                        if status.bridged {
+                            any_bridged = true;
                         }
                     }
-                    None => break,
-                }
-            }
-        });
 
-        *self.bridge_check_task.lock() = Some(handle.abort_handle());
+                    // Always re-emit after the check so the UI picks up the confirmed
+                    // is_bridged values (even if none are bridged, the C++ side needs
+                    // the updated data to re-evaluate the call button / badge).
+                    let _ = any_bridged; // suppress unused-variable warning when no rooms bridged
+                    if let Some(ref h) = handler {
+                        let mut rooms = super::build_room_infos(&client, &db_conn).await;
+                        apply_backfill_previews(&mut rooms, &preview_cache);
+                        let guard = h.lock();
+                        guard.on_rooms_updated(&rooms);
+                    }
+
+                    // Pick up a set requested while this pass ran.
+                    uncached = Vec::new();
+                    while uncached.is_empty() {
+                        let Some(next) = pending.take_next(generation) else {
+                            return;
+                        };
+                        uncached = uncached_bridge_rooms(&db_conn, next);
+                    }
+                }
+            });
+            Some(handle.abort_handle())
+        });
         ok("")
     }
 
@@ -743,6 +727,7 @@ impl ClientFfi {
         &self,
         client: matrix_sdk::Client,
         initial: Vec<OwnedRoomId>,
+        generation: u64,
     ) -> tokio::task::AbortHandle {
         let in_flight = Arc::clone(&self.in_flight);
         #[cfg(debug_assertions)]
@@ -751,7 +736,7 @@ impl ClientFfi {
         // Shared with the inactive-grouping backfill so combined warm-up
         // concurrency is bounded, not summed.
         let semaphore = Arc::clone(&self.warm_semaphore);
-        let pending = Arc::clone(&self.pending_prefetch);
+        let pending = Arc::clone(&self.prefetch);
 
         self.rt
             .spawn(async move {
@@ -800,9 +785,9 @@ impl ClientFfi {
                     // the newest set in `pending`; pick it up so freshly-arrived
                     // messages get warmed too. Bounded — only the latest set is
                     // kept, so this loops at most once per intervening sync.
-                    match pending.lock().take() {
-                        Some(next) if !next.is_empty() => batch = next,
-                        _ => break,
+                    match pending.take_next(generation) {
+                        Some(next) => batch = next,
+                        None => break,
                     }
                 }
             })
@@ -833,35 +818,17 @@ impl ClientFfi {
             return ok("");
         }
 
-        // If a prefetch is still running, hand it the newest set to process when
-        // its current batch finishes (coalesced — only the latest set is kept),
-        // so messages that arrived mid-prefetch aren't lost rather than dropping
-        // this request outright.
-        {
-            let guard = self.prefetch_task.lock();
-            if let Some(h) = guard.as_ref() {
-                if !h.is_finished() {
-                    *self.pending_prefetch.lock() = Some(to_prefetch);
-                    return ok("");
-                }
-            }
-        }
-        *self.prefetch_task.lock() = None;
-        *self.pending_prefetch.lock() = None;
-
-        let handle = self.spawn_prefetch_task_(client, to_prefetch);
-        *self.prefetch_task.lock() = Some(handle);
+        // A running prefetch is handed the newest set when its batch ends, so
+        // messages that arrived meanwhile are warmed too.
+        self.prefetch.submit(to_prefetch, |rooms, generation| {
+            Some(self.spawn_prefetch_task_(client, rooms, generation))
+        });
         ok("")
     }
 
     #[cfg(not(test))]
     pub fn stop_unread_prefetch(&self) {
-        if let Some(h) = self.prefetch_task.lock().take() {
-            h.abort();
-        }
-        // Drop any coalesced follow-up set so a later task doesn't pick up a
-        // stale request after an explicit stop.
-        *self.pending_prefetch.lock() = None;
+        self.prefetch.stop();
     }
 
     // ── Media backoff persistence ─────────────────────────────────────────
@@ -1899,7 +1866,13 @@ pub(super) async fn backfill_room_silent(
         .filter(|i| matches!(i.kind(), TimelineItemKind::Event(_)))
         .count();
 
-    while have < target_events {
+    // Edits, reactions and redactions add no items, so a room made of them
+    // would be paged to its first event without this bound.
+    const MAX_ROUNDS: usize = 10;
+    for _ in 0..MAX_ROUNDS {
+        if have >= target_events {
+            break;
+        }
         match timeline.paginate_backwards(50).await {
             Ok(true) => break, // reached the start
             Ok(false) => {}

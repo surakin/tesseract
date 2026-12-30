@@ -6252,6 +6252,16 @@ msgstr "Skjermdeling er ikke tilgjengelig. Kontroller at Tesseract har tillatels
 msgid "Close Window"
 msgstr "Lukk vindu"
 
+#: ui/shared/views/settings/RoomModerationSection.cpp
+msgid "Show more"
+msgstr "Vis mer"
+
+#: ui/shared/views/MessageListView.cpp
+msgid "and {0} other"
+msgid_plural "and {0} others"
+msgstr[0] "og {0} annen"
+msgstr[1] "og {0} andre"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "Legg til et rom"

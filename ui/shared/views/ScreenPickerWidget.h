@@ -71,6 +71,8 @@ protected:
 private:
     struct TileThumb
     {
+        tk::CachedTextLayout label;
+        float label_w = 0.0f;
         std::vector<std::uint8_t> rgba;
         std::uint32_t w = 0, h = 0;
         std::unique_ptr<tk::Image> image; // lazily built in paint()
@@ -86,6 +88,8 @@ private:
     std::vector<tk::ScreenSource> sources_;
     std::vector<TileThumb> thumbs_; // parallel to sources_
     tk::CanvasFactory* image_factory_ = nullptr;
+    tk::CanvasFactory* layout_factory_ = nullptr; // shaped the layouts below
+    tk::CachedTextLayout title_layout_;
     float content_h_ = 0.0f;
     int hovered_idx_ = -1;
     // Tile clicked on pointer-down; the actual selection fires on pointer-up

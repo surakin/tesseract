@@ -1272,7 +1272,8 @@ void ShellBase::ensure_picker_image_(const std::string& url, bool is_sticker)
 {
     const tk::CacheKey mem_key = tk::CacheKey::media(url);
     if (url.empty() || account_manager_.image_cache().contains(mem_key) ||
-        account_manager_.anim_cache().has(mem_key))
+        account_manager_.anim_cache().has(mem_key) || media_decode_failed_.contains(url) ||
+        media_fetch_backed_off_(url))
     {
         return;
     }
@@ -1314,6 +1315,8 @@ void ShellBase::ensure_picker_image_(const std::string& url, bool is_sticker)
                             {
                                 (is_sticker ? sticker_fetches_in_flight_ : emoji_fetches_in_flight_)
                                     .erase(url);
+                                // Or every repaint of the picker asks again.
+                                note_media_fetch_failed_(url, active_account_);
                                 return;
                             }
                             decode_and_finalize_picker_(url, is_sticker, std::move(net),
@@ -1350,7 +1353,9 @@ void ShellBase::finalize_picker_image_(std::string url, bool is_sticker, Decoded
     }
     else
     {
-        return; // decode failed — leave uncached so a later paint retries
+        // Its bytes were evicted, so a retry would download them again.
+        media_decode_failed_.insert(url);
+        return;
     }
     repaint_pickers_();
 }

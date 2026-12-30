@@ -201,26 +201,27 @@ private:
 class WebPAnimSession final : public tk::AnimDecodeSession
 {
 public:
-    WebPAnimSession(std::span<const std::uint8_t> bytes, int max_w, int max_h)
-        : handle_(bytes), max_w_(max_w), max_h_(max_h)
+    // Takes over a handle that has decoded nothing yet.
+    WebPAnimSession(std::unique_ptr<WebPDecodeHandle> handle, int max_w, int max_h)
+        : handle_(std::move(handle)), max_w_(max_w), max_h_(max_h)
     {
     }
 
     std::size_t memory_bytes() const override
     {
-        return handle_.memory_bytes();
+        return handle_->memory_bytes();
     }
 
     int decode_next_batch(
         int n, const std::function<void(int, std::unique_ptr<tk::Image>, int)>& on_frame) override
     {
         int produced = 0;
-        for (int attempted = 0; attempted < n && cursor_ < static_cast<int>(handle_.total_frames());
-             ++attempted)
+        for (int attempted = 0;
+             attempted < n && cursor_ < static_cast<int>(handle_->total_frames()); ++attempted)
         {
             const int idx = cursor_++;
             int delay_ms = 100;
-            CGImageRef cg = handle_.decode_next(max_w_, max_h_, delay_ms);
+            CGImageRef cg = handle_->decode_next(max_w_, max_h_, delay_ms);
             if (!cg)
             {
                 continue;
@@ -234,35 +235,27 @@ public:
 
     bool exhausted() const override
     {
-        return cursor_ >= static_cast<int>(handle_.total_frames());
+        return cursor_ >= static_cast<int>(handle_->total_frames());
     }
 
     void restart() override
     {
-        handle_.restart();
+        handle_->restart();
         cursor_ = 0;
     }
 
 private:
-    WebPDecodeHandle handle_;
+    std::unique_ptr<WebPDecodeHandle> handle_;
     int max_w_, max_h_;
     int cursor_ = 0;
 };
 
-} // namespace
-
-bool is_webp_data(std::span<const std::uint8_t> bytes)
-{
-    return tesseract::is_webp_data(bytes);
-}
-
-DecodedFrames decode_webp_bytes_libwebp(
-    std::span<const std::uint8_t> bytes, int max_w, int max_h,
-    const std::function<void(std::unique_ptr<Image>, int)>* on_first_frame,
-    const std::function<void(int, std::unique_ptr<Image>, int)>* on_extra_frame)
+DecodedFrames
+decode_all_frames(WebPDecodeHandle& handle, int max_w, int max_h,
+                  const std::function<void(std::unique_ptr<tk::Image>, int)>* on_first_frame,
+                  const std::function<void(int, std::unique_ptr<tk::Image>, int)>* on_extra_frame)
 {
     DecodedFrames d;
-    WebPDecodeHandle handle(bytes);
     if (!handle.valid())
     {
         return d;
@@ -309,6 +302,22 @@ DecodedFrames decode_webp_bytes_libwebp(
     return d;
 }
 
+} // namespace
+
+bool is_webp_data(std::span<const std::uint8_t> bytes)
+{
+    return tesseract::is_webp_data(bytes);
+}
+
+DecodedFrames decode_webp_bytes_libwebp(
+    std::span<const std::uint8_t> bytes, int max_w, int max_h,
+    const std::function<void(std::unique_ptr<Image>, int)>* on_first_frame,
+    const std::function<void(int, std::unique_ptr<Image>, int)>* on_extra_frame)
+{
+    WebPDecodeHandle handle(bytes);
+    return decode_all_frames(handle, max_w, max_h, on_first_frame, on_extra_frame);
+}
+
 DecodedFrames decode_webp_bytes_windowed_libwebp(
     std::span<const std::uint8_t> bytes, int max_w, int max_h, int window_threshold_frames,
     const std::function<void(std::unique_ptr<Image>, int, std::shared_ptr<tk::AnimDecodeSession>,
@@ -320,12 +329,13 @@ DecodedFrames decode_webp_bytes_windowed_libwebp(
     // below — cheap: WebPAnimDecoderNew parses the container but decodes no
     // pixels up front, mirroring decode_image_bytes_windowed's own
     // count-only CGImageSourceRef parse.
-    WebPDecodeHandle probe(bytes);
-    if (!probe.valid())
+    auto handle = std::make_unique<WebPDecodeHandle>(bytes);
+    if (!handle->valid())
     {
         return d;
     }
-    const std::size_t count = std::min<std::size_t>(probe.total_frames(), tk::kAnimDecodeMaxFrames);
+    const std::size_t count =
+        std::min<std::size_t>(handle->total_frames(), tk::kAnimDecodeMaxFrames);
     if (count <= 1)
     {
         return d; // not animated — caller falls back to the still decode
@@ -338,11 +348,11 @@ DecodedFrames decode_webp_bytes_windowed_libwebp(
         {
             on_first_frame(std::move(img), delay_ms, nullptr, 0);
         };
-        decode_webp_bytes_libwebp(bytes, max_w, max_h, &first_cb, &on_extra_frame);
+        decode_all_frames(*handle, max_w, max_h, &first_cb, &on_extra_frame);
         return d;
     }
 
-    auto session = std::make_shared<WebPAnimSession>(bytes, max_w, max_h);
+    auto session = std::make_shared<WebPAnimSession>(std::move(handle), max_w, max_h);
     bool got_first = false;
     session->decode_next_batch(tk::kAnimDecodeInitialBatchFrames,
                                [&](int idx, std::unique_ptr<Image> img, int delay_ms)

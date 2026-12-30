@@ -1243,6 +1243,14 @@ protected:
             return;
         }
         client_->cancel_media_group(group_id);
+        // A pop-out of another account downloads through that account's client.
+        for (const auto& account : account_manager_.accounts())
+        {
+            if (account && account->client && account->client.get() != client_)
+            {
+                account->client->cancel_media_group(group_id);
+            }
+        }
         for (auto it = pending_media_.begin(); it != pending_media_.end();)
         {
             if (it->second.group_id == group_id)

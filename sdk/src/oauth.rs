@@ -192,12 +192,18 @@ fn sanitize_ua_token(s: &str) -> String {
 /// so the first token is reinstated here (non-identifying, unlike the
 /// hostname it replaces) purely to keep that split intact.
 pub(crate) fn build_user_agent() -> String {
-    format!(
-        "Tesseract/{} ({}; {})",
-        env!("CARGO_PKG_VERSION"),
-        build_device_display_name(),
-        std::env::consts::OS
-    )
+    // Describing the OS runs external tools (lsb_release, sw_vers).
+    static USER_AGENT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    USER_AGENT
+        .get_or_init(|| {
+            format!(
+                "Tesseract/{} ({}; {})",
+                env!("CARGO_PKG_VERSION"),
+                build_device_display_name(),
+                std::env::consts::OS
+            )
+        })
+        .clone()
 }
 
 /// Shared HTTP client for matrix-sdk instances. Uses a 10s connect timeout

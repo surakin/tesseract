@@ -7988,6 +7988,16 @@ msgstr "No se puede compartir la pantalla. Comprueba que Tesseract tiene permiso
 msgid "Close Window"
 msgstr "Cerrar ventana"
 
+#: ui/shared/views/settings/RoomModerationSection.cpp
+msgid "Show more"
+msgstr "Mostrar más"
+
+#: ui/shared/views/MessageListView.cpp
+msgid "and {0} other"
+msgid_plural "and {0} others"
+msgstr[0] "y {0} más"
+msgstr[1] "y {0} más"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "Añadir una sala"

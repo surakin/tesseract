@@ -129,6 +129,12 @@ pub fn store_voice_waveform(mxc_uri: &str, waveform: &[u16]) {
     super::waveform_store::store(mxc_uri, waveform)
 }
 
+/// A Rust-owned copy of a C++ buffer in one go (`rust::Vec` can only be filled
+/// byte by byte from C++).
+pub fn copy_bytes(bytes: &[u8]) -> Vec<u8> {
+    bytes.to_vec()
+}
+
 pub fn clear_voice_waveforms() {
     super::waveform_store::clear()
 }
@@ -341,6 +347,7 @@ pub mod ffi {
     /// `invited_at_ts` is the Unix timestamp in milliseconds of the invite
     /// event; 0 when unavailable (stripped-state events omit the timestamp
     /// unless the homeserver implements MSC4319).
+    #[derive(PartialEq)]
     struct InviteInfo {
         room_id: String,
         room_name: String,
@@ -361,6 +368,7 @@ pub mod ffi {
     /// decision for, returned by `list_my_knocks()` and carried by
     /// `on_my_knocks_updated()`. `knocked_at_ts` is the Unix timestamp in
     /// milliseconds of the local knock membership event; 0 when unavailable.
+    #[derive(PartialEq)]
     struct KnockedRoomInfo {
         room_id: String,
         room_name: String,
@@ -2427,6 +2435,7 @@ pub mod ffi {
         /// Remove the cached waveform for `mxc_uri` (e.g. after media eviction).
         fn evict_voice_waveform(mxc_uri: &str);
         fn clear_voice_waveforms();
+        fn copy_bytes(bytes: &[u8]) -> Vec<u8>;
 
         // ----- Code-block syntax highlighting -----
 

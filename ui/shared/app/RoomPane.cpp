@@ -6491,6 +6491,7 @@ struct VideoCacheAccum
 {
     std::vector<std::uint8_t> bytes;
     bool valid = true;
+    bool laid_out = false; // the first chunk has been arranged
 };
 } // namespace
 
@@ -6724,7 +6725,17 @@ void RoomPane::fetch_and_play_video_uncached_(std::string src, std::uint64_t tok
                                                               chunk.begin(), chunk.end());
                                 }
                             }
-                            deps_.relayout();
+                            // Nothing moves as later chunks arrive, and a
+                            // relayout measures the whole window.
+                            if (!cache_accum->laid_out)
+                            {
+                                cache_accum->laid_out = true;
+                                deps_.relayout();
+                            }
+                            else
+                            {
+                                deps_.repaint();
+                            }
                         }),
                     guarded(
                         [this, cache_key, cache_accum, token]() mutable

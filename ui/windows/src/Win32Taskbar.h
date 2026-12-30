@@ -11,7 +11,10 @@
 
 #include <cstdint>
 #include <algorithm>
+#include <condition_variable>
 #include <limits>
+#include <mutex>
+#include <thread>
 #include <optional>
 #include <functional>
 #include <span>
@@ -148,20 +151,36 @@ private:
     void flush_progress_();
     void arm_progress_flush_();
     void clear_error_();
-    void rebuild_jump_list_();
-    void rebuild_packaged_jump_list_();
-    void rebuild_classic_jump_list_();
-    void load_recent_rooms_();
-    void save_recent_rooms_() const;
-    void import_legacy_recent_rooms_();
-    static std::wstring packaged_avatar_uri_(const std::wstring& room_id);
-    void prune_packaged_avatars_() const;
-
     struct RecentRoom
     {
         std::wstring room_id;
         std::wstring title;
     };
+    // What the worker needs, copied on the UI thread.
+    struct JumpListJob
+    {
+        bool save = false;
+        std::vector<RecentRoom> rooms;
+        std::wstring aumid;
+        std::wstring quick_switcher;
+        std::wstring message_search;
+        std::wstring settings;
+        std::wstring recent_category;
+    };
+
+    // The file write and the shell calls are slow, and C++/WinRT's get() is not
+    // allowed on the UI thread's apartment, so a worker does them. Only the
+    // newest job matters.
+    void queue_jump_list_(bool save);
+    void jump_list_worker_();
+    static void rebuild_jump_list_(const JumpListJob& job);
+    static void rebuild_packaged_jump_list_(const JumpListJob& job);
+    static void rebuild_classic_jump_list_(const JumpListJob& job);
+    void load_recent_rooms_();
+    static void save_recent_rooms_(const std::vector<RecentRoom>& rooms);
+    void import_legacy_recent_rooms_();
+    static std::wstring packaged_avatar_uri_(const std::wstring& room_id);
+    void prune_packaged_avatars_() const;
 
     HINSTANCE instance_ = nullptr;
     HWND message_hwnd_ = nullptr;
@@ -187,6 +206,12 @@ private:
     std::wstring quick_switcher_label_;
     std::wstring message_search_label_;
     std::wstring settings_label_;
+
+    std::mutex jump_mutex_;
+    std::condition_variable jump_cv_;
+    std::optional<JumpListJob> jump_job_;
+    bool jump_stop_ = false;
+    std::thread jump_thread_;
 };
 
 } // namespace win32

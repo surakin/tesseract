@@ -52,10 +52,12 @@ fn mxc_server_name(uri: &OwnedMxcUri) -> Option<String> {
 /// it can't be parsed into a server name.
 pub(super) fn origin_for_media_kind(kind: u8, source: &str) -> OriginKey {
     let resolved = match kind {
-        KIND_ROOM_AVATAR => source
-            .parse::<OwnedRoomId>()
-            .ok()
-            .and_then(|id| id.server_name().map(|s| s.to_string())),
+        // Room v12 ids name no server. They share one gate: keyed on the id,
+        // each room would get a gate and a stall back-off of its own.
+        KIND_ROOM_AVATAR => source.parse::<OwnedRoomId>().ok().map(|id| {
+            id.server_name()
+                .map_or_else(|| "serverless-rooms".to_owned(), |s| s.to_string())
+        }),
         KIND_MXC_THUMB => mxc_server_name(&OwnedMxcUri::from(source)),
         // KIND_SOURCE_THUMB / KIND_SOURCE_FULL / any unknown kind.
         _ => {
@@ -168,5 +170,23 @@ mod tests {
         let a = origin_for_media_kind(KIND_MXC_THUMB, "not-a-valid-mxc-uri-a");
         let b = origin_for_media_kind(KIND_MXC_THUMB, "not-a-valid-mxc-uri-b");
         assert_ne!(a, b);
+    }
+}
+
+#[cfg(test)]
+mod serverless_room_tests {
+    use super::*;
+
+    #[test]
+    fn room_ids_without_a_server_share_one_origin() {
+        let a = origin_for_media_kind(
+            KIND_ROOM_AVATAR,
+            "!aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        );
+        let b = origin_for_media_kind(
+            KIND_ROOM_AVATAR,
+            "!bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        );
+        assert_eq!(a, b);
     }
 }

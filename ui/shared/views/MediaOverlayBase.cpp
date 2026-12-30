@@ -215,6 +215,39 @@ void MediaOverlayBase::refresh_chrome_autohide_()
     }
 }
 
+void MediaOverlayBase::schedule_autohide_check_()
+{
+    tk::Host* h = host();
+    if (!h)
+    {
+        request_repaint_();
+        return;
+    }
+    if (autohide_check_pending_)
+    {
+        return;
+    }
+    autohide_check_pending_ = true;
+    // Activity since the last check moves the deadline; a pointer parked on a
+    // button keeps the chrome, and is looked at again a full period later.
+    auto left = std::chrono::duration_cast<std::chrono::milliseconds>(
+        kChromeHideAfter - (std::chrono::steady_clock::now() - last_activity_));
+    if (left.count() <= 0)
+    {
+        left = std::chrono::duration_cast<std::chrono::milliseconds>(kChromeHideAfter);
+    }
+    h->post_delayed(static_cast<int>(left.count()) + 1,
+                    [weak = tk::track(this)]
+                    {
+                        if (auto self = weak.lock())
+                        {
+                            self->autohide_check_pending_ = false;
+                            self->refresh_chrome_autohide_();
+                            self->request_repaint_();
+                        }
+                    });
+}
+
 void MediaOverlayBase::layout_chrome_(tk::LayoutCtx& lc, tk::Rect b)
 {
     refresh_chrome_autohide_();
@@ -346,12 +379,11 @@ void MediaOverlayBase::paint_chrome_buttons_(tk::PaintCtx& ctx)
     draw_icon_(ctx, fullscreen_btn_->bounds(), kMediaOverlayBtnIconPx, fullscreen_icon_, fs_svg,
                icon_tint);
 
-    // While the chrome is still shown in full-screen, keep repainting so the
-    // auto-hide timer is re-evaluated even without further pointer events
-    // (mirrors the loading-spinner self-drive pattern).
+    // While the chrome is still shown in full-screen, check the auto-hide
+    // timer again once it could have run out, even without pointer events.
     if (fullscreen_ && chrome_visible_)
     {
-        request_repaint_();
+        schedule_autohide_check_();
     }
 }
 

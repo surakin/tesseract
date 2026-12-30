@@ -8487,6 +8487,17 @@ msgstr "Демонстрація екрана недоступна. Переві
 msgid "Close Window"
 msgstr "Закрити вікно"
 
+#: ui/shared/views/settings/RoomModerationSection.cpp
+msgid "Show more"
+msgstr "Показати більше"
+
+#: ui/shared/views/MessageListView.cpp
+msgid "and {0} other"
+msgid_plural "and {0} others"
+msgstr[0] "і ще {0} особа"
+msgstr[1] "і ще {0} особи"
+msgstr[2] "і ще {0} осіб"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "Додати кімнату"

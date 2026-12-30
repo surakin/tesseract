@@ -224,6 +224,7 @@ impl super::ClientFfi {
             return Vec::new();
         };
         let bytes = self.rt.block_on(super::media::download_guarded(
+            &self.guarded_clients,
             &url,
             ICON_MAX_BYTES,
             ICON_TIMEOUT,

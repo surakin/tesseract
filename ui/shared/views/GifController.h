@@ -117,7 +117,7 @@ private:
     bool visible_ = false;
 
     static constexpr int kDebounceMs = 300;
-    static constexpr std::uint32_t kLimit = 24;
+    static constexpr std::uint32_t kLimit = GifPopup::kMaxCells; // what the strip shows
 };
 
 } // namespace tesseract::views

@@ -55,3 +55,12 @@ mod preview_tests {
         );
     }
 }
+
+#[cfg(test)]
+mod preview_length_tests {
+    #[test]
+    fn a_very_long_line_is_cut_for_the_preview() {
+        let line = "é".repeat(10_000);
+        assert_eq!(super::super::first_line(&line).chars().count(), 300);
+    }
+}

@@ -43,8 +43,16 @@ bool ShortcodeController::on_text_changed(const std::string& text, int cursor)
         return false;
     }
 
-    const std::vector<tesseract::ImagePackImage> packs =
-        hooks_.emoticons ? hooks_.emoticons() : empty_emoticons();
+    // Copying every pack image is left until the text holds a shortcode.
+    std::optional<std::vector<tesseract::ImagePackImage>> loaded;
+    auto packs = [this, &loaded]() -> const std::vector<tesseract::ImagePackImage>&
+    {
+        if (!loaded)
+        {
+            loaded = hooks_.emoticons ? hooks_.emoticons() : empty_emoticons();
+        }
+        return *loaded;
+    };
     const auto tone = hooks_.skin_tone ? hooks_.skin_tone() : tesseract::emoji::SkinTone::None;
     const std::uint16_t max_version = text_area_ && text_area_->host()
                                           ? text_area_->host()->supported_emoji_version()
@@ -54,6 +62,7 @@ bool ShortcodeController::on_text_changed(const std::string& text, int cursor)
     // glyph (Unicode) or an inline pill (custom emoticon).
     if (auto complete = engine_.find_complete(text, cursor))
     {
+        if (auto exact = engine_.find_exact(complete->prefix, packs(), tone, max_version))
         {
             const auto& hit = *exact;
             applying_ = true;
@@ -97,7 +106,7 @@ bool ShortcodeController::on_text_changed(const std::string& text, int cursor)
         }
         return false;
     }
-    suggestions_ = engine_.lookup(m->prefix, packs, 8, tone, max_version);
+    suggestions_ = engine_.lookup(m->prefix, packs(), 8, tone, max_version);
     if (suggestions_.empty())
     {
         if (visible_)

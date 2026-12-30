@@ -220,12 +220,14 @@ public:
 
     const tk::AccessNode* root_node()
     {
+        note_query_();
         rebuild_if_dirty();
         return tree_.widget ? &tree_ : nullptr;
     }
 
     const tk::AccessNode* find(const AccessKey& key)
     {
+        note_query_();
         rebuild_if_dirty();
         auto it = index_.find(key);
         return it == index_.end() ? nullptr : it->second;
@@ -343,6 +345,19 @@ private:
     Surface* surface_;
     bool dirty_ = true;
     bool refresh_pending_ = false;
+    bool rebuilding_ = false;
+    // Window managers and text expanders query once through the same API as
+    // VoiceOver; refreshing stops a while after the last query.
+    static constexpr CFTimeInterval kQueryLifetime = 30.0;
+    CFAbsoluteTime last_query_ = 0;
+
+    void note_query_()
+    {
+        if (!rebuilding_)
+        {
+            last_query_ = CFAbsoluteTimeGetCurrent();
+        }
+    }
     std::unordered_map<AccessKey, Snapshot, AccessKeyHash> snapshots_;
     tk::AccessNode tree_;
     std::unordered_map<AccessKey, const tk::AccessNode*, AccessKeyHash> index_;
@@ -698,6 +713,16 @@ void AccessBridge::rebuild_if_dirty()
     {
         return; // detached
     }
+    // Lookups made from here are our own, not a client's.
+    rebuilding_ = true;
+    struct Done
+    {
+        bool& flag;
+        ~Done()
+        {
+            flag = false;
+        }
+    } done{rebuilding_};
 
     tk::Widget* root = surface_->root();
     tree_ = root ? tk::build_access_tree(root) : tk::AccessNode{};
@@ -892,6 +917,12 @@ void AccessBridge::schedule_refresh()
     NSView* v = view();
     if (!v)
     {
+        return;
+    }
+    if (!NSWorkspace.sharedWorkspace.voiceOverEnabled &&
+        CFAbsoluteTimeGetCurrent() - last_query_ > kQueryLifetime)
+    {
+        dirty_ = true; // rebuilt on the next query
         return;
     }
     refresh_pending_ = true;

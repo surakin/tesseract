@@ -140,15 +140,14 @@ impl ClientFfi {
         };
         let server_input = server.trim().to_owned();
         let searches = Arc::clone(&self.room_directory_searches);
+        let cancelled = Arc::clone(&self.room_directory_cancelled);
         let in_flight = Arc::clone(&self.in_flight);
         #[cfg(debug_assertions)]
         let in_flight_urls = Arc::clone(&self.in_flight_urls);
 
-        // Drop any previous search stored under this id up front so a
-        // restarted search (fresh id, same slot never reused by the UI) does
-        // not leak; the UI is expected to pick a fresh request_id per search
-        // and call cancel_room_directory_search when the Browse tab closes.
-        searches.lock().remove(&request_id);
+        // The UI picks a new, higher id for every debounced search and cancels
+        // only the last one, so older searches are dropped here.
+        keep_newest(&mut searches.lock(), KEPT_SEARCHES - 1);
 
         self.rt.spawn(async move {
             let _guard = super::InFlightGuard::new(
@@ -182,7 +181,10 @@ impl ClientFfi {
                 Ok(Ok(())) => {
                     let (entries, reached_end) = snapshot(&search);
                     deliver_page(&handler, request_id, &entries, reached_end);
-                    searches.lock().insert(request_id, search);
+                    // Cancelled while this first page was in flight.
+                    if !cancelled.lock().remove(&request_id) {
+                        searches.lock().insert(request_id, search);
+                    }
                 }
                 Ok(Err(e)) => deliver_failed(&handler, request_id, &e.to_string()),
                 Err(_) => deliver_failed(&handler, request_id, &timeout_message(&server_input)),
@@ -264,5 +266,30 @@ impl ClientFfi {
         {
             self.room_directory_cancelled.lock().insert(request_id);
         }
+    }
+}
+
+/// How many searches are kept: one per window that might have the list open.
+const KEPT_SEARCHES: usize = 4;
+
+/// Drops the entries with the lowest ids until at most `keep` remain.
+fn keep_newest<V>(map: &mut std::collections::HashMap<u64, V>, keep: usize) {
+    while map.len() > keep {
+        let Some(oldest) = map.keys().min().copied() else {
+            return;
+        };
+        map.remove(&oldest);
+    }
+}
+
+#[cfg(test)]
+mod keep_newest_tests {
+    #[test]
+    fn only_the_newest_entries_stay() {
+        let mut map: std::collections::HashMap<u64, ()> = (1..=10).map(|i| (i, ())).collect();
+        super::keep_newest(&mut map, 3);
+        let mut ids: Vec<_> = map.into_keys().collect();
+        ids.sort();
+        assert_eq!(ids, [8, 9, 10]);
     }
 }

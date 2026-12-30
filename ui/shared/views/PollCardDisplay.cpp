@@ -19,6 +19,7 @@ constexpr float kPad = 12.0f;
 constexpr float kGap = 8.0f;
 constexpr float kControlW = 22.0f;
 constexpr float kMarker = 16.0f;
+constexpr float kMinAnswerTextW = 48.0f;
 constexpr float kBarH = 6.0f;
 constexpr float kBarGap = 4.0f;
 constexpr float kRadius = 8.0f;
@@ -90,6 +91,8 @@ PollCardDisplay::Layout PollCardDisplay::layout_(const MessageRowData& m,
             text_w -= al.stat_w + kGap;
             al.fill_frac = static_cast<float>(pct) / 100.0f;
         }
+        // A very narrow column would otherwise wrap one character per line.
+        text_w = std::max(text_w, kMinAnswerTextW);
         al.text = factory.build_text(a.text, style(tk::FontRole::Body, text_w));
         if (al.text)
         {
@@ -154,10 +157,58 @@ float PollCardDisplay::height(const MessageRowData& m, tk::CanvasFactory& factor
     return layout_(m, factory, col_w, show_end).h;
 }
 
+// Everything layout_ reads, so a kept layout is reused only while it would come
+// out the same.
+std::string PollCardDisplay::signature_(const MessageRowData& m, float col_w)
+{
+    std::string s = std::to_string(width(col_w));
+    s += '\x1f';
+    s += m.body;
+    s += '\x1f';
+    s += poll_hint_text(m);
+    s += '\x1f';
+    s += poll_status_text(m);
+    s += m.poll_results_visible ? 'r' : '-';
+    s += m.poll_ended ? 'e' : '-';
+    s += std::to_string(m.poll_total_votes);
+    for (const auto& a : m.poll_answers)
+    {
+        s += '\x1f';
+        s += a.id;
+        s += '\x1f';
+        s += a.text;
+        s += '\x1f';
+        s += std::to_string(a.votes);
+        s += a.mine ? 'm' : '-';
+    }
+    return s;
+}
+
+// The list repaints often and a poll shapes a layout per answer.
+const PollCardDisplay::Layout& PollCardDisplay::painted_layout_(const MessageRowData& m,
+                                                                tk::CanvasFactory& factory,
+                                                                float col_w, bool show_end)
+{
+    if (painted_factory_ != &factory || painted_.size() > kKeptLayouts)
+    {
+        painted_factory_ = &factory;
+        painted_.clear();
+    }
+    std::string signature = signature_(m, col_w);
+    auto& kept = painted_[m.event_id];
+    // An empty question slot means the fonts changed since it was shaped.
+    if (kept.signature != signature || !kept.layout.question)
+    {
+        kept.signature = std::move(signature);
+        kept.layout = layout_(m, factory, col_w, show_end);
+    }
+    return kept.layout;
+}
+
 float PollCardDisplay::paint(const MessageRowData& m, tk::PaintCtx& ctx, float x, float y,
                              float col_w, bool interactive, bool show_end)
 {
-    const Layout L = layout_(m, ctx.factory, col_w, show_end);
+    const Layout& L = painted_layout_(m, ctx.factory, col_w, show_end);
     const auto& pal = ctx.theme.palette;
     const tk::Rect card{x, y, L.card_w, L.h};
     const float inner_w = std::max(0.0f, L.card_w - 2.0f * kPad);

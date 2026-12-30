@@ -165,10 +165,13 @@ void DatePickerView::paint_overlay(tk::PaintCtx& ctx)
     ensure_layouts_(ctx.factory);
 
     // Populate cells if needed (first paint, or after navigation).
-    bool cells_need_build = (cells_[0].year == 0 || cells_[0].month != view_month_);
-    if (cells_need_build)
+    // cells_[0] is usually a day of the previous month, so it cannot say which
+    // month was built. Navigation zeroes its month to force a rebuild.
+    if (cells_[0].month == 0 || built_year_ != view_year_ || built_month_ != view_month_)
     {
         rebuild_cells_(ctx.factory);
+        built_year_ = view_year_;
+        built_month_ = view_month_;
     }
 
     const auto& pal = ctx.theme.palette;

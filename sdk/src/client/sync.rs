@@ -726,12 +726,12 @@ impl ClientFfi {
                 refresh_dm_counterparts(&dm_counterparts_w, &cache);
                 emit_snapshot(&cache, &previews, &h);
 
-                let invites = build_invite_infos(&client_clone).await;
+                let mut invites = build_invite_infos(&client_clone).await;
                 {
                     let guard = h.lock();
                     guard.on_invites_updated(&invites);
                 }
-                let my_knocks = build_knocked_room_infos(&client_clone).await;
+                let mut my_knocks = build_knocked_room_infos(&client_clone).await;
                 {
                     let guard = h.lock();
                     guard.on_my_knocks_updated(&my_knocks);
@@ -986,15 +986,16 @@ impl ClientFfi {
                                 emit_snapshot(&cache, &previews, &h);
                             }
 
-                            let invites = build_invite_infos(&client_clone).await;
-                            {
-                                let guard = h.lock();
-                                guard.on_invites_updated(&invites);
+                            // Pushed only on a change: each push rebuilds the room list.
+                            let current = build_invite_infos(&client_clone).await;
+                            if current != invites {
+                                invites = current;
+                                h.lock().on_invites_updated(&invites);
                             }
-                            let my_knocks = build_knocked_room_infos(&client_clone).await;
-                            {
-                                let guard = h.lock();
-                                guard.on_my_knocks_updated(&my_knocks);
+                            let current = build_knocked_room_infos(&client_clone).await;
+                            if current != my_knocks {
+                                my_knocks = current;
+                                h.lock().on_my_knocks_updated(&my_knocks);
                             }
                             // Image packs only change on membership events
                             // (joining/leaving changes which room packs are
@@ -1687,6 +1688,10 @@ impl ClientFfi {
                 }
             }
         }
+        for h in self.room_pack_tasks.get_mut().drain(..) {
+            h.abort();
+            to_join.push(h);
+        }
         // In-flight paginate_back_async / paginate_forward_async tasks would
         // call back through on_paginate_result after the handler was taken;
         // abort them for the same use-after-free reason as media_tasks/
@@ -1879,7 +1884,7 @@ impl ClientFfi {
                     super::invalidate_room_state_cache(&self.room_state_cache, &rid);
                 }
                 let in_flight = self.in_flight_ctx();
-                self.rt.spawn(async move {
+                let task = self.rt.spawn(async move {
                     let _in_flight = in_flight.guard("room-packs");
                     let discovered = super::refresh_room_packs(
                         &client,
@@ -1918,6 +1923,9 @@ impl ClientFfi {
                     )
                     .await;
                 });
+                let mut tasks = self.room_pack_tasks.lock();
+                tasks.retain(|t| !t.is_finished());
+                tasks.push(task);
             }
         }
     }

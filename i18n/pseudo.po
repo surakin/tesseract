@@ -8374,6 +8374,16 @@ msgstr "[Šçrééñ šhàrîñg îš ñöţ àvàîlàblé. Çhéçk ţhàţ Ţ
 msgid "Close Window"
 msgstr "[Çļöšé Ŵîñðöŵ]"
 
+#: ui/shared/views/settings/RoomModerationSection.cpp
+msgid "Show more"
+msgstr "[Shöw möréxxx]"
+
+#: ui/shared/views/MessageListView.cpp
+msgid "and {0} other"
+msgid_plural "and {0} others"
+msgstr[0] "[àñd {0} öthérxxx]"
+msgstr[1] "[àñd {0} öthérsxxx]"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "[Àdd à röömxxx]"

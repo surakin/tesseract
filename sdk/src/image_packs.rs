@@ -913,6 +913,7 @@ pub fn toggle_favorite_in_user_pack(mut content: Value, url: &str) -> (Value, bo
 /// to the user pack. Mostly lowercase ASCII alnum + underscore; falls back to
 /// `sticker_N` when the body is empty/non-ASCII.
 pub fn suggest_shortcode(body: &str, existing: &serde_json::Map<String, Value>) -> String {
+    // The sender chooses the body, and the result is stored and listed.
     let base: String = body
         .chars()
         .filter_map(|c| {
@@ -924,6 +925,7 @@ pub fn suggest_shortcode(body: &str, existing: &serde_json::Map<String, Value>) 
                 None
             }
         })
+        .take(64)
         .collect();
     let base = if base.is_empty() {
         "sticker".to_owned()
@@ -1421,6 +1423,12 @@ mod tests {
     fn suggest_shortcode_uses_body_when_unique() {
         let m = serde_json::Map::new();
         assert_eq!(suggest_shortcode("Happy Face", &m), "happy_face");
+    }
+
+    #[test]
+    fn suggest_shortcode_caps_the_length() {
+        let m = serde_json::Map::new();
+        assert_eq!(suggest_shortcode(&"a".repeat(5_000), &m).len(), 64);
     }
 
     #[test]

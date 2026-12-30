@@ -176,6 +176,8 @@ private:
     // ── date state ────────────────────────────────────────────────────────────
     int view_year_ = 0;  // currently displayed month (0 = uninitialised)
     int view_month_ = 0; // 1-based
+    int built_year_ = 0; // the month cells_ and their labels were built for
+    int built_month_ = 0;
     int max_year_ = 9999;
     int max_month_ = 12;
     int max_day_ = 31;

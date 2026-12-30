@@ -3540,6 +3540,10 @@ public:
     ~Host() override
     {
         unwatch_ctrl_release_();
+        for (const auto& [id, fn] : delayed_)
+        {
+            KillTimer(hwnd_, id);
+        }
         for (HCURSOR c : ibeam_cache_built_)
         {
             if (c)
@@ -3681,25 +3685,39 @@ public:
         {
             return;
         }
-        // Sleep on a detached one-shot thread, then marshal back through
-        // the existing post_to_ui channel. We capture hwnd_ + the message
-        // id by value (never `this`) so a Host destroyed within `ms` is
-        // safe: PostMessageW to a dead HWND just fails and we free the
-        // heap copy. Room switches are infrequent and superseded, so the
-        // per-call thread cost is negligible.
-        HWND hwnd = hwnd_;
-        UINT msg = post_to_ui_message();
-        std::thread(
-            [ms, hwnd, msg, fn = std::move(fn)]() mutable
-            {
-                std::this_thread::sleep_for(std::chrono::milliseconds(ms));
-                auto* heap = new std::function<void()>(std::move(fn));
-                if (!PostMessageW(hwnd, msg, 0, reinterpret_cast<LPARAM>(heap)))
+        // A timer belongs to the window's thread.
+        if (GetWindowThreadProcessId(hwnd_, nullptr) != GetCurrentThreadId())
+        {
+            post_to_ui(
+                [this, ms, fn = std::move(fn)]() mutable
                 {
-                    delete heap;
-                }
-            })
-            .detach();
+                    post_delayed(ms, std::move(fn));
+                });
+            return;
+        }
+        const UINT_PTR id = next_delayed_id_++;
+        if (SetTimer(hwnd_, id, static_cast<UINT>(std::max(ms, 0)), nullptr))
+        {
+            delayed_.emplace(id, std::move(fn));
+        }
+    }
+
+    // WM_TIMER for a post_delayed() call. False for any other timer.
+    bool run_delayed(UINT_PTR id)
+    {
+        auto it = delayed_.find(id);
+        if (it == delayed_.end())
+        {
+            return false;
+        }
+        KillTimer(hwnd_, id); // one-shot
+        auto fn = std::move(it->second);
+        delayed_.erase(it);
+        if (fn)
+        {
+            fn();
+        }
+        return true;
     }
 
     bool is_network_available() const override
@@ -4915,6 +4933,10 @@ private:
         return CallNextHookEx(nullptr, code, wParam, lParam);
     }
     std::vector<tk::Rect> anim_damage_;
+    // Pending post_delayed() callbacks, by timer id. The range is clear of the
+    // ids any other timer on a surface window uses.
+    std::unordered_map<UINT_PTR, std::function<void()>> delayed_;
+    UINT_PTR next_delayed_id_ = 0x100000;
 
     HCURSOR ibeam_cursor_for_current_theme_()
     {
@@ -5148,6 +5170,11 @@ LRESULT CALLBACK surface_wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPa
             }
             delete fn;
         }
+        return 0;
+    }
+
+    if (host && msg == WM_TIMER && host->run_delayed(static_cast<UINT_PTR>(wParam)))
+    {
         return 0;
     }
 

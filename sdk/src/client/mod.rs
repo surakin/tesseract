@@ -31,6 +31,7 @@ mod account;
 pub(crate) mod activity;
 mod backfill;
 mod bot_commands;
+mod coalesce;
 mod crypto_reset;
 pub(crate) mod gif;
 mod history_export;
@@ -45,6 +46,7 @@ mod media_gate;
 mod media_gate_registry;
 mod media_origin;
 mod media_queue;
+mod member_cache;
 mod mutual_rooms;
 mod notifications;
 mod pinned_cache;
@@ -785,7 +787,7 @@ pub struct ClientFfi {
     /// Separate handle so it never interferes with backfill or prefetch.
     /// `Mutex`-wrapped for the same `&self` reason as `backfill_task`.
     #[cfg(not(test))]
-    pub(super) bridge_check_task: parking_lot::Mutex<Option<tokio::task::AbortHandle>>,
+    pub(super) bridge_check: Arc<coalesce::Coalescer<Vec<OwnedRoomId>>>,
     /// Orchestrator of the all-rooms (inactive-grouping) timestamp backfill.
     /// Separate from `backfill_task` so the visible-rooms backfill's
     /// stop-and-restart on every scroll never aborts it, and it never blocks
@@ -793,11 +795,6 @@ pub struct ClientFfi {
     #[cfg(not(test))]
     pub(super) uncached_backfill_task: parking_lot::Mutex<Option<tokio::task::AbortHandle>>,
 
-    /// Newest room set requested while a bridge check was running; the
-    /// running task picks it up when its pass finishes.
-    #[cfg(not(test))]
-    pub(super) pending_bridge_check:
-        std::sync::Arc<parking_lot::Mutex<Option<Vec<matrix_sdk::ruma::OwnedRoomId>>>>,
     /// One-shot unread-prefetch orchestrator handle. Kept separate from
     /// `backfill_task` so the inactive-grouping backfill and the unread
     /// prefetch never abort one another (they share neither handle nor
@@ -806,13 +803,7 @@ pub struct ClientFfi {
     /// owned by the orchestrator future). `Mutex`-wrapped for the same
     /// `&self` reason as `backfill_task`.
     #[cfg(not(test))]
-    pub(super) prefetch_task: parking_lot::Mutex<Option<tokio::task::AbortHandle>>,
-    /// Newest unread-prefetch room set requested while `prefetch_task` was still
-    /// running. The running task drains this when its current batch finishes, so
-    /// messages that arrive mid-prefetch get warmed without waiting for the next
-    /// fingerprint change. Coalesced — only the latest set is kept.
-    #[cfg(not(test))]
-    pub(super) pending_prefetch: Arc<parking_lot::Mutex<Option<Vec<OwnedRoomId>>>>,
+    pub(super) prefetch: Arc<coalesce::Coalescer<Vec<OwnedRoomId>>>,
     /// Shared concurrency limiter for all silent room warm-up pagination — the
     /// inactive-grouping backfill and the unread prefetch both acquire from it,
     /// so their *combined* in-flight `backfill_room_silent` count is bounded
@@ -1174,6 +1165,11 @@ pub struct ClientFfi {
     /// starts a fresh search or closes the Browse tab) rather than
     /// opportunistically pruned, since there is no task handle to check
     /// `is_finished()` on.
+    pub(super) guarded_clients: std::sync::Arc<crate::net_guard::GuardedClients>,
+    /// Room image-pack fetches started by `set_active_room`, aborted and awaited
+    /// by `stop_sync` so none still holds the stores.
+    #[cfg(not(test))]
+    pub(super) room_pack_tasks: parking_lot::Mutex<Vec<tokio::task::JoinHandle<()>>>,
     #[cfg(not(test))]
     pub(super) room_directory_searches:
         Arc<Mutex<HashMap<u64, matrix_sdk::room_directory_search::RoomDirectorySearch>>>,
@@ -1231,13 +1227,9 @@ impl Drop for ClientFfi {
             h.abort();
         }
         #[cfg(not(test))]
-        if let Some(h) = self.bridge_check_task.lock().take() {
-            h.abort();
-        }
+        self.bridge_check.stop();
         #[cfg(not(test))]
-        if let Some(h) = self.prefetch_task.lock().take() {
-            h.abort();
-        }
+        self.prefetch.stop();
         // A hang-up still withdrawing the call's announcements, or a call still
         // being set up (which then takes itself down), gets to finish (bounded)
         // before the runtime that carries it goes away.
@@ -1534,15 +1526,13 @@ impl ClientFfi {
             backfill_task: parking_lot::Mutex::new(None),
             presence_now_task: parking_lot::Mutex::new(None),
             #[cfg(not(test))]
-            bridge_check_task: parking_lot::Mutex::new(None),
+            bridge_check: Default::default(),
             #[cfg(not(test))]
             uncached_backfill_task: parking_lot::Mutex::new(None),
             #[cfg(not(test))]
-            pending_bridge_check: std::sync::Arc::new(parking_lot::Mutex::new(None)),
             #[cfg(not(test))]
-            prefetch_task: parking_lot::Mutex::new(None),
+            prefetch: Default::default(),
             #[cfg(not(test))]
-            pending_prefetch: Arc::new(parking_lot::Mutex::new(None)),
             #[cfg(not(test))]
             warm_semaphore: Arc::new(tokio::sync::Semaphore::new(WARM_CONCURRENCY)),
             #[cfg(not(test))]
@@ -1666,6 +1656,9 @@ impl ClientFfi {
             space_summary_tasks: Arc::new(Mutex::new(HashMap::new())),
             #[cfg(not(test))]
             paginate_tasks: Arc::new(Mutex::new(HashMap::new())),
+            guarded_clients: Default::default(),
+            #[cfg(not(test))]
+            room_pack_tasks: Default::default(),
             #[cfg(not(test))]
             export_tasks: Arc::new(Mutex::new(HashMap::new())),
             #[cfg(not(test))]
@@ -1751,6 +1744,7 @@ impl ClientFfi {
     #[cfg(test)]
     pub fn new() -> Self {
         Self {
+            guarded_clients: Default::default(),
             prefs_saves: std::sync::Arc::new(PrefsSaveOrder::default()),
             rtc_sink_registered: std::sync::atomic::AtomicBool::new(false),
             client: None,
@@ -1847,7 +1841,6 @@ impl ClientFfi {
         #[cfg(not(test))]
         if let Some(h) = self.prefetch_task.lock().take() {
             h.abort();
-            *self.pending_prefetch.lock() = None;
         }
     }
 
@@ -2772,14 +2765,18 @@ pub(super) struct LatestPreview {
 }
 
 /// First non-empty line of `s`, trimmed. Splits on the first '\n'.
+const PREVIEW_MAX_CHARS: usize = 300;
+
 pub(super) fn first_line(s: &str) -> String {
     // Previews are decoded for codes; the sender's text must not be able to spell one.
     let s = user_text(s);
-    s.lines()
+    let line = s
+        .lines()
         .map(str::trim)
         .find(|l| !l.is_empty())
-        .unwrap_or("")
-        .to_owned()
+        .unwrap_or("");
+    // A preview shows a fraction of this, and every row shapes all of it.
+    line.chars().take(PREVIEW_MAX_CHARS).collect()
 }
 
 /// True when the start-tag text `tag` (what lies between `<` and `>`) carries

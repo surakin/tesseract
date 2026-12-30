@@ -222,8 +222,16 @@ Document::Document() {
     paragraphs_.push_back(Paragraph{});
 }
 
+// Length() and PlainText() are read many times per keystroke, so they walk the
+// runs rather than building an atom (with its own style) per character.
 size_t Document::Length() const {
-    return ToAtoms().size();
+    size_t length = paragraphs_.empty() ? 0 : paragraphs_.size() - 1; // breaks
+    for (const Paragraph& paragraph : paragraphs_) {
+        for (const Run& run : paragraph.runs) {
+            length += run.kind == RunKind::Text ? run.text.size() : 1;
+        }
+    }
+    return length;
 }
 
 bool Document::Empty() const {
@@ -250,13 +258,17 @@ void Document::SetPlainText(std::wstring_view text) {
 
 std::wstring Document::PlainText() const {
     std::wstring output;
-    for (const Atom& atom : ToAtoms()) {
-        if (atom.kind == Atom::Kind::Text) {
-            output.push_back(atom.ch);
-        } else if (atom.kind == Atom::Kind::Break) {
+    output.reserve(Length());
+    for (size_t p = 0; p < paragraphs_.size(); ++p) {
+        for (const Run& run : paragraphs_[p].runs) {
+            if (run.kind == RunKind::Text) {
+                output += run.text;
+            } else {
+                output.push_back(kObjectReplacement);
+            }
+        }
+        if (p + 1 < paragraphs_.size()) {
             output.push_back(L'\n');
-        } else {
-            output.push_back(kObjectReplacement);
         }
     }
     return output;

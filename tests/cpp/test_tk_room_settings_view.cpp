@@ -1053,6 +1053,30 @@ TEST_CASE("RoomModerationSection: rows replace the empty label and Unban fires t
     st.run(*view, {0, 0, 800, 600});
 }
 
+TEST_CASE("RoomModerationSection: a long ban list builds rows for the first hundred only",
+          "[room_settings][moderation]")
+{
+    TkRoomSettingsViewStage st;
+    auto view = tk::create_root_widget<RoomSettingsView>(nullptr);
+    view->open(make_room_info());
+    int asked = 0;
+    view->on_unban_requested = [&](std::string, std::string, std::string)
+    {
+        ++asked;
+    };
+    std::vector<tesseract::BannedMember> many;
+    for (int i = 0; i < 150; ++i)
+    {
+        many.push_back(banned("@u" + std::to_string(i) + ":example.org"));
+    }
+    view->set_banned_members(std::move(many));
+    auto* mod = view->moderation_section();
+    st.run(*view, {0, 0, 800, 600});
+    CHECK(mod->click_unban_for_test(99));
+    CHECK_FALSE(mod->click_unban_for_test(100));
+    CHECK(asked == 1);
+}
+
 TEST_CASE("RoomModerationSection: a partial member sync adds a note that bans may be missing",
           "[room_settings][moderation]")
 {

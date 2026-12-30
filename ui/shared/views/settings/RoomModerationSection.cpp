@@ -76,6 +76,10 @@ RoomModerationSection::RoomModerationSection()
 
 void RoomModerationSection::set_loading(bool loading)
 {
+    if (loading)
+    {
+        shown_limit_ = kBanPage; // the list is being fetched afresh
+    }
     if (loading_ == loading)
     {
         return;
@@ -178,8 +182,10 @@ void RoomModerationSection::rebuild_()
             group_->add_widget(tk::create_widget<tk::Label>(this, tk::tr("No banned users")));
         return;
     }
-    for (const auto& m : members_)
+    const std::size_t shown = std::min(members_.size(), shown_limit_);
+    for (std::size_t i = 0; i < shown; ++i)
     {
+        const auto& m = members_[i];
         const bool pending =
             std::find(pending_.begin(), pending_.end(), m.user_id) != pending_.end();
         auto row = tk::create_widget<BannedRow>(this, m, pending,
@@ -191,6 +197,29 @@ void RoomModerationSection::rebuild_()
                                                     }
                                                 });
         rows_.push_back(group_->add_widget(std::move(row)));
+    }
+    if (shown < members_.size())
+    {
+        auto* more = group_->add_widget(tk::create_widget<tk::Button>(
+            this, tk::tr("Show more"), std::function<void()>{}, tk::Button::Variant::Subtle));
+        more->set_on_click(
+            [this]
+            {
+                shown_limit_ += kBanPage;
+                // Not from inside the click: rebuilding destroys the button.
+                if (auto* h = host())
+                {
+                    h->post_to_ui(
+                        [weak = tk::track(this)]
+                        {
+                            if (auto self = weak.lock())
+                            {
+                                self->rebuild_();
+                                self->host()->request_relayout();
+                            }
+                        });
+                }
+            });
     }
 }
 

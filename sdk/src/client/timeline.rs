@@ -7,6 +7,8 @@
 use crate::ffi::OpResult;
 #[cfg(not(test))]
 use crate::ffi::PaginateResult;
+#[cfg(not(test))]
+use matrix_sdk::ruma::events::{room::member::RoomMemberEventContent, SyncStateEvent};
 
 #[cfg(not(test))]
 use super::{err, ok, ClientFfi, SendHandler, TimelineHandle};
@@ -826,6 +828,11 @@ async fn refresh_receipts(
         if slot_idx >= visible.len() {
             break;
         }
+        // Converting an item looks up profiles, previews and members; only
+        // those with receipts are sent.
+        if item.as_event().is_none_or(|e| e.read_receipts().is_empty()) {
+            continue;
+        }
 
         let ev = filter_visibility(
             filter_for_channel(
@@ -938,8 +945,22 @@ impl ClientFfi {
         // shadow that the diff loop maintains — they can't drift apart.
         let (members_done_tx, members_done_rx) = tokio::sync::mpsc::channel::<()>(1);
 
+        // Names and avatars behind receipts and reactions, kept while the
+        // timeline is open and dropped when the member changes. The guard
+        // lives in the task, so aborting it removes the handler.
+        let members = super::member_cache::MemberCache::default();
+        let changed = members.clone();
+        let member_guard = client.event_handler_drop_guard(client.add_room_event_handler(
+            room.room_id(),
+            move |ev: SyncStateEvent<RoomMemberEventContent>| {
+                changed.forget(ev.state_key());
+                std::future::ready(())
+            },
+        ));
+
         let abort = rt
-            .spawn(async move {
+            .spawn(members.scope(async move {
+                let _member_guard = member_guard;
                 // Load already-persisted older chunks from disk before the
                 // first reset so the first paint is full rather than the one
                 // event the event cache kept in memory. Only when the cache
@@ -1093,6 +1114,7 @@ impl ClientFfi {
                             // the `pending()` arm.
                             members_done_rx = None;
                             if sig.is_some() {
+                                super::member_cache::clear_current();
                                 refresh_receipts(
                                     &tl,
                                     &visible,
@@ -1111,7 +1133,7 @@ impl ClientFfi {
                         }
                     }
                 }
-            })
+            }))
             .abort_handle();
 
         // Backfill sender profiles. `matrix-sdk-ui`'s Timeline does not sync

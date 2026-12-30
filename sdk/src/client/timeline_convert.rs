@@ -251,6 +251,18 @@ fn crypto_send_block_code(error: &matrix_sdk::Error) -> Option<(&'static str, Ve
 }
 
 #[cfg(not(test))]
+async fn member(room: &Room, uid: &UserId) -> Option<super::member_cache::Member> {
+    super::member_cache::cached_member(uid, async {
+        let m = room.get_member_no_sync(uid).await.ok().flatten()?;
+        Some((
+            m.display_name().map(str::to_owned),
+            m.avatar_url().map(|u| u.to_string()).unwrap_or_default(),
+        ))
+    })
+    .await
+}
+
+#[cfg(not(test))]
 pub(super) async fn collect_reactions(
     event_item: &matrix_sdk_ui::timeline::EventTimelineItem,
     room: &Room,
@@ -274,8 +286,8 @@ pub(super) async fn collect_reactions(
             // Cheap-ish lookup: hits the SDK's in-memory state store. No
             // network. Falls back to the bare Matrix ID when membership
             // for this user hasn't been hydrated yet.
-            let label = super::member_display_name(room, uid).await;
-            senders.push(label);
+            let label = member(room, uid).await.and_then(|m| m.0);
+            senders.push(label.unwrap_or_else(|| uid.to_string()));
         }
 
         // MSC4027: when the reaction key is an mxc:// URI it IS the image URL.
@@ -315,15 +327,8 @@ pub(super) async fn collect_read_receipts(
         }
         // Cheap-ish lookup against the SDK's in-memory state store. Same
         // pattern `collect_reactions` uses for resolving sender labels.
-        let (display_name, avatar_url) = match room.get_member_no_sync(uid).await {
-            Ok(Some(m)) => (
-                m.display_name()
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| uid.to_string()),
-                m.avatar_url().map(|u| u.to_string()).unwrap_or_default(),
-            ),
-            _ => (uid.to_string(), String::new()),
-        };
+        let (display_name, avatar_url) = member(room, uid).await.unwrap_or_default();
+        let display_name = display_name.unwrap_or_else(|| uid.to_string());
         let timestamp_ms = receipt.ts.map(|ts| ts.get().into()).unwrap_or(0);
         out.push(ReadReceipt {
             user_id: uid.to_string(),
@@ -896,6 +901,11 @@ pub(crate) fn gallery_item_ffi_from_type(
     match item {
         GalleryItemType::Image(i) => {
             let (src_url, src_enc) = split_source(&i.source);
+            let (thumbnail_url, thumbnail_encrypted_json) = split_source_opt(
+                i.info
+                    .as_ref()
+                    .and_then(|info| info.thumbnail_source.as_ref()),
+            );
             let (w, h, blurhash, animated) = i
                 .info
                 .as_ref()
@@ -913,6 +923,8 @@ pub(crate) fn gallery_item_ffi_from_type(
                 body: i.body.clone(),
                 source_url: src_url,
                 source_encrypted_json: src_enc,
+                thumbnail_url,
+                thumbnail_encrypted_json,
                 width: w,
                 height: h,
                 filename: i.filename.clone().unwrap_or_default(),
@@ -3724,6 +3736,9 @@ mod gallery_item_ffi_tests {
         info.height = UInt::new(600);
         info.blurhash = Some("LEHV6nWB2yk8".to_owned());
         info.is_animated = Some(true);
+        info.thumbnail_source = Some(matrix_sdk::ruma::events::room::MediaSource::Plain(url(
+            "mxc://example.org/thumb1",
+        )));
         content.info = Some(Box::new(info));
         let item = GalleryItemType::Image(content);
 
@@ -3737,6 +3752,7 @@ mod gallery_item_ffi_tests {
         assert_eq!(ffi.height, 600);
         assert_eq!(ffi.filename, "photo.jpg");
         assert_eq!(ffi.blurhash, "LEHV6nWB2yk8");
+        assert_eq!(ffi.thumbnail_url, "mxc://example.org/thumb1");
         assert!(ffi.animated);
     }
 

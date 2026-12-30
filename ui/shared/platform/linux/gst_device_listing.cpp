@@ -46,15 +46,18 @@ std::string device_path_from_properties(GstDevice* dev)
         return {};
     }
 
+    std::string result;
     for (const char* key : {kV4l2PathKey, kDevicePathKey})
     {
         const char* path = gst_structure_get_string(props, key);
         if (path && *path)
         {
-            return std::string(path);
+            result = path;
+            break;
         }
     }
-    return {};
+    gst_structure_free(props);
+    return result;
 }
 
 // Last resort: instantiate the device's element and read "device" off it.

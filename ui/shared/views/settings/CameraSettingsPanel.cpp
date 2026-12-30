@@ -116,13 +116,40 @@ private:
             return;
         }
 
-        capture_->set_bgra_callback(
-            [this](const std::uint8_t* bgra, std::uint32_t w, std::uint32_t h)
+        // Frames and errors arrive on the capture thread; one repaint is queued
+        // at a time.
+        auto redraw = [h = host(), weak = tk::track(this),
+                       queued = std::make_shared<std::atomic<bool>>(false)]
+        {
+            if (!h || queued->exchange(true))
             {
-                std::lock_guard<std::mutex> lk(frame_mu_);
-                last_bgra_.assign(bgra, bgra + static_cast<std::size_t>(w) * h * 4);
-                frame_w_ = w;
-                frame_h_ = h;
+                return;
+            }
+            h->post_to_ui(
+                [weak, queued]
+                {
+                    queued->store(false);
+                    if (auto self = weak.lock(); self && self->host())
+                    {
+                        self->host()->request_repaint();
+                    }
+                });
+        };
+        capture_->set_bgra_callback(
+            [this, redraw](const std::uint8_t* bgra, std::uint32_t w, std::uint32_t h)
+            {
+                {
+                    std::lock_guard<std::mutex> lk(frame_mu_);
+                    last_bgra_.assign(bgra, bgra + static_cast<std::size_t>(w) * h * 4);
+                    frame_w_ = w;
+                    frame_h_ = h;
+                }
+                redraw();
+            });
+        capture_->set_error_callback(
+            [redraw](tk::VideoCapture::Error)
+            {
+                redraw();
             });
 
         capture_->start();
@@ -200,11 +227,6 @@ public:
         {
             paint_centered_text_(ctx, tk::tr("Starting camera..."),
                                  tk::Color::rgba(255, 255, 255, 180));
-        }
-
-        if (ctx.host)
-        {
-            ctx.host->request_repaint();
         }
     }
 

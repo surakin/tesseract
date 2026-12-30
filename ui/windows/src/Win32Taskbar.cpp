@@ -263,6 +263,15 @@ Win32Taskbar::Win32Taskbar(HINSTANCE instance)
 
 Win32Taskbar::~Win32Taskbar()
 {
+    {
+        std::lock_guard lock(jump_mutex_);
+        jump_stop_ = true;
+    }
+    jump_cv_.notify_one();
+    if (jump_thread_.joinable())
+    {
+        jump_thread_.join();
+    }
     if (message_hwnd_)
     {
         DestroyWindow(message_hwnd_);
@@ -607,7 +616,7 @@ void Win32Taskbar::rebuild_jump_list(const std::wstring& quick_switcher,
     quick_switcher_label_ = quick_switcher;
     message_search_label_ = message_search;
     settings_label_ = settings;
-    rebuild_jump_list_();
+    queue_jump_list_(false);
 }
 
 void Win32Taskbar::record_recent_room(const std::wstring& room_id, const std::wstring& title)
@@ -628,8 +637,7 @@ void Win32Taskbar::record_recent_room(const std::wstring& room_id, const std::ws
     {
         recent_rooms_.resize(kRecentRoomLimit);
     }
-    save_recent_rooms_();
-    if (!quick_switcher_label_.empty())
+    queue_jump_list_(true);
 }
 
 void Win32Taskbar::clear_recent_rooms()
@@ -637,9 +645,9 @@ void Win32Taskbar::clear_recent_rooms()
     recent_rooms_.clear();
     if (package_context::is_packaged() && !package_context::local_state_path().empty())
     {
-        rebuild_jump_list_();
         prune_packaged_avatars_(); // nothing is kept now
     }
+    queue_jump_list_(true);
 }
 
 void Win32Taskbar::load_recent_rooms_()
@@ -663,7 +671,7 @@ void Win32Taskbar::load_recent_rooms_()
     import_legacy_recent_rooms_();
     if (!recent_rooms_.empty())
     {
-        save_recent_rooms_();
+        save_recent_rooms_(recent_rooms_);
     }
 }
 
@@ -698,7 +706,7 @@ void Win32Taskbar::import_legacy_recent_rooms_()
     }
 }
 
-void Win32Taskbar::save_recent_rooms_() const
+void Win32Taskbar::save_recent_rooms_(const std::vector<RecentRoom>& rooms)
 {
     const auto path = recent_file_path();
     const auto temporary = path.wstring() + L".tmp";
@@ -714,7 +722,7 @@ void Win32Taskbar::save_recent_rooms_() const
         return;
     }
     output << kRecentFileMagic << '\n';
-    for (const auto& room : recent_rooms_)
+    for (const auto& room : rooms)
     {
         output << std::quoted(to_utf8(room.room_id)) << ' ' << std::quoted(to_utf8(room.title))
                << '\n';
@@ -728,17 +736,80 @@ void Win32Taskbar::save_recent_rooms_() const
                 MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
 }
 
-void Win32Taskbar::rebuild_jump_list_()
+void Win32Taskbar::queue_jump_list_(bool save)
+{
+    JumpListJob job;
+    job.save = save;
+    job.rooms = recent_rooms_;
+    job.aumid = aumid_;
+    job.quick_switcher = quick_switcher_label_;
+    job.message_search = message_search_label_;
+    job.settings = settings_label_;
+    job.recent_category = to_wide(tk::tr("Recent rooms"));
+    {
+        std::lock_guard lock(jump_mutex_);
+        // A save still waiting must not be lost to a newer job.
+        job.save = job.save || (jump_job_ && jump_job_->save);
+        jump_job_ = std::move(job);
+        if (!jump_thread_.joinable())
+        {
+            jump_thread_ = std::thread(&Win32Taskbar::jump_list_worker_, this);
+        }
+    }
+    jump_cv_.notify_one();
+}
+
+void Win32Taskbar::jump_list_worker_()
+{
+    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    for (;;)
+    {
+        JumpListJob job;
+        {
+            std::unique_lock lock(jump_mutex_);
+            jump_cv_.wait(lock,
+                          [this]
+                          {
+                              return jump_stop_ || jump_job_;
+                          });
+            if (!jump_job_)
+            {
+                break; // stopping, with nothing left to write
+            }
+            job = std::move(*jump_job_);
+            jump_job_.reset();
+        }
+        try
+        {
+            if (job.save)
+            {
+                save_recent_rooms_(job.rooms);
+            }
+            // No labels yet means the shell has not set the list up.
+            if (!job.quick_switcher.empty())
+            {
+                rebuild_jump_list_(job);
+            }
+        }
+        catch (...)
+        {
+            // The jump list is a convenience; never take the app down for it.
+        }
+    }
+    winrt::uninit_apartment();
+}
+
+void Win32Taskbar::rebuild_jump_list_(const JumpListJob& job)
 {
     if (package_context::is_packaged())
     {
-        rebuild_packaged_jump_list_();
+        rebuild_packaged_jump_list_(job);
         return;
     }
-    rebuild_classic_jump_list_();
+    rebuild_classic_jump_list_(job);
 }
 
-void Win32Taskbar::rebuild_classic_jump_list_()
+void Win32Taskbar::rebuild_classic_jump_list_(const JumpListJob& job)
 {
     Microsoft::WRL::ComPtr<ICustomDestinationList> list;
     if (FAILED(CoCreateInstance(CLSID_DestinationList, nullptr, CLSCTX_INPROC_SERVER,
@@ -746,7 +817,7 @@ void Win32Taskbar::rebuild_classic_jump_list_()
     {
         return;
     }
-    list->SetAppID(aumid_.c_str());
+    list->SetAppID(job.aumid.c_str());
     UINT slots = 0;
     Microsoft::WRL::ComPtr<IObjectArray> removed;
     if (FAILED(list->BeginList(&slots, IID_PPV_ARGS(&removed))))
@@ -792,23 +863,23 @@ void Win32Taskbar::rebuild_classic_jump_list_()
         {
             return;
         }
-        if (auto link = make_task_link(exe, args.c_str(), title.c_str(), aumid_.c_str()))
+        if (auto link = make_task_link(exe, args.c_str(), title.c_str(), job.aumid.c_str()))
         {
             tasks->AddObject(link.Get());
         }
     };
-    add_task(with_profile(L"--open-quick-switcher"), quick_switcher_label_);
-    add_task(with_profile(L"--open-message-search"), message_search_label_);
-    add_task(with_profile(L"--open-settings"), settings_label_);
+    add_task(with_profile(L"--open-quick-switcher"), job.quick_switcher);
+    add_task(with_profile(L"--open-message-search"), job.message_search);
+    add_task(with_profile(L"--open-settings"), job.settings);
 
-    if (!recent_rooms_.empty())
+    if (!job.rooms.empty())
     {
         Microsoft::WRL::ComPtr<IObjectCollection> recent;
         if (SUCCEEDED(CoCreateInstance(CLSID_EnumerableObjectCollection, nullptr,
                                        CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&recent))))
         {
             UINT added = 0;
-            for (const auto& room : recent_rooms_)
+            for (const auto& room : job.rooms)
             {
                 const std::wstring args =
                     with_profile(L"--open-room=" +
@@ -818,14 +889,14 @@ void Win32Taskbar::rebuild_classic_jump_list_()
                     continue;
                 }
                 if (auto link =
-                        make_task_link(exe, args.c_str(), room.title.c_str(), aumid_.c_str()))
+                        make_task_link(exe, args.c_str(), room.title.c_str(), job.aumid.c_str()))
                 {
                     recent->AddObject(link.Get());
                     ++added;
                 }
             }
             Microsoft::WRL::ComPtr<IObjectArray> recent_array;
-            const auto category = to_wide(tk::tr("Recent rooms"));
+            const auto category = job.recent_category;
             if (added > 0 && SUCCEEDED(recent.As(&recent_array)))
             {
                 list->AppendCategory(category.c_str(), recent_array.Get());
@@ -883,10 +954,7 @@ void Win32Taskbar::record_recent_room_avatar(const std::wstring& room_id,
         return;
     }
     prune_packaged_avatars_();
-    if (!quick_switcher_label_.empty())
-    {
-        rebuild_jump_list_();
-    }
+    queue_jump_list_(false);
 }
 
 std::wstring Win32Taskbar::packaged_avatar_uri_(const std::wstring& room_id)
@@ -928,7 +996,7 @@ void Win32Taskbar::prune_packaged_avatars_() const
     }
 }
 
-void Win32Taskbar::rebuild_packaged_jump_list_()
+void Win32Taskbar::rebuild_packaged_jump_list_(const JumpListJob& job)
 {
     try
     {
@@ -968,14 +1036,13 @@ void Win32Taskbar::rebuild_packaged_jump_list_()
             }
             list.Items().Append(item);
         };
-        append(with_profile(L"--open-quick-switcher"), quick_switcher_label_, L"",
+        append(with_profile(L"--open-quick-switcher"), job.quick_switcher, L"",
                L"ms-appx:///Assets/Task.png");
-        append(with_profile(L"--open-message-search"), message_search_label_, L"",
+        append(with_profile(L"--open-message-search"), job.message_search, L"",
                L"ms-appx:///Assets/Task.png");
-        append(with_profile(L"--open-settings"), settings_label_, L"",
-               L"ms-appx:///Assets/Task.png");
-        const auto group = to_wide(tk::tr("Recent rooms"));
-        for (const auto& room : recent_rooms_)
+        append(with_profile(L"--open-settings"), job.settings, L"", L"ms-appx:///Assets/Task.png");
+        const auto group = job.recent_category;
+        for (const auto& room : job.rooms)
         {
             append(with_profile(L"--open-room=" +
                                 tesseract::shell_helpers::quote_command_line_arg(room.room_id)),

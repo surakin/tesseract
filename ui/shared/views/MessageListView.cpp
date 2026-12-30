@@ -15035,9 +15035,14 @@ void MessageListView::paint(tk::PaintCtx& ctx)
         }
         lines.push_back(std::move(header));
     }
-    for (const auto& s : r.senders)
+    // Hundreds of names would draw a panel taller than the window.
+    constexpr std::size_t kMaxSenderLines = 15;
+    const std::size_t shown = std::min(r.senders.size(), kMaxSenderLines);
+    lines.insert(lines.end(), r.senders.begin(), r.senders.begin() + shown);
+    if (const std::size_t more = r.senders.size() - shown; more > 0)
     {
-        lines.push_back(s);
+        lines.push_back(tk::trf(tk::trn("and {0} other", "and {0} others", static_cast<long>(more)),
+                                {std::to_string(more)}));
     }
 
     tk::TextStyle st{};

@@ -8337,6 +8337,16 @@ msgstr "A partilha de ecrã não está disponível. Verifique se o Tesseract tem
 msgid "Close Window"
 msgstr "Fechar janela"
 
+#: ui/shared/views/settings/RoomModerationSection.cpp
+msgid "Show more"
+msgstr "Mostrar mais"
+
+#: ui/shared/views/MessageListView.cpp
+msgid "and {0} other"
+msgid_plural "and {0} others"
+msgstr[0] "e mais {0}"
+msgstr[1] "e mais {0}"
+
 #: ui/shared/views
 msgid "Add a room"
 msgstr "Adicionar uma sala"

@@ -467,9 +467,9 @@ private:
 
     void notify_current_row(Widget* owner, int idx)
     {
-        if (idx < 0)
+        if (idx < 0 || !QAccessible::isActive())
         {
-            return; // deselected — nothing to report as "current"
+            return; // deselected, or nothing is listening
         }
         if (auto* iface = interface_for(AccessKey{owner, idx}))
         {
@@ -1133,7 +1133,8 @@ void announce(Surface* surface, const std::string& text, bool assertive)
 
 void notify_focus_changed(Surface* surface, tk::Widget*, tk::Widget* now)
 {
-    if (!surface || !now)
+    // Without a listener, building the tree would walk every row for nothing.
+    if (!surface || !now || !QAccessible::isActive())
     {
         return;
     }

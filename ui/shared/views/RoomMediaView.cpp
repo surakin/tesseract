@@ -80,8 +80,8 @@ std::string event_of(const std::string& cell_id)
 
 struct MonthKey
 {
-    std::string key;   // "2026-03" — sortable/comparable, locale-independent
-    std::string label; // "March 2026" — localized display text
+    std::string key; // "2026-03" — sortable/comparable, locale-independent
+    std::tm when{};  // to format the header, only when the month changes
 };
 
 MonthKey compute_month_key(std::uint64_t timestamp_ms)
@@ -96,7 +96,7 @@ MonthKey compute_month_key(std::uint64_t timestamp_ms)
     char key_buf[32];
     std::snprintf(key_buf, sizeof(key_buf), "%04d-%02d", tm_val.tm_year + 1900, tm_val.tm_mon + 1);
     // TRANSLATORS: month header pattern, see tk::format_date.
-    return {std::string(key_buf), tk::format_date(tm_val, tk::tr("%B %Y"))};
+    return {std::string(key_buf), tm_val};
 }
 
 } // namespace
@@ -754,7 +754,7 @@ void RoomMediaView::rebuild_rows_()
             MediaGridRow hdr;
             hdr.kind = MediaGridRow::Kind::MonthHeader;
             hdr.month_key = mk.key;
-            hdr.month_label = mk.label;
+            // TRANSLATORS: month header pattern, see tk::format_date.
             cur_month_label = tk::format_date(mk.when, tk::tr("%B %Y"));
             hdr.month_label = cur_month_label;
             rows_.push_back(std::move(hdr));

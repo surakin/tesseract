@@ -576,6 +576,7 @@ const CHUNK_STALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(
 /// body is capped the same way.
 #[cfg(not(test))]
 pub(super) async fn download_guarded(
+    clients: &crate::net_guard::GuardedClients,
     url: &str,
     max_bytes: usize,
     timeout: std::time::Duration,
@@ -583,7 +584,7 @@ pub(super) async fn download_guarded(
     let Ok(parsed) = url::Url::parse(url) else {
         return Vec::new();
     };
-    let Some(client) = crate::net_guard::guarded_client(timeout) else {
+    let Some(client) = clients.get(timeout) else {
         return Vec::new();
     };
     let Some((resp, _)) = crate::net_guard::guarded_get(&client, parsed).await else {
@@ -1412,6 +1413,7 @@ impl ClientFfi {
         let stop_rx = self.stop_rx.clone();
         let gate = Arc::clone(&self.media_gate_bulk);
 
+        let guarded_clients = Arc::clone(&self.guarded_clients);
         let handle = self.rt.spawn(async move {
             let _permit = match gate
                 .acquire(
@@ -1437,7 +1439,7 @@ impl ClientFfi {
                 format!("media/url/{} group={}", url, group_id),
             );
             let bytes = tokio::select! {
-                b = download_guarded(&url, MAX_URL_BYTES, THUMBNAIL_FETCH_TIMEOUT) => b,
+                b = download_guarded(&guarded_clients, &url, MAX_URL_BYTES, THUMBNAIL_FETCH_TIMEOUT) => b,
                 _ = tokio::time::sleep(THUMBNAIL_FETCH_TIMEOUT) => Vec::new(),
                 _ = stop_fut(stop_rx) => Vec::new(),
             };

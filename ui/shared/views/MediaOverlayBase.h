@@ -146,6 +146,7 @@ protected:
     // frame). layout_chrome_ calls this; subclasses that read chrome_shown_()
     // before their own layout_chrome_ call (e.g. the video controls bar) call
     // it first too.
+    void schedule_autohide_check_();
     void refresh_chrome_autohide_();
 
     // Whole-window full-screen: OS window chrome hidden (driven by the shell
@@ -295,6 +296,7 @@ private:
 
     // Full-screen chrome auto-hide.
     bool chrome_visible_ = true;
+    bool autohide_check_pending_ = false;
     std::chrono::steady_clock::time_point last_activity_;
 
     bool press_outside_ = false;
