@@ -1,6 +1,11 @@
 # Tesseract — Implemented Features
 
-Snapshot of every feature that has landed on `main`. Last updated **2026-12-20**. 4106 C++ + 1770 Rust tests.
+Snapshot of every feature that has landed on `main`. Last updated **2026-12-29**. 4456 C++ + 1868 Rust tests.
+
+> **Project-wide review fixes (2026-12-29, unreleased).**
+> A review of the whole project fixed problems across accounts, encryption,
+> privacy, calls, rooms, pop-outs and all four shells. Password accounts can
+> sign out other devices and reset their digital identity, calls take up to 16
 > other homeservers, and sharing a single window under X11 now shares only that
 > window instead of the whole screen. The full list is in CHANGES.md.
 

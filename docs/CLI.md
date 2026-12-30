@@ -51,13 +51,15 @@ Platform limits:
 
 For each account in the profile, `--logoutall` signs out on the homeserver, which revokes the device, and then deletes the local session, stored credentials and encrypted store. It prints one line per account on stderr.
 
+An account whose saved session can't be read, for example because the keyring is locked, is kept, so that it can be signed out later. A recovery key you haven't saved yet is also kept, as it may be your only copy.
+
 Exit codes:
 
 | Code | Meaning |
 | ---- | ------- |
 | 0 | Every account was signed out, or there were none |
 | 1 | Tesseract is running for this profile, or the account list is unreadable. Nothing was changed |
-| 3 | At least one server sign-out failed. That account was still removed from this device, but its device may still appear in the account's session list elsewhere |
+| 3 | At least one account was not fully signed out: the server sign-out failed (the account was still removed from this device), its saved session couldn't be read (the account was kept), or the keyring couldn't be updated |
 
 ## Windows console output
 

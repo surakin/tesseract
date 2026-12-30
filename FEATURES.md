@@ -148,6 +148,8 @@ version) are noted where relevant.
 - Device management (list devices with confirmed status, sign out remote devices)
 - Undecryptable-message states surfaced in the UI
 - Digital identity reset
+- An account the server signed out can be removed from the computer, or signed in again
+- A warning when your sign-in is saved unencrypted because no keyring is available
 - Clear-cache action (excludes the crypto/session store)
 - Optional local crash handler (Settings → Privacy → Data sharing, off by default, experimental): native and Rust crash handling write a plain-text stack trace to disk; nothing is transmitted anywhere
 
