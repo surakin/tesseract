@@ -57,6 +57,14 @@ pub(super) fn strip_for_upload<'a>(
     strip_image_metadata(bytes, mime)
 }
 
+/// A file upload: `None` when it is a photo whose metadata can't be removed.
+pub(super) fn strip_file<'a>(bytes: &'a [u8], mime: &str) -> Option<Cow<'a, [u8]>> {
+    if !is_photo_container(bytes) {
+        return Some(Cow::Borrowed(bytes));
+    }
+    strip_checked(bytes, mime)
+}
+
 /// The image with its metadata removed, or `None` when that cannot be done
 /// with confidence (unknown format, unparseable file). For uploads nothing
 /// else vets, such as avatars and pack images: the original must not go out
@@ -759,10 +767,12 @@ fn is_tiff(b: &[u8]) -> bool {
 /// copyright, XMP, IPTC, Photoshop resources, the Exif and GPS sub-IFDs and
 /// PrintIM. ICC profile (34675), Orientation (274), resolution and everything
 /// that describes the pixels stay.
-const TIFF_STRIP_TAGS: [u16; 17] = [
+const TIFF_STRIP_TAGS: [u16; 22] = [
     269, 270, 271, 272, 285, 305, 306, 315, 316, 700, 33432, 33723, 34377, 34665, 34853, 37724,
-    50341,
+    50341, // Windows XPTitle, XPComment, XPAuthor, XPKeywords, XPSubject.
+    40091, 40092, 40093, 40094, 40095,
 ];
+const TIFF_SUB_IFDS: u16 = 330;
 /// Tags whose value is an offset to another IFD that must be wiped too.
 const TIFF_IFD_POINTERS: [u16; 3] = [34665, 34853, 40965];
 
@@ -846,6 +856,29 @@ impl Tiff<'_> {
         self.zero(off, 2 + 12 * n + 4)
     }
 
+    /// Cleans the IFDs (thumbnails, full-resolution copies) that a SubIFDs
+    /// entry at `e` points at.
+    fn clean_sub_ifds(&mut self, e: usize, ty: u16, count: u32) -> Option<()> {
+        let count = count as usize;
+        if count > TIFF_MAX_SUB_IFDS {
+            return None;
+        }
+        let table = match self.value_len(ty, count as u32) {
+            0..=4 => e + 8,
+            _ => self.u32(e + 8)? as usize,
+        };
+        for i in 0..count {
+            let sub = self.u32(table + 4 * i)? as usize;
+            if sub != 0 && self.wiped.insert(sub) {
+                if self.wiped.len() > TIFF_MAX_SUB_IFDS {
+                    return None;
+                }
+                self.clean_ifd(sub)?;
+            }
+        }
+        Some(())
+    }
+
     /// Removes the unwanted entries of the IFD at `off` in place and returns
     /// (next IFD offset, whether anything was removed).
     fn clean_ifd(&mut self, off: usize) -> Option<(usize, bool)> {
@@ -859,6 +892,9 @@ impl Tiff<'_> {
             let entry: [u8; 12] = self.b.get(e..e + 12)?.try_into().ok()?;
             let (tag, ty, count) = (self.u16(e)?, self.u16(e + 2)?, self.u32(e + 4)?);
             if !TIFF_STRIP_TAGS.contains(&tag) {
+                if tag == TIFF_SUB_IFDS {
+                    self.clean_sub_ifds(e, ty, count)?;
+                }
                 kept.push(entry);
                 continue;
             }
@@ -1413,6 +1449,33 @@ mod tests {
     const HEIC: &[u8] = include_bytes!("../../tests/fixtures/meta/meta.heic");
     const JP2: &[u8] = include_bytes!("../../tests/fixtures/meta/meta.jp2");
     const SVG: &[u8] = include_bytes!("../../tests/fixtures/meta/meta.svg");
+
+    #[test]
+    fn tiff_windows_tags_and_sub_ifds_are_stripped() {
+        // IFD0: XPAuthor (40093) -> "SECRETXP", SubIFDs (330) -> an IFD
+        // holding Software (305) -> "SECRETSUB".
+        let entry = |tag: u16, ty: u16, count: u32, value: u32| {
+            let mut e = tag.to_le_bytes().to_vec();
+            e.extend(ty.to_le_bytes());
+            e.extend(count.to_le_bytes());
+            e.extend(value.to_le_bytes());
+            e
+        };
+        let mut f = b"II*\0\x08\0\0\0".to_vec();
+        f.extend(2u16.to_le_bytes()); // IFD0 at 8
+        f.extend(entry(330, 4, 1, 38));
+        f.extend(entry(40093, 1, 9, 56));
+        f.extend(0u32.to_le_bytes());
+        f.extend(1u16.to_le_bytes()); // sub IFD at 38
+        f.extend(entry(305, 2, 10, 65));
+        f.extend(0u32.to_le_bytes());
+        f.extend(b"SECRETXP\0"); // 56
+        f.extend(b"SECRETSUB\0"); // 65
+        let out = strip_tiff(&f).unwrap();
+        assert_eq!(out.len(), f.len());
+        assert!(!contains(&out, b"SECRETXP"));
+        assert!(!contains(&out, b"SECRETSUB"));
+    }
 
     #[test]
     fn tiff_tags_ifds_and_xmp_are_removed_but_orientation_stays() {

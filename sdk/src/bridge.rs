@@ -128,6 +128,10 @@ pub fn store_voice_waveform(mxc_uri: &str, waveform: &[u16]) {
     super::waveform_store::store(mxc_uri, waveform)
 }
 
+pub fn clear_voice_waveforms() {
+    super::waveform_store::clear()
+}
+
 pub fn evict_voice_waveform(mxc_uri: &str) {
     super::waveform_store::evict(mxc_uri)
 }
@@ -2410,6 +2414,7 @@ pub mod ffi {
 
         /// Remove the cached waveform for `mxc_uri` (e.g. after media eviction).
         fn evict_voice_waveform(mxc_uri: &str);
+        fn clear_voice_waveforms();
 
         // ----- Code-block syntax highlighting -----
 

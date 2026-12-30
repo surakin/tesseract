@@ -1993,6 +1993,10 @@ std::wstring SelectedText(ControlState* state) {
 }
 
 void CopySelectionToClipboard(ControlState* state) {
+    // A masked secret never leaves the field, as in a standard password edit.
+    if (state->password_mode) {
+        return;
+    }
     const std::wstring selected = SelectedText(state);
     if (selected.empty() || !OpenClipboard(state->hwnd)) {
         return;

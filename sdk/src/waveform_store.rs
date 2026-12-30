@@ -81,6 +81,17 @@ pub fn load(mxc_uri: &str) -> Vec<u16> {
     .unwrap_or_default()
 }
 
+/// Drop every cached waveform. The connection stays open: removing the file
+/// under it would leave the old one in use (and fails on Windows).
+pub fn clear() {
+    let Some(db) = DB.get() else { return };
+    if let Err(e) = db.lock().execute_batch(
+        "PRAGMA secure_delete=ON; DELETE FROM voice_waveforms; PRAGMA wal_checkpoint(TRUNCATE);",
+    ) {
+        tracing::warn!("waveforms.db: clear failed: {e}");
+    }
+}
+
 pub fn store(mxc_uri: &str, waveform: &[u16]) {
     let Some(db) = DB.get() else { return };
     let bytes = waveform_to_bytes(waveform);

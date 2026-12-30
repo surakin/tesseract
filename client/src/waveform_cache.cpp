@@ -21,6 +21,11 @@ void store_voice_waveform(const std::string& mxc_uri, const std::vector<std::uin
     tesseract_ffi::store_voice_waveform(mxc_uri, slice);
 }
 
+void clear_voice_waveforms()
+{
+    tesseract_ffi::clear_voice_waveforms();
+}
+
 void evict_voice_waveform(const std::string& mxc_uri)
 {
     tesseract_ffi::evict_voice_waveform(mxc_uri);

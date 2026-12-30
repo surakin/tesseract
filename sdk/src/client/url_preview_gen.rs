@@ -249,7 +249,12 @@ mod net {
             // answer 403, so don't ask it; direct fetches still run.
             // In an encrypted room the homeserver must not learn the links, so
             // the homeserver fallback is off there; only the direct fetch runs.
-            let encrypted = room.encryption_state().is_encrypted();
+            // Asked of the server while not yet synced; unknown counts as
+            // encrypted.
+            let encrypted = !matches!(
+                self.block_on_cancellable(room.latest_encryption_state()),
+                Some(Ok(state)) if !state.is_encrypted()
+            );
             let homeserver_ok =
                 self.homeserver_preview_url_enabled.load(Ordering::Relaxed) && !encrypted;
             if direct_http.is_none() && !homeserver_ok {

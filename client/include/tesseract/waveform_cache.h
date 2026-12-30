@@ -20,6 +20,9 @@ void store_voice_waveform(const std::string& mxc_uri, const std::vector<std::uin
 /// Remove the cached waveform for `mxc_uri`.
 void evict_voice_waveform(const std::string& mxc_uri);
 
+/// Drops every cached waveform.
+void clear_voice_waveforms();
+
 /// Decode an Ogg/Opus buffer and compute MSC1767 waveform samples
 /// (0..=1024, up to 200 values). Returns an empty vector on invalid input.
 std::vector<std::uint16_t> compute_waveform_from_ogg(const std::vector<std::uint8_t>& bytes);

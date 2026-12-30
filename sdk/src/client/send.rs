@@ -171,12 +171,28 @@ pub(crate) fn strip_owned(bytes: Vec<u8>, mime_type: &str, scope: StripScope) ->
 /// metadata if it is a photo container; audio and video are stripped separately
 /// by [`strip_av_owned`] (they can be refused).
 /// Content-based, so the declared mime is only a fallback hint.
-pub(crate) fn strip_gallery_item_bytes(kind: &str, bytes: Vec<u8>, mime_type: &str) -> Vec<u8> {
+pub(crate) fn strip_gallery_item_bytes(
+    kind: &str,
+    bytes: Vec<u8>,
+    mime_type: &str,
+) -> Result<Vec<u8>, String> {
     match kind {
-        "image" => strip_owned(bytes, mime_type, StripScope::Image),
-        "file" => strip_owned(bytes, mime_type, StripScope::File),
-        _ => bytes,
+        "image" => Ok(strip_owned(bytes, mime_type, StripScope::Image)),
+        "file" => strip_file_owned(bytes, mime_type),
+        _ => Ok(bytes),
     }
+}
+
+/// `bytes` of a file upload: a photo loses its metadata, and is refused when
+/// that can't be done (the file path has no earlier check, unlike images);
+/// anything else is sent byte-identical.
+fn strip_file_owned(bytes: Vec<u8>, mime_type: &str) -> Result<Vec<u8>, String> {
+    let stripped = super::strip_meta::strip_file(&bytes, mime_type)
+        .ok_or_else(|| "metadata can't be removed from this file".to_owned())?;
+    Ok(match stripped {
+        std::borrow::Cow::Owned(v) => v,
+        std::borrow::Cow::Borrowed(_) => bytes,
+    })
 }
 
 /// `bytes` of an audio or video upload with its tags, GPS atoms and comments
@@ -1518,7 +1534,10 @@ impl ClientFfi {
             #[cfg(debug_assertions)]
             "send/file".to_string(),
         );
-        let bytes = &*super::strip_meta::strip_for_upload(bytes, mime_type, StripScope::File);
+        let Some(bytes) = super::strip_meta::strip_file(bytes, mime_type) else {
+            return err("metadata can't be removed from this file");
+        };
+        let bytes = &*bytes;
 
         let info = AttachmentInfo::File(BaseFileInfo {
             size: UInt::new(bytes.len() as u64),
@@ -2003,7 +2022,13 @@ impl ClientFfi {
             };
             // A photo sent as a file must not keep its EXIF/GPS; anything that
             // is not a photo container is sent byte-identical.
-            let bytes = strip_owned(bytes, &mime_type, StripScope::File);
+            let bytes = match strip_file_owned(bytes, &mime_type) {
+                Ok(v) => v,
+                Err(e) => {
+                    deliver(false, &e);
+                    return;
+                }
+            };
             let info = AttachmentInfo::File(BaseFileInfo {
                 size: UInt::new(bytes.len() as u64),
             });
@@ -2410,11 +2435,17 @@ impl ClientFfi {
             for mut item in items {
                 // Originals can be sent unmodified, so strip EXIF/GPS/XMP here
                 // as the single-image and file paths do (content-based).
-                item.bytes = strip_gallery_item_bytes(
+                item.bytes = match strip_gallery_item_bytes(
                     &item.kind,
                     std::mem::take(&mut item.bytes),
                     &item.mime_type,
-                );
+                ) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        deliver(false, &e);
+                        return;
+                    }
+                };
                 if matches!(item.kind.as_str(), "audio" | "video") {
                     match strip_av_owned(std::mem::take(&mut item.bytes)) {
                         Ok(v) => item.bytes = v,
@@ -4447,28 +4478,31 @@ mod gallery_strip_tests {
         assert!(has(TIFF, b"SECRETMAKE"));
         // An image item gets the full stripper (content decides, not the mime).
         assert!(!has(
-            &strip_gallery_item_bytes("image", TIFF.to_vec(), "application/octet-stream"),
+            &strip_gallery_item_bytes("image", TIFF.to_vec(), "application/octet-stream").unwrap(),
             b"SECRETMAKE"
         ));
+        // A photo container that can't be parsed is refused, not sent as is.
+        let broken = b"\xFF\xD8\xFF\xE1\xFF\xFFGPS".to_vec();
+        assert!(strip_gallery_item_bytes("file", broken, "image/jpeg").is_err());
         // A file item that is not a photo container is sent byte-identical.
         assert_eq!(
-            strip_gallery_item_bytes("file", TIFF.to_vec(), "image/tiff"),
+            strip_gallery_item_bytes("file", TIFF.to_vec(), "image/tiff").unwrap(),
             TIFF
         );
         assert_eq!(
-            strip_gallery_item_bytes("file", SVG.to_vec(), "image/svg+xml"),
+            strip_gallery_item_bytes("file", SVG.to_vec(), "image/svg+xml").unwrap(),
             SVG
         );
         for kind in ["audio", "video"] {
             assert_eq!(
-                strip_gallery_item_bytes(kind, TIFF.to_vec(), "image/tiff"),
+                strip_gallery_item_bytes(kind, TIFF.to_vec(), "image/tiff").unwrap(),
                 TIFF,
                 "{kind}"
             );
         }
         // Nothing to strip: bytes come back unchanged.
         assert_eq!(
-            strip_gallery_item_bytes("image", b"plain".to_vec(), "image/png"),
+            strip_gallery_item_bytes("image", b"plain".to_vec(), "image/png").unwrap(),
             b"plain"
         );
     }

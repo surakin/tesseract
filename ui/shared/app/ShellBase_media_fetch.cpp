@@ -1167,9 +1167,7 @@ void ShellBase::clear_all_caches_(
     run_async_(
         [this, recalc = std::move(recompute_callback)]() mutable
         {
-            // Waveform SQLite — best-effort (locked on Windows if WAL is open).
-            std::error_code ec;
-            std::filesystem::remove(tesseract::cache_dir() / "waveforms.db", ec);
+            tesseract::clear_voice_waveforms();
 
             // The MediaDiskCache is owned by the shared AccountManager and is
             // touched (load/store/prune/evict) from every window's worker pool.
@@ -1197,9 +1195,6 @@ void ShellBase::clear_all_caches_(
                     blurhash_attempted_.clear();
                     tile_fetch_failed_.clear();
                     voice_bytes_cache_.clear();
-                    tesseract::init_waveform_cache(
-                        (tesseract::cache_dir() / "waveforms.db").string());
-
                     // The media-fetch backoff table lives in app_cache.db, which
                     // clear_caches() now deletes wholesale — no separate clear needed.
 

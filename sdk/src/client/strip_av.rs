@@ -68,11 +68,16 @@ fn strip_iso(b: &[u8]) -> Option<Vec<u8>> {
     let mut out = b.to_vec();
     let mut saw_moov = false;
     for bx in iso_boxes(b, 0, b.len())? {
+    let mut saw_fragment = false;
+    let mut saw_data_track = false;
+        saw_fragment |= &bx.ty == b"moof";
         if &bx.ty == b"moov" {
             saw_moov = true;
             for child in iso_boxes(b, bx.payload, bx.end)? {
                 if is_iso_metadata(&child.ty) {
                     blank_box(&mut out, &child);
+                } else if &child.ty == b"mvhd" {
+                    zero_header_times(&mut out, &child);
                 } else if &child.ty == b"trak" {
                     for t in iso_boxes(b, child.payload, child.end)? {
                         if is_iso_metadata(&t.ty) {
@@ -85,7 +90,97 @@ fn strip_iso(b: &[u8]) -> Option<Vec<u8>> {
             blank_box(&mut out, &bx);
         }
     }
-    saw_moov.then_some(out)
+    // A fragmented file keeps its sample tables elsewhere, so a data track in
+    // one can't be blanked here: refuse it rather than upload it.
+    (saw_moov && !(saw_fragment && saw_data_track)).then_some(out)
+}
+
+/// Zeroes the creation and modification times of an `mvhd`/`tkhd`/`mdhd`.
+fn zero_header_times(out: &mut [u8], bx: &IsoBox) {
+    let len = match out.get(bx.payload) {
+        Some(0) => 8,
+        Some(1) => 16,
+        _ => return,
+    };
+    if let Some(times) = out[..bx.end].get_mut(bx.payload + 4..bx.payload + 4 + len) {
+        times.fill(0);
+    }
+}
+
+fn child_box(b: &[u8], parent: &IsoBox, ty: &[u8; 4]) -> Option<Option<IsoBox>> {
+    Some(
+        iso_boxes(b, parent.payload, parent.end)?
+            .into_iter()
+            .find(|c| &c.ty == ty),
+    )
+}
+
+    if let Some(tkhd) = child_box(b, trak, b"tkhd")? {
+        zero_header_times(out, &tkhd);
+    }
+    let Some(mdia) = child_box(b, trak, b"mdia")? else {
+        return Some(false);
+    };
+    if let Some(mdhd) = child_box(b, &mdia, b"mdhd")? {
+        zero_header_times(out, &mdhd);
+    }
+    let Some(hdlr) = child_box(b, &mdia, b"hdlr")? else {
+        return Some(false);
+    };
+    // version/flags, pre_defined, handler_type
+    let handler = b[..hdlr.end].get(hdlr.payload + 8..hdlr.payload + 12)?;
+        return Some(false);
+    }
+    let minf = child_box(b, &mdia, b"minf")??;
+    let stbl = child_box(b, &minf, b"stbl")??;
+    Some(true)
+}
+
+    let u32_at = |bx: &IsoBox, pos: usize| -> Option<usize> {
+        let v = b[..bx.end].get(bx.payload + pos..bx.payload + pos + 4)?;
+        Some(u32::from_be_bytes(v.try_into().ok()?) as usize)
+    };
+    let (offsets, wide) = match child_box(b, stbl, b"stco")? {
+        Some(bx) => (bx, false),
+        None => (child_box(b, stbl, b"co64")??, true),
+    };
+    let chunk_count = u32_at(&offsets, 4)?;
+    if chunk_count == 0 {
+        return Some(()); // empty table (a fragmented file's moov)
+    }
+    let stsz = child_box(b, stbl, b"stsz")??;
+    let stsc = child_box(b, stbl, b"stsc")??;
+    let fixed_size = u32_at(&stsz, 4)?;
+    let sample_count = u32_at(&stsz, 8)?;
+    let runs = u32_at(&stsc, 4)?;
+    let mut sample = 0usize;
+    let mut run = 0usize;
+    for chunk in 0..chunk_count {
+        // stsc runs are (first_chunk, samples_per_chunk, description), 1-based.
+        while run + 1 < runs && u32_at(&stsc, 8 + (run + 1) * 12)? <= chunk + 1 {
+            run += 1;
+        }
+        let per_chunk = u32_at(&stsc, 8 + run * 12 + 4)?;
+        let mut len = 0usize;
+        for _ in 0..per_chunk {
+            if sample >= sample_count {
+                break;
+            }
+            len = len.checked_add(match fixed_size {
+                0 => u32_at(&stsz, 12 + sample * 4)?,
+                n => n,
+            })?;
+            sample += 1;
+        }
+        let at = if wide {
+            let hi = u32_at(&offsets, 8 + chunk * 8)? as u64;
+            let lo = u32_at(&offsets, 12 + chunk * 8)? as u64;
+            usize::try_from(hi << 32 | lo).ok()?
+        } else {
+            u32_at(&offsets, 8 + chunk * 4)?
+        };
+    }
+    Some(())
 }
 
 // ---------------------------------------------------------------------------
@@ -525,6 +620,55 @@ mod tests {
         assert!(!has(&out, b"SECRET"));
         assert!(has(&out, b"MEDIAMEDIA"));
         assert!(has(&out, &[2; 20]));
+    }
+
+    fn full_box(ty: &[u8; 4], words: &[u32]) -> Vec<u8> {
+        let body: Vec<u8> = words.iter().flat_map(|w| w.to_be_bytes()).collect();
+        iso_box(ty, &body)
+    }
+
+    fn track(handler: &[u8; 4], offset: u32, size: u32) -> Vec<u8> {
+        let hdlr = iso_box(b"hdlr", &[&[0u8; 8][..], handler, &[0u8; 12]].concat());
+        let stbl = iso_box(
+            b"stbl",
+            &[
+                full_box(b"stsz", &[0, size, 1]),
+                full_box(b"stsc", &[0, 1, 1, 1, 1]),
+                full_box(b"stco", &[0, 1, offset]),
+            ]
+            .concat(),
+        );
+        let mdhd = full_box(b"mdhd", &[0, 0x1111_1111, 0x2222_2222, 1000, 10]);
+        let mdia = iso_box(b"mdia", &[mdhd, hdlr, iso_box(b"minf", &stbl)].concat());
+        iso_box(b"trak", &mdia)
+    }
+
+    fn mp4_with_telemetry(tail: &[u8]) -> Vec<u8> {
+        let ftyp = iso_box(b"ftyp", b"isom\0\0\0\0isom");
+        let mdat = iso_box(b"mdat", b"FRAMESGPS:48.85,2.29");
+        let data = (ftyp.len() + 8) as u32;
+        let moov = iso_box(
+            b"moov",
+            &[track(b"vide", data, 6), track(b"meta", data + 6, 14)].concat(),
+        );
+        [ftyp, mdat, moov, tail.to_vec()].concat()
+    }
+
+    #[test]
+    fn mp4_telemetry_samples_and_header_times_are_zeroed() {
+        let file = mp4_with_telemetry(&[]);
+        let out = strip_av_for_upload(&file).unwrap();
+        assert_eq!(out.len(), file.len());
+        assert!(has(&out, b"FRAMES"));
+        assert!(!has(&out, b"48.85"));
+        assert!(!has(&out, &0x1111_1111u32.to_be_bytes()));
+        assert!(!has(&out, &0x2222_2222u32.to_be_bytes()));
+    }
+
+    #[test]
+    fn fragmented_mp4_with_a_data_track_is_refused() {
+        let file = mp4_with_telemetry(&iso_box(b"moof", &[]));
+        assert!(strip_av_for_upload(&file).is_none());
     }
 
     #[test]

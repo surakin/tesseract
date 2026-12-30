@@ -17,8 +17,10 @@ Tagged releases summarize all changes since the previous tag.
 - fix(settings): typed profile fields, sticker packs and favourites are no longer thrown away. ctest, cargo test, CI build
 - fix(calls): unencrypted media is ignored in encrypted calls, and uninvited participants are flagged. ctest, cargo test, CI build
 - fix(security): nothing is uploaded unencrypted, or previewed by the server, while encryption is unknown. ctest, cargo test, CI build
+- fix(privacy): uploads carry much less location and author metadata. ctest, cargo test, CI build
 - fix(privacy): sign-out, cache clearing and search opt-out now remove the cached content they should. ctest, cargo test, CI build
 - fix(privacy): media-preview settings are honoured everywhere, per account. ctest, cargo test, CI build
+- fix(privacy): passwords, recovery keys and the proxy password are better kept from other programs. ctest, cargo test, CI build
 - fix(privacy): account data and search indexes are now readable only by you. ctest, cargo test, CI build
 - fix(security): crafted messages, images and files can no longer crash the app or exhaust memory. ctest, cargo test, CI build
 - fix(notifications): other programs can no longer redirect Linux push notifications. ctest, cargo test, CI build
