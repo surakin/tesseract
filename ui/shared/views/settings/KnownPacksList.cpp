@@ -15,7 +15,24 @@ KnownPacksList::KnownPacksList()
 
 void KnownPacksList::set_packs(std::vector<KnownPackRow> packs)
 {
+    // A reload after ticking a box returns the same packs: keep the boxes, so
+    // the focused one stays focused.
+    const bool same = rows_.size() == packs.size() &&
+                      std::equal(packs.begin(), packs.end(), packs_.begin(), packs_.end(),
+                                 [](const KnownPackRow& a, const KnownPackRow& b)
+                                 {
+                                     return a.room_id == b.room_id && a.state_key == b.state_key &&
+                                            a.display_name == b.display_name;
+                                 });
     packs_ = std::move(packs);
+    if (same)
+    {
+        for (std::size_t i = 0; i < rows_.size(); ++i)
+        {
+            rows_[i]->set_checked(packs_[i].subscribed);
+        }
+        return;
+    }
     rebuild_();
 }
 

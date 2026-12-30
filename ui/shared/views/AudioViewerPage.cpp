@@ -290,6 +290,7 @@ void AudioViewerPage::paint_content(tk::PaintCtx& ctx)
     {
         tk::TextStyle st{};
         st.role = tk::FontRole::UiSemibold;
+        st.trim = tk::TextTrim::Ellipsis;
         st.max_width = card_.w - 2.0f * kAudioCardPad;
         auto lo = ctx.factory.build_text(title_(), st);
         if (lo)

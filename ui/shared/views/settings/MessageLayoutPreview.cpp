@@ -56,6 +56,7 @@ std::vector<MessageRowData> make_preview_rows()
 MessageLayoutPreview::MessageLayoutPreview()
 {
     list_ = add_child(std::make_unique<MessageListView>());
+    list_->set_inert(true);
     list_->set_messages(make_preview_rows(), /*room_switch=*/false);
 }
 

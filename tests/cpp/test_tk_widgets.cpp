@@ -1364,3 +1364,35 @@ TEST_CASE("font_role_pt scales relative to body base", "[font_role]")
     CHECK(tk::font_role_pt(tk::FontRole::InlineEmoji, 11) == 11);
     CHECK(tk::font_role_pt(tk::FontRole::InlineEmoji, 3) == 6); // clamped
 }
+
+TEST_CASE("SwitchButton keeps a long label trimmed after it changes", "[tk][widget][switch]")
+{
+    TkWidgetsStage st;
+    st.surface->canvas().fill_rect({0, 0, 400, 600}, Theme::light().palette.bg);
+    auto sw = tk::create_root_widget<SwitchButton>(nullptr, "Short");
+    st.run(*sw, {10, 10, 120, 32});
+    sw->set_label("A label far too long to fit beside the switch in this row at all");
+    st.run(*sw, {10, 10, 120, 32});
+
+    // Nothing is drawn past the row's right edge.
+    int inked = 0;
+    for (int x = 134; x < 300; ++x)
+    {
+        for (int y = 14; y < 38; ++y)
+        {
+            inked += nearly(st.surface->read_pixel(x, y), Theme::light().palette.bg) ? 0 : 1;
+        }
+    }
+    CHECK(inked == 0);
+}
+
+TEST_CASE("SwitchButton measures its whole label after being trimmed", "[tk][widget][switch]")
+{
+    TkWidgetsStage st;
+    auto lc = st.layout_ctx();
+    auto sw = tk::create_root_widget<SwitchButton>(
+        nullptr, "A label far too long to fit beside the switch in this row at all");
+    const float natural = sw->measure(lc, {0, 0}).w;
+    st.run(*sw, {10, 10, 120, 32});
+    CHECK(sw->measure(lc, {0, 0}).w == natural);
+}

@@ -482,7 +482,7 @@ bool reading_order_less(const Rect& a, const Rect& b)
 // same way it makes it non-interactable for pointer input.
 static void collect_focus_order(Widget* w, std::vector<Widget*>& out)
 {
-    if (!w->visible() || !w->enabled())
+    if (!w->visible() || !w->enabled() || w->inert())
     {
         return;
     }

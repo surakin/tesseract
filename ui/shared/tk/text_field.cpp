@@ -155,7 +155,7 @@ void TextField::on_theme_changed(const Theme& t)
 {
     // Default text colour follows the palette; backends that don't draw
     // from the OS theme (Qt) would otherwise keep their own default.
-    set_text_color(t.palette.text_primary);
+    set_text_color(enabled() ? t.palette.text_primary : t.palette.text_muted);
 }
 
 void TextField::on_fonts_changed()

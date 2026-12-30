@@ -426,21 +426,6 @@ void SpaceAddRoomList::paint(tk::PaintCtx& ctx)
     {
         list_->paint(ctx);
     }
-
-    if (!can_manage_)
-    {
-        tk::TextStyle ns{};
-        ns.role = tk::FontRole::Small;
-        ns.wrap = true;
-        ns.max_width = std::max(0.0f, bounds_.w - 2.0f * kPad);
-        if (auto lo = ctx.factory.build_text(
-                tk::tr("You don't have permission to add rooms to this space."), ns))
-        {
-            ctx.canvas.draw_text(*lo,
-                                 {bounds_.x + kPad, bounds_.y + bounds_.h - lo->measure().h - 4.0f},
-                                 pal.destructive);
-        }
-    }
 }
 
 bool SpaceAddRoomList::on_drag_enter(tk::Point, const tk::DragPayload& payload)

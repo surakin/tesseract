@@ -132,6 +132,8 @@ private:
     // built for so subsequent paint reuses the layout when constraints
     // are unchanged.
     CachedTextLayout cached_;
+    float cached_max_h_ = -1.0f;
+    void rebuild_(CanvasFactory& factory, float max_w, float max_h);
     float cached_max_w_ = -2;
     Size cached_size_{};
 };
@@ -629,6 +631,7 @@ public:
     {
         label_ = std::move(l);
         cached_.reset();
+        natural_.reset();
         return *this;
     }
     void set_checked(bool c)
@@ -710,6 +713,9 @@ private:
     bool checked_ = false;
     bool hovered_ = false;
     bool pressed_ = false;
+    float label_w_ = -1.0f; // the width cached_ was trimmed to
+    CachedTextLayout natural_;
+    Size natural_size_{};
     CachedTextLayout cached_;
     Size cached_size_{};
 };

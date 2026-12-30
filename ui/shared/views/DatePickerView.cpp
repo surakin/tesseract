@@ -128,11 +128,9 @@ void DatePickerView::open_at(tk::Rect world_rect)
     reveal_.reset(0.0f);
     reveal_.set_target(1.0f);
 
-    // Invalidate per-cell layouts so they're rebuilt on first paint.
-    for (auto& l : cell_layouts_)
-    {
-        l.reset();
-    }
+    // Have the next paint rebuild the day cells and their labels, even when
+    // the month is the one shown last time.
+    built_month_ = 0;
     // Header label must be rebuilt since it may reflect a new month.
     layouts_[0].reset();
 }

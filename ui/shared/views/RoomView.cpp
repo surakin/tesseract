@@ -1811,9 +1811,7 @@ tk::Rect RoomView::clamp_picker_rect_(tk::Rect anchor, float w, float h) const
     {
         py = anchor.y + anchor.h + 4.0f; // flip below if that would clip the top
     }
-    px = std::clamp(px, bounds_.x, bounds_.x + bounds_.w - w);
-    py = std::clamp(py, bounds_.y, bounds_.y + bounds_.h - h);
-    return {px, py, w, h};
+    return tk::fit_within({px, py, w, h}, bounds_);
 }
 
 void RoomView::show_emoji_picker_(tk::Rect anchor, bool for_reaction,

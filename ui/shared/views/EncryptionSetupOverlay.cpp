@@ -1123,10 +1123,12 @@ float EncryptionSetupOverlay::step_card_height_() const
 tk::Rect EncryptionSetupOverlay::card_bounds() const
 {
     auto b = bounds();
-    float card_h = step_card_height_();
-    float cx = b.x + (b.w - kCardW) * 0.5f;
+    // The smallest window is narrower and shorter than some steps.
+    float card_w = std::min(kCardW, b.w);
+    float card_h = std::min(step_card_height_(), b.h);
+    float cx = b.x + (b.w - card_w) * 0.5f;
     float cy = b.y + (b.h - card_h) * 0.5f;
-    return {cx, cy, kCardW, card_h};
+    return {cx, cy, card_w, card_h};
 }
 
 tk::Size EncryptionSetupOverlay::measure(tk::LayoutCtx& /*ctx*/, tk::Size avail)

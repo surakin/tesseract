@@ -189,7 +189,7 @@ constexpr Palette dark_palette()
     p.text_disabled = p.text_muted;
     p.selection_text = p.text_primary;
     p.selected_text = p.text_primary;
-    p.text_error = Color::rgb(0xCC3333);
+    p.text_error = Color::rgb(0xF47067);
     p.notice_bg = Color::rgb(0xFFF4D6);
     p.notice_border = Color::rgb(0xE0C97A);
     p.notice_text = Color::rgb(0x5C4500);

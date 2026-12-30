@@ -326,7 +326,7 @@ void collect_access_children(Widget* w, std::vector<AccessNode>& out)
 
 void append_child_node(Widget* ch, std::vector<AccessNode>& out)
 {
-    if (!ch->visible())
+    if (!ch->visible() || ch->inert())
     {
         return;
     }

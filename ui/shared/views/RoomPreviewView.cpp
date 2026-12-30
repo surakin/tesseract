@@ -10,6 +10,64 @@
 namespace tesseract::views
 {
 
+namespace
+{
+// True when the code point at byte `i` belongs to the character before it:
+// a combining mark, a joiner or what follows one, a variation selector, a skin
+// tone, a tag, or the second half of a flag.
+bool joins_cluster(const std::string& s, std::size_t i)
+{
+    auto decode = [&](std::size_t at) -> char32_t
+    {
+        const auto lead = static_cast<unsigned char>(s[at]);
+        const int extra = lead >= 0xF0 ? 3 : lead >= 0xE0 ? 2 : lead >= 0xC0 ? 1 : 0;
+        char32_t c = extra ? lead & (0x3F >> extra) : lead;
+        for (int k = 1; k <= extra && at + k < s.size(); ++k)
+        {
+            c = (c << 6) | (static_cast<unsigned char>(s[at + k]) & 0x3F);
+        }
+        return c;
+    };
+    auto previous = [&](std::size_t at)
+    {
+        do
+        {
+            --at;
+        } while (at > 0 && (static_cast<unsigned char>(s[at]) & 0xC0) == 0x80);
+        return at;
+    };
+    if (i == 0)
+    {
+        return false;
+    }
+    const char32_t c = decode(i);
+    if (c == 0x200D || (c >= 0x300 && c <= 0x36F) || (c >= 0x20D0 && c <= 0x20FF) ||
+        (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0x1F3FB && c <= 0x1F3FF) ||
+        (c >= 0xE0020 && c <= 0xE007F) || decode(previous(i)) == 0x200D)
+    {
+        return true;
+    }
+    auto flag_letter = [](char32_t x)
+    {
+        return x >= 0x1F1E6 && x <= 0x1F1FF;
+    };
+    if (!flag_letter(c))
+    {
+        return false;
+    }
+    int before = 0;
+    for (std::size_t at = i; at > 0; ++before)
+    {
+        at = previous(at);
+        if (!flag_letter(decode(at)))
+        {
+            break;
+        }
+    }
+    return before % 2 == 1;
+}
+} // namespace
+
 // ── constructor ─────────────────────────────────────────────────────────────
 
 RoomPreviewView::RoomPreviewView()
@@ -135,7 +193,7 @@ std::unique_ptr<tk::TextLayout> RoomPreviewView::build_name_(tk::CanvasFactory& 
     std::vector<std::size_t> cuts;
     for (std::size_t i = 0; i < name.size(); ++i)
     {
-        if ((static_cast<unsigned char>(name[i]) & 0xC0) != 0x80)
+        if ((static_cast<unsigned char>(name[i]) & 0xC0) != 0x80 && !joins_cluster(name, i))
         {
             cuts.push_back(i);
         }

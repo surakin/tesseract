@@ -617,6 +617,13 @@ void Host::request_focus(Widget* w)
     {
         return;
     }
+    for (const Widget* a = w; a; a = a->parent())
+    {
+        if (a->inert())
+        {
+            return;
+        }
+    }
     // Focus landing outside the popup dismisses it, exactly like an outside
     // click would (dispatch_pointer_down, above). This is the only place
     // that catches a click on a native text field/area while a popup is

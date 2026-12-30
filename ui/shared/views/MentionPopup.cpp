@@ -48,6 +48,10 @@ void MentionPopup::paint_row(tk::PaintCtx& ctx, const tk::Rect& row, size_t inde
     pst.role = tk::FontRole::Body;
     pst.halign = tk::TextHAlign::Leading;
     pst.valign = tk::TextVAlign::Top;
+    // A long name must leave room for the id that tells two of them apart.
+    const float text_w = std::max(0.0f, bounds_.x + bounds_.w - 6.0f - text_x);
+    pst.trim = tk::TextTrim::Ellipsis;
+    pst.max_width = c.is_room || c.user_id.empty() ? text_w : text_w * 0.55f;
     float primary_w = 0.0f;
     auto pl = ctx.factory.build_text(primary, pst);
     if (pl)
@@ -66,17 +70,15 @@ void MentionPopup::paint_row(tk::PaintCtx& ctx, const tk::Rect& row, size_t inde
         sst.role = tk::FontRole::Small;
         sst.halign = tk::TextHAlign::Leading;
         sst.valign = tk::TextVAlign::Top;
+        sst.trim = tk::TextTrim::Ellipsis;
+        sst.max_width = std::max(0.0f, text_w - primary_w - 8.0f);
         auto sl = ctx.factory.build_text(secondary, sst);
         if (sl)
         {
             tk::Size ssz = sl->measure();
             float sx = text_x + primary_w + 8.0f;
-            // Keep the muted id inside the popup; drop it if no room.
-            if (sx + ssz.w <= bounds_.x + bounds_.w - 6.0f)
-            {
-                float ly = row.y + (kRowHeight - ssz.h) * 0.5f;
-                ctx.canvas.draw_text(*sl, {sx, ly}, pal.text_muted);
-            }
+            float ly = row.y + (kRowHeight - ssz.h) * 0.5f;
+            ctx.canvas.draw_text(*sl, {sx, ly}, pal.text_muted);
         }
     }
 }

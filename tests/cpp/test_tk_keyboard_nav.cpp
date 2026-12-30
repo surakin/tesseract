@@ -8,8 +8,12 @@
 #include "tk_test_host.h"
 #include "tk_test_surface.h"
 
+#include <algorithm>
+#include <chrono>
 #include <memory>
 #include <string>
+#include <thread>
+#include <vector>
 #include <utility>
 
 // Keyboard-operability framework (a11y Phase 5): focus scoping for
@@ -813,6 +817,38 @@ TEST_CASE("Keyboard movement to the top of a list fires the near-top hook",
     list->on_key_down({Key::End});
     list->on_key_down({Key::Home});
     CHECK(near_top >= 1);
+}
+
+TEST_CASE("DatePickerView: reopening on the same month still draws the days", "[tk][datepicker]")
+{
+    // The day grid after opening the picker `times` times on one surface.
+    // Reading a pixel ends the surface's painting, so it is read only once.
+    const auto grid_after = [](int times)
+    {
+        auto surface = TestSurface::create(300, 300);
+        DatePickerView picker;
+        picker.set_max_date(2020, 3, 14);
+        PaintCtx pc{surface->canvas(), surface->factory(), Theme::light()};
+        for (int i = 0; i < times; ++i)
+        {
+            picker.open_at({0, 0, DatePickerView::kWidth, DatePickerView::kHeight});
+            picker.paint_overlay(pc);
+            std::this_thread::sleep_for(std::chrono::milliseconds(150)); // fade-in
+            surface->canvas().fill_rect({0, 0, 300, 300}, pc.theme.palette.bg);
+            picker.paint_overlay(pc);
+        }
+        std::vector<int> grid;
+        for (int y = 70; y < 255; ++y)
+        {
+            for (int x = 4; x < 250; ++x)
+            {
+                const auto c = surface->read_pixel(x, y);
+                grid.push_back(c.r << 16 | c.g << 8 | c.b);
+            }
+        }
+        return grid;
+    };
+    CHECK(grid_after(2) == grid_after(1));
 }
 
 TEST_CASE("DatePickerView: a past max date caps the shown month and cursor", "[tk][datepicker]")

@@ -2476,8 +2476,9 @@ public:
         QPoint pc = anchor_surface_->mapTo(window, QPoint(static_cast<int>(anchor_world_rect.x),
                                                           static_cast<int>(anchor_world_rect.y)));
         QRect work = window->rect();
-        const int w = std::max(1, static_cast<int>(size.w));
-        const int h = std::max(1, static_cast<int>(size.h));
+        // Never larger than the window it has to fit in.
+        const int w = std::max(1, std::min(static_cast<int>(size.w), work.width()));
+        const int h = std::max(1, std::min(static_cast<int>(size.h), work.height()));
         int x = pc.x();
         const int y_above = pc.y() - h - 4;
         const int y_below = pc.y() + static_cast<int>(anchor_world_rect.h) + 4;
@@ -2490,8 +2491,9 @@ public:
         {
             y = (y_below + h <= work.bottom()) ? y_below : y_above;
         }
-        x = std::clamp(x, work.left(), work.right() - w);
-        y = std::clamp(y, work.top(), work.bottom() - h);
+        // Not std::clamp: a popup as wide as the window makes hi < lo.
+        x = std::max(work.left(), std::min(x, work.right() - w));
+        y = std::max(work.top(), std::min(y, work.bottom() - h));
         frame_->setGeometry(x, y, w, h);
         surface_->resize(w, h);
         surface_->relayout();

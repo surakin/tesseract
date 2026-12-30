@@ -27,6 +27,23 @@ void Label::invalidate_cache()
     }
 }
 
+// One place builds the layout, so measure() and paint() agree on the clamp.
+void Label::rebuild_(CanvasFactory& factory, float max_w, float max_h)
+{
+    TextStyle st{};
+    st.role = role_;
+    st.halign = halign_;
+    st.wrap = wrap_;
+    st.trim = trim_;
+    st.max_width = max_w;
+    st.max_height = max_h;
+    cached_ = factory.build_text(text_, st);
+    cached_max_w_ = max_w;
+    cached_max_h_ = max_h;
+    const Size s = cached_ ? cached_->measure() : Size{};
+    cached_size_ = {std::max(s.w, min_size_.w), std::max(s.h, min_size_.h)};
+}
+
 Size Label::measure(LayoutCtx& ctx, Size constraints)
 {
     float max_w = constraints.w > 0 ? constraints.w : -1.0f;
@@ -34,18 +51,7 @@ Size Label::measure(LayoutCtx& ctx, Size constraints)
     {
         return cached_size_;
     }
-
-    TextStyle st{};
-    st.role = role_;
-    st.halign = halign_;
-    st.wrap = wrap_;
-    st.trim = trim_;
-    st.max_width = max_w;
-    st.max_height = constraints.h > 0 ? constraints.h : -1.0f;
-    cached_ = ctx.factory.build_text(text_, st);
-    cached_max_w_ = max_w;
-    Size s = cached_ ? cached_->measure() : Size{};
-    cached_size_ = {std::max(s.w, min_size_.w), std::max(s.h, min_size_.h)};
+    rebuild_(ctx.factory, max_w, constraints.h > 0 ? constraints.h : -1.0f);
     return cached_size_;
 }
 
@@ -59,18 +65,7 @@ void Label::paint(PaintCtx& ctx)
     const float max_w = bounds_.w > 0 ? bounds_.w : -1.0f;
     if (!cached_ || cached_max_w_ != max_w)
     {
-        TextStyle st{};
-        st.role = role_;
-        st.halign = halign_;
-        st.wrap = wrap_;
-        st.trim = trim_;
-        st.max_width = max_w;
-        cached_ = ctx.factory.build_text(text_, st);
-        cached_max_w_ = max_w;
-        if (cached_)
-        {
-            cached_size_ = cached_->measure();
-        }
+        rebuild_(ctx.factory, max_w, cached_max_h_);
     }
     if (!cached_)
     {
@@ -487,18 +482,20 @@ constexpr float kSwKnobPad = 2.0f;
 
 Size SwitchButton::measure(LayoutCtx& ctx, Size constraints)
 {
-    if (!cached_)
+    // The whole label, apart from paint()'s trimmed one: a trimmed layout
+    // would report its own width as the natural one.
+    if (!natural_)
     {
         TextStyle st = button_text_style();
         st.max_width = -1.0f;
-        cached_ = ctx.factory.build_text(label_, st);
-        if (cached_)
+        natural_ = ctx.factory.build_text(label_, st);
+        if (natural_)
         {
-            cached_size_ = cached_->measure();
+            natural_size_ = natural_->measure();
         }
     }
-    float w = (constraints.w > 0) ? constraints.w : cached_size_.w + kBtnHPad + kSwTrackW;
-    float h = std::max(cached_size_.h + kBtnVPad * 2, kBtnMinHeight);
+    float w = (constraints.w > 0) ? constraints.w : natural_size_.w + kBtnHPad + kSwTrackW;
+    float h = std::max(natural_size_.h + kBtnVPad * 2, kBtnMinHeight);
     return {w, h};
 }
 
@@ -512,11 +509,15 @@ void SwitchButton::paint(PaintCtx& ctx)
     }
 
     // Label — left-aligned, vertically centred.
-    if (!cached_)
+    // Trimmed to what the track leaves.
+    const float label_w = std::max(0.0f, bounds_.w - kSwTrackW - kBtnHPad);
+    if (!cached_ || label_w_ != label_w)
     {
         TextStyle st = button_text_style();
-        st.max_width = -1.0f;
+        st.trim = TextTrim::Ellipsis;
+        st.max_width = label_w;
         cached_ = ctx.factory.build_text(label_, st);
+        label_w_ = label_w;
         if (cached_)
         {
             cached_size_ = cached_->measure();

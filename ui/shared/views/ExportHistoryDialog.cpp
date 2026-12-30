@@ -673,11 +673,17 @@ void ExportHistoryDialog::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
         card_h += 40.0f /* progress bar + caption */ + kRowGap + kBtnH;
         break;
     case State::BusyElsewhere:
-        card_h += 48.0f /* body */ + kRowGap + kBtnH;
-        break;
     case State::Done:
-        card_h += 48.0f /* body */ + kRowGap + kBtnH;
+    {
+        // An error message or a long path wraps over more than two lines.
+        tk::TextStyle st{};
+        st.role = tk::FontRole::Body;
+        st.wrap = true;
+        st.max_width = std::min(kCardW, bounds.w) - kCardPad * 2.0f;
+        const auto body = lc.factory.build_text(title_and_body_().second, st);
+        card_h += std::max(48.0f, body ? body->measure().h : 0.0f) + kRowGap + kBtnH;
         break;
+    }
     }
 
     const float card_w = std::min(kCardW, bounds.w);

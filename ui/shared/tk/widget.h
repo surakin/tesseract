@@ -1107,6 +1107,18 @@ public:
 
     // Cursor the host shows while this widget is the hover target.
     // Pointer for an enabled clickable() widget unless overridden.
+    // Marks a subtree as a picture of the UI, such as a settings preview: it
+    // takes no focus and is left out of the accessibility tree. It is still
+    // drawn normally.
+    void set_inert(bool inert)
+    {
+        inert_ = inert;
+    }
+    bool inert() const
+    {
+        return inert_;
+    }
+
     Widget& set_cursor(CursorShape c)
     {
         if (c != CursorShape::Default || hover_data_)
@@ -1260,6 +1272,7 @@ protected:
     // set_visible()'s downward walk and by add_child(). A widget with no
     // parent (a detached subtree, a root) has no hidden ancestor, so true.
     bool parent_visible_ = true;
+    bool inert_ = false;
     bool enabled_ = true;
 
     // Fired on this widget when its *effective* visibility (visible())

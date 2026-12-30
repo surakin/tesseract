@@ -264,6 +264,19 @@ void EmojiPicker::refresh_emoticon_packs()
         custom_packs_ =
             order_picker_packs(std::move(filtered), current_room_id_, current_room_parent_spaces_);
     }
+    // Packs can be reordered; keep showing the one that was chosen.
+    if (page_ == Page::CustomPack)
+    {
+        custom_pack_idx_ = -1;
+        for (std::size_t i = 0; i < custom_packs_.size(); ++i)
+        {
+            if (custom_packs_[i].id == custom_pack_id_)
+            {
+                custom_pack_idx_ = static_cast<int>(i);
+                break;
+            }
+        }
+    }
     // If the active CustomPack went away, fall back to a built-in category.
     if (page_ == Page::CustomPack &&
         (custom_pack_idx_ < 0 ||
@@ -558,8 +571,14 @@ void EmojiPicker::paint_tab_content(int i, tk::PaintCtx& ctx, tk::Rect tab)
         if (avatar)
         {
             float side = std::min(tab.h - 6.0f, tab.w - 6.0f);
-            ctx.canvas.draw_image(*avatar, {tab.x + (tab.w - side) * 0.5f,
-                                            tab.y + (tab.h - side) * 0.5f, side, side});
+            // Fit inside the square without stretching.
+            const float iw = static_cast<float>(avatar->width());
+            const float ih = static_cast<float>(avatar->height());
+            const float scale = side / std::max({iw, ih, 1.0f});
+            const float w = iw * scale;
+            const float h = ih * scale;
+            ctx.canvas.draw_image(*avatar,
+                                  {tab.x + (tab.w - w) * 0.5f, tab.y + (tab.h - h) * 0.5f, w, h});
         }
         else
         {
@@ -682,6 +701,7 @@ void EmojiPicker::switch_to_custom_pack(int idx)
     }
     page_ = Page::CustomPack;
     custom_pack_idx_ = idx;
+    custom_pack_id_ = custom_packs_[static_cast<std::size_t>(idx)].id;
     rebuild_current_items();
 }
 

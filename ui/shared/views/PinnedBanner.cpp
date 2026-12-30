@@ -231,8 +231,9 @@ void PinnedBanner::paint(tk::PaintCtx& ctx)
     // Body button's hover / press fill under the preview text.
     body_btn_->paint(ctx);
 
-    // "<sender>: <body>" preview, truncated UTF-8-safely.
-    std::string preview = pinned_banner_truncate_utf8(current_preview(), 80);
+    // "<sender>: <body>" preview. The layout trims to the banner's width; the
+    // cap only keeps a very long message from being shaped in full.
+    std::string preview = pinned_banner_truncate_utf8(current_preview(), 1000);
 
     tk::TextStyle body_style{};
     body_style.role = tk::FontRole::Body;

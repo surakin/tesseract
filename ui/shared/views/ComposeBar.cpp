@@ -1136,12 +1136,17 @@ void ComposeBar::notify_size_changed_()
 void ComposeBar::rebuild_chip_layouts_(tk::LayoutCtx& ctx, const std::string& key,
                                        const std::string& secondary_text)
 {
-    if (file_layout_key_ == key)
+    // Room for the chip's padding and its remove button.
+    const float name_w = std::max(0.0f, preview_band_rect_.w - 64.0f);
+    if (file_layout_key_ == key && file_layout_w_ == name_w)
     {
         return;
     }
+    file_layout_w_ = name_w;
     tk::TextStyle name_style{};
     name_style.role = tk::FontRole::Body;
+    name_style.trim = tk::TextTrim::Ellipsis;
+    name_style.max_width = name_w;
     file_name_layout_ = ctx.factory.build_text(pending_.front().filename, name_style);
     tk::TextStyle size_style{};
     size_style.role = tk::FontRole::Small;

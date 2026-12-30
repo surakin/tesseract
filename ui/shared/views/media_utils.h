@@ -68,22 +68,7 @@ inline void draw_avatar(tk::Canvas& canvas, const tk::Image* img, tk::Point cent
 {
     if (img)
     {
-        const int w = img->width();
-        const int h = img->height();
-        if (w == h || w <= 0 || h <= 0)
-        {
-            canvas.draw_circle_image(*img, centre, diameter);
-        }
-        else
-        {
-            const float s = static_cast<float>(std::min(w, h));
-            const tk::Rect src{(static_cast<float>(w) - s) / 2.0f,
-                               (static_cast<float>(h) - s) / 2.0f, s, s};
-            const tk::Rect dst{centre.x - diameter * 0.5f, centre.y - diameter * 0.5f, diameter,
-                               diameter};
-            tk::ClipScope clip(canvas, dst, diameter * 0.5f);
-            canvas.draw_image_subregion(*img, src, dst);
-        }
+        tk::draw_circle_cropped(canvas, *img, centre, diameter);
     }
     else
     {

@@ -1,5 +1,7 @@
 #include "timezone.h"
 
+#include "tk/i18n.h"
+
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
@@ -162,7 +164,7 @@ std::string format_offset_diff(int minutes)
     }
     else
     {
-        out += 'h';
+        out = trf(tr("{0}h"), {out});
     }
     return out;
 }

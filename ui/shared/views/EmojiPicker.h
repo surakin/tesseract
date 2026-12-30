@@ -259,6 +259,7 @@ private:
     Page page_ = Page::Category;
     tesseract::emoji::Category category_ = tesseract::emoji::Category::SmileysPeople;
     int custom_pack_idx_ = -1;
+    std::string custom_pack_id_; // the chosen pack, whatever its position
 
     std::vector<std::string> frequents_glyphs_;
     std::vector<std::string> current_glyphs_;        // unicode cells

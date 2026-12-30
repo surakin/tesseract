@@ -61,6 +61,7 @@ std::vector<tesseract::RoomInfo> make_preview_rooms()
 RoomListPreview::RoomListPreview()
 {
     list_ = add_child(tk::create_widget<RoomListView>(this));
+    list_->set_inert(true);
     list_->set_search_hidden(true);
     list_->set_rooms(make_preview_rooms());
 }

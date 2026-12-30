@@ -221,6 +221,14 @@ tk::Size UserInfo::measure(tk::LayoutCtx& ctx, tk::Size constraints)
 
 void UserInfo::arrange(tk::LayoutCtx&, tk::Rect bounds)
 {
+    // The layouts are elided to the width they were built for.
+    if (bounds.w != bounds_.w)
+    {
+        name_layout_.reset();
+        uid_layout_.reset();
+        status_emoji_layout_.reset();
+        status_layout_.reset();
+    }
     bounds_ = bounds;
 }
 

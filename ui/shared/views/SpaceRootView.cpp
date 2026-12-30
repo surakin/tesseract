@@ -295,11 +295,13 @@ SpaceRootView::SpaceRootView()
     child_grid_ = add_child(std::move(child_grid));
 
     auto topic_scroll = tk::create_widget<tk::ScrollView>(this);
+    // Deferred: the scroller also reports from inside paint(), while it has
+    // momentum.
     topic_scroll->on_layout_changed = [this]()
     {
-        if (on_layout_changed)
+        if (auto* h = host())
         {
-            on_layout_changed();
+            h->mark_needs_relayout();
         }
     };
     auto topic_label = tk::create_widget<TopicLinkLabel>(topic_scroll.get());
@@ -560,8 +562,11 @@ void SpaceRootView::paint(tk::PaintCtx& ctx)
     const float top_row_h = top_row_side_by_side ? std::max(avatar_col_h, kTopRowMinH)
                                                  : avatar_col_h + kGap + kTopicMaxH;
 
-    if (!name_layout_)
+    if (!name_layout_ || left_col_w != layout_left_w_ || content_w != layout_content_w_)
     {
+        layout_left_w_ = left_col_w;
+        layout_content_w_ = content_w;
+        alias_layout_.reset();
         tk::TextStyle name_style{};
         name_style.role = tk::FontRole::Title;
         name_style.trim = tk::TextTrim::Ellipsis;
@@ -598,7 +603,11 @@ void SpaceRootView::paint(tk::PaintCtx& ctx)
     const float bottom_block_y = bounds_.y + bounds_.h - kPadY - hint_h - kGap - meta_h;
 
     const float section_top = bounds_.y + kPadY + top_row_h + kGap;
-    const float section_bottom = std::max(section_top + kSectionMinH, bottom_block_y - kGap);
+    // On a short window the lists keep their height and the footer is dropped
+    // rather than drawn across them.
+    const bool footer = bottom_block_y - kGap >= section_top + kSectionMinH;
+    const float section_bottom =
+        footer ? bottom_block_y - kGap : std::max(section_top, bounds_.bottom() - kPadY);
 
     const float cx = bounds_.x + (bounds_.w - content_w) * 0.5f;
 
@@ -723,14 +732,14 @@ void SpaceRootView::paint(tk::PaintCtx& ctx)
         child_grid_->paint(ctx);
     }
 
-    if (meta_layout_)
+    if (footer && meta_layout_)
     {
         const auto mt = meta_layout_->measure();
         cv.draw_text(*meta_layout_, {cx + (content_w - mt.w) * 0.5f, bottom_block_y},
                      pal.text_secondary);
     }
 
-    if (hint_layout_)
+    if (footer && hint_layout_)
     {
         const auto ht = hint_layout_->measure();
         cv.draw_text(*hint_layout_,

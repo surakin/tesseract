@@ -177,6 +177,15 @@ public:
     {
     }
 
+    tk::Role access_role() const override
+    {
+        return tk::Role::StaticText;
+    }
+    std::string access_name() const override
+    {
+        return tk::trf(tk::tr("{0}: {1}"), {row_.label, row_.value});
+    }
+
     tk::Size measure(tk::LayoutCtx&, tk::Size constraints) override
     {
         return {constraints.w, kServerInfoRowH};

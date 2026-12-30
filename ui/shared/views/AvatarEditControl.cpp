@@ -213,6 +213,7 @@ void AvatarEditControl::paint(tk::PaintCtx& ctx, tk::Point world_origin,
             st.role = tk::FontRole::Small;
             st.halign = tk::TextHAlign::Leading;
             st.valign = tk::TextVAlign::Top;
+            st.wrap = true; // a server's message is often a sentence
             st.max_width = diameter_;
             error_layout_ = ctx.factory.build_text(error_, st);
         }

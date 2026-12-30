@@ -293,11 +293,12 @@ void AddRoomView::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
 {
     bounds_ = bounds;
 
-    const float cw = active_tab_ == Tab::Directory ? std::min(kDirectoryCardW, bounds.w) : kCardW;
+    const float cw = std::min(active_tab_ == Tab::Directory ? kDirectoryCardW : kCardW, bounds.w);
     // The Browse tab's list benefits from more vertical room than the
     // fixed-height Join/Create card; recomputed every arrange() (i.e. on
     // every window resize) so the ratio holds rather than being fixed once.
-    const float ch = active_tab_ == Tab::Directory ? bounds.h * kDirectoryHeightRatio : kCardH;
+    const float ch = std::min(
+        active_tab_ == Tab::Directory ? bounds.h * kDirectoryHeightRatio : kCardH, bounds.h);
     const float cx = bounds.x + (bounds.w - cw) * 0.5f;
     const float cy = bounds.y + (bounds.h - ch) * 0.5f;
     card_rect_ = {cx, cy, cw, ch};
@@ -388,14 +389,16 @@ bool AddRoomView::on_pointer_down(tk::Point local)
     return true; // always consume — modal backdrop
 }
 
-void AddRoomView::on_pointer_up(tk::Point /*local*/, bool inside_self)
+void AddRoomView::on_pointer_up(tk::Point local, bool inside_self)
 {
     if (!is_open_)
     {
         return;
     }
 
-    if (press_outside_ && inside_self)
+    const tk::Point world{local.x + bounds_.x, local.y + bounds_.y};
+    // A drag that ends on the card is not a click on the backdrop.
+    if (press_outside_ && inside_self && !ar_hit(card_rect_, world))
     {
         press_outside_ = false;
         close();

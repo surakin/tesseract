@@ -34,6 +34,11 @@ public:
     static constexpr float kHeight = 60.0f;
 
     // The topic layout is rebuilt only when dirty or the width changes.
+    // Topic spans lose their colours under High Contrast when they are built.
+    void on_theme_changed(const tk::Theme&) override
+    {
+        topic_dirty_ = true;
+    }
     void on_fonts_changed() override
     {
         topic_dirty_ = true;

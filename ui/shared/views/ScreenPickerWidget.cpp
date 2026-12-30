@@ -263,6 +263,18 @@ void ScreenPickerWidget::paint_before_children(tk::PaintCtx& ctx)
             ts.max_width = r.w - 16.0f;
             auto lbl = ctx.factory.build_text(label, ts);
             if (lbl)
+                // Numbered like the accessible names, so monitors can be told
+                // apart.
+                std::string label = sources_[i].display_name;
+                if (!sources_[i].is_window)
+                {
+                    int number = 1;
+                    for (std::size_t k = 0; k < i; ++k)
+                    {
+                        number += sources_[k].is_window ? 0 : 1;
+                    }
+                    label = tk::trf(tk::tr("Screen {0}"), {std::to_string(number)});
+                }
             {
                 const tk::Size sz = lbl->measure();
                 const tk::Point lp{r.x + 8.0f, r.y + r.h - sz.h - 8.0f};

@@ -76,6 +76,14 @@ public:
     std::string access_name() const override;
 
 private:
+    // Offsets from the top of the centred content block.
+    struct Flow
+    {
+        float top = 0, name_y = 0, secondary_y = 0, invited_by_y = 0;
+        float reason_y = 0, buttons_y = 0;
+    };
+    Flow flow_(tk::CanvasFactory& factory);
+
     std::optional<tesseract::InviteInfo> invite_;
     ImageProvider image_provider_;
 

@@ -941,9 +941,7 @@ void SettingsView::show_status_emoji_picker_(tk::Rect world_anchor)
     {
         py = world_anchor.y + world_anchor.h + 4.0f;
     }
-    px = std::clamp(px, bounds_.x, bounds_.x + bounds_.w - w);
-    py = std::clamp(py, bounds_.y, bounds_.y + bounds_.h - h);
-    status_emoji_picker_->open_at({px, py, w, h});
+    status_emoji_picker_->open_at(tk::fit_within({px, py, w, h}, bounds_));
     status_emoji_picker_->set_visible(true);
     status_emoji_picker_visible_ = true;
     request_relayout();

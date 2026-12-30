@@ -93,7 +93,7 @@ void paint_pill_leading_visual(Canvas& canvas, CanvasFactory& /*factory*/, const
     const float diameter = std::min(visual_rect.w, visual_rect.h);
     if (spec.image != nullptr)
     {
-        canvas.draw_circle_image(*spec.image, centre, diameter);
+        draw_circle_cropped(canvas, *spec.image, centre, diameter);
     }
     else if (!spec.fallback_glyph.empty())
     {

@@ -605,6 +605,7 @@ void RoomMediaView::rebuild_rows_()
     rows_.clear();
     const int cols = std::max(1, cols_);
     std::string cur_month_key;
+    std::string cur_month_label;
     int strip_idx_in_month = 0;
     std::vector<MessageRowData>* cur_strip = nullptr;
 
@@ -619,6 +620,8 @@ void RoomMediaView::rebuild_rows_()
             hdr.kind = MediaGridRow::Kind::MonthHeader;
             hdr.month_key = mk.key;
             hdr.month_label = mk.label;
+            cur_month_label = tk::format_date(mk.when, tk::tr("%B %Y"));
+            hdr.month_label = cur_month_label;
             rows_.push_back(std::move(hdr));
             cur_strip = nullptr;
         }
@@ -627,6 +630,7 @@ void RoomMediaView::rebuild_rows_()
             MediaGridRow strip;
             strip.kind = MediaGridRow::Kind::MediaStrip;
             strip.month_key = cur_month_key;
+            strip.month_label = cur_month_label;
             strip.strip_index = strip_idx_in_month++;
             rows_.push_back(std::move(strip));
             cur_strip = &rows_.back().items;

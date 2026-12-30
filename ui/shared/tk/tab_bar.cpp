@@ -253,7 +253,7 @@ void TabBar::paint_before_children(PaintCtx& ctx)
         const auto* avatar = t.avatar ? t.avatar() : nullptr;
         if (avatar)
         {
-            c.draw_circle_image(*avatar, av_centre, kAvatarSz);
+            draw_circle_cropped(c, *avatar, av_centre, kAvatarSz);
         }
         else
         {

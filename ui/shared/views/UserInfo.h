@@ -20,6 +20,11 @@ class UserInfo : public tk::Widget
 {
 public:
     UserInfo();
+    // The strip opens the account picker when clicked.
+    tk::CursorShape cursor() const override
+    {
+        return on_primary ? tk::CursorShape::Pointer : tk::CursorShape::Default;
+    }
     ~UserInfo() override = default;
 
     // ----- Content ----------------------------------------------------------

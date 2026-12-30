@@ -72,6 +72,14 @@ std::string format_hit_miss(uint64_t hits, uint64_t misses)
 class CacheNameCell : public tk::Widget
 {
 public:
+    tk::Role access_role() const override
+    {
+        return tk::Role::StaticText;
+    }
+    std::string access_name() const override
+    {
+        return label_text_;
+    }
     explicit CacheNameCell(std::string label) : label_text_(std::move(label))
     {
     }
@@ -149,6 +157,14 @@ private:
 class CacheValueCell : public tk::Widget
 {
 public:
+    tk::Role access_role() const override
+    {
+        return tk::Role::StaticText;
+    }
+    std::string access_name() const override
+    {
+        return value_text_;
+    }
     CacheValueCell() = default;
 
     void set_text(std::string t)

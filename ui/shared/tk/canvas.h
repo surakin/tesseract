@@ -54,6 +54,19 @@ struct Rect
     }
 };
 
+// `r` shrunk where it is larger than `limits` and moved to lie inside it: the
+// placement rule for popups and pickers in a pane that may be too small.
+inline Rect fit_within(Rect r, const Rect& limits)
+{
+    r.w = std::min(r.w, limits.w);
+    r.h = std::min(r.h, limits.h);
+    // max/min rather than std::clamp, which is undefined (and aborts hardened
+    // builds) when rounding leaves hi below lo.
+    r.x = std::max(limits.x, std::min(r.x, limits.right() - r.w));
+    r.y = std::max(limits.y, std::min(r.y, limits.bottom() - r.h));
+    return r;
+}
+
 struct Color
 {
     std::uint8_t r = 0;
@@ -801,5 +814,23 @@ public:
 private:
     Canvas& canvas_;
 };
+
+// draw_circle_image stretches, so a picture that is not square is centre-cropped.
+inline void draw_circle_cropped(Canvas& canvas, const Image& img, Point centre, float diameter)
+{
+    const int w = img.width();
+    const int h = img.height();
+    if (w == h || w <= 0 || h <= 0)
+    {
+        canvas.draw_circle_image(img, centre, diameter);
+        return;
+    }
+    const float side = static_cast<float>(w < h ? w : h);
+    const Rect src{(static_cast<float>(w) - side) / 2.0f, (static_cast<float>(h) - side) / 2.0f,
+                   side, side};
+    const Rect dst{centre.x - diameter * 0.5f, centre.y - diameter * 0.5f, diameter, diameter};
+    ClipScope clip(canvas, dst, diameter * 0.5f);
+    canvas.draw_image_subregion(img, src, dst);
+}
 
 } // namespace tk

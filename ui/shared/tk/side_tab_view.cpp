@@ -1,5 +1,6 @@
 #include "side_tab_view.h"
 
+#include <optional>
 #include <algorithm>
 #include <utility>
 
@@ -249,6 +250,14 @@ void SideTabView::paint_before_children(PaintCtx& ctx)
             }
 
             Rect btn{btn_x, button_y(i) + kTabVPad * 0.5f, btn_w, kTabHeight - kTabVPad};
+            std::optional<ClipScope> above_bottom;
+            if (!t.bottom)
+            {
+                above_bottom.emplace(
+                    ctx.canvas,
+                    Rect{sidebar.x, sidebar.y, sidebar.w,
+                         std::max(0.0f, sidebar.h - static_cast<float>(n_vis_bot) * kTabHeight)});
+            }
 
             // Choose fill colour based on state.
             Color fill = Color::rgba(0, 0, 0, 0); // transparent default
@@ -422,9 +431,11 @@ int SideTabView::tab_at_y(float y) const
 
     // Top group: occupies [0, n_vis_top * kTabHeight), shifted by scroll_y_
     // to match the offset applied in button_y() during paint.
+    // The pinned bottom group covers whatever scrolls under it.
+    const bool under_bottom = y >= bounds_.h - static_cast<float>(n_vis_bot) * kTabHeight;
     const float top_extent = static_cast<float>(n_vis_top) * kTabHeight;
     const float scrolled_y = y + scroll_y_;
-    if (scrolled_y >= 0.0f && scrolled_y < top_extent)
+    if (!under_bottom && scrolled_y >= 0.0f && scrolled_y < top_extent)
     {
         const int slot = static_cast<int>(scrolled_y / kTabHeight);
         return tab_at_visible_slot_(slot, /*bottom=*/false);

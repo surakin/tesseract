@@ -6,6 +6,7 @@
 #include "views/settings/DevicesSection.h"
 #include "views/settings/ImagePacksSection.h"
 #include "views/settings/LanguageGroup.h"
+#include "views/settings/RoomListPreview.h"
 #include "views/settings/MessagesSection.h"
 #include "views/settings/ProxyGroup.h"
 #include "views/settings/SettingBinder.h"
@@ -857,4 +858,10 @@ TEST_CASE("SettingsView: a typed bio is saved when Settings is closed", "[settin
     view->bio_field()->set_text("about me");
     REQUIRE(vt::press(*view, "\xE2\x86\x90 Back"));
     CHECK(std::count(saved.begin(), saved.end(), "gay.fomx.biography") == 1);
+}
+
+TEST_CASE("Appearance previews take no keyboard focus", "[settings-view]")
+{
+    auto preview = tk::create_root_widget<tesseract::views::RoomListPreview>(nullptr);
+    CHECK(tk::next_focusable(preview.get(), nullptr, true) == nullptr);
 }

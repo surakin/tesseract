@@ -394,21 +394,6 @@ void SpaceChildRoomGrid::paint(tk::PaintCtx& ctx)
     {
         grid_->paint(ctx);
     }
-
-    if (!can_manage_)
-    {
-        tk::TextStyle ns{};
-        ns.role = tk::FontRole::Small;
-        ns.wrap = true;
-        ns.max_width = std::max(0.0f, bounds_.w - 16.0f);
-        if (auto lo = ctx.factory.build_text(
-                tk::tr("You don't have permission to remove rooms from this space."), ns))
-        {
-            ctx.canvas.draw_text(*lo,
-                                 {bounds_.x + 8.0f, bounds_.y + bounds_.h - lo->measure().h - 4.0f},
-                                 pal.destructive);
-        }
-    }
 }
 
 bool SpaceChildRoomGrid::on_drag_enter(tk::Point, const tk::DragPayload& payload)

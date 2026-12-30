@@ -600,6 +600,7 @@ private:
     tk::CachedTextLayout file_name_layout_;
     tk::CachedTextLayout file_size_layout_;
     std::string file_layout_key_; // cache key to detect staleness
+    float file_layout_w_ = 0.0f;
 
     // ▶ badge painted over the video thumbnail in the preview band.
     tk::CachedTextLayout video_badge_layout_;

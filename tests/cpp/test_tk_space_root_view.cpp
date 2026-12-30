@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "tk/scroll_view.h"
 #include "view_test_util.h"
 #include "views/SpaceRootView.h"
 
@@ -230,4 +231,32 @@ TEST_CASE("SpaceRootView settings callbacks are forwarded", "[tk][view][space_ro
     CHECK(upload == "!space:x");
     CHECK(copied == "hello");
     CHECK(left == "!space:x");
+}
+
+TEST_CASE("SpaceRootView scrolls its topic without a synchronous shell relayout",
+          "[tk][view][space_root]")
+{
+    SrvStage s;
+    int shell_relayouts = 0;
+    s.view->on_layout_changed = [&]
+    {
+        ++shell_relayouts;
+    };
+    s.view->set_space(s.space, 0, 0);
+    s.run();
+    shell_relayouts = 0;
+
+    // The scroller reports from inside paint() while it has momentum.
+    int scrollers = 0;
+    for (const auto& child : s.view->children())
+    {
+        if (auto* scroll = dynamic_cast<tk::ScrollView*>(child.get()))
+        {
+            ++scrollers;
+            REQUIRE(scroll->on_layout_changed);
+            scroll->on_layout_changed();
+        }
+    }
+    REQUIRE(scrollers == 1);
+    CHECK(shell_relayouts == 0);
 }

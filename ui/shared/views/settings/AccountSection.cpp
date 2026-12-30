@@ -537,6 +537,7 @@ private:
     // since they depend on staged content / error text.
     float pronouns_h_ = 0.0f;
     float status_h_ = StatusEditor::kRowH;
+    float label_w_ = 0.0f; // the label column, set by measure()
 
     std::string tz_;
     std::string biography_;
@@ -637,7 +638,7 @@ tk::Rect AccountSection::ExtendedFields::field_rect_for(int idx) const
         return {};
     }
     const float row_h = (idx == 1) ? kBioH : kAccountSectionRowH;
-    const float x = bounds_.x + kFieldPadX + kAccountSectionLabelW + kAccountSectionFieldGap;
+    const float x = bounds_.x + kFieldPadX + label_w_ + kAccountSectionFieldGap;
     const float w = std::max(0.0f, bounds_.x + bounds_.w - kFieldPadX - x);
     const float y = row_y(idx);
     return {x, y, w, row_h};
@@ -769,8 +770,20 @@ void AccountSection::ExtendedFields::set_field_error(int idx, std::string error)
 tk::Size AccountSection::ExtendedFields::measure(tk::LayoutCtx& ctx, tk::Size constraints)
 {
     const float w = constraints.w > 0 ? constraints.w : 0;
-    const float field_w = std::max(0.0f, w - kFieldPadX - kAccountSectionLabelW -
-                                             kAccountSectionFieldGap - kFieldPadX);
+    // As wide as the longest translated label, within half the row.
+    label_w_ = kAccountSectionLabelW;
+    tk::TextStyle label_style;
+    label_style.role = tk::FontRole::Body;
+    for (const char* label : {tk::N_("Pronouns"), tk::N_("Status"), kLabels[0], kLabels[1]})
+    {
+        if (auto layout = ctx.factory.build_text(tk::tr(label), label_style))
+        {
+            label_w_ = std::max(label_w_, std::ceil(layout->measure().w));
+        }
+    }
+    label_w_ = std::max(kAccountSectionLabelW, std::min(label_w_, w * 0.5f));
+    const float field_w =
+        std::max(0.0f, w - kFieldPadX - label_w_ - kAccountSectionFieldGap - kFieldPadX);
     pronouns_h_ = pronouns_editor_ ? pronouns_editor_->measure(ctx, {field_w, 0}).h : 0.0f;
     status_h_ = status_editor_ ? status_editor_->measure(ctx, {field_w, 0}).h : StatusEditor::kRowH;
     const float h = kFieldPadY + pronouns_h_ + kAccountSectionRowSpacing + kAccountSectionRowH +
@@ -784,7 +797,7 @@ void AccountSection::ExtendedFields::arrange(tk::LayoutCtx& ctx, tk::Rect bounds
     bounds_ = bounds;
 
     const float label_x = bounds_.x + kFieldPadX;
-    const float field_x = label_x + kAccountSectionLabelW + kAccountSectionFieldGap;
+    const float field_x = label_x + label_w_ + kAccountSectionFieldGap;
     const float field_w = std::max(0.0f, bounds_.x + bounds_.w - kFieldPadX - field_x);
 
     if (pronouns_editor_)
@@ -905,7 +918,7 @@ void AccountSection::ExtendedFields::paint_after_children(tk::PaintCtx& ctx)
             st.role = tk::FontRole::Body;
             st.halign = tk::TextHAlign::Leading;
             st.valign = tk::TextVAlign::Top;
-            st.max_width = kAccountSectionLabelW;
+            st.max_width = label_w_;
             pronouns_label_layout_ = ctx.factory.build_text(tk::tr("Pronouns"), st);
         }
         if (pronouns_label_layout_)
@@ -924,7 +937,7 @@ void AccountSection::ExtendedFields::paint_after_children(tk::PaintCtx& ctx)
             st.role = tk::FontRole::Body;
             st.halign = tk::TextHAlign::Leading;
             st.valign = tk::TextVAlign::Top;
-            st.max_width = kAccountSectionLabelW;
+            st.max_width = label_w_;
             status_label_layout_ = ctx.factory.build_text(tk::tr("Status"), st);
         }
         if (status_label_layout_)
@@ -940,7 +953,7 @@ void AccountSection::ExtendedFields::paint_after_children(tk::PaintCtx& ctx)
         const float row_h = (i == 1) ? kBioH : kAccountSectionRowH;
         const float ry = row_y(i);
         const float label_x = bounds_.x + kFieldPadX;
-        const float field_x = label_x + kAccountSectionLabelW + kAccountSectionFieldGap;
+        const float field_x = label_x + label_w_ + kAccountSectionFieldGap;
         const float field_w = std::max(0.0f, bounds_.x + bounds_.w - kFieldPadX - field_x);
 
         // Label
@@ -950,7 +963,7 @@ void AccountSection::ExtendedFields::paint_after_children(tk::PaintCtx& ctx)
             st.role = tk::FontRole::Body;
             st.halign = tk::TextHAlign::Leading;
             st.valign = tk::TextVAlign::Top;
-            st.max_width = kAccountSectionLabelW;
+            st.max_width = label_w_;
             label_layout_[i] = ctx.factory.build_text(tk::tr(kLabels[i]), st);
         }
         if (label_layout_[i])

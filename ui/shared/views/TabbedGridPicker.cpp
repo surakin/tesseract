@@ -124,6 +124,32 @@ public:
         return idx;
     }
 
+    bool on_pointer_move(tk::Point local) override
+    {
+        const int t = tab_at(local);
+        const bool changed = t != hovered_idx_;
+        hovered_idx_ = t;
+        return changed;
+    }
+
+    void on_pointer_leave() override
+    {
+        hovered_idx_ = -1;
+    }
+
+    // Scrolls so tab `i` is wholly in the strip.
+    void reveal(int i)
+    {
+        const int total = owner_.tab_count();
+        if (i < 0 || i >= total)
+        {
+            return;
+        }
+        const float tab_w = std::max(owner_.tab_slot_min(), bounds_.w / static_cast<float>(total));
+        const float left = static_cast<float>(i) * tab_w;
+        scroll_offset_ = std::clamp(scroll_offset_, std::max(0.0f, left + tab_w - bounds_.w), left);
+    }
+
     // Clears press/hover/scroll/keyboard-cursor state — called from
     // TabbedGridPicker::open_at()/set_visible(false)/on_popup_dismiss(),
     // mirroring the transient state those already reset for the rest of
@@ -291,6 +317,7 @@ public:
             int delta = (e.key == tk::Key::Right) ? 1 : -1;
             int base = (nav_index_ < 0) ? 0 : nav_index_;
             nav_index_ = (base + delta + total) % total;
+            reveal(nav_index_);
             return true;
         }
         if (e.key == tk::Key::Enter || e.key == tk::Key::Space)

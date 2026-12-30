@@ -27,6 +27,8 @@ Tagged releases summarize all changes since the previous tag.
 - fix(composer): /gif, slash commands, shortcodes and mentions no longer mangle or misdirect text. ctest, cargo test, CI build
 - fix(presence): a status message set in another client is no longer erased. ctest, cargo test, CI build
 - fix(verification): emoji verification works when the other device starts it first. ctest, cargo test, CI build
+- fix(ui): long text, large fonts and small windows no longer break layouts. ctest, cargo test, CI build
+- fix(a11y): screen readers can reach and announce more of the app, without the crashes. ctest, cargo test, CI build
 - fix(linux): single instance, quitting, start at login and push notifications work reliably. ctest, cargo test, CI build
 - fix(linux): location, portals, copy and paste and keyboard shortcuts have fewer rough edges. Linux build, ctest
 - fix(gtk): video, animations, voice messages and images play and draw correctly. Linux build, ctest

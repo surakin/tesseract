@@ -61,6 +61,14 @@ public:
     void paint_before_children(tk::PaintCtx&) override;
 
 private:
+    // Offsets from the top of the centred content block.
+    struct Flow
+    {
+        float top = 0, name_y = 0, status_y = 0, topic_y = 0;
+        float reason_y = 0, buttons_y = 0;
+    };
+    Flow flow_(tk::CanvasFactory& factory);
+
     std::optional<tesseract::KnockedRoomInfo> knock_;
     ImageProvider image_provider_;
 

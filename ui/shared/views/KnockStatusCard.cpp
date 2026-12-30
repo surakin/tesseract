@@ -104,6 +104,56 @@ tk::Size KnockStatusCard::measure(tk::LayoutCtx&, tk::Size constraints)
     return constraints;
 }
 
+// Builds whatever layouts are missing and places the card from their measured
+// heights, so the buttons never cover text drawn in a larger font.
+KnockStatusCard::Flow KnockStatusCard::flow_(tk::CanvasFactory& factory)
+{
+    auto line = [&](tk::CachedTextLayout& slot, tk::FontRole role, const std::string& text)
+    {
+        if (!slot && !text.empty())
+        {
+            tk::TextStyle ts{};
+            ts.role = role;
+            ts.trim = tk::TextTrim::Ellipsis;
+            ts.max_width = kContentW;
+            slot = factory.build_text(text, ts);
+        }
+    };
+    line(name_layout_, tk::FontRole::Title,
+         knock_->room_name.empty() ? knock_->room_id : knock_->room_name);
+    line(status_layout_, tk::FontRole::Body, tk::tr("Request pending"));
+    line(topic_layout_, tk::FontRole::Small, knock_->room_topic);
+    if (!knock_->reason.empty())
+    {
+        line(reason_layout_, tk::FontRole::Small, tk::trf(tk::tr("Reason: {0}"), {knock_->reason}));
+    }
+
+    auto height = [](const tk::CachedTextLayout& slot, float fallback)
+    {
+        return slot ? slot->measure().h : fallback;
+    };
+    Flow f;
+    float y = kAvatarD + kGap;
+    f.name_y = y;
+    y += height(name_layout_, kKnockCardNameH) + kGap * 0.5f;
+    f.status_y = y;
+    y += height(status_layout_, kKnockCardStatusH) + kGap;
+    if (!knock_->room_topic.empty())
+    {
+        f.topic_y = y;
+        y += height(topic_layout_, kKnockCardTopicH) + kGap;
+    }
+    if (!knock_->reason.empty())
+    {
+        f.reason_y = y;
+        y += height(reason_layout_, kKnockCardReasonH) + kGap;
+    }
+    f.buttons_y = y;
+    const float total = y + kBtnH + kPadY;
+    f.top = bounds_.y + std::max(0.0f, (bounds_.h - total) * 0.5f);
+    return f;
+}
+
 void KnockStatusCard::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
 {
     tk::Widget::arrange(lc, bounds);
@@ -113,31 +163,9 @@ void KnockStatusCard::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
         return;
     }
 
-    // Estimate total content height for vertical centering — mirrors paint's.
-    float content_h = kAvatarD + kGap + kKnockCardNameH + kGap * 0.5f + kKnockCardStatusH + kGap;
-    if (!knock_->room_topic.empty())
-    {
-        content_h += kKnockCardTopicH + kGap * 0.5f;
-    }
-    if (!knock_->reason.empty())
-    {
-        content_h += kKnockCardReasonH + kGap * 0.5f;
-    }
-    content_h += kBtnH + kPadY;
-
+    const Flow f = flow_(lc.factory);
     const float cx = bounds.x + (bounds.w - kContentW) * 0.5f;
-    float cy = bounds.y + std::max(0.0f, (bounds.h - content_h) * 0.5f);
-
-    // Skip past avatar + text rows to reach the button.
-    cy += kAvatarD + kGap + kKnockCardNameH + kGap * 0.5f + kKnockCardStatusH + kGap;
-    if (!knock_->room_topic.empty())
-    {
-        cy += kKnockCardTopicH + kGap * 0.5f;
-    }
-    if (!knock_->reason.empty())
-    {
-        cy += kKnockCardReasonH + kGap * 0.5f;
-    }
+    const float cy = f.top + f.buttons_y;
 
     if (cancel_btn_)
     {
@@ -160,21 +188,9 @@ void KnockStatusCard::paint_before_children(tk::PaintCtx& ctx)
     // Background.
     cv.fill_rect(bounds_, pal.bg);
 
-    // ── Content block ────────────────────────────────────────────────────
-
-    float content_h = kAvatarD + kGap + kKnockCardNameH + kGap * 0.5f + kKnockCardStatusH + kGap;
-    if (!knock_->room_topic.empty())
-    {
-        content_h += kKnockCardTopicH + kGap * 0.5f;
-    }
-    if (!knock_->reason.empty())
-    {
-        content_h += kKnockCardReasonH + kGap * 0.5f;
-    }
-    content_h += kBtnH + kPadY;
-
+    const Flow f = flow_(ctx.factory);
     const float cx = bounds_.x + (bounds_.w - kContentW) * 0.5f;
-    float cy = bounds_.y + std::max(0.0f, (bounds_.h - content_h) * 0.5f);
+    const float cy = f.top;
 
     // ── Avatar ───────────────────────────────────────────────────────────
 
@@ -194,103 +210,25 @@ void KnockStatusCard::paint_before_children(tk::PaintCtx& ctx)
                     tk::accent_foreground(ctx.theme));
     }
 
-    cy += kAvatarD + kGap;
-
-    // ── Room name ────────────────────────────────────────────────────────
-
-    const std::string& name_str = knock_->room_name.empty() ? knock_->room_id : knock_->room_name;
-
-    if (!name_layout_)
-    {
-        tk::TextStyle ts{};
-        ts.role = tk::FontRole::Title;
-        ts.trim = tk::TextTrim::Ellipsis;
-        ts.max_width = kContentW;
-        name_layout_ = ctx.factory.build_text(name_str, ts);
-    }
     if (name_layout_)
     {
-        const tk::Size sz = name_layout_->measure();
-        const float tx = cx + (kContentW - sz.w) * 0.5f;
-        cv.draw_text(*name_layout_, {tx, cy}, pal.text_primary);
-        cy += sz.h + kGap * 0.5f;
-    }
-    else
-    {
-        cy += kKnockCardNameH + kGap * 0.5f;
-    }
-
-    // ── Status line ("Request pending") ─────────────────────────────────
-
-    if (!status_layout_)
-    {
-        tk::TextStyle ts{};
-        ts.role = tk::FontRole::Body;
-        ts.trim = tk::TextTrim::Ellipsis;
-        ts.max_width = kContentW;
-        status_layout_ = ctx.factory.build_text(tk::tr("Request pending"), ts);
+        const float tx = cx + (kContentW - name_layout_->measure().w) * 0.5f;
+        cv.draw_text(*name_layout_, {tx, cy + f.name_y}, pal.text_primary);
     }
     if (status_layout_)
     {
-        const tk::Size sz = status_layout_->measure();
-        const float tx = cx + (kContentW - sz.w) * 0.5f;
-        cv.draw_text(*status_layout_, {tx, cy}, pal.text_muted);
-        cy += sz.h + kGap;
+        const float tx = cx + (kContentW - status_layout_->measure().w) * 0.5f;
+        cv.draw_text(*status_layout_, {tx, cy + f.status_y}, pal.text_muted);
     }
-    else
+    if (topic_layout_)
     {
-        cy += kKnockCardStatusH + kGap;
+        const float tx = cx + (kContentW - topic_layout_->measure().w) * 0.5f;
+        cv.draw_text(*topic_layout_, {tx, cy + f.topic_y}, pal.text_muted);
     }
-
-    // ── Topic line (shown when the room has one) ────────────────────────
-
-    if (!knock_->room_topic.empty())
+    if (reason_layout_)
     {
-        if (!topic_layout_)
-        {
-            tk::TextStyle ts{};
-            ts.role = tk::FontRole::Small;
-            ts.trim = tk::TextTrim::Ellipsis;
-            ts.max_width = kContentW;
-            topic_layout_ = ctx.factory.build_text(knock_->room_topic, ts);
-        }
-        if (topic_layout_)
-        {
-            const tk::Size sz = topic_layout_->measure();
-            const float tx = cx + (kContentW - sz.w) * 0.5f;
-            cv.draw_text(*topic_layout_, {tx, cy}, pal.text_muted);
-            cy += sz.h + kGap;
-        }
-        else
-        {
-            cy += kKnockCardTopicH + kGap;
-        }
-    }
-
-    // ── Reason line (shown when a reason was supplied while knocking) ───
-
-    if (!knock_->reason.empty())
-    {
-        if (!reason_layout_)
-        {
-            tk::TextStyle ts{};
-            ts.role = tk::FontRole::Small;
-            ts.trim = tk::TextTrim::Ellipsis;
-            ts.max_width = kContentW;
-            reason_layout_ =
-                ctx.factory.build_text(tk::trf(tk::tr("Reason: {0}"), {knock_->reason}), ts);
-        }
-        if (reason_layout_)
-        {
-            const tk::Size sz = reason_layout_->measure();
-            const float tx = cx + (kContentW - sz.w) * 0.5f;
-            cv.draw_text(*reason_layout_, {tx, cy}, pal.text_muted);
-            cy += sz.h + kGap;
-        }
-        else
-        {
-            cy += kKnockCardReasonH + kGap;
-        }
+        const float tx = cx + (kContentW - reason_layout_->measure().w) * 0.5f;
+        cv.draw_text(*reason_layout_, {tx, cy + f.reason_y}, pal.text_muted);
     }
 }
 

@@ -123,7 +123,8 @@ TEST_CASE("The new palette roles equal the colours their call sites used",
     CHECK(p.selection_text == p.text_primary);
     CHECK(p.selected_text == p.text_primary);
     CHECK(tk::on_selected(t, Color::rgb(0x123456)) == Color::rgb(0x123456));
-    CHECK(p.text_error == Color::rgb(0xCC3333));
+    // Dark has its own, lighter red: the light one is unreadable on it.
+    CHECK(p.text_error == Color::rgb(mode == ThemeMode::Dark ? 0xF47067 : 0xCC3333));
     CHECK(p.notice_bg == Color::rgb(0xFFF4D6));
     CHECK(p.notice_border == Color::rgb(0xE0C97A));
     CHECK(p.notice_text == Color::rgb(0x5C4500));

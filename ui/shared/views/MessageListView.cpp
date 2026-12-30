@@ -3147,6 +3147,10 @@ public:
             draw_avatar(ctx.canvas, avatar, {avatar_cx, avatar_cy}, kMsgListAvatarSize,
                         m.display_name(), ctx.theme.palette.avatar_initials_bg,
                         ctx.theme.palette.avatar_initials_text);
+            auto& hit = owner_.sender_geom_[index];
+            hit.avatar = {avatar_cx - kMsgListAvatarSize * 0.5f,
+                          avatar_cy - kMsgListAvatarSize * 0.5f, kMsgListAvatarSize,
+                          kMsgListAvatarSize};
             if (!draw_name)
             {
                 return;
@@ -3246,6 +3250,7 @@ public:
             if (rc.sender)
             {
                 ctx.canvas.draw_text(*rc.sender, {sender_x, sender_y}, name_col);
+                hit.name = {sender_x, sender_y, rc.sender_line_w, sender_h()};
             }
             if (rc.sender && rc.via)
             {
@@ -4383,6 +4388,8 @@ public:
         return raw_h;
     }
 
+    float mono_char_w_ = 0.0f;
+
     void render_irc_row_(const RowPaintCtx& rp)
     {
         const MessageRowData& m = rp.m;
@@ -4423,6 +4430,35 @@ public:
                                                               : lo->measure().h) +
                             msgirc::kIrcPrefixGap;
             }
+        }
+
+        // The "[HH:MM] <nick>" prefix, standalone or leading the body, opens
+        // the sender's profile. It is monospace, so its width is a count.
+        if (m.kind != MessageRowData::Kind::Emote)
+        {
+            if (mono_char_w_ <= 0.0f)
+            {
+                tk::TextStyle st{};
+                st.role = tk::FontRole::Body;
+                st.monospace = true;
+                if (auto lo = ctx.factory.build_text("0000000000", st))
+                {
+                    mono_char_w_ = lo->measure().w / 10.0f;
+                }
+            }
+            std::size_t chars = 0;
+            for (const auto& sp : irc_prefix_spans_(m, ctx.theme.mode, irc_prefix_kind_(m)))
+            {
+                for (const char c : sp.text)
+                {
+                    chars += (static_cast<unsigned char>(c) & 0xC0) != 0x80;
+                }
+            }
+            static_cache_.ensure(ctx.factory);
+            const float line_h =
+                static_cache_.mono_line_h > 0.0f ? static_cache_.mono_line_h : 16.0f;
+            owner_.sender_geom_[rp.index].name = {col_x, bounds.y + msgirc::kIrcRowGapY,
+                                                  mono_char_w_ * static_cast<float>(chars), line_h};
         }
 
         const float cursor = paint_body_block(m, ctx, col_x, body_top, col_w);
@@ -12302,6 +12338,7 @@ void MessageListView::clear_hit_geometry_()
     sticker_geom_.clear();
     image_geom_.clear();
     video_geom_.clear();
+    sender_geom_.clear();
     file_geom_.clear();
     gallery_item_geom_.clear();
     media_.clear_geometry();
@@ -13241,26 +13278,13 @@ bool MessageListView::on_pointer_down(tk::Point local)
                 const bool is_virtual = is_virtual_event(m.kind);
                 if (!is_virtual && !adapter_->is_cont(ri) && !m.sender.empty())
                 {
-                    const tk::Rect rb = content_row_rect_(ri_int);
-                    if (rb.w > 0)
+                    // Only what was painted: each layout puts (or omits) the
+                    // avatar and name in its own place.
+                    const auto hit = sender_geom_.find(ri);
+                    if (hit != sender_geom_.end())
                     {
-                        const tk::Rect avatar_rect{rb.x + kMsgListPadX, rb.y + kMsgListPadY,
-                                                   kMsgListAvatarSize, kMsgListAvatarSize};
-                        const float col_x =
-                            rb.x + kMsgListPadX + kMsgListAvatarSize + kMsgListAvatarGap;
-                        const float sender_y =
-                            rb.y + kMsgListPadY + (kMsgListAvatarSize - sender_h()) * 0.5f;
-                        // Cap at 200px so clicking message body doesn't trigger.
-                        const float col_avail =
-                            std::max(0.0f, rb.w - kMsgListPadX - kMsgListAvatarSize -
-                                               kMsgListAvatarGap - kMsgListPadX);
-                        // The painted line (name + "via" + timezone) can be
-                        // wider than 200px, so widen to it.
-                        const float name_max_w =
-                            std::min(col_avail, std::max(200.0f, adapter_->sender_line_w(ri)));
-                        const tk::Rect sender_name_rect{col_x, sender_y, name_max_w, sender_h()};
-                        if (rect_contains(avatar_rect, world) ||
-                            (sender_name_rect.w > 0 && rect_contains(sender_name_rect, world)))
+                        if (rect_contains(hit->second.avatar, world) ||
+                            rect_contains(hit->second.name, world))
                         {
                             press_sender_ = true;
                             press_sender_user_id_ = m.sender;

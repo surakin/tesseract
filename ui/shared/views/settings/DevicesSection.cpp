@@ -171,6 +171,8 @@ public:
 private:
     void rebuild_buttons_();
     void invalidate_text_();
+    // Shapes what is missing for a row `width` wide and returns its height.
+    float build_text_(tk::LayoutCtx& ctx, float width);
 
     tesseract::Client::Device device_;
 
@@ -343,38 +345,32 @@ void DevicesSection::DeviceRow::clear_uia()
     rebuild_buttons_();
 }
 
-tk::Size DevicesSection::DeviceRow::measure(tk::LayoutCtx&, tk::Size constraints)
+float DevicesSection::DeviceRow::build_text_(tk::LayoutCtx& ctx, float width)
 {
-    // The row spans the available width; height is content-driven, with a
-    // floor of kRowMinH so isolated short rows still look like rows.
-    return {constraints.w, kRowMinH};
-}
-
-void DevicesSection::DeviceRow::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
-{
-    bounds_ = bounds;
-
-    // Re-measure text on width changes.
-    if (cached_w_ != bounds.w)
+    float buttons_w = 0.0f;
+    for (tk::Button* btn : {cancel_btn_, confirm_btn_, open_btn_, signout_btn_})
+    {
+        if (btn)
+        {
+            buttons_w += btn->measure(ctx, {width, kRowMinH}).w + kButtonGap;
+        }
+    }
+    const float text_w = std::max(40.0f, width - 2.0f * kRowPadX - buttons_w);
+    if (text_w != cached_w_)
     {
         invalidate_text_();
-        cached_w_ = bounds.w;
+        cached_w_ = text_w;
     }
 
     // Lazily build each text layout independently — set_busy/set_error/
     // enter_uia/clear_uia reset just the affected cache, so we can't gate
     // every rebuild behind `if (!name_layout_)`.
-    if (!name_layout_)
-    {
-        tk::TextStyle name_st;
-        name_st.role = tk::FontRole::Title;
-        name_layout_ = ctx.factory.build_text(
-            device_.display_name.empty() ? tk::tr("(no name)") : device_.display_name, name_st);
-    }
     if (!sub_layout_)
     {
         tk::TextStyle sub_st;
         sub_st.role = tk::FontRole::Small;
+        sub_st.trim = tk::TextTrim::Ellipsis;
+        sub_st.max_width = text_w;
         sub_layout_ = ctx.factory.build_text(compose_subline(device_), sub_st);
     }
     if (!verif_layout_)
@@ -398,10 +394,30 @@ void DevicesSection::DeviceRow::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
         chip_st.role = tk::FontRole::UiSemibold;
         this_dev_layout_ = ctx.factory.build_text(tk::tr("This device"), chip_st);
     }
+    float chips_w = 0.0f;
+    for (const auto* chip : {&this_dev_layout_, &verif_layout_})
+    {
+        if (*chip)
+        {
+            chips_w += (*chip)->measure().w + 2.0f * kDevicesSectionChipPadX + kChipGap;
+        }
+    }
+    const float name_w = std::max(40.0f, text_w - chips_w);
+    if (!name_layout_)
+    {
+        tk::TextStyle name_st;
+        name_st.role = tk::FontRole::Title;
+        name_st.trim = tk::TextTrim::Ellipsis;
+        name_st.max_width = name_w;
+        name_layout_ = ctx.factory.build_text(
+            device_.display_name.empty() ? tk::tr("(no name)") : device_.display_name, name_st);
+    }
     if (uia_ && !uia_hint_layout_)
     {
         tk::TextStyle hint_st;
         hint_st.role = tk::FontRole::Small;
+        hint_st.wrap = true;
+        hint_st.max_width = text_w;
         uia_hint_layout_ =
             ctx.factory.build_text(tk::tr("Complete sign-out in the browser, then click \"I've "
                                           "confirmed\"."),
@@ -411,6 +427,8 @@ void DevicesSection::DeviceRow::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
     {
         tk::TextStyle err_st;
         err_st.role = tk::FontRole::Small;
+        err_st.wrap = true;
+        err_st.max_width = text_w;
         error_layout_ = ctx.factory.build_text(error_, err_st);
     }
     if (busy_ && !busy_layout_)
@@ -419,6 +437,35 @@ void DevicesSection::DeviceRow::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
         busy_st.role = tk::FontRole::Small;
         busy_layout_ = ctx.factory.build_text(tk::tr("Working…"), busy_st);
     }
+
+    float h = 2.0f * kRowPadY;
+    const tk::CachedTextLayout* third = uia_              ? &uia_hint_layout_
+                                        : !error_.empty() ? &error_layout_
+                                        : busy_           ? &busy_layout_
+                                                          : nullptr;
+    for (const tk::CachedTextLayout* line :
+         {static_cast<const tk::CachedTextLayout*>(&name_layout_),
+          static_cast<const tk::CachedTextLayout*>(&sub_layout_), third})
+    {
+        if (line && *line)
+        {
+            h += (*line)->measure().h + kDevicesSectionLineGap;
+        }
+    }
+    return std::max(kRowMinH, h - kDevicesSectionLineGap);
+}
+
+tk::Size DevicesSection::DeviceRow::measure(tk::LayoutCtx& ctx, tk::Size constraints)
+{
+    // Content-driven height, with a floor so short rows still look like rows.
+    return {constraints.w, build_text_(ctx, constraints.w)};
+}
+
+void DevicesSection::DeviceRow::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
+{
+    bounds_ = bounds;
+
+    build_text_(ctx, bounds.w);
 
     // Arrange buttons along the right edge at the row's vertical centre.
     auto place_button = [&](tk::Button* btn, float right_x, float& used)
@@ -431,7 +478,7 @@ void DevicesSection::DeviceRow::arrange(tk::LayoutCtx& ctx, tk::Rect bounds)
         const float w = sz.w;
         const float h = std::min(sz.h, kRowMinH - 2.0f * 4.0f);
         const float x = right_x - used - w;
-        const float y = bounds.y + (kRowMinH - h) * 0.5f;
+        const float y = bounds.y + (bounds.h - h) * 0.5f;
         btn->arrange(ctx, {x, y, w, h});
         used += w + kButtonGap;
     };

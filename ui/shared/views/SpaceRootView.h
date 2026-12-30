@@ -159,6 +159,8 @@ private:
     mutable tk::CachedTextLayout alias_layout_;
     mutable tk::CachedTextLayout meta_layout_;
     mutable tk::CachedTextLayout hint_layout_;
+    float layout_left_w_ = 0.0f; // the widths those were shaped for
+    float layout_content_w_ = 0.0f;
     mutable tk::CanvasFactory* factory_seen_ = nullptr;
 
     static constexpr float kAvatarD = 72.0f;

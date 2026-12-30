@@ -2069,6 +2069,13 @@ private:
 
     // Image / sticker click-to-view press state.
     mutable std::unordered_map<std::string, ImageHit> image_geom_;
+    // Where each painted row drew its sender, by row index.
+    struct SenderHit
+    {
+        tk::Rect avatar{};
+        tk::Rect name{};
+    };
+    mutable std::unordered_map<std::size_t, SenderHit> sender_geom_;
     bool press_image_ = false;
     std::string press_image_eid_;
 
