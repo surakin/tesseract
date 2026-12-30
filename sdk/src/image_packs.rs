@@ -338,6 +338,135 @@ pub fn parse_pack_content(id: String, source: PackSource, content: &Value) -> Op
     })
 }
 
+/// One image as the pack editor hands it back.
+pub struct PackImageEdit {
+    pub shortcode: String,
+    pub url: String,
+    pub body: String,
+    /// The image's `info` object as JSON; `{}` when unknown.
+    pub info_json: String,
+}
+
+/// Keys of an `ImageInfo` that earlier versions wrote at entry level.
+const INFO_KEYS: [&str; 6] = [
+    "w",
+    "h",
+    "mimetype",
+    "size",
+    "thumbnail_url",
+    "thumbnail_info",
+];
+
+/// A room pack's new state content: `images` is the complete new set, while
+/// whatever the editor does not show (avatar, attribution, per-image usage,
+/// unknown keys) is carried over from `existing`. Images are matched by URL,
+/// so a renamed shortcode keeps its entry.
+pub fn build_room_pack_content(
+    existing: Option<Value>,
+    display_name: &str,
+    usage_mask: u8,
+    images: &[PackImageEdit],
+) -> Value {
+    let mut content = match existing {
+        Some(Value::Object(m)) => m,
+        _ => serde_json::Map::new(),
+    };
+    let old_images = match content.remove("images") {
+        Some(Value::Object(m)) => m,
+        _ => serde_json::Map::new(),
+    };
+    let mut images_obj = serde_json::Map::new();
+    for img in images {
+        let mut entry = old_images
+            .values()
+            .find(|e| e.get("url").and_then(Value::as_str) == Some(img.url.as_str()))
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let misplaced: serde_json::Map<String, Value> = INFO_KEYS
+            .iter()
+            .filter_map(|k| entry.remove(*k).map(|v| ((*k).to_owned(), v)))
+            .collect();
+        match serde_json::from_str::<Value>(&img.info_json) {
+            Ok(Value::Object(info)) if !info.is_empty() => {
+                entry.insert("info".to_owned(), Value::Object(info));
+            }
+            _ if !misplaced.is_empty() && !entry.contains_key("info") => {
+                entry.insert("info".to_owned(), Value::Object(misplaced));
+            }
+            _ => {}
+        }
+        entry.insert("url".to_owned(), Value::String(img.url.clone()));
+        if img.body.is_empty() {
+            entry.remove("body");
+        } else {
+            entry.insert("body".to_owned(), Value::String(img.body.clone()));
+        }
+        // The editor lets images be dropped with no shortcode, and every
+        // untitled image in one drop shares the empty string: give each its
+        // own so they don't collapse into one.
+        let shortcode = if img.shortcode.is_empty() || images_obj.contains_key(&img.shortcode) {
+            suggest_shortcode(&img.body, &images_obj)
+        } else {
+            img.shortcode.clone()
+        };
+        images_obj.insert(shortcode, Value::Object(entry));
+    }
+    let mut pack = match content.remove("pack") {
+        Some(Value::Object(m)) => m,
+        _ => serde_json::Map::new(),
+    };
+    pack.insert("display_name".to_owned(), Value::from(display_name));
+    pack.insert(
+        "usage".to_owned(),
+        Value::from(usage_mask_to_strs(usage_mask)),
+    );
+    content.insert("pack".to_owned(), Value::Object(pack));
+    content.insert("images".to_owned(), Value::Object(images_obj));
+    Value::Object(content)
+}
+
+/// The personal pack's new content from the editor's staged list. As
+/// [`build_room_pack_content`], except that `pack` is left as it was and an
+/// image the editor neither lists nor removed (saved since it loaded) stays.
+pub fn build_user_pack_content(
+    existing: Option<Value>,
+    images: &[PackImageEdit],
+    removed_urls: &[String],
+) -> Value {
+    let existing = existing.unwrap_or_else(|| Value::Object(serde_json::Map::new()));
+    let pack = existing.get("pack").cloned();
+    let added_elsewhere: Vec<(String, Value)> = existing
+        .get("images")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, e)| {
+            let url = e.get("url").and_then(Value::as_str).unwrap_or_default();
+            !images.iter().any(|i| i.url == url) && !removed_urls.iter().any(|u| u == url)
+        })
+        .map(|(k, e)| (k.clone(), e.clone()))
+        .collect();
+
+    let mut content = build_room_pack_content(Some(existing), "Saved Stickers", 0, images);
+    let obj = content.as_object_mut().expect("builder returns an object");
+    obj.insert(
+        "pack".to_owned(),
+        pack.unwrap_or_else(|| serde_json::json!({ "display_name": "Saved Stickers" })),
+    );
+    if let Some(all) = obj.get_mut("images").and_then(Value::as_object_mut) {
+        for (shortcode, entry) in added_elsewhere {
+            let shortcode = if all.contains_key(&shortcode) {
+                loop_suffixed_shortcode(all, &shortcode)
+            } else {
+                shortcode
+            };
+            all.insert(shortcode, entry);
+        }
+    }
+    content
+}
+
 /// Bit for content read from the stable `m.room.image_pack` type.
 pub const SRC_STABLE: u8 = 1 << 0;
 /// Bit for content read from the unstable `im.ponies.room_emotes` type.
@@ -641,6 +770,26 @@ pub fn pack_id_for(source: &PackSource) -> String {
     }
 }
 
+/// The `info` to store for a sticker re-uploaded in the clear. The sender's one
+/// describes their media and can carry an encrypted thumbnail's keys, which
+/// account data would hold unencrypted, so only descriptive fields are kept.
+pub fn republished_sticker_info(original: &str, mimetype: &str, size: usize) -> String {
+    const KEPT: [&str; 6] = [
+        "w",
+        "h",
+        "is_animated",
+        "xyz.amorgan.blurhash",
+        "xyz.amorgan.thumbhash",
+        "fi.mau.bridged_sticker",
+    ];
+    let mut info: serde_json::Map<String, Value> =
+        serde_json::from_str(original).unwrap_or_default();
+    info.retain(|key, _| KEPT.contains(&key.as_str()));
+    info.insert("mimetype".to_owned(), mimetype.into());
+    info.insert("size".to_owned(), size.into());
+    Value::Object(info).to_string()
+}
+
 /// Merge an image into the user-pack JSON content under `shortcode`, creating
 /// the `images` and `pack` objects when absent. Sets `pack.display_name` to
 /// `default_pack_name` when the user pack does not already carry one — this
@@ -795,6 +944,61 @@ pub fn suggest_shortcode(body: &str, existing: &serde_json::Map<String, Value>) 
 }
 
 // ---------------------------------------------------------------------------
+
+#[cfg(test)]
+mod room_pack_content_tests {
+    use super::{build_room_pack_content, parse_pack_content, PackImageEdit, PackSource};
+    use serde_json::json;
+
+    fn edit(shortcode: &str, url: &str, info: &str) -> PackImageEdit {
+        PackImageEdit {
+            shortcode: shortcode.to_owned(),
+            url: url.to_owned(),
+            body: String::new(),
+            info_json: info.to_owned(),
+        }
+    }
+
+    #[test]
+    fn image_info_stays_under_info() {
+        let c = build_room_pack_content(
+            None,
+            "P",
+            1,
+            &[edit("a", "mxc://x/a", r#"{"w":32,"mimetype":"image/png"}"#)],
+        );
+        assert_eq!(c["images"]["a"]["info"]["w"], 32);
+        assert!(c["images"]["a"].get("w").is_none());
+        let source = PackSource::User;
+        let read = parse_pack_content("p".to_owned(), source, &c).unwrap();
+        assert!(read.images[0].info_json.contains("image/png"));
+    }
+
+    #[test]
+    fn what_the_editor_does_not_show_survives() {
+        let old = json!({
+            "pack": { "display_name": "Old", "avatar_url": "mxc://x/av", "attribution": "me" },
+            "images": { "a": { "url": "mxc://x/a", "usage": ["sticker"], "org.custom": 1 } },
+            "org.extra": true,
+        });
+        let c = build_room_pack_content(Some(old), "New", 1, &[edit("b", "mxc://x/a", "{}")]);
+        assert_eq!(c["pack"]["display_name"], "New");
+        assert_eq!(c["pack"]["avatar_url"], "mxc://x/av");
+        assert_eq!(c["pack"]["attribution"], "me");
+        assert_eq!(c["org.extra"], true);
+        assert_eq!(c["images"]["b"]["org.custom"], 1);
+        assert_eq!(c["images"]["b"]["usage"][0], "sticker");
+        assert!(c["images"].get("a").is_none());
+    }
+
+    #[test]
+    fn info_written_at_entry_level_by_earlier_versions_is_moved_back() {
+        let old = json!({ "images": { "a": { "url": "mxc://x/a", "w": 32, "h": 16 } } });
+        let c = build_room_pack_content(Some(old), "P", 1, &[edit("a", "mxc://x/a", "{}")]);
+        assert_eq!(c["images"]["a"]["info"]["w"], 32);
+        assert!(c["images"]["a"].get("h").is_none());
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -1396,6 +1600,37 @@ mod tests {
     }
 
     #[test]
+    fn build_user_pack_content_applies_renames_and_reused_shortcodes() {
+        let current = json!({
+            "pack": { "display_name": "Mine", "x": 1 },
+            "images": {
+                "a": { "url": "mxc://h/a", "im.tesseract.favorite": true },
+                "b": { "url": "mxc://h/b" },
+                "elsewhere": { "url": "mxc://h/e" }
+            }
+        });
+        let edit = |shortcode: &str, url: &str| PackImageEdit {
+            shortcode: shortcode.to_owned(),
+            url: url.to_owned(),
+            body: String::new(),
+            info_json: "{}".to_owned(),
+        };
+        // "a" renamed to "Kätzchen", "b" removed and its name given to a new one.
+        let out = build_user_pack_content(
+            Some(current),
+            &[edit("Kätzchen", "mxc://h/a"), edit("b", "mxc://h/new")],
+            &["mxc://h/b".to_owned()],
+        );
+        let images = out["images"].as_object().unwrap();
+        assert_eq!(images.len(), 3);
+        assert_eq!(images["Kätzchen"]["url"], "mxc://h/a");
+        assert_eq!(images["Kätzchen"]["im.tesseract.favorite"], true);
+        assert_eq!(images["b"]["url"], "mxc://h/new");
+        assert_eq!(images["elsewhere"]["url"], "mxc://h/e");
+        assert_eq!(out["pack"], json!({ "display_name": "Mine", "x": 1 }));
+    }
+
+    #[test]
     fn rename_image_in_user_pack_renames_key() {
         let c = json!({ "images": { "a": { "url": "mxc://h/a" } } });
         let (out, applied) = rename_image_in_user_pack(c, "a", "b");
@@ -1434,5 +1669,20 @@ mod tests {
         let (out, applied) = rename_image_in_user_pack(c.clone(), "missing", "b");
         assert_eq!(out, c);
         assert_eq!(applied, "missing");
+    }
+
+    #[test]
+    fn republished_sticker_info_drops_media_references() {
+        let original = r#"{"w":4,"h":5,"size":1,"mimetype":"image/x","is_animated":true,
+            "xyz.amorgan.blurhash":"abc","fi.mau.bridged_sticker":{"network":"n"},
+            "thumbnail_file":{"key":{"k":"secret"}},"thumbnail_url":"mxc://x/t",
+            "thumbnail_info":{"w":1},"unknown":"x"}"#;
+        let clean: Value =
+            serde_json::from_str(&republished_sticker_info(original, "image/png", 9)).unwrap();
+        assert_eq!(
+            clean,
+            serde_json::json!({"w":4,"h":5,"size":9,"mimetype":"image/png","is_animated":true,
+                "xyz.amorgan.blurhash":"abc","fi.mau.bridged_sticker":{"network":"n"}})
+        );
     }
 }

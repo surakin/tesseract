@@ -208,6 +208,7 @@ impl ClientFfi {
         // First 8 chars of the original encrypted media ID, used as a
         // collision-resistant shortcode base when body is empty.
         let mut encrypted_media_id: Option<String> = None;
+        let mut republished_info: Option<String> = None;
         let image_url = if image_url.starts_with('{') {
             use matrix_sdk::media::{MediaFormat, MediaRequestParameters};
             use matrix_sdk::ruma::events::room::MediaSource;
@@ -220,6 +221,13 @@ impl ClientFfi {
                     image_url_owned = uri.to_string();
                 }
                 MediaSource::Encrypted(file) => {
+                    // Refuse an oversized one before fetching it, going by what
+                    // the sender declared.
+                    let declared = serde_json::from_str::<Value>(info_json)
+                        .ok()
+                        .and_then(|v| v.get("size")?.as_u64());
+                    if declared.is_some_and(|n| n > super::media::MAX_MEDIA_BYTES as u64) {
+                    }
                     encrypted_media_id = Some(
                         file.url
                             .as_str()
@@ -232,29 +240,27 @@ impl ClientFfi {
                     );
 
                     let client_dl = client.clone();
-                    let bytes = self.rt.block_on(async move {
-                        client_dl
-                            .media()
-                            .get_media_content(
-                                &MediaRequestParameters {
-                                    source: serde_json::from_str(image_url).unwrap(),
-                                    format: MediaFormat::File,
-                                },
+                    let download = self.block_on_cancellable(async move {
+                        let request = MediaRequestParameters {
+                            source: serde_json::from_str(image_url).unwrap(),
+                            format: MediaFormat::File,
+                        };
+                        tokio::time::timeout(
+                            std::time::Duration::from_secs(60),
                             super::media::get_media_capped(
                                 &client_dl,
                                 &request,
                                 true,
-                            )
-                            .await
                                 super::media::MAX_MEDIA_BYTES,
                             ),
+                        )
+                        .await
                     });
-                    let bytes = match bytes {
-                        Ok(b) => b,
-                        Err(e) => return err(format!("download encrypted sticker: {e}")),
+                    let bytes = match download {
                         Some(Ok(Some(Ok(b)))) => b,
                         Some(Ok(Some(Err(e)))) => {
                         }
+                        None => return err("shutting down"),
                     };
                     // The bytes are re-uploaded in plaintext, so cap them and check
                     // what they are, rather than trusting the sender's mimetype.
@@ -273,13 +279,19 @@ impl ClientFfi {
                         Err(_) => return err("encrypted sticker is not an image"),
                     };
 
+                    republished_info = Some(crate::image_packs::republished_sticker_info(
+                        info_json,
+                        mime.essence_str(),
+                        bytes.len(),
+                    ));
+
                     let client_ul = client.clone();
-                    let upload = self.rt.block_on(async move {
+                    let upload = self.block_on_cancellable(async move {
                         client_ul.media().upload(&mime, bytes, None).await
                     });
                     let response = match upload {
-                        Ok(r) => r,
-                        Err(e) => return err(format!("re-upload sticker: {e}")),
+                        Some(Ok(r)) => r,
+                        None => return err("shutting down"),
                     };
                     image_url_owned = response.content_uri.to_string();
                 }
@@ -293,8 +305,6 @@ impl ClientFfi {
             return err("image_url is not a valid mxc:// uri");
         }
 
-        let ev_type = GlobalAccountDataEventType::from(crate::image_packs::TYPE_USER_PACK);
-
         // Hold the account-data lock across the whole read→modify→write so a
         // concurrent toggle_favorite / save cannot clobber this change.
         let _ad_guard = {
@@ -302,31 +312,12 @@ impl ClientFfi {
             self.rt.block_on(async move { l.lock_owned().await })
         };
 
-        let client_for_read = client.clone();
-        let read_result = self.rt.block_on(async move {
-            client_for_read
-                .account()
-                .account_data_raw(ev_type.clone())
-                .await
-        });
-
-        // Refuse to proceed if the existing pack content fails to parse:
-        // upserting onto Value::Object({}) and writing it back would silently
-        // overwrite the user's whole sticker pack with `{}`. A transient
-        // server-side corruption or future schema we don't understand must
-        // not destroy the user's data — surface the error instead.
-        let current_content: Value = match read_result {
-            Ok(Some(raw)) => match serde_json::from_str(raw.json().get()) {
-                Ok(v) => v,
-                Err(e) => {
-                    return err(format!(
-                        "existing user pack failed to parse — refusing to \
-                         overwrite (would destroy your saved stickers): {e}"
-                    ))
-                }
-            },
+        let current_content: Value = match self.rt.block_on(account_data_for_edit(
+            &client,
+            crate::image_packs::TYPE_USER_PACK,
+        )) {
+            Ok(Some(v)) => v,
             Ok(None) => Value::Object(serde_json::Map::new()),
-            Err(e) => return err(format!("read user pack: {e}")),
         };
 
         // Compute final shortcode (collision-free) against the existing
@@ -380,7 +371,7 @@ impl ClientFfi {
             &final_shortcode,
             image_url,
             body,
-            info_json,
+            republished_info.as_deref().unwrap_or(info_json),
             None,
             "Saved Stickers",
         );
@@ -511,8 +502,6 @@ impl ClientFfi {
             "image_packs/fetch".to_string(),
         );
 
-        let ev_type = GlobalAccountDataEventType::from(crate::image_packs::TYPE_USER_PACK);
-
         // Hold the account-data lock across the whole read→modify→write so a
         // concurrent save / favorite toggle cannot clobber this change.
         let _ad_guard = {
@@ -520,26 +509,12 @@ impl ClientFfi {
             self.rt.block_on(async move { l.lock_owned().await })
         };
 
-        let client_for_read = client.clone();
-        let read_result = self
-            .rt
-            .block_on(async move { client_for_read.account().account_data_raw(ev_type).await });
-
-        // Same data-preservation guard as save_sticker_to_user_pack: refuse
-        // to write if the existing content failed to parse, otherwise the
-        // toggle would silently overwrite the whole pack with `{}`.
-        let current: Value = match read_result {
-            Ok(Some(raw)) => match serde_json::from_str(raw.json().get()) {
-                Ok(v) => v,
-                Err(e) => {
-                    return err(format!(
-                        "existing user pack failed to parse — refusing to \
-                         overwrite (would destroy your saved stickers): {e}"
-                    ))
-                }
-            },
             Ok(None) => return err("sticker is not saved; add it before favoriting"),
-            Err(e) => return err(format!("read user pack: {e}")),
+        let current: Value = match self.rt.block_on(account_data_for_edit(
+            &client,
+            crate::image_packs::TYPE_USER_PACK,
+        )) {
+            Ok(Some(v)) => v,
         };
 
         let (new_content, _new_state) =
@@ -575,6 +550,84 @@ impl ClientFfi {
         err("not logged in")
     }
 
+    /// Write the personal pack as the editor staged it, in one update. Every
+    /// image must already be an `mxc://` URI.
+    #[cfg(not(test))]
+    pub fn save_user_pack(
+        &self,
+        images: Vec<crate::ffi::PackImageInputFfi>,
+        removed_urls: Vec<String>,
+    ) -> OpResult {
+        use matrix_sdk::ruma::events::GlobalAccountDataEventType;
+        use matrix_sdk::ruma::serde::Raw;
+
+        let Some(client) = self.client.clone() else {
+            return err("not logged in");
+        };
+        if !self
+            .msc2545_legacy_compat
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+        }
+        let _guard = super::InFlightGuard::new(
+            &self.in_flight,
+            &self.handler,
+            #[cfg(debug_assertions)]
+            &self.in_flight_urls,
+            #[cfg(debug_assertions)]
+            "image_packs/save_user_pack".to_string(),
+        );
+        let _ad_guard = {
+            let l = Arc::clone(&self.account_data_lock);
+            self.rt.block_on(async move { l.lock_owned().await })
+        };
+        let current = match self.rt.block_on(account_data_for_edit(
+            &client,
+            crate::image_packs::TYPE_USER_PACK,
+        )) {
+            Ok(v) => v,
+        };
+        let images: Vec<crate::image_packs::PackImageEdit> = images
+            .into_iter()
+            .map(|img| crate::image_packs::PackImageEdit {
+                shortcode: img.shortcode,
+                url: img.url,
+                body: img.body,
+                info_json: img.info_json,
+            })
+            .collect();
+        let new_content =
+            crate::image_packs::build_user_pack_content(current, &images, &removed_urls);
+        let raw = match Raw::new(&new_content) {
+            Ok(r) => r.cast_unchecked(),
+        };
+        let client_for_write = client.clone();
+        let ev_type = GlobalAccountDataEventType::from(crate::image_packs::TYPE_USER_PACK);
+        match self.rt.block_on(async move {
+            client_for_write
+                .account()
+                .set_account_data_raw(ev_type, raw)
+                .await
+        }) {
+            Ok(_) => {
+                self.user_pack_write_pending
+                    .store(true, std::sync::atomic::Ordering::Release);
+                self.update_user_pack_in_cache(&new_content);
+                ok("")
+            }
+            Err(e) => err(e.to_string()),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn save_user_pack(
+        &self,
+        _images: Vec<crate::ffi::PackImageInputFfi>,
+        _removed_urls: Vec<String>,
+    ) -> OpResult {
+        err("not logged in")
+    }
+
     /// Remove `shortcode` from the user's personal pack
     /// (`im.ponies.user_emotes`). No-op (ok:true) if the shortcode doesn't
     /// exist. Same read→modify→write skeleton as `save_sticker_to_user_pack`.
@@ -605,29 +658,17 @@ impl ClientFfi {
             "image_packs/remove".to_string(),
         );
 
-        let ev_type = GlobalAccountDataEventType::from(crate::image_packs::TYPE_USER_PACK);
         let _ad_guard = {
             let l = Arc::clone(&self.account_data_lock);
             self.rt.block_on(async move { l.lock_owned().await })
         };
 
-        let client_for_read = client.clone();
-        let read_result = self
-            .rt
-            .block_on(async move { client_for_read.account().account_data_raw(ev_type).await });
-
-        let current: Value = match read_result {
-            Ok(Some(raw)) => match serde_json::from_str(raw.json().get()) {
-                Ok(v) => v,
-                Err(e) => {
-                    return err(format!(
-                        "existing user pack failed to parse — refusing to \
-                         overwrite (would destroy your saved stickers): {e}"
-                    ))
-                }
-            },
+        let current: Value = match self.rt.block_on(account_data_for_edit(
+            &client,
+            crate::image_packs::TYPE_USER_PACK,
+        )) {
+            Ok(Some(v)) => v,
             Ok(None) => return ok(""),
-            Err(e) => return err(format!("read user pack: {e}")),
         };
 
         let new_content = crate::image_packs::remove_image_from_user_pack(current, shortcode);
@@ -694,29 +735,17 @@ impl ClientFfi {
             "image_packs/rename".to_string(),
         );
 
-        let ev_type = GlobalAccountDataEventType::from(crate::image_packs::TYPE_USER_PACK);
         let _ad_guard = {
             let l = Arc::clone(&self.account_data_lock);
             self.rt.block_on(async move { l.lock_owned().await })
         };
 
-        let client_for_read = client.clone();
-        let read_result = self
-            .rt
-            .block_on(async move { client_for_read.account().account_data_raw(ev_type).await });
-
-        let current: Value = match read_result {
-            Ok(Some(raw)) => match serde_json::from_str(raw.json().get()) {
-                Ok(v) => v,
-                Err(e) => {
-                    return err(format!(
-                        "existing user pack failed to parse — refusing to \
-                         overwrite (would destroy your saved stickers): {e}"
-                    ))
-                }
-            },
             Ok(None) => return err("shortcode does not exist"),
-            Err(e) => return err(format!("read user pack: {e}")),
+        let current: Value = match self.rt.block_on(account_data_for_edit(
+            &client,
+            crate::image_packs::TYPE_USER_PACK,
+        )) {
+            Ok(Some(v)) => v,
         };
 
         let (new_content, applied_shortcode) =
@@ -796,26 +825,13 @@ impl ClientFfi {
             .load(std::sync::atomic::Ordering::Relaxed);
         for &ev_type_str in crate::image_packs::emote_rooms_types(legacy_compat) {
             let ev_type = GlobalAccountDataEventType::from(ev_type_str);
-            let client_for_read = client.clone();
-            let ev_type_for_read = ev_type.clone();
-            let read_result = self.rt.block_on(async move {
-                client_for_read
-                    .account()
-                    .account_data_raw(ev_type_for_read)
-                    .await
-            });
-            let current_content: Value = match read_result {
-                Ok(Some(raw)) => match serde_json::from_str(raw.json().get()) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        return err(format!(
-                            "existing pack subscriptions ({ev_type_str}) failed to \
-                             parse — refusing to overwrite: {e}"
-                        ))
-                    }
-                },
+            let current_content: Value = match self
+                .rt
+                .block_on(account_data_for_edit(&client, ev_type_str))
+            {
+                Ok(Some(v)) => v,
                 Ok(None) => Value::Object(serde_json::Map::new()),
-                Err(e) => return err(format!("read {ev_type_str}: {e}")),
+                Err(e) => return err(format!("{ev_type_str}: {e}")),
             };
 
             let new_content = if subscribed {
@@ -891,46 +907,6 @@ impl ClientFfi {
             "image_packs/save_room_pack".to_string(),
         );
 
-        // Build the images map fresh — a full replacement, not a merge onto
-        // existing content, since the caller (ImagePackEditorView) always
-        // stages the complete desired set for this pack, not a diff. This
-        // is what makes a removed tile actually disappear.
-        //
-        // Assign a fresh shortcode (mirrors save_sticker_to_user_pack's
-        // suggest_shortcode-based collision handling) whenever the staged
-        // one is empty or already taken in this same batch — the editor
-        // lets images be dropped with no shortcode at all, and every
-        // untitled image in the same drop shares the same empty string, so
-        // inserting them verbatim would silently collapse all but the last
-        // one into a single map entry.
-        let mut images_obj = serde_json::Map::new();
-        for img in &images {
-            let info: serde_json::Value = serde_json::from_str(&img.info_json)
-                .unwrap_or_else(|_| serde_json::Value::Object(serde_json::Map::new()));
-            let mut entry = match info {
-                serde_json::Value::Object(m) => m,
-                _ => serde_json::Map::new(),
-            };
-            entry.insert("url".to_owned(), serde_json::Value::String(img.url.clone()));
-            if !img.body.is_empty() {
-                entry.insert(
-                    "body".to_owned(),
-                    serde_json::Value::String(img.body.clone()),
-                );
-            }
-            let shortcode = if img.shortcode.is_empty() || images_obj.contains_key(&img.shortcode) {
-                crate::image_packs::suggest_shortcode(&img.body, &images_obj)
-            } else {
-                img.shortcode.clone()
-            };
-            images_obj.insert(shortcode, serde_json::Value::Object(entry));
-        }
-        let usage_strs = crate::image_packs::usage_mask_to_strs(usage_mask);
-        let content = serde_json::json!({
-            "pack": { "display_name": display_name, "usage": usage_strs },
-            "images": serde_json::Value::Object(images_obj),
-        });
-
         let legacy_compat = self
             .msc2545_legacy_compat
             .load(std::sync::atomic::Ordering::Relaxed);
@@ -976,6 +952,37 @@ impl ClientFfi {
                 vec![crate::image_packs::TYPE_ROOM_PACK_STABLE],
             )
         };
+
+        let existing = if is_new {
+            None
+        } else {
+            let Some(packs) = self.rt.block_on(super::fetch_all_room_pack_contents(
+                &client,
+                &self.room_state_cache,
+                &rid,
+                legacy_compat,
+            )) else {
+            };
+            packs
+                .into_iter()
+                .find(|(key, _, _)| key == state_key)
+                .map(|(_, content, _)| content)
+        };
+        let images: Vec<crate::image_packs::PackImageEdit> = images
+            .into_iter()
+            .map(|img| crate::image_packs::PackImageEdit {
+                shortcode: img.shortcode,
+                url: img.url,
+                body: img.body,
+                info_json: img.info_json,
+            })
+            .collect();
+        let content = crate::image_packs::build_room_pack_content(
+            existing,
+            display_name,
+            usage_mask,
+            &images,
+        );
 
         for ev_type in &types_to_write {
             let client_for_write = client.clone();
@@ -1099,6 +1106,7 @@ impl ClientFfi {
         let legacy_compat = self
             .msc2545_legacy_compat
             .load(std::sync::atomic::Ordering::Relaxed);
+        let previous = self.image_packs.lock().clone();
         let packs = self.rt.block_on(async move {
             super::rebuild_image_packs(
                 &client,
@@ -1107,6 +1115,7 @@ impl ClientFfi {
                 &app_cache_db,
                 &room_state_cache,
                 legacy_compat,
+                &previous,
             )
             .await
         });
@@ -1174,6 +1183,23 @@ impl ClientFfi {
     }
 }
 
+/// The account data an edit starts from, read from the server: the local store
+/// only catches up with our own writes on the next sync, so editing its copy
+/// would undo the previous edit.
+async fn account_data_for_edit(
+    client: &matrix_sdk::Client,
+    ev_type: &str,
+) -> Result<Option<serde_json::Value>, String> {
+    let ev_type = matrix_sdk::ruma::events::GlobalAccountDataEventType::from(ev_type);
+    match client.account().fetch_account_data(ev_type).await {
+        Ok(Some(raw)) => serde_json::from_str(raw.json().get())
+            .map(Some)
+            .map_err(|e| format!("failed to parse; refusing to overwrite it: {e}")),
+        Ok(None) => Ok(None),
+        Err(e) => Err(format!("read failed: {e}")),
+    }
+}
+
 /// Convert an `ImageEntry` from the cache to the FFI shape, attaching the
 /// pack id so the UI can group rows back to packs without re-traversing the
 /// cache.
@@ -1190,5 +1216,23 @@ pub(super) fn image_entry_to_ffi(
         info_json: e.info_json.clone(),
         usage_mask: e.usage,
         favorite: e.favorite,
+    }
+}
+
+#[cfg(test)]
+mod account_data_tests {
+    use super::account_data_for_edit;
+    use crate::client::test_server::{logged_in, serve};
+
+    #[tokio::test]
+    async fn an_edit_starts_from_the_servers_copy_not_the_unsynced_store() {
+        // Nothing has synced, as right after our own write.
+        let (base, _seen) = serve((200, r#"{"images":{"kept":{"url":"mxc://x/a"}}}"#)).await;
+        let client = logged_in(&base).await;
+        let content = account_data_for_edit(&client, "im.ponies.user_emotes")
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(content["images"]["kept"].is_object());
     }
 }

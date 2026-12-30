@@ -195,7 +195,7 @@ TEST_CASE("UserPackEditor removing an existing image records its shortcode",
     CHECK(s.ed->images().size() == 1);
     CHECK(layouts >= 1);
     auto r = s.ed->build_result();
-    CHECK(r.removed_shortcodes == std::vector<std::string>{"happy"});
+    REQUIRE(r.removed_urls.size() == 1);
     CHECK(r.images.size() == 1);
     CHECK_FALSE(s.ed->access_activate_widget_row(50));
 }

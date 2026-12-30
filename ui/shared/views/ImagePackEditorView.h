@@ -65,9 +65,11 @@ struct StagedPack
     std::string display_name;
     tesseract::PackUsage usage = tesseract::PackUsage::Any;
     std::vector<StagedPackImage> images;
+    // False until set_pack_images() answers for a pack the server has.
+    bool images_loaded = false;
 };
 
-// The full staged snapshot returned by build_result() — not a diff. Each
+// What build_result() returns: the new and changed packs, not a diff. Each
 // entry in `packs` is written as a wholesale replacement of that pack's
 // images (see ShellBase::apply_image_pack_changes_), since there's no
 // diff to apply incrementally. `removed_state_keys` names existing packs
@@ -486,6 +488,7 @@ private:
     void begin_editing_pack_name_(std::size_t pack_idx);
     void remove_tile_(std::size_t pack_idx, std::size_t tile_idx);
     void layout_changed_() const;
+    bool pack_changed_(const StagedPack& pack) const;
     // Common tail of add_pending_image_to_active/add_pending_image_at once
     // the target pack index is known. `filename` empty means no suggested
     // shortcode (paste).
@@ -499,6 +502,7 @@ private:
 
     std::string room_id_;
     std::vector<StagedPack> packs_;
+    std::vector<StagedPack> seeded_; // as loaded, to find what changed
     std::vector<std::string> removed_state_keys_;
     std::optional<std::size_t> active_pack_index_;
     std::uint64_t next_local_id_ = 0;

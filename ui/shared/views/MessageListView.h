@@ -1020,7 +1020,8 @@ public:
     std::function<void(const std::string& source_token)> on_copy_image_requested;
     // True when the sticker is already in the Saved Stickers pack, so the
     // action is not offered. Unset means "not saved".
-    std::function<bool(const std::string& mxc_url, const std::string& info_json)> is_sticker_saved;
+    std::function<bool(const std::string& source_token, const std::string& info_json)>
+        is_sticker_saved;
 
     // Overflow actions (forward, delete, pin/unpin, copy event source) are
     // carried out by the host; the pill actions are handled by the callbacks

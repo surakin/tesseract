@@ -5863,7 +5863,8 @@ protected:
     // shown at once now, not just a single "selected" one) — pushes that
     // pack's images into `target`.
     void handle_image_pack_images_needed_(const std::string& pack_id,
-                                          views::RoomSettingsView* target);
+                                          views::RoomSettingsView* target,
+                                          const std::shared_ptr<AccountSession>& on_behalf_of = {});
     // Wired to each RoomSettingsView instance's on_image_pack_pending_image_added —
     // decodes a dropped/pasted image off-thread (decode_image_ is safe to
     // call from a worker) and pushes the local preview back into `target`

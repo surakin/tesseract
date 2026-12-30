@@ -8410,6 +8410,12 @@ msgstr "{0} під’єднано до цього дзвінка, але не п
 msgid "Stay"
 msgstr "Залишитися"
 
+msgid "Save sticker?"
+msgstr "Зберегти стікер?"
+
+msgid "This sticker is from an encrypted room. Saving it stores an unencrypted copy on your server."
+msgstr "Цей стікер із зашифрованої кімнати. Під час збереження на вашому сервері з’явиться незашифрована копія."
+
 msgid "Sign-in saved unencrypted"
 msgstr "Дані входу збережено без шифрування"
 

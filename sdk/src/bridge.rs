@@ -3654,6 +3654,14 @@ pub mod ffi {
         /// the user pack (call `save_sticker_to_user_pack` first).
         fn toggle_favorite_sticker(self: &ClientFfi, image_url: &str) -> OpResult;
 
+        /// Replace the personal pack's images with the editor's staged list
+        /// in one update; `removed_urls` are the images the user deleted.
+        fn save_user_pack(
+            self: &ClientFfi,
+            images: Vec<PackImageInputFfi>,
+            removed_urls: Vec<String>,
+        ) -> OpResult;
+
         /// Remove `shortcode` from the user's personal pack. No-op (ok:true)
         /// if the shortcode doesn't exist. GET-modify-PUT; local cache
         /// updates immediately (no need to wait for the next sync).

@@ -6174,6 +6174,12 @@ msgstr "{0} er koblet til samtalen, men har ikke blitt med i den i rommet. Mikro
 msgid "Stay"
 msgstr "Bli"
 
+msgid "Save sticker?"
+msgstr "Lagre klistremerket?"
+
+msgid "This sticker is from an encrypted room. Saving it stores an unencrypted copy on your server."
+msgstr "Dette klistremerket kommer fra et kryptert rom. Når du lagrer det, lagres en ukryptert kopi på serveren din."
+
 msgid "Sign-in saved unencrypted"
 msgstr "Innloggingen er lagret ukryptert"
 

@@ -36,6 +36,7 @@ Tagged releases summarize all changes since the previous tag.
 - fix(timeline): spoilers, links, tables, server notices and unknown events display correctly. ctest, cargo test, CI build
 - fix(rooms): room settings, pins, spaces and room ordering save and update reliably. ctest, cargo test, CI build
 - fix(rooms): failed actions such as ban, decline, sticker or unpin are now reported. ctest, cargo test, CI build
+- fix(packs): sticker and emoji pack edits no longer undo or empty each other. ctest, cargo test, CI build
 - fix(composer): /gif, slash commands, shortcodes and mentions no longer mangle or misdirect text. ctest, cargo test, CI build
 - fix(presence): a status message set in another client is no longer erased. ctest, cargo test, CI build
 - fix(verification): emoji verification works when the other device starts it first. ctest, cargo test, CI build

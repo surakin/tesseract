@@ -46,6 +46,7 @@ mod media_origin;
 mod media_queue;
 mod mutual_rooms;
 mod notifications;
+mod pinned_cache;
 mod pins;
 mod polls;
 mod profile_fields;
@@ -71,6 +72,8 @@ pub fn image_metadata_strippable(bytes: &[u8], mime_type: &str) -> bool {
 #[cfg(not(test))]
 mod sync;
 mod tags;
+#[cfg(test)]
+pub(crate) mod test_server;
 pub(crate) mod text_code;
 pub(crate) use text_code::{text_code, text_code_arg, user_text};
 #[cfg(feature = "server_browser")]
@@ -2237,13 +2240,11 @@ async fn discover_and_parse_room_packs(
     room_id_str: &str,
     subscribed_set: &std::collections::BTreeSet<(String, String)>,
     legacy_compat: bool,
-) -> Vec<crate::image_packs::ImagePack> {
+) -> Option<Vec<crate::image_packs::ImagePack>> {
     let mut room_name: Option<String> = None;
     let mut packs = Vec::new();
     for (state_key, content, bits) in
-        fetch_all_room_pack_contents(client, cache, room_id, legacy_compat)
-            .await
-            .unwrap_or_default()
+        fetch_all_room_pack_contents(client, cache, room_id, legacy_compat).await?
     {
         let source = crate::image_packs::PackSource::Room {
             room_id: room_id_str.to_owned(),
@@ -2279,7 +2280,7 @@ async fn discover_and_parse_room_packs(
         pack.is_subscribed = subscribed_set.contains(&(room_id_str.to_owned(), state_key));
         packs.push(pack);
     }
-    packs
+    Some(packs)
 }
 
 /// Collect every `(room_id, state_key)` pair the user has explicitly
@@ -2331,7 +2332,7 @@ async fn fetch_room_pack(
     room_id_str: &str,
     state_key: &str,
     legacy_compat: bool,
-) -> Option<crate::image_packs::ImagePack> {
+) -> Result<Option<crate::image_packs::ImagePack>, ()> {
     use matrix_sdk::deserialized_responses::RawAnySyncOrStrippedState;
     use matrix_sdk::ruma::events::StateEventType;
     use serde_json::Value;
@@ -2376,7 +2377,7 @@ async fn fetch_room_pack(
                 // state event with an empty images map — treat it as absent
                 // rather than resurfacing it with a room-name fallback.
                 if pack.images.is_empty() {
-                    return None;
+                    return Ok(None);
                 }
                 if pack.display_name.is_empty() {
                     pack.display_name = room
@@ -2385,7 +2386,7 @@ async fn fetch_room_pack(
                         .map(|n| n.to_string())
                         .unwrap_or_default();
                 }
-                return Some(pack);
+                return Ok(Some(pack));
             }
         }
     }
@@ -2402,7 +2403,7 @@ async fn fetch_room_pack(
         .map(|r| r.state() == matrix_sdk::RoomState::Joined)
         .unwrap_or(false);
     if !is_joined {
-        return None;
+        return Ok(None);
     }
     let cache_key = (room_id.clone(), state_key.to_owned());
     let cached = http_cache.get(&cache_key).cloned();
@@ -2415,6 +2416,7 @@ async fn fetch_room_pack(
             // images.
             let mut fetched: Option<Value> = None;
             let mut bits = 0u8;
+            let mut failed = false;
             for &ev_type_str in crate::image_packs::room_pack_types(legacy_compat) {
                 let et = StateEventType::from(ev_type_str);
                 let req = get_state_event_for_key::v3::Request::new(
@@ -2422,30 +2424,49 @@ async fn fetch_room_pack(
                     et,
                     state_key.to_owned(),
                 );
-                if let Ok(response) = client.send(req).await {
-                    if let Ok(content) =
-                        serde_json::from_str::<Value>(response.event_or_content.get())
-                    {
-                        fetched = crate::image_packs::merge_pack_contents(fetched, Some(content));
-                        bits |= crate::image_packs::room_pack_type_bits(ev_type_str);
+                match client.send(req).await {
+                    Ok(response) => {
+                        if let Ok(content) =
+                            serde_json::from_str::<Value>(response.event_or_content.get())
+                        {
+                            fetched =
+                                crate::image_packs::merge_pack_contents(fetched, Some(content));
+                            bits |= crate::image_packs::room_pack_type_bits(ev_type_str);
+                        }
+                    }
+                    // Only "there is no such event" (or no right to see it)
+                    // means the room has no pack.
+                    Err(e) => {
+                        let status = e.as_client_api_error().map(|e| e.status_code.as_u16());
+                        failed |= !matches!(status, Some(403 | 404));
                     }
                 }
             }
             let fetched = fetched.map(|v| (v, bits));
-            http_cache.insert(cache_key, fetched.clone());
+            if failed {
+                if fetched.is_none() {
+                    return Err(());
+                }
+            } else {
+                http_cache.insert(cache_key, fetched.clone());
+            }
             fetched
         }
     };
-    let (content, bits) = content_opt?;
+    let Some((content, bits)) = content_opt else {
+        return Ok(None);
+    };
     let source = crate::image_packs::PackSource::Room {
         room_id: room_id_str.to_owned(),
         state_key: state_key.to_owned(),
     };
     let id = crate::image_packs::pack_id_for(&source);
-    let mut pack = crate::image_packs::parse_pack_content(id, source, &content)?;
+    let Some(mut pack) = crate::image_packs::parse_pack_content(id, source, &content) else {
+        return Ok(None);
+    };
     pack.set_source_bits(bits);
     if pack.images.is_empty() {
-        return None;
+        return Ok(None);
     }
     if pack.display_name.is_empty() {
         pack.display_name = match client.get_room(room_id) {
@@ -2457,7 +2478,7 @@ async fn fetch_room_pack(
             None => String::new(),
         };
     }
-    Some(pack)
+    Ok(Some(pack))
 }
 
 /// Rebuild the aggregated image-pack cache kept warm for the emoji/sticker
@@ -2480,6 +2501,8 @@ pub(super) async fn rebuild_image_packs(
     app_cache_db: &std::sync::Arc<parking_lot::Mutex<Option<rusqlite::Connection>>>,
     room_state_cache: &RoomStateCache,
     legacy_compat: bool,
+    // The packs as last built: kept for any room that can't be read now.
+    previous: &[crate::image_packs::ImagePack],
 ) -> Vec<crate::image_packs::ImagePack> {
     use matrix_sdk::ruma::events::GlobalAccountDataEventType;
     use serde_json::Value;
@@ -2543,12 +2566,21 @@ pub(super) async fn rebuild_image_packs(
             (room_id_str.clone(), discovered)
         });
     }
-    let active_results: Vec<(String, Vec<crate::image_packs::ImagePack>)> =
+    let active_results: Vec<(String, Option<Vec<crate::image_packs::ImagePack>>)> =
         futures_util::stream::iter(active_futs)
             .buffered(PACK_FETCH_CONCURRENCY)
             .collect()
             .await;
     for (room_id_str, discovered) in active_results {
+        let Some(discovered) = discovered else {
+            packs.extend(
+                previous
+                    .iter()
+                    .filter(|p| p.source_room() == room_id_str)
+                    .cloned(),
+            );
+            continue;
+        };
         {
             let db = app_cache_db.lock();
             if let Some(conn) = db.as_ref() {
@@ -2597,7 +2629,7 @@ pub(super) async fn rebuild_image_packs(
     let subscribed_results: Vec<(
         String,
         String,
-        Option<crate::image_packs::ImagePack>,
+        Result<Option<crate::image_packs::ImagePack>, ()>,
         PackCache,
     )> = futures_util::stream::iter(subscribed_futs)
         .buffered(PACK_FETCH_CONCURRENCY)
@@ -2606,6 +2638,15 @@ pub(super) async fn rebuild_image_packs(
     for (room_id_str, state_key, fetched, local) in subscribed_results {
         http_cache.extend(local);
         let (room_id_str, state_key) = (room_id_str.as_str(), state_key.as_str());
+        let Ok(fetched) = fetched else {
+            packs.extend(
+                previous
+                    .iter()
+                    .find(|p| p.source_room() == room_id_str && p.source_state_key() == state_key)
+                    .cloned(),
+            );
+            continue;
+        };
 
         // Keep the persisted "Known Packs" cache in sync with what we just
         // learned: found a pack -> upsert (also covers display_name
@@ -2662,9 +2703,9 @@ pub(super) async fn refresh_room_packs(
     room_state_cache: &RoomStateCache,
     room_id_str: &str,
     legacy_compat: bool,
-) -> Vec<crate::image_packs::ImagePack> {
+) -> Option<Vec<crate::image_packs::ImagePack>> {
     let Ok(room_id) = room_id_str.parse::<OwnedRoomId>() else {
-        return Vec::new();
+        return None;
     };
     let subscribed_set = collect_subscribed_room_refs(client, legacy_compat).await;
     let packs = discover_and_parse_room_packs(
@@ -2675,7 +2716,7 @@ pub(super) async fn refresh_room_packs(
         &subscribed_set,
         legacy_compat,
     )
-    .await;
+    .await?;
 
     {
         let db = app_cache_db.lock();
@@ -2688,7 +2729,7 @@ pub(super) async fn refresh_room_packs(
         }
     }
 
-    packs
+    Some(packs)
 }
 
 /// Preview of a room's latest event for the room-list sidebar.
@@ -3342,6 +3383,33 @@ async fn resolve_pinned_event(
     room: &Room,
     event_id: &matrix_sdk::ruma::OwnedEventId,
 ) -> crate::ffi::PinnedEvent {
+    let account = room.own_user_id().as_str();
+    let preview = match pinned_cache::get(account, event_id.as_str()) {
+        Some(p) => p,
+        None => {
+            let out = fetch_pinned_event(room, event_id).await;
+            let p = pinned_cache::Preview {
+                sender_name: out.sender_name,
+                body: out.body_preview,
+                timestamp: out.timestamp,
+            };
+            pinned_cache::put(account, event_id.as_str(), p.clone());
+            p
+        }
+    };
+    crate::ffi::PinnedEvent {
+        event_id: event_id.to_string(),
+        sender_name: preview.sender_name,
+        body_preview: preview.body,
+        timestamp: preview.timestamp,
+    }
+}
+
+#[cfg(not(test))]
+async fn fetch_pinned_event(
+    room: &Room,
+    event_id: &matrix_sdk::ruma::OwnedEventId,
+) -> crate::ffi::PinnedEvent {
     use matrix_sdk::ruma::events::relation::RelationType;
     use matrix_sdk::ruma::events::{AnySyncMessageLikeEvent, AnySyncTimelineEvent};
 
@@ -3352,14 +3420,9 @@ async fn resolve_pinned_event(
         timestamp: 0,
     };
 
-    // Try cache → disk → network, and pull the event's `m.replace` relations
-    // alongside it so an edit is reflected without a second round-trip.
-    // `load_or_fetch_event_with_relations` is the relations-aware sibling of
-    // `load_or_fetch_event` (the only matrix-sdk API that loads from the
-    // SQLite store and falls back to /event/{id} when neither cache nor
-    // store has the event — see prior comment history). Once fetched, the
-    // event lands in the cache, so subsequent build_room_infos ticks for the
-    // same pin are zero-cost.
+    // Cache → disk → network, with the event's `m.replace` relations so an
+    // edit is reflected. Fetched events are not saved by the SDK, hence
+    // `pinned_cache` above.
     let (ev, relations) = match room
         .load_or_fetch_event_with_relations(event_id, Some(vec![RelationType::Replacement]), None)
         .await
@@ -3879,10 +3942,17 @@ pub(super) async fn build_room_info_unfiltered(
             },
             _ => Vec::new(),
         };
-        let mut resolved: Vec<crate::ffi::PinnedEvent> = futures_util::future::join_all(
-            pinned_ids.iter().map(|id| resolve_pinned_event(room, id)),
-        )
-        .await;
+        // Bounded: the list is room state, and can name thousands of events.
+        use futures_util::StreamExt;
+        let newest = pinned_ids.len().saturating_sub(pinned_cache::MAX_PINS);
+        let lookups: Vec<_> = pinned_ids[newest..]
+            .iter()
+            .map(|id| resolve_pinned_event(room, id))
+            .collect();
+        let mut resolved: Vec<crate::ffi::PinnedEvent> = futures_util::stream::iter(lookups)
+            .buffered(8)
+            .collect()
+            .await;
         resolved.sort_by(|a, b| b.timestamp.cmp(&a.timestamp));
         resolved
     };

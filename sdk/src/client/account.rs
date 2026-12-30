@@ -2117,6 +2117,7 @@ mod json_helper_tests {
 #[cfg(test)]
 mod presence_tests {
     use super::set_presence_keeping_status;
+    use crate::client::test_server::{logged_in, serve};
     use matrix_sdk::ruma::presence::PresenceState;
 
     fn presence_puts(seen: &parking_lot::Mutex<Vec<String>>) -> Vec<String> {

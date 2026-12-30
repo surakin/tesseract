@@ -11,15 +11,55 @@ use crate::ffi::OpResult;
 #[cfg(not(test))]
 use super::{require_room, try_op};
 
+/// Held over a read-modify-write of a pin list, so two changes made close
+/// together can't both start from the same list.
+#[cfg(not(test))]
+static PIN_WRITES: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
+
+/// The ids in an `m.room.pinned_events` content. A redacted event has no list.
+#[cfg_attr(test, allow(dead_code))]
+fn pins_from_content(json: &str) -> Result<Vec<matrix_sdk::ruma::OwnedEventId>, ()> {
+    let content: serde_json::Value = serde_json::from_str(json).map_err(drop)?;
+    match content.get("pinned") {
+        None => Ok(Vec::new()),
+        Some(list) => serde_json::from_value(list.clone()).map_err(drop),
+    }
+}
+
+/// The room's pins as the server has them now. The local store may not have
+/// the list yet (it arrives with the room subscription) and never reflects a
+/// write before sync echoes it, so writing from it would drop pins.
+#[cfg(not(test))]
+async fn server_pins(
+    client: &matrix_sdk::Client,
+    room: &matrix_sdk::Room,
+) -> Result<Vec<matrix_sdk::ruma::OwnedEventId>, String> {
+    use matrix_sdk::ruma::api::client::state::get_state_event_for_key;
+    use matrix_sdk::ruma::events::StateEventType;
+    let unreadable = || "could not read the current pinned events; nothing changed".to_owned();
+    let request = get_state_event_for_key::v3::Request::new(
+        room.room_id().to_owned(),
+        StateEventType::RoomPinnedEvents,
+        String::new(),
+    );
+    match client.send(request).await {
+        Ok(response) => {
+            pins_from_content(response.event_or_content.get()).map_err(|()| unreadable())
+        }
+        Err(e) if e.as_client_api_error().map(|e| e.status_code.as_u16()) == Some(404) => {
+            Ok(Vec::new())
+        }
+        Err(_) => Err(unreadable()),
+    }
+}
+
 #[cfg(not(test))]
 impl ClientFfi {
     /// Append `event_id` to m.room.pinned_events if not already present, then
     /// write the state event back. Server enforces permission.
     pub fn pin_event(&self, room_id: &str, event_id: &str) -> OpResult {
         let _enter = self.rt.enter();
-        use matrix_sdk::deserialized_responses::SyncOrStrippedState;
         use matrix_sdk::ruma::events::room::pinned_events::RoomPinnedEventsEventContent;
-        use matrix_sdk::ruma::events::SyncStateEvent;
         use matrix_sdk::ruma::OwnedEventId;
 
         let Some(client) = self.client.as_ref() else {
@@ -40,23 +80,10 @@ impl ClientFfi {
             "pins/send".to_string(),
         );
 
-        // Read existing m.room.pinned_events (may be absent → start empty).
-        // Writing back a list we could not read would replace every existing
-        // pin with the one being added, so an unreadable list is an error.
-        let existing: Vec<OwnedEventId> = match self
-            .rt
-            .block_on(room.get_state_event_static::<RoomPinnedEventsEventContent>())
-        {
-            Ok(Some(raw)) => match raw.deserialize() {
-                Ok(SyncOrStrippedState::Sync(SyncStateEvent::Original(o))) => o.content.pinned,
-                // A redacted event has no list, so there is nothing to keep.
-                Ok(SyncOrStrippedState::Sync(SyncStateEvent::Redacted(_))) => Vec::new(),
-                Ok(_) | Err(_) => {
-                    return err("could not read the current pinned events; nothing changed")
-                }
-            },
-            Ok(None) => Vec::new(),
-            Err(e) => return err(format!("read pinned: {e}")),
+        let _write = PIN_WRITES.lock();
+        let existing: Vec<OwnedEventId> = match self.rt.block_on(server_pins(client, &room)) {
+            Ok(pins) => pins,
+            Err(e) => return err(e),
         };
 
         if existing.iter().any(|id| id == &target) {
@@ -77,9 +104,7 @@ impl ClientFfi {
     /// back. No-op (returns ok) if not pinned.
     pub fn unpin_event(&self, room_id: &str, event_id: &str) -> OpResult {
         let _enter = self.rt.enter();
-        use matrix_sdk::deserialized_responses::SyncOrStrippedState;
         use matrix_sdk::ruma::events::room::pinned_events::RoomPinnedEventsEventContent;
-        use matrix_sdk::ruma::events::SyncStateEvent;
         use matrix_sdk::ruma::OwnedEventId;
 
         let Some(client) = self.client.as_ref() else {
@@ -100,20 +125,10 @@ impl ClientFfi {
             "pins/unpin".to_string(),
         );
 
-        let existing: Vec<OwnedEventId> = match self
-            .rt
-            .block_on(room.get_state_event_static::<RoomPinnedEventsEventContent>())
-        {
-            Ok(Some(raw)) => match raw.deserialize() {
-                Ok(SyncOrStrippedState::Sync(SyncStateEvent::Original(o))) => o.content.pinned,
-                // A redacted event has no list, so there is nothing to unpin from.
-                Ok(SyncOrStrippedState::Sync(SyncStateEvent::Redacted(_))) => return ok(""),
-                Ok(_) | Err(_) => {
-                    return err("could not read the current pinned events; nothing changed")
-                }
-            },
-            Ok(None) => return ok(""),
-            Err(e) => return err(format!("read pinned: {e}")),
+        let _write = PIN_WRITES.lock();
+        let existing: Vec<OwnedEventId> = match self.rt.block_on(server_pins(client, &room)) {
+            Ok(pins) => pins,
+            Err(e) => return err(e),
         };
 
         if !existing.iter().any(|id| id == &target) {
@@ -178,6 +193,18 @@ impl ClientFfi {
 mod tests {
     use matrix_sdk::ruma::events::room::pinned_events::RoomPinnedEventsEventContent;
     use matrix_sdk::ruma::OwnedEventId;
+
+    use super::pins_from_content;
+
+    #[test]
+    fn a_redacted_pin_list_is_empty_and_a_garbled_one_is_an_error() {
+        let ids = pins_from_content(r#"{"pinned":["$a:s","$b:s"]}"#).unwrap();
+        assert_eq!(ids.len(), 2);
+        assert!(pins_from_content("{}").unwrap().is_empty());
+        assert!(pins_from_content(r#"{"pinned":"$a:s"}"#).is_err());
+        assert!(pins_from_content(r#"{"pinned":[5]}"#).is_err());
+        assert!(pins_from_content("nonsense").is_err());
+    }
 
     #[test]
     fn empty_pinned_content_serializes() {

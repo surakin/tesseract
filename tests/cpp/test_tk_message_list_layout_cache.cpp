@@ -1860,3 +1860,38 @@ TEST_CASE("a different per-message profile id breaks the group (MSC4144)",
     CHECK(height_of("", "cat") > grouped);
     CHECK(height_of("cat", "cat") == grouped);
 }
+
+TEST_CASE("saving an encrypted sticker passes its decryption details", "[tk][view][sticker]")
+{
+    MessageListView v;
+    MessageRowData m;
+    m.kind = MessageRowData::Kind::Sticker;
+    m.event_id = "$s";
+    m.body = "wave";
+    m.source = tesseract::MediaSource::encrypted("mxc://x/cipher", R"({"file":"key"})");
+    v.set_messages({m}, false);
+
+    std::string checked;
+    std::string saved;
+    v.is_sticker_saved = [&](const std::string& token, const std::string&)
+    {
+        checked = token;
+        return false;
+    };
+    v.on_save_sticker_requested =
+        [&](const std::string& token, const std::string&, const std::string&)
+    {
+        saved = token;
+    };
+
+    // The menu offers the action only after asking whether it is saved already.
+    v.invoke_message_action(tesseract::views::MessageActionId::SaveSticker, "$s", {});
+    CHECK(saved == R"({"file":"key"})");
+
+    v.on_actions_menu_requested = [](const MessageListView::MessageMenuRequest&) {};
+    TkMessageListLayoutCacheStage st;
+    st.run(v, {0, 0, 600, 400});
+    const tk::Rect row = v.row_world_rect(0);
+    v.on_right_click({row.x + 20.0f, row.y + row.h * 0.5f});
+    CHECK(checked == R"({"file":"key"})");
+}

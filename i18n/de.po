@@ -7808,6 +7808,12 @@ msgstr "{0} ist mit diesem Anruf verbunden, aber ihm im Raum nicht beigetreten. 
 msgid "Stay"
 msgstr "Bleiben"
 
+msgid "Save sticker?"
+msgstr "Sticker speichern?"
+
+msgid "This sticker is from an encrypted room. Saving it stores an unencrypted copy on your server."
+msgstr "Dieser Sticker stammt aus einem verschlüsselten Raum. Beim Speichern wird eine unverschlüsselte Kopie auf deinem Server abgelegt."
+
 msgid "Sign-in saved unencrypted"
 msgstr "Anmeldung unverschlüsselt gespeichert"
 

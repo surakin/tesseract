@@ -911,3 +911,37 @@ TEST_CASE("ImagePackEditorView: paints without crashing across states", "[image_
     v.add_pending_image_to_active({1, 2, 3}, "image/png");
     st.run(v, {0.0f, 0.0f, 800.0f, 600.0f});
 }
+
+TEST_CASE("ImagePackEditorView: build_result() leaves out packs that did not change",
+          "[image_pack][view]")
+{
+    auto v_owner = tk::create_root_widget<ImagePackEditorView>(nullptr);
+    ImagePackEditorView& v = *v_owner;
+    v.open("!room:example.org");
+    v.set_field_permissions(true);
+    v.set_available_packs({make_pack("p1", "Emotes", "!room:example.org"),
+                           make_pack("p2", "Stickers", "!room:example.org")});
+    v.set_pack_images("p1", {make_image("p1", "happy", "mxc://example.org/1")});
+    v.set_pack_images("p2", {make_image("p2", "wave", "mxc://example.org/2")});
+
+    CHECK(v.build_result().packs.empty());
+
+    v.add_pending_image_to_active({9}, "image/png");
+    const auto result = v.build_result();
+    REQUIRE(result.packs.size() == 1);
+    CHECK(result.packs[0].pack_id == "p1");
+}
+
+TEST_CASE("ImagePackEditorView: a pack whose images never loaded is not written",
+          "[image_pack][view]")
+{
+    // Writing it would replace the server's images with an empty list.
+    auto v_owner = tk::create_root_widget<ImagePackEditorView>(nullptr);
+    ImagePackEditorView& v = *v_owner;
+    v.open("!room:example.org");
+    v.set_field_permissions(true);
+    v.set_available_packs({make_pack("p1", "Emotes", "!room:example.org")});
+    v.add_pending_image_to_active({9}, "image/png");
+
+    CHECK(v.build_result().packs.empty());
+}

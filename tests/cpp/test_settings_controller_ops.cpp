@@ -406,7 +406,7 @@ TEST_CASE("SettingsController: saving user pack changes aggregates the first err
     };
 
     tesseract::views::UserPackEditor::Result diff;
-    diff.removed_shortcodes = {"gone"};
+    diff.removed_urls = {"mxc://x/gone"};
     tesseract::views::StagedPackImage existing;
     existing.shortcode = "kept";
     existing.existing_url = "mxc://x/kept";

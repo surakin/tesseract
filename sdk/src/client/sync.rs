@@ -9,6 +9,7 @@
 
 #![cfg(not(test))]
 
+use super::coalesce::echo_waited;
 use super::*;
 
 use matrix_sdk::SessionChange;
@@ -360,6 +361,11 @@ impl ClientFfi {
                         ),
                     );
                     std::future::ready(())
+        {
+            use matrix_sdk::ruma::events::room::redaction::SyncRoomRedactionEvent;
+            self.event_handler_handles.push(client.add_event_handler(
+                        }
+                    }
                 },
             ));
         }
@@ -672,7 +678,8 @@ impl ClientFfi {
                 let mut http_pack_cache: super::PackFetchCache = std::collections::HashMap::new();
                 let active_rooms_snapshot = active_rooms.lock().clone();
                 let legacy_compat = msc2545_legacy_compat.load(std::sync::atomic::Ordering::Relaxed);
-                let pks = { let _in_flight = in_flight_rw.guard("image-packs"); rebuild_image_packs(&client_clone, &mut http_pack_cache, &active_rooms_snapshot, &app_cache_db_rw, &room_state_cache_rw, legacy_compat).await };
+                let previous = packs_cache.lock().clone();
+                let pks = { let _in_flight = in_flight_rw.guard("image-packs"); rebuild_image_packs(&client_clone, &mut http_pack_cache, &active_rooms_snapshot, &app_cache_db_rw, &room_state_cache_rw, legacy_compat, &previous).await };
                 { let mut g = packs_cache.lock(); *g = pks; }
                 { let guard = h.lock(); guard.on_image_packs_updated(); }
 
@@ -914,7 +921,8 @@ impl ClientFfi {
                                 // a polling timer and out of the event
                                 // handler machinery.
                                 let legacy_compat = msc2545_legacy_compat.load(std::sync::atomic::Ordering::Relaxed);
-                                let pks = { let _in_flight = in_flight_rw.guard("image-packs"); rebuild_image_packs(&client_clone, &mut http_pack_cache, &active_rooms_snapshot, &app_cache_db_rw, &room_state_cache_rw, legacy_compat).await };
+                                let previous = packs_cache.lock().clone();
+                                let pks = { let _in_flight = in_flight_rw.guard("image-packs"); rebuild_image_packs(&client_clone, &mut http_pack_cache, &active_rooms_snapshot, &app_cache_db_rw, &room_state_cache_rw, legacy_compat, &previous).await };
                                 let mut g = packs_cache.lock();
                                 use std::sync::atomic::Ordering;
                                 use crate::image_packs::PackSource;
@@ -950,6 +958,11 @@ impl ClientFfi {
                                     (true, true)  => cached_images >= rebuilt_images,
                                     _             => false,
                                 };
+                                let waited = echo_waited(
+                                    &mut pending_since,
+                                    write_pending.load(Ordering::Acquire),
+                                    std::time::Instant::now(),
+                                );
 
                                 if should_preserve {
                                     let mut merged: Vec<_> = pks.into_iter()
@@ -1768,7 +1781,8 @@ impl ClientFfi {
                         legacy_compat,
                     )
                     .await;
-                    {
+                    // `None`: the room couldn't be read; keep what's shown.
+                    if let Some(discovered) = discovered {
                         let mut g = image_packs.lock();
                         g.retain(|p| p.source_room() != room_id);
                         g.extend(discovered);
@@ -2070,6 +2084,9 @@ async fn handle_message_notification(
     session_start_ms: u64,
 ) {
     use matrix_sdk::ruma::events::room::message::{MessageType, Relation};
+    if let Some(Relation::Replacement(edit)) = &ev.content.relates_to {
+        super::pinned_cache::invalidate(edit.event_id.as_str());
+    }
     // An edit replaces a message that already notified. Its "* new text"
     // fallback body must not notify a second time.
     if matches!(ev.content.relates_to, Some(Relation::Replacement(_))) {

@@ -11,6 +11,7 @@
 #include "settings_guard.h"
 #include "shell_test_double.h"
 #include "views/MessageListView.h"
+#include "views/RoomSettingsView.h"
 #include "views/RoomView.h"
 
 #include <tesseract/account_session.h>
@@ -673,6 +674,16 @@ TEST_CASE("closing a pop-out forgets the search it was running", "[shell][popout
     window.reset();
     CHECK(shell.in_room_search_active_rv_ == nullptr);
     CHECK(shell.in_room_search_active_win_ == nullptr);
+}
+
+TEST_CASE("a pop-out's room settings can load its image packs", "[shell][popouts]")
+{
+    PoShell shell;
+    PoWindow window(&shell, "!pop:x");
+    auto* settings = window.view->room_settings_view();
+    REQUIRE(settings != nullptr);
+    CHECK(settings->on_image_pack_images_needed != nullptr);
+    CHECK(settings->on_image_pack_pending_image_added != nullptr);
 }
 
 TEST_CASE("a pop-out has the profile panel's and bridge header's lookups", "[shell][popout]")

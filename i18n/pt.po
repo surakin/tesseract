@@ -8259,6 +8259,12 @@ msgstr "{0} está ligado a esta chamada, mas não se juntou a ela na sala. O mic
 msgid "Stay"
 msgstr "Ficar"
 
+msgid "Save sticker?"
+msgstr "Guardar autocolante?"
+
+msgid "This sticker is from an encrypted room. Saving it stores an unencrypted copy on your server."
+msgstr "Este autocolante é de uma sala encriptada. Ao guardá-lo, fica uma cópia não encriptada no seu servidor."
+
 msgid "Sign-in saved unencrypted"
 msgstr "Início de sessão guardado sem encriptação"
 

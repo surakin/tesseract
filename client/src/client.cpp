@@ -3141,6 +3141,28 @@ Result Client::toggle_favorite_sticker(const std::string& image_url)
     return from_ffi(impl_->ffi->toggle_favorite_sticker(image_url));
 }
 
+Result Client::save_user_pack(const std::vector<PackImageInput>& images,
+                              const std::vector<std::string>& removed_urls)
+{
+    SH_FFI;
+    rust::Vec<tesseract_ffi::PackImageInputFfi> ffi_images;
+    for (const auto& img : images)
+    {
+        ffi_images.push_back(tesseract_ffi::PackImageInputFfi{
+            .shortcode = img.shortcode,
+            .url = img.url,
+            .body = img.body,
+            .info_json = img.info_json,
+        });
+    }
+    rust::Vec<rust::String> ffi_removed;
+    for (const auto& url : removed_urls)
+    {
+        ffi_removed.push_back(rust::String(url));
+    }
+    return from_ffi(impl_->ffi->save_user_pack(std::move(ffi_images), std::move(ffi_removed)));
+}
+
 Result Client::remove_user_pack_image(const std::string& shortcode)
 {
     SH_FFI;

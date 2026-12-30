@@ -987,6 +987,20 @@ void RoomPane::wire_room_view_()
         }
         pane_client_()->ignore_user_async(std::move(user_id));
     };
+    // Every pane needs these, or its room settings show the packs empty.
+    if (auto* v = rv->room_settings_view())
+    {
+        v->on_image_pack_images_needed = [this, v](std::string pack_id)
+        {
+            shell_->handle_image_pack_images_needed_(pack_id, v, session_());
+        };
+        v->on_image_pack_pending_image_added = [this, v](std::uint64_t local_id,
+                                                         const std::vector<std::uint8_t>& bytes,
+                                                         const std::string& mime)
+        {
+            shell_->handle_image_pack_pending_image_added_(local_id, bytes, mime, v);
+        };
+    }
     rv->on_room_settings_opened = [this, rv](std::string room_id)
     {
         auto* v = rv->room_settings_view();
@@ -3974,8 +3988,41 @@ void RoomPane::copy_event_source_to_clipboard_(std::string event_id)
 void RoomPane::save_sticker_(const std::string& mxc_url, const std::string& body,
                              const std::string& info_json)
 {
-    auto sess = session_();
-    if (mxc_url.empty() || !sess || !sess->client)
+    if (mxc_url.empty())
+    {
+        return;
+    }
+    // The account asked about, not whichever is active when the answer comes.
+    auto save = [this, asked = std::weak_ptr(session_()), mxc_url, body, info_json]
+    {
+        if (auto sess = asked.lock())
+        {
+            upload_sticker_to_pack_(sess, mxc_url, body, info_json);
+        }
+    };
+    // A JSON source is an encrypted one, and packs can only hold clear media.
+    if (mxc_url.front() != '{')
+    {
+        save();
+        return;
+    }
+    views::ConfirmDialog::Options opts;
+    opts.title = tk::tr("Save sticker?");
+    opts.body = tk::tr("This sticker is from an encrypted room. Saving it stores an "
+                       "unencrypted copy on your server.");
+    opts.confirm_label = tk::tr("Save");
+    // With nowhere to ask, nothing is uploaded.
+    if (room_view_)
+    {
+        room_view_->request_confirm(std::move(opts), guarded(std::move(save)));
+    }
+}
+
+void RoomPane::upload_sticker_to_pack_(const std::shared_ptr<AccountSession>& sess,
+                                       const std::string& mxc_url, const std::string& body,
+                                       const std::string& info_json)
+{
+    if (!sess || !sess->client)
     {
         return;
     }

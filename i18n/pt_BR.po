@@ -7959,6 +7959,12 @@ msgstr "{0} está conectado a esta chamada, mas não entrou nela na sala. Seu mi
 msgid "Stay"
 msgstr "Ficar"
 
+msgid "Save sticker?"
+msgstr "Salvar figurinha?"
+
+msgid "This sticker is from an encrypted room. Saving it stores an unencrypted copy on your server."
+msgstr "Esta figurinha é de uma sala criptografada. Salvá-la armazena uma cópia não criptografada no seu servidor."
+
 msgid "Sign-in saved unencrypted"
 msgstr "Login salvo sem criptografia"
 

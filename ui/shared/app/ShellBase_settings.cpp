@@ -53,10 +53,12 @@ void ShellBase::seed_image_pack_tab_(const std::string& room_id, views::RoomSett
     target->set_image_pack_available_packs(std::move(room_packs));
 }
 
-void ShellBase::handle_image_pack_images_needed_(const std::string& pack_id,
-                                                 views::RoomSettingsView* target)
+void ShellBase::handle_image_pack_images_needed_(
+    const std::string& pack_id, views::RoomSettingsView* target,
+    const std::shared_ptr<AccountSession>& on_behalf_of)
 {
-    if (!target || !client_)
+    Client* const acting_client = acting_client_(on_behalf_of);
+    if (!target || !acting_client)
     {
         return;
     }
@@ -64,7 +66,7 @@ void ShellBase::handle_image_pack_images_needed_(const std::string& pack_id,
     {
         return;
     }
-    auto images = client_->list_pack_images(pack_id, tesseract::PackUsageFilter::Any);
+    auto images = acting_client->list_pack_images(pack_id, tesseract::PackUsageFilter::Any);
     target->set_image_pack_images(pack_id, std::move(images));
 }
 
@@ -74,7 +76,8 @@ void ShellBase::handle_image_pack_pending_image_added_(std::uint64_t local_id,
                                                        views::RoomSettingsView* target)
 {
     run_async_(
-        [this, local_id, bytes = std::move(bytes), target]()
+        // Weak: a pop-out's view can close while the image decodes.
+        [this, local_id, bytes = std::move(bytes), weak = tk::track(target)]()
         {
             DecodedImage decoded = decode_image_(bytes, 256, 256);
             std::shared_ptr<tk::Image> preview;
@@ -87,9 +90,9 @@ void ShellBase::handle_image_pack_pending_image_added_(std::uint64_t local_id,
                 preview = std::shared_ptr<tk::Image>(std::move(decoded.frames.front()));
             }
             post_to_ui_alive_(
-                [local_id, target, preview = std::move(preview)]() mutable
+                [local_id, weak, preview = std::move(preview)]() mutable
                 {
-                    if (target)
+                    if (const auto target = weak.lock())
                     {
                         target->set_image_pack_tile_preview(local_id, std::move(preview));
                     }

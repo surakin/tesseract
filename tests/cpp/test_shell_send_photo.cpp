@@ -26,6 +26,13 @@ namespace
 
 struct PhotoShell : tesseract::test::TestShellBase
 {
+    using tesseract::ShellBase::active_account_;
+    int status_messages = 0;
+    void on_show_status_message_ui_(const std::string&) override
+    {
+        ++status_messages;
+    }
+
     void apply_thread_messages_(const std::string&, std::vector<tesseract::views::MessageRowData>,
                                 bool) override
     {
@@ -144,6 +151,52 @@ TEST_CASE("a photo that can't be sent leaves no upload pending", "[shell][send]"
     f.shell.drain_workers();
 
     CHECK(f.shell.upload_drafts_.empty());
+}
+
+TEST_CASE("saving a sticker from an encrypted room asks first", "[shell][sticker]")
+{
+    Fixture f;
+    int asked = 0;
+    f.view->set_confirm_provider(
+        [&](tesseract::views::ConfirmDialog::Options, std::function<void()>)
+        {
+            ++asked;
+        });
+    f.view->on_save_sticker_requested("mxc://x/plain", "wave", "");
+    CHECK(asked == 0);
+    f.view->on_save_sticker_requested(R"({"file":"key"})", "wave", "");
+    CHECK(asked == 1);
+}
+
+TEST_CASE("a confirmed sticker save never moves to another account", "[shell][sticker]")
+{
+    Fixture f;
+    auto account = []
+    {
+        auto a = std::make_shared<tesseract::AccountSession>();
+        a->client = std::make_unique<tesseract::Client>();
+        return a;
+    };
+    std::function<void()> confirm;
+    f.view->set_confirm_provider(
+        [&](tesseract::views::ConfirmDialog::Options, std::function<void()> fn)
+        {
+            confirm = std::move(fn);
+        });
+
+    // Unchanged account: the save runs, and fails for want of a login.
+    f.shell.active_account_ = account();
+    f.view->on_save_sticker_requested(R"({"file":"key"})", "wave", "");
+    confirm();
+    f.shell.drain_workers();
+    CHECK(f.shell.status_messages == 1);
+
+    // The account asked about is gone by the time of the answer.
+    f.view->on_save_sticker_requested(R"({"file":"key"})", "wave", "");
+    f.shell.active_account_ = account();
+    confirm();
+    f.shell.drain_workers();
+    CHECK(f.shell.status_messages == 1);
 }
 
 TEST_CASE("a file still loading is tied to the room and thread on screen", "[views][file_drop]")

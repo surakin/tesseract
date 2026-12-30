@@ -799,6 +799,9 @@ public:
     // Look up event_id's raw JSON and place it on the clipboard.
     void copy_event_source_to_clipboard_(std::string event_id);
     // Adds a sticker to the user's Saved Stickers pack (off the UI thread).
+    void upload_sticker_to_pack_(const std::shared_ptr<AccountSession>& sess,
+                                 const std::string& mxc_url, const std::string& body,
+                                 const std::string& info_json);
     void save_sticker_(const std::string& mxc_url, const std::string& body,
                        const std::string& info_json);
 

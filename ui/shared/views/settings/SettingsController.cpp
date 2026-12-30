@@ -668,7 +668,6 @@ void SettingsController::save_user_pack_changes(tesseract::views::UserPackEditor
                 return;
             }
             bool all_ok = true;
-            bool add_failed = false;
             std::string first_error;
             auto note = [&](const tesseract::Result& r)
             {
@@ -679,72 +678,52 @@ void SettingsController::save_user_pack_changes(tesseract::views::UserPackEditor
                 }
             };
 
-            // Uploads and saves go first, removals last. A removal that ran
-            // ahead of a failed upload would delete the image it was meant
-            // to replace, with nothing in its place.
+            // Upload the new images first, then write the staged list in one
+            // update: renames and re-used shortcodes come out as on screen.
+            std::vector<tesseract::PackImageInput> images;
+            std::vector<std::string> new_favorites;
             for (const auto& img : diff.images)
             {
-                if (!img.existing_url.empty())
+                std::string url = img.existing_url;
+                if (url.empty())
                 {
-                    // Already-uploaded image (unchanged, or its shortcode was
-                    // edited in place) — upsert re-saves it under the current
                     // shortcode/body/info, and favorite is synced separately
                     // below since save_sticker_to_user_pack doesn't take it.
-                    const auto saved = c->save_sticker_to_user_pack(
-                        img.shortcode, img.body, img.existing_url, img.info_json);
-                    note(saved);
-                    if (!saved.ok)
-                    {
-                        add_failed = true;
-                    }
                     if (img.favorite)
+                    if (img.pending_bytes.empty())
                     {
                         note(c->toggle_favorite_sticker(img.existing_url));
+                        continue;
                     }
-                }
-                else if (!img.pending_bytes.empty())
-                {
-                    // Brand-new image (pasted/dropped/picked, never uploaded) —
-                    // upload the raw bytes first, then save under the
-                    // resulting mxc:// exactly like the existing-image branch.
                     auto upload = c->upload_media(img.pending_bytes, img.pending_mime);
                     if (!upload.ok)
                     {
                         note(upload);
-                        add_failed = true;
                         continue;
                     }
-                    const auto saved = c->save_sticker_to_user_pack(img.shortcode, img.body,
-                                                                    upload.message, img.info_json);
-                    note(saved);
-                    if (!saved.ok)
-                    {
-                        add_failed = true;
-                    }
+                    url = upload.message;
                     if (img.favorite)
                     {
-                        note(c->toggle_favorite_sticker(upload.message));
+                        new_favorites.push_back(url);
                     }
                 }
+                images.push_back({.shortcode = img.shortcode,
+                                  .url = url,
+                                  .body = img.body,
+                                  .info_json = img.info_json});
             }
 
-            // Nothing is removed while an add has failed: the images the user
-            // marked for removal stay until a retry, rather than vanishing
-            // alongside a replacement that never arrived. A shortcode that is
-            // written again in this batch is never removed, so the new image
-            // keeps its name when a removed one is re-used.
-            if (!add_failed)
+            // After a failed upload nothing is written, so no image the user
+            // removed vanishes without its replacement.
+            if (all_ok)
             {
-                for (const auto& shortcode : diff.removed_shortcodes)
+                const auto saved = c->save_user_pack(images, diff.removed_urls);
+                note(saved);
+                if (saved.ok)
                 {
-                    const bool rewritten = std::any_of(diff.images.begin(), diff.images.end(),
-                                                       [&](const auto& img)
-                                                       {
-                                                           return img.shortcode == shortcode;
-                                                       });
-                    if (!rewritten)
+                    for (const auto& url : new_favorites)
                     {
-                        note(c->remove_user_pack_image(shortcode));
+                        note(c->toggle_favorite_sticker(url));
                     }
                 }
             }

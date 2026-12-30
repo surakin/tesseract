@@ -53,12 +53,13 @@ void UserPackEditor::set_images(std::vector<tesseract::ImagePackImage> images)
         s.favorite = img.favorite;
         images_.push_back(std::move(s));
     }
-    removed_shortcodes_.clear();
+    removed_urls_.clear();
     editing_.reset();
     clamp_scroll();
     layout_changed_();
 }
 
+    removed_urls_.clear();
 void UserPackEditor::set_tile_preview(std::uint64_t local_id, std::shared_ptr<tk::Image> image)
 {
     for (auto& img : images_)
@@ -277,9 +278,9 @@ void UserPackEditor::remove_tile_(std::size_t tile_idx)
     {
         return;
     }
-    if (!images_[tile_idx].existing_url.empty() && !images_[tile_idx].shortcode.empty())
+    if (!images_[tile_idx].existing_url.empty())
     {
-        removed_shortcodes_.push_back(images_[tile_idx].shortcode);
+        removed_urls_.push_back(images_[tile_idx].existing_url);
     }
     images_.erase(images_.begin() + static_cast<std::ptrdiff_t>(tile_idx));
     dirty_ = true;
@@ -303,7 +304,7 @@ UserPackEditor::Result UserPackEditor::build_result() const
 {
     Result result;
     result.images = images_;
-    result.removed_shortcodes = removed_shortcodes_;
+    result.removed_urls = removed_urls_;
     return result;
 }
 

@@ -8296,6 +8296,12 @@ msgstr "[{0} îš çöññéçtéd tö thîš çàll bût hàšñ't jöîñéd �
 msgid "Stay"
 msgstr "[Štàý]"
 
+msgid "Save sticker?"
+msgstr "[Šàvé šţîckér?]"
+
+msgid "This sticker is from an encrypted room. Saving it stores an unencrypted copy on your server."
+msgstr "[Ţhîš šţîckér îš fröm àñ éñcrypţéd rööm. Šàvîñg îţ šţöréš àñ üñéñcrypţéd cöpy öñ yöür šérvér.]"
+
 msgid "Sign-in saved unencrypted"
 msgstr "[Šîgñ-îñ šàvéd üñéñcrypţéd]"
 

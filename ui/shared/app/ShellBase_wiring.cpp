@@ -432,21 +432,6 @@ void ShellBase::wire_view_callbacks_(views::MainAppWidget* app)
                     ensure_tile_async(z, x, y);
                 };
             });
-        if (auto* rsv = rv->room_settings_view())
-        {
-            rsv->on_image_pack_images_needed = [this](std::string pack_id)
-            {
-                handle_image_pack_images_needed_(pack_id,
-                                                 main_app_->room_view()->room_settings_view());
-            };
-            rsv->on_image_pack_pending_image_added = [this](std::uint64_t local_id,
-                                                            const std::vector<std::uint8_t>& bytes,
-                                                            const std::string& mime)
-            {
-                handle_image_pack_pending_image_added_(
-                    local_id, bytes, mime, main_app_->room_view()->room_settings_view());
-            };
-        }
     }
 }
 

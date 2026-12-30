@@ -106,9 +106,9 @@ public:
     struct Result
     {
         std::vector<StagedPackImage> images;
-        std::vector<std::string> removed_shortcodes;
+        std::vector<std::string> removed_urls;
     };
-    // The current staged snapshot (not a diff) plus the shortcodes removed
+    // The current staged snapshot (not a diff) plus the image URLs removed
     // since the last set_images() baseline. Called by
     // SettingsController::save_user_pack_changes when Save is clicked.
     Result build_result() const;
@@ -201,7 +201,7 @@ private:
     tk::RowKeyboardCursor kbd_;
     // Tile rects (world) cached by access_row_count() for the row getters.
     mutable std::vector<tk::Rect> access_tiles_;
-    std::vector<std::string> removed_shortcodes_;
+    std::vector<std::string> removed_urls_;
     bool committing_ = false;
     bool dirty_ = false;
     bool native_drag_hover_ = false; // true while claiming on_native_drag_hover

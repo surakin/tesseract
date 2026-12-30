@@ -2122,6 +2122,11 @@ public:
     /// pack — call `save_sticker_to_user_pack` first.
     Result toggle_favorite_sticker(const std::string& image_url);
 
+    /// Write the personal pack as the editor staged it, in one update. Every
+    /// image must already be an `mxc://` URI. Blocks.
+    Result save_user_pack(const std::vector<PackImageInput>& images,
+                          const std::vector<std::string>& removed_urls);
+
     /// Remove `shortcode` from the user's personal pack. No-op (ok:true) if
     /// the shortcode doesn't exist. GET-modify-PUT; local cache updates
     /// immediately.

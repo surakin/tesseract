@@ -852,6 +852,7 @@ void ImagePackEditorView::set_available_packs(std::vector<tesseract::ImagePack> 
         sp.usage = p.usage;
         packs_.push_back(std::move(sp));
     }
+    seeded_ = packs_;
     removed_state_keys_.clear();
     active_pack_index_ = packs_.empty() ? std::nullopt : std::optional<std::size_t>(0);
     editing_.reset();
@@ -890,6 +891,14 @@ void ImagePackEditorView::set_pack_images(std::string pack_id,
             s.usage = img.usage;
             s.favorite = img.favorite;
             p.images.push_back(std::move(s));
+        }
+        p.images_loaded = true;
+        for (auto& seeded : seeded_)
+        {
+            if (seeded.pack_id == pack_id)
+            {
+                seeded = p;
+            }
         }
         list_->refresh();
         layout_changed_();
@@ -1367,9 +1376,34 @@ ImagePackEditorResult ImagePackEditorView::build_result() const
 {
     ImagePackEditorResult result;
     result.room_id = room_id_;
-    result.packs = packs_;
+    for (const auto& pack : packs_)
+    {
+        if (pack.is_new || (pack.images_loaded && pack_changed_(pack)))
+        {
+            result.packs.push_back(pack);
+        }
+    }
     result.removed_state_keys = removed_state_keys_;
     return result;
+}
+
+bool ImagePackEditorView::pack_changed_(const StagedPack& pack) const
+{
+    const auto same_image = [](const StagedPackImage& a, const StagedPackImage& b)
+    {
+        return a.shortcode == b.shortcode && a.existing_url == b.existing_url && a.body == b.body &&
+               a.usage == b.usage && a.pending_bytes == b.pending_bytes;
+    };
+    for (const auto& was : seeded_)
+    {
+        if (was.pack_id == pack.pack_id)
+        {
+            return pack.display_name != was.display_name || pack.usage != was.usage ||
+                   !std::equal(pack.images.begin(), pack.images.end(), was.images.begin(),
+                               was.images.end(), same_image);
+        }
+    }
+    return true;
 }
 
 void ImagePackEditorView::layout_changed_() const

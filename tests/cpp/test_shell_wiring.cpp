@@ -1607,11 +1607,6 @@ TEST_CASE("wiring: shared view callbacks are all wired", "[shell][wiring][callba
     {
         CHECK(ml->on_tile_needed != nullptr);
     }
-    if (auto* rsv = rv->room_settings_view())
-    {
-        CHECK(rsv->on_image_pack_images_needed != nullptr);
-        CHECK(rsv->on_image_pack_pending_image_added != nullptr);
-    }
 }
 
 TEST_CASE("wiring: clicking a space in the room list drills into it", "[shell][wiring][callbacks]")

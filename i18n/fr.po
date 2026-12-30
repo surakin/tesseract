@@ -7812,6 +7812,12 @@ msgstr "{0} est connecté à cet appel sans l'avoir rejoint dans le salon. Votre
 msgid "Stay"
 msgstr "Rester"
 
+msgid "Save sticker?"
+msgstr "Enregistrer l’autocollant ?"
+
+msgid "This sticker is from an encrypted room. Saving it stores an unencrypted copy on your server."
+msgstr "Cet autocollant provient d’un salon chiffré. L’enregistrer stocke une copie non chiffrée sur votre serveur."
+
 msgid "Sign-in saved unencrypted"
 msgstr "Connexion enregistrée sans chiffrement"
 
