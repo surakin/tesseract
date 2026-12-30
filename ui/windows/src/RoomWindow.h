@@ -42,6 +42,10 @@ public:
     ~RoomWindow() override;
 
     void bring_to_front() override;
+    bool is_visible() const override
+    {
+        return hwnd_ && IsWindowVisible(hwnd_) && !IsIconic(hwnd_);
+    }
     void close_window() override;
     void request_relayout() override;
     void update_window_title_(const std::string& name) override;

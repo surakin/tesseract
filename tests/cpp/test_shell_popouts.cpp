@@ -72,6 +72,10 @@ struct PoWindow : RoomWindowBase
     {
         return visible;
     }
+    bool is_focused() const override
+    {
+        return focused;
+    }
 
     std::vector<std::string> ids() const
     {
@@ -86,6 +90,7 @@ struct PoWindow : RoomWindowBase
     std::unique_ptr<tesseract::views::RoomView> view;
     int fronted = 0, relayouts = 0, themes = 0;
     bool visible = true;
+    bool focused = false;
 
 protected:
     void surface_repaint_() override
@@ -97,6 +102,9 @@ protected:
 
 struct PoShell : tesseract::test::TestShellBase
 {
+    using ShellBase::in_room_search_active_rv_;
+    using ShellBase::open_find_in_room_;
+    using ShellBase::in_room_search_active_win_;
     PoShell() = default;
     explicit PoShell(tesseract::AccountManager& am) : TestShellBase(am)
     {
@@ -651,4 +659,43 @@ TEST_CASE("an account another window keeps pop-outs of is not taken", "[shell][p
     CHECK(other.switch_active_account_impl_("@b:x"));
     am.unregister_window(&primary);
     am.unregister_window(&other);
+}
+
+TEST_CASE("closing a pop-out forgets the search it was running", "[shell][popouts][search]")
+{
+    PoShell shell;
+    auto window = std::make_unique<PoWindow>(&shell, "!pop:x");
+    REQUIRE(window->view->on_room_search_query);
+    window->view->on_room_search_query("hello");
+    REQUIRE(shell.in_room_search_active_rv_ == window->view.get());
+    REQUIRE(shell.in_room_search_active_win_ == window.get());
+
+    window.reset();
+    CHECK(shell.in_room_search_active_rv_ == nullptr);
+    CHECK(shell.in_room_search_active_win_ == nullptr);
+}
+
+TEST_CASE("a pop-out has the profile panel's and bridge header's lookups", "[shell][popout]")
+{
+    PoFx f;
+    f.s.open_room_in_new_window("!a:x");
+    auto* w = f.s.window("!a:x");
+    REQUIRE(w != nullptr);
+    auto* panel = w->view->user_profile_panel();
+    REQUIRE(panel != nullptr);
+    CHECK(panel->on_extended_profile_requested != nullptr);
+    CHECK(panel->on_common_rooms_requested != nullptr);
+    CHECK(panel->on_common_room_clicked != nullptr);
+    CHECK(w->view->on_bridge_avatar_needed != nullptr);
+}
+
+TEST_CASE("Find in room acts on the pop-out that has the focus", "[shell][popout]")
+{
+    PoFx f;
+    f.s.open_room_in_new_window("!a:x");
+    auto* w = f.s.window("!a:x");
+    REQUIRE(w != nullptr);
+    w->focused = true;
+    f.s.open_find_in_room_();
+    CHECK(w->view->room_search_open());
 }

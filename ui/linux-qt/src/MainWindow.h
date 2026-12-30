@@ -323,6 +323,7 @@ private:
     void activate_for_notification_(const std::string& token) override;
     void set_window_fullscreen_(bool on) override;
     void rebuild_tray_() override;
+    bool release_tray_icon_() override;
     bool spawn_relaunch_(const std::vector<std::string>& args) override;
     void quit_app_() override;
     void start_search_provider_if_needed_();

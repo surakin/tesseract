@@ -2195,6 +2195,63 @@ bool RoomView::request_confirm(ConfirmDialog::Options opts, std::function<void()
 void RoomView::set_export_history_provider(ExportHistoryProvider p)
 {
     export_history_provider_ = std::move(p);
+    if (auto* info = room_info_panel())
+    {
+        info->set_export_available(static_cast<bool>(export_history_provider_));
+    }
+}
+
+bool RoomView::dismiss_top_panel()
+{
+    if (auto* pl = power_level_dialog(); pl && pl->is_open())
+    {
+        pl->close();
+        return true;
+    }
+    if (auto* inv = invite_dialog(); inv && inv->is_open())
+    {
+        inv->close();
+        return true;
+    }
+    if (auto* rmv = room_media_view_; rmv && rmv->is_open())
+    {
+        rmv->close();
+        return true;
+    }
+    if (room_search_open())
+    {
+        close_room_search();
+        return true;
+    }
+    // Panels that have no keyboard dismissal of their own. Escape closes them
+    // the same way their close buttons do.
+
+    if (auto* p = room_settings_view(); p && p->is_open())
+    {
+        p->close();
+        return true;
+    }
+    if (auto* p = user_profile_panel(); p && p->is_open())
+    {
+        p->close();
+        return true;
+    }
+    if (auto* p = knock_requests_panel(); p && p->is_open())
+    {
+        p->close();
+        return true;
+    }
+    if (auto* p = room_info_panel(); p && p->is_open())
+    {
+        p->close();
+        return true;
+    }
+    if (auto* p = call_lobby(); p && p->is_open())
+    {
+        p->close();
+        return true;
+    }
+    return false;
 }
 
 bool RoomView::is_overlay_open() const

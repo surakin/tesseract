@@ -68,6 +68,7 @@ struct CallShell : tesseract::test::TestShellBase
     using ShellBase::call_audio_session_id_;
     using ShellBase::call_window_;
     using ShellBase::do_start_screen_share_;
+    using ShellBase::switch_active_account_impl_;
     using ShellBase::push_call_audio_bgnd_;
     using ShellBase::call_auto_floated_;
     using ShellBase::call_banner_rosters_;
@@ -886,6 +887,20 @@ TEST_CASE("a screen picked after the call ended is ignored", "[shell][calls]")
     REQUIRE_FALSE(s.call_session_);
     s.do_start_screen_share_("screen:0", std::make_unique<IdleScreenCapture>());
     CHECK(s.status.empty());
+}
+
+TEST_CASE("switching accounts by any route hangs up", "[shell][calls]")
+{
+    tesseract::Client c; // outlives the shell (its CallSession hangs up on it)
+    CallShell s;
+    shell_calls_install_session(s, c, "!r:x");
+    auto other = std::make_shared<tesseract::AccountSession>();
+    other->user_id = "@other:x";
+    other->client = std::make_unique<tesseract::Client>();
+    s.am_.add_account(other);
+
+    REQUIRE(s.switch_active_account_impl_("@other:x"));
+    CHECK_FALSE(s.call_session_);
 }
 
 TEST_CASE("hanging up closes the screen picker", "[shell][calls]")

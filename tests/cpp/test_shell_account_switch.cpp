@@ -127,6 +127,12 @@ struct AsShell : tesseract::test::TestShellBase
     using ShellBase::logout_active_account_ui_;
     using ShellBase::show_sign_in_screen_ui_;
     using ShellBase::silent_recovery_setup_enabled_;
+    using ShellBase::encryption_setup_shown_;
+    using ShellBase::encryption_setup_dismissed_;
+    using ShellBase::next_media_req_id_;
+    using ShellBase::next_request_id_;
+    using ShellBase::next_paginate_id_;
+    using ShellBase::next_room_action_id_;
     using ShellBase::sign_out_confirmed_uid_;
     using ShellBase::my_avatar_url_;
     using ShellBase::my_display_name_;
@@ -1263,6 +1269,32 @@ TEST_CASE("finishing a restore adds the accounts and picks the hinted active one
     auto r3 = s3.finish_restore_accounts_ui_({});
     CHECK_FALSE(r3.any_accounts);
     CHECK(r3.active_uid.empty());
+}
+
+TEST_CASE("the encryption setup prompt is remembered per account", "[shell][account_switch]")
+{
+    AsShell s;
+    s.account_manager_.add_account(as_acct("@a:x"));
+    s.account_manager_.add_account(as_acct("@b:x"));
+    REQUIRE(s.switch_active_account_impl_("@a:x"));
+    s.encryption_setup_shown_ = true;
+    s.encryption_setup_dismissed_ = true;
+    REQUIRE(s.switch_active_account_impl_("@b:x"));
+    CHECK_FALSE(s.encryption_setup_shown_);
+    CHECK_FALSE(s.encryption_setup_dismissed_);
+    REQUIRE(s.switch_active_account_impl_("@a:x"));
+    CHECK(s.encryption_setup_shown_);
+    CHECK(s.encryption_setup_dismissed_);
+}
+
+TEST_CASE("request ids are not repeated between windows", "[shell][account_switch]")
+{
+    AsShell first;
+    AsShell second;
+    CHECK(&first.next_media_req_id_ == &second.next_media_req_id_);
+    CHECK(&first.next_request_id_ == &second.next_request_id_);
+    CHECK(&first.next_paginate_id_ == &second.next_paginate_id_);
+    CHECK(&first.next_room_action_id_ == &second.next_room_action_id_);
 }
 
 TEST_CASE("shared sync stops only when the last window closes", "[shell][account_switch][windows]")

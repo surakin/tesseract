@@ -262,6 +262,11 @@ private:
 //  Public header API (AppDelegate)
 // ─────────────────────────────────────────────────────────────────────────
 
+- (void)leaveOtherWindows
+{
+    _window->leave_other_windows();
+}
+
 - (void)stopSync
 {
     _window->stop_sync();

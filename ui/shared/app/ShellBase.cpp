@@ -395,32 +395,70 @@ void ShellBase::init_pool_callbacks_()
 
 // ── Secondary window registry ─────────────────────────────────────────────────
 
-ShellBase::ShellBase(AccountManager& account_manager) : account_manager_(account_manager)
+namespace
 {
-    register_slash_commands_();
+// The session-save failure handler is process-wide: one window reports it, and
+// closing that window must not silence the others.
+std::mutex g_save_notice_mutex;
+std::vector<std::pair<const ShellBase*, std::function<void(const std::string&)>>>
+    g_save_notice_windows;
+} // namespace
+
+void ShellBase::add_save_failure_window_()
+{
     // A token refresh that could not be saved is lost for good (the server has
     // already retired the old one), so say so until something newer replaces it.
+    {
+        std::lock_guard lock(g_save_notice_mutex);
+        g_save_notice_windows.emplace_back(
+            this,
+            [this](const std::string& user_id)
+            {
+                post_to_ui_alive_(
+                    [this, user_id]
+                    {
+                        show_status_message_(
+                            tk::trf(
+                                tk::tr(
+                                    "Couldn't save the sign-in for {0}. You may have to sign in again next time."),
+                                {user_id}),
+                            0);
+                    });
+            });
+    }
+    // Set outside the lock: the handler is invoked under the queue's own.
     tesseract::SessionStore::set_save_failure_handler(
-        [this](const std::string& user_id)
+        [](const std::string& user_id)
         {
-            post_to_ui_alive_(
-                [this, user_id]
-                {
-                    show_status_message_(
-                        tk::trf(
-                            tk::tr(
-                                "Couldn't save the sign-in for {0}. You may have to sign in again next time."),
-                            {user_id}),
-                        0);
-                });
+            std::lock_guard lock(g_save_notice_mutex);
+            if (!g_save_notice_windows.empty())
+            {
+                g_save_notice_windows.back().second(user_id);
+            }
         });
 }
 
+void ShellBase::remove_save_failure_window_()
+{
+    std::lock_guard lock(g_save_notice_mutex);
+    std::erase_if(g_save_notice_windows,
+                  [this](const auto& entry)
+                  {
+                      return entry.first == this;
+                  });
+}
+
+ShellBase::ShellBase(AccountManager& account_manager) : account_manager_(account_manager)
+{
     alive_poster_.emplace(ui_poster(std::function<void(std::function<void()>)>(
         [this](std::function<void()> fn)
         {
             post_to_ui_(std::move(fn));
         })));
+    register_slash_commands_();
+    add_save_failure_window_();
+}
+
 void ShellBase::join_screen_thumb_worker_()
 {
     if (screen_thumb_worker_.joinable())
@@ -456,7 +494,7 @@ void ShellBase::destroy_secondary_windows_()
 
 ShellBase::~ShellBase()
 {
-    tesseract::SessionStore::set_save_failure_handler({});
+    remove_save_failure_window_();
 
     // Signal any UI-thread continuations queued via post_to_ui_alive_ that this
     // shell is gone; they will no-op rather than dereference freed members.

@@ -512,6 +512,14 @@ public:
     // must be called on the UI thread.
     std::shared_ptr<AccountSession> session_() const;
     tesseract::Client* pane_client_() const;
+    // Whether this pane's account is the one the shell's caches (rooms, packs,
+    // known users) describe.
+    bool pane_is_active_account_() const;
+    // The capabilities of this pane's own server.
+    const tesseract::ServerInfo& pane_server_info_() const;
+    std::string shortcode_for_mxc_(const std::string& mxc) const;
+    // The profile panel whose lookups this pane asked the shell for.
+    views::UserProfilePanel* profile_panel_ = nullptr;
     tesseract::Client* shell_client_() const
     {
         return pane_client_();
@@ -691,6 +699,16 @@ public:
     // This pane's own shortcode-popup suggestion source (personal + this
     // pane's own room_id_ + subscribed rooms).
     std::vector<tesseract::ImagePackImage> shell_emoticons_() const;
+    // shell_emoticons_() for a pane of an inactive account, which is asked for
+    // on every keystroke and custom emoji: read once per pack update and room.
+    struct EmoticonCache
+    {
+        std::uint64_t generation = 0; // 0 = nothing cached
+        const tesseract::Client* client = nullptr;
+        std::string room_id;
+        std::vector<tesseract::ImagePackImage> images;
+    };
+    mutable EmoticonCache emoticon_cache_;
     // Every Space (direct and ancestor) that this pane's room_id_ is in.
     std::vector<std::string> shell_parent_spaces_for_room_() const;
     // Trigger an async fetch+decode of a media image into the shell cache.

@@ -161,6 +161,10 @@ public:
     std::function<void(std::string room_id, std::string t)> on_save_topic;
     std::function<void(std::string room_id)> on_leave_room;
     std::function<void(std::string room_id)> on_invite_requested;
+    // The export button shows only where an export can be run (pop-outs have
+    // no export dialog).
+    void set_export_available(bool available);
+    bool export_available() const;
     std::function<void(std::string room_id)> on_export_history_requested;
     std::function<void(std::string room_id)> on_media_view_requested;
     std::function<void(std::string user_id, std::string display_name, std::string avatar_url)>
@@ -454,6 +458,9 @@ public:
     std::function<void(std::string room_id)> on_invite_requested;
     // Fired when the "Export History" button is clicked. The shell opens
     // the shared ExportHistoryDialog for this room.
+    // Forwards to the body (see RoomInfoPanelBody::set_export_available).
+    void set_export_available(bool available);
+    bool export_available() const;
     std::function<void(std::string room_id)> on_export_history_requested;
     // Fired when the user clicks the "Media (N)" row.
     std::function<void(std::string room_id)> on_media_view_requested;

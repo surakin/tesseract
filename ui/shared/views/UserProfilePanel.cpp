@@ -275,6 +275,12 @@ void UserProfilePanel::open(std::string user_id, std::string display_name, std::
     tz_value_layout_.reset();
     bio_label_layout_.reset();
     bio_value_layout_.reset();
+    // Every extended row: a kept layout would show the last user's status.
+    status_label_layout_.reset();
+    status_value_layout_.reset();
+    call_label_layout_.reset();
+    call_value_layout_.reset();
+    ext_row_geom_ = {};
     if (on_extended_profile_requested)
     {
         on_extended_profile_requested(user_id_);

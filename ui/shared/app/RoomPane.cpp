@@ -1,4 +1,5 @@
 #include "app/RoomPane.h"
+#include "views/image_pack_order.h"
 #include "app/image_send.h"
 #include "app/ShellBase.h"
 #include "app/shell_helpers.h"
@@ -72,6 +73,13 @@ RoomPane::~RoomPane()
     // pane's entries, so that callback finds no owner and returns.
     if (shell_)
     {
+        // Replies still on their way would reach a panel that is gone.
+        shell_->forget_profile_panel_(profile_panel_);
+        if (shell_->thread_search_pane_ == this)
+        {
+            shell_->thread_search_clear_();
+            shell_->thread_search_pane_ = nullptr;
+        }
         auto& owners = shell_->media_view_paginate_owners_;
         for (auto it = owners.begin(); it != owners.end();)
         {
@@ -395,7 +403,7 @@ void RoomPane::finish_init()
         // pop-out windows must seed themselves at construction time.
         if (auto* h = room_view_->header())
         {
-            h->set_jump_to_date_enabled(shell_->server_info_.supports_msc3030);
+            h->set_jump_to_date_enabled(pane_server_info_().supports_msc3030);
         }
         if (pane_client_())
         {
@@ -405,6 +413,7 @@ void RoomPane::finish_init()
     }
     if (room_view_)
     {
+        room_view_->set_current_room_parent_spaces(shell_parent_spaces_for_room_());
         room_view_->add_message_list_setup(
             [this](views::MessageListView& ml)
             {
@@ -454,6 +463,11 @@ void RoomPane::wire_room_view_()
     // main_room_pane_->attach()) re-enables it there when a capture device is
     // available.
     rv->compose_bar()->set_mic_available(false);
+    rv->on_bridge_avatar_needed = [this](const std::string& mxc)
+    {
+        const ShellBase::MediaAccountScope media_scope(*shell_, session_());
+        shell_->ensure_media_thumbnail_(mxc, 64, 64, false);
+    };
 
     // Failed-send hover actions and the identity-change banner: wired here
     // (not in finish_init, which only pop-outs call) so the main window gets
@@ -511,7 +525,49 @@ void RoomPane::wire_room_view_()
             });
         panel->on_avatar_needed = [this](const std::string& mxc)
         {
+            const ShellBase::MediaAccountScope media_scope(*shell_, session_());
             shell_->ensure_profile_avatar_(mxc);
+        };
+        profile_panel_ = panel;
+        panel->on_extended_profile_requested = [this, panel](std::string user_id)
+        {
+            shell_->fetch_user_extended_profile_async_(user_id, panel, session_());
+        };
+        panel->on_common_rooms_requested = [this, panel](std::string user_id)
+        {
+            shell_->fetch_mutual_rooms_async_(user_id, panel, false, session_());
+        };
+        panel->on_common_rooms_near_end = [this, panel]()
+        {
+            shell_->fetch_mutual_rooms_async_(panel->user_id(), panel, true, session_());
+        };
+        // Row avatars use the shared thumbnail cache + lazy fetch, like the
+        // forward picker.
+        panel->set_common_room_avatar_provider(
+            [this](const std::string& mxc) -> const tk::Image*
+            {
+                return shell_avatar_(mxc);
+            });
+        panel->on_common_room_avatar_needed = [this](std::string room_id)
+        {
+            if (const auto* room = shell_->room_by_id_(room_id))
+            {
+                const ShellBase::MediaAccountScope media_scope(*shell_, session_());
+                shell_->ensure_room_avatar_(*room);
+            }
+        };
+        panel->on_common_room_clicked = [this](std::string room_id)
+        {
+            if (!pane_is_active_account_())
+            {
+                shell_show_status_message_(tk::tr("Switch to this account to open this room."));
+                return;
+            }
+            if (room_view_)
+            {
+                room_view_->close_user_profile();
+            }
+            shell_->navigate_to_room_(room_id);
         };
         // Hidden only when presence is turned off in Settings; while polling
         // is paused (unfocused window, low power) the last known value stays.
@@ -575,6 +631,7 @@ void RoomPane::wire_room_view_()
         });
     rv->on_room_avatar_needed = [this](const tesseract::RoomInfo& r)
     {
+        const ShellBase::MediaAccountScope media_scope(*shell_, session_());
         shell_->ensure_room_avatar_(r);
     };
     rv->room_info_panel()->set_presence_provider(
@@ -587,6 +644,7 @@ void RoomPane::wire_room_view_()
     // their row is actually visible in the open panel.
     rv->room_info_panel()->on_member_avatar_needed = [this](const tesseract::RoomMember& m)
     {
+        const ShellBase::MediaAccountScope media_scope(*shell_, session_());
         shell_->ensure_user_avatar_(m.avatar_url, shell_->media_group_for_room_(room_id_));
     };
     rv->set_media_failed_provider(
@@ -634,6 +692,7 @@ void RoomPane::wire_room_view_()
             {
                 return img;
             }
+            const ShellBase::MediaAccountScope media_scope(*shell_, session_());
             shell_->ensure_media_image_(mxc, visual::kMaxInlineImageWidth,
                                         visual::kMaxInlineImageHeight,
                                         shell_->media_group_for_room_(room_id_));
@@ -645,13 +704,14 @@ void RoomPane::wire_room_view_()
             ml.on_video_thumbnail_needed =
                 [this](const std::string& event_id, const std::string& source_token)
             {
+                const ShellBase::MediaAccountScope media_scope(*shell_, session_());
                 shell_->request_video_thumbnail_(event_id, source_token);
             };
         });
     rv->set_shortcode_provider(
         [this](const std::string& mxc) -> std::string
         {
-            return shell_->shortcode_for_mxc_(mxc);
+            return shortcode_for_mxc_(mxc);
         });
     // Avatar inside received mention pills: resolve user id -> member avatar
     // mxc -> cached image, kicking a fetch on miss (room-scoped, so it
@@ -721,6 +781,7 @@ void RoomPane::wire_room_view_()
         rv->set_voice_bytes_provider(
             [this](const std::string& source_json) -> std::vector<std::uint8_t>
             {
+                const ShellBase::MediaAccountScope media_scope(*shell_, session_());
                 return shell_->voice_bytes_or_fetch_(source_json, guarded(
                                                                       [this]
                                                                       {
@@ -914,7 +975,7 @@ void RoomPane::wire_room_view_()
         // Each permission read asks the store for the room's power levels, so
         // they run on a worker. The view is updated on the UI thread, and only
         // if it still shows this room.
-        v->set_calls_supported(shell_->server_info_.supports_calls);
+        v->set_calls_supported(pane_server_info_().supports_calls);
         auto sess = session_();
         run_async_(
             [rv, sess, room_id, ui = ui_poster(shell_poster(shell_))]()
@@ -958,6 +1019,10 @@ void RoomPane::wire_room_view_()
                     });
             });
         fetch_banned_members_(rv, room_id);
+        if (pane_is_active_account_())
+        {
+            shell_->ensure_room_preview_override_(room_id);
+        }
         shell_->seed_room_media_section_(room_id);
         shell_->fetch_room_security_state_(room_id, session_());
         shell_->seed_image_pack_tab_(room_id, v, session_());
@@ -968,7 +1033,7 @@ void RoomPane::wire_room_view_()
     };
     rv->on_bridge_override_changed = [this](std::string room_id, bool not_bridged)
     {
-        shell_->set_bridge_override_(room_id, not_bridged);
+        shell_->set_bridge_override_(room_id, not_bridged, session_());
     };
     rv->emoji_skin_tone_provider = [this]
     {
@@ -1045,7 +1110,10 @@ void RoomPane::wire_room_view_()
             [this](const std::string& needle)
             {
                 std::vector<Entry> out;
-                for (auto& u : shell_->filter_known_users_(needle))
+                // The shell's roster is the active account's contacts.
+                for (auto& u : pane_is_active_account_()
+                                   ? shell_->filter_known_users_(needle)
+                                   : decltype(shell_->filter_known_users_(needle)){})
                 {
                     out.push_back(
                         {std::move(u.user_id), std::move(u.display_name), std::move(u.avatar_url)});
@@ -1056,7 +1124,7 @@ void RoomPane::wire_room_view_()
             [this](const std::string& id) -> std::optional<Entry>
             {
                 auto it = shell_->known_users_.find(id);
-                if (it == shell_->known_users_.end())
+                if (!pane_is_active_account_() || it == shell_->known_users_.end())
                 {
                     return std::nullopt;
                 }
@@ -1069,6 +1137,7 @@ void RoomPane::wire_room_view_()
             });
         inv->on_user_avatar_needed = [this](const std::string&, const std::string& mxc)
         {
+            const ShellBase::MediaAccountScope media_scope(*shell_, session_());
             shell_->ensure_user_avatar_(mxc);
         };
         inv->on_resolve_user = [this](const std::string& id, bool debounce)
@@ -1411,6 +1480,12 @@ void RoomPane::wire_room_view_()
         if (tesseract::Client::parse_matrix_link(url).kind !=
             tesseract::Client::MatrixLink::Kind::Unknown)
         {
+            // The link would open under whichever account is active.
+            if (!pane_is_active_account_())
+            {
+                shell_show_status_message_(tk::tr("Switch to this account to open this room."));
+                return;
+            }
             shell_->open_matrix_link(url);
         }
         else
@@ -1491,6 +1566,7 @@ void RoomPane::wire_room_view_()
             const auto& row = msgs[static_cast<std::size_t>(i)];
             if (visible_media_prepped_.insert(row.event_id).second)
             {
+                const ShellBase::MediaAccountScope media_scope(*shell_, session_());
                 shell_->ensure_row_media_(row, /*fetch_avatars=*/true, room_id_);
             }
         }
@@ -1500,6 +1576,7 @@ void RoomPane::wire_room_view_()
         auto group = shell_->media_group_for_room_(room_id_);
         for (const auto& url : urls)
         {
+            const ShellBase::MediaAccountScope media_scope(*shell_, session_());
             shell_->ensure_user_avatar_(url, group);
         }
     };
@@ -1544,6 +1621,7 @@ void RoomPane::wire_room_view_()
             });
         fp->on_room_avatar_needed = [this](const tesseract::RoomInfo& r)
         {
+            const ShellBase::MediaAccountScope media_scope(*shell_, session_());
             shell_->ensure_room_avatar_(r);
         };
         fp->on_close = [this]
@@ -1630,6 +1708,7 @@ void RoomPane::wire_room_view_()
                 }
                 if (shell_->media_fetches_in_flight_.size() < ShellBase::kMaxConcurrentMediaFetches)
                 {
+                    const ShellBase::MediaAccountScope media_scope(*shell_, session_());
                     shell_->ensure_media_thumbnail_(
                         key, static_cast<int>(views::RoomMediaView::kCellSize),
                         static_cast<int>(views::RoomMediaView::kCellSize), false,
@@ -2114,6 +2193,16 @@ void RoomPane::wire_room_view_()
         deps_.relayout(); // hides the native search text field via layout cb
     };
 
+    // Find-in-thread: ThreadView's own search bar.
+    rv->on_thread_search_query = [this](const std::string& q)
+    {
+        shell_->handle_thread_search_query_(q, this);
+    };
+    rv->on_thread_search_navigate = [this](int delta)
+    {
+        shell_->thread_search_navigate_(delta);
+    };
+
     // ── Thread panel ──────────────────────────────────────────────────────
     rv->on_threads_button_clicked = [this]()
     {
@@ -2326,7 +2415,10 @@ void RoomPane::apply_thread_transition_(const ThreadPanelController::ThreadTrans
     // into a different thread (or linger after the panel closes).
     if (t.new_state != ThreadPanel::Open || t.new_root != thread_root_)
     {
-        shell_->thread_search_clear_();
+        if (shell_->thread_search_target_() == this)
+        {
+            shell_->thread_search_clear_();
+        }
         if (room_view_ && room_view_->thread_view())
         {
             room_view_->thread_view()->reset_search();
@@ -3801,7 +3893,7 @@ void RoomPane::toggle_reaction_(const std::string& event_id, const std::string& 
         // unknown, send an empty shortcode (MSC4027 allows omitting it).
         // shortcode_for_mxc_ reads a UI-thread cache — call it now, before
         // crossing to mut_pool_.
-        std::string sc = shell_->shortcode_for_mxc_(source_mxc);
+        std::string sc = shortcode_for_mxc_(source_mxc);
         std::string shortcode = sc.empty() ? std::string() : ":" + sc + ":";
         auto mxc = source_mxc;
         auto eid = event_id;
@@ -4894,16 +4986,77 @@ const tk::Image* RoomPane::shell_avatar_(const std::string& mxc) const
 
 std::vector<tesseract::ImagePackImage> RoomPane::shell_emoticons_() const
 {
-    return shell_->emoticons_for_room_(room_id_);
+    if (pane_is_active_account_())
+    {
+        return shell_->emoticons_for_room_(room_id_);
+    }
+    // The shell holds the active account's packs; ask this one's client.
+    auto* client = pane_client_();
+    if (!client)
+    {
+        return {};
+    }
+    auto& cache = emoticon_cache_;
+    if (cache.generation == shell_->image_packs_generation_ && cache.client == client &&
+        cache.room_id == room_id_)
+    {
+        return cache.images;
+    }
+    std::vector<tesseract::ImagePackImage> out;
+    const auto packs = client->list_image_packs();
+    const auto visible = views::picker_visible_mask(packs, room_id_, {});
+    for (std::size_t i = 0; i < packs.size(); ++i)
+    {
+        if (visible[i])
+        {
+            const auto images =
+                client->list_pack_images(packs[i].id, tesseract::PackUsageFilter::Emoticon);
+            out.insert(out.end(), images.begin(), images.end());
+        }
+    }
+    cache = {shell_->image_packs_generation_, client, room_id_, out};
+    return out;
 }
 
 std::vector<std::string> RoomPane::shell_parent_spaces_for_room_() const
 {
-    return shell_ ? shell_->parent_spaces_for_room_(room_id_) : std::vector<std::string>{};
+    return shell_ && pane_is_active_account_() ? shell_->parent_spaces_for_room_(room_id_)
+                                               : std::vector<std::string>{};
+}
+
+bool RoomPane::pane_is_active_account_() const
+{
+    return session_() == shell_->active_account_;
+}
+
+const tesseract::ServerInfo& RoomPane::pane_server_info_() const
+{
+    const auto sess = session_();
+    return sess && sess != shell_->active_account_ ? sess->server_info : shell_->server_info_;
+}
+
+std::string RoomPane::shortcode_for_mxc_(const std::string& mxc) const
+{
+    if (pane_is_active_account_())
+    {
+        return shell_->shortcode_for_mxc_(mxc);
+    }
+    if (!mxc.empty())
+    {
+        for (const auto& img : shell_emoticons_())
+        {
+            if (img.url == mxc)
+            {
+                return img.shortcode;
+            }
+        }
+    }
+    return {};
 }
 
 void RoomPane::shell_ensure_media_image_(const std::string& url, int w, int h)
 {
+    const ShellBase::MediaAccountScope media_scope(*shell_, session_());
     shell_->ensure_media_image_(url, w, h);
 }
 
@@ -4976,6 +5129,7 @@ void RoomPane::wire_mention_hooks_(views::MentionPopup* popup,
     };
     hooks.fetch_avatar = [this](const std::string& mxc)
     {
+        const ShellBase::MediaAccountScope media_scope(*shell_, session_());
         shell_->ensure_user_avatar_(mxc);
     };
     hooks.resolve_avatar = [this](const std::string& mxc)
@@ -5236,6 +5390,7 @@ const tk::Image* RoomPane::mention_avatar_for_user_(const std::string& user_id) 
         {
             return nullptr;
         }
+        const ShellBase::MediaAccountScope media_scope(*shell_, session_());
         shell_->ensure_user_avatar_(m.avatar_url, shell_->media_group_for_room_(room_id_));
         return shell_->avatar_image_(m.avatar_url);
     }
@@ -5354,6 +5509,7 @@ const tk::Image* RoomPane::linked_room_avatar_(const tesseract::Client::MatrixLi
         {
             return nullptr;
         }
+        const ShellBase::MediaAccountScope media_scope(*shell_, session_());
         shell_->ensure_room_avatar_(*info);
         return shell_->avatar_image_(mxc);
     }
@@ -5372,6 +5528,7 @@ const tk::Image* RoomPane::linked_room_avatar_(const tesseract::Client::MatrixLi
     {
         return nullptr;
     }
+    const ShellBase::MediaAccountScope media_scope(*shell_, session_());
     shell_->ensure_user_avatar_(summary->avatar_url, group);
     return shell_->avatar_image_(summary->avatar_url);
 }
@@ -5388,6 +5545,7 @@ const tk::Image* RoomPane::room_self_avatar_() const
     {
         return nullptr;
     }
+    const ShellBase::MediaAccountScope media_scope(*shell_, session_());
     shell_->ensure_room_avatar_(*info);
     return shell_->avatar_image_(mxc);
 }
@@ -6172,6 +6330,7 @@ void RoomPane::ensure_viewer_image_(const std::string& url)
 {
     if (shell_ && !url.empty())
     {
+        const ShellBase::MediaAccountScope media_scope(*shell_, session_());
         shell_->ensure_viewer_fullres_(url);
     }
 }

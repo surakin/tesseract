@@ -1,6 +1,7 @@
 #pragma once
 
 #include "tesseract/client.h"
+#include "tesseract/types.h"
 #include "tesseract/emoji.h"
 #include "tesseract/event_handler.h"
 #include "tesseract/notifier.h"
@@ -48,6 +49,10 @@ struct AccountSession
     /// Canonical Matrix ID, e.g. `@alice:example.org`. Used as the key in
     /// `accounts.json` and as the parent of `SessionStore::account_dir`.
     std::string user_id;
+
+    /// The server's capabilities as last fetched while this account was active;
+    /// its pop-outs keep using them after a switch.
+    ServerInfo server_info;
 
     /// Display name resolved at restore/login time and refreshed when the
     /// server-side profile changes. Empty when the account has none set.

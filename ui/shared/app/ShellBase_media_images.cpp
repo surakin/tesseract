@@ -593,11 +593,11 @@ void ShellBase::ensure_viewer_fullres_(const std::string& url)
     // does not cancel an open lightbox). Decode at the large viewer bound OFF
     // the UI thread, then store + relayout everywhere.
     run_async_(
-        [this, url, fkey, fckey, local]() mutable
+        [this, url, fkey, fckey, local, origin = media_origin_()]() mutable
         {
             auto disk = local ? std::vector<std::uint8_t>{} : load_media_bytes_(fckey);
             post_to_ui_alive_(
-                [this, url, fkey, local, disk = std::move(disk)]() mutable
+                [this, url, fkey, local, origin, disk = std::move(disk)]() mutable
                 {
                     if (!disk.empty())
                     {
@@ -610,7 +610,7 @@ void ShellBase::ensure_viewer_fullres_(const std::string& url)
                         viewer_fullres_in_flight_.erase(fkey);
                         return;
                     }
-                    auto sess = active_account_;
+                    auto sess = origin.other ? origin.account.lock() : active_account_;
                     auto id = begin_media_req_(
                         /*group_id=*/0,
                         [this, url, fkey, sess, local](std::vector<std::uint8_t>&& net)
@@ -632,9 +632,13 @@ void ShellBase::ensure_viewer_fullres_(const std::string& url)
                         });
                     if (!serve_screenshot_media_(id, url))
                     {
-                        client_->fetch_media_async(id, /*group_id=*/0,
-                                                   tesseract::Client::MediaReqKind::SourceFull, url,
-                                                   /*w=*/0, /*h=*/0, /*animated=*/false);
+                        if (auto* client = media_client_(origin))
+                        {
+                            client->fetch_media_async(id, /*group_id=*/0,
+                                                      tesseract::Client::MediaReqKind::SourceFull,
+                                                      url,
+                                                      /*w=*/0, /*h=*/0, /*animated=*/false);
+                        }
                     }
                 });
         });
@@ -729,12 +733,13 @@ void ShellBase::generate_video_thumbnail_(const std::string& event_id,
     // disk-cache entry.
     const tk::CacheKey key = tk::CacheKey::video_thumbnail(event_id);
     run_async_(
-        [this, event_id, source_token, key]() mutable
+        [this, event_id, source_token, key, origin = media_origin_()]() mutable
         {
             auto disk = load_media_bytes_(key);
             post_to_ui_alive_(
-                [this, event_id, source_token, disk = std::move(disk)]() mutable
+                [this, event_id, source_token, origin, disk = std::move(disk)]() mutable
                 {
+                    const MediaAccountScope scope(*this, origin);
                     if (!disk.empty())
                     {
                         // Warm path: a prior session already generated this
@@ -785,7 +790,8 @@ void ShellBase::generate_video_thumbnail_(const std::string& event_id,
 void ShellBase::extract_video_first_frame_jpeg_(const std::string& source_token,
                                                 std::function<void(std::vector<std::uint8_t>)> cb)
 {
-    if (!client_)
+    const MediaOrigin origin = media_origin_();
+    if (!media_client_(origin))
     {
         cb({});
         return;
@@ -793,7 +799,7 @@ void ShellBase::extract_video_first_frame_jpeg_(const std::string& source_token,
     const std::string src = source_token;
     auto req_id = begin_media_req_(
         0,
-        [this, cb, src](std::vector<std::uint8_t> prefix_bytes) mutable
+        [this, cb, src, origin](std::vector<std::uint8_t> prefix_bytes) mutable
         {
             if (prefix_bytes.empty())
             {
@@ -807,7 +813,7 @@ void ShellBase::extract_video_first_frame_jpeg_(const std::string& source_token,
                 prefix_bytes.size() < tesseract::visual::kVideoThumbnailPrefixBytes;
             decode_video_first_frame_(
                 std::move(prefix_bytes),
-                [this, cb, src, whole_file](std::vector<std::uint8_t> jpeg) mutable
+                [this, cb, src, whole_file, origin](std::vector<std::uint8_t> jpeg) mutable
                 {
                     if (!jpeg.empty() || whole_file)
                     {
@@ -820,9 +826,9 @@ void ShellBase::extract_video_first_frame_jpeg_(const std::string& source_token,
                     // frame_), but begin_media_req_ mutates UI-thread-only
                     // state, so marshal the whole fallback to the UI thread.
                     post_to_ui_alive_(
-                        [this, cb, src]() mutable
+                        [this, cb, src, origin]() mutable
                         {
-                            if (!client_)
+                            if (!media_client_(origin))
                             {
                                 cb({});
                                 return;
@@ -838,11 +844,26 @@ void ShellBase::extract_video_first_frame_jpeg_(const std::string& source_token,
                                     }
                                     decode_video_first_frame_(std::move(full_bytes), cb);
                                 });
-                            client_->fetch_source_bytes_async(full_req, src);
+                            if (auto* client = media_client_(origin))
+                            {
+                                client->fetch_source_bytes_async(full_req, src);
+                            }
+                            else
+                            {
+                                handle_media_ready_ui_(full_req, {});
+                            }
                         });
                 });
         });
-    client_->fetch_source_prefix_async(req_id, src, tesseract::visual::kVideoThumbnailPrefixBytes);
+    if (auto* client = media_client_(origin))
+    {
+        client->fetch_source_prefix_async(req_id, src,
+                                          tesseract::visual::kVideoThumbnailPrefixBytes);
+    }
+    else
+    {
+        handle_media_ready_ui_(req_id, {});
+    }
 }
 
 // Deliver a dropped file's extracted MediaInfo to the right compose bar.
@@ -1381,11 +1402,12 @@ void ShellBase::ensure_url_preview_(const std::string& room_id, const std::strin
     }
     // URL previews can be slow (dead OpenGraph servers, 30 s timeout) and are
     // per-message in a room, so group them under the room and cancel on switch.
-    const std::uint64_t group = media_group_for_room_(current_room_id_);
+    const std::uint64_t group = media_group_for_room_(room_id);
     auto id = begin_url_preview_req_(
         group,
-        [this, url](std::string&& json)
+        [this, url, origin = media_origin_()](std::string&& json)
         {
+            const MediaAccountScope scope(*this, origin);
             url_preview_in_flight_.erase(url);
             url_previews_.emplace(url, tesseract::Client::parse_url_preview(json));
             if (!url_previews_.at(url).failed)
@@ -1401,7 +1423,14 @@ void ShellBase::ensure_url_preview_(const std::string& room_id, const std::strin
         {
             url_preview_in_flight_.erase(url);
         });
-    client_->get_url_preview_async(id, group, url);
+    if (auto* client = media_client_(media_origin_()))
+    {
+        client->get_url_preview_async(id, group, url);
+    }
+    else
+    {
+        handle_url_preview_ready_ui_(id, {});
+    }
 }
 
 void ShellBase::ensure_blurhash_image_(const std::string& event_id, const std::string& hash,
@@ -1578,9 +1607,12 @@ void ShellBase::ensure_row_media_(const Event& ev, bool fetch_avatars)
                     });
                 if (!serve_screenshot_media_(id, src))
                 {
-                    client_->fetch_media_async(id, /*group_id=*/0,
-                                               tesseract::Client::MediaReqKind::SourceFull, src, 0,
-                                               0, false);
+                    if (auto* client = media_client_(media_origin_()))
+                    {
+                        client->fetch_media_async(id, /*group_id=*/0,
+                                                  tesseract::Client::MediaReqKind::SourceFull, src,
+                                                  0, 0, false);
+                    }
                 }
             }
         }
@@ -1599,9 +1631,12 @@ void ShellBase::ensure_row_media_(const Event& ev, bool fetch_avatars)
                     /*group_id=*/0, [](std::vector<std::uint8_t>&&) {});
                 if (!serve_screenshot_media_(id, src))
                 {
-                    client_->fetch_media_async(id, /*group_id=*/0,
-                                               tesseract::Client::MediaReqKind::SourceFull, src, 0,
-                                               0, false);
+                    if (auto* client = media_client_(media_origin_()))
+                    {
+                        client->fetch_media_async(id, /*group_id=*/0,
+                                                  tesseract::Client::MediaReqKind::SourceFull, src,
+                                                  0, 0, false);
+                    }
                 }
             }
         }
@@ -1799,9 +1834,12 @@ void ShellBase::ensure_row_media_(const views::MessageRowData& row, bool fetch_a
                     });
                 if (!serve_screenshot_media_(id, src))
                 {
-                    client_->fetch_media_async(id, /*group_id=*/0,
-                                               tesseract::Client::MediaReqKind::SourceFull, src, 0,
-                                               0, false);
+                    if (auto* client = media_client_(media_origin_()))
+                    {
+                        client->fetch_media_async(id, /*group_id=*/0,
+                                                  tesseract::Client::MediaReqKind::SourceFull, src,
+                                                  0, 0, false);
+                    }
                 }
             }
         }
@@ -1817,9 +1855,12 @@ void ShellBase::ensure_row_media_(const views::MessageRowData& row, bool fetch_a
                     /*group_id=*/0, [](std::vector<std::uint8_t>&&) {});
                 if (!serve_screenshot_media_(id, src))
                 {
-                    client_->fetch_media_async(id, /*group_id=*/0,
-                                               tesseract::Client::MediaReqKind::SourceFull, src, 0,
-                                               0, false);
+                    if (auto* client = media_client_(media_origin_()))
+                    {
+                        client->fetch_media_async(id, /*group_id=*/0,
+                                                  tesseract::Client::MediaReqKind::SourceFull, src,
+                                                  0, 0, false);
+                    }
                 }
             }
         }
@@ -2277,22 +2318,29 @@ void ShellBase::commit_room_media_preview_override_(const std::string& room_id, 
 // it stuck on open()'s "Use global default" placeholder.
 void ShellBase::seed_room_media_section_(const std::string& room_id)
 {
-    if (!room_view_)
+    const auto seed = [&](views::RoomView* rv)
     {
-        return;
-    }
-    auto* v = room_view_->room_settings_view();
-    if (!v || !v->is_open() || v->room_id() != room_id)
+        auto* v = rv ? rv->room_settings_view() : nullptr;
+        if (!v || !v->is_open() || v->room_id() != room_id)
+        {
+            return;
+        }
+        auto it = room_preview_overrides_.find(room_id);
+        if (it == room_preview_overrides_.end())
+        {
+            v->set_media_override(false, tesseract::MediaPreviewConfig::Mode::On);
+            return;
+        }
+        v->set_media_override(it->second.has_media_previews, it->second.media_previews);
+    };
+    seed(room_view_);
+    for (const auto& [rid, w] : active_account_popouts_())
     {
-        return;
+        if (rid == room_id)
+        {
+            seed(w->room_view());
+        }
     }
-    auto it = room_preview_overrides_.find(room_id);
-    if (it == room_preview_overrides_.end())
-    {
-        v->set_media_override(false, tesseract::MediaPreviewConfig::Mode::On);
-        return;
-    }
-    v->set_media_override(it->second.has_media_previews, it->second.media_previews);
 }
 
 // Kick an async GET /state fetch (Client::fetch_room_security_state_
@@ -2724,6 +2772,15 @@ void ShellBase::refresh_pickers_packs_()
     if (!room_view_)
     {
         return;
+    }
+    for (const auto& [rid, w] : active_account_popouts_())
+    {
+        if (auto* rv = w->room_view())
+        {
+            rv->set_current_room_parent_spaces(parent_spaces_for_room_(rid));
+            rv->refresh_stickers();
+            rv->refresh_emoticon_packs();
+        }
     }
     room_view_->set_current_room_parent_spaces(parent_spaces_for_room_(current_room_id_));
     room_view_->refresh_stickers();

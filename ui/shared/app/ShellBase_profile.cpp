@@ -320,52 +320,8 @@ void ShellBase::setup_dm_callbacks()
         return !find_existing_dm_(user_id).empty();
     };
 
-    // Wire the UserProfilePanel extended-profile fetch. The panel is owned by
-    // the widget tree (always live while room_view_ exists), so it is safe to
-    // capture the raw pointer.
     if (auto* panel = room_view_->user_profile_panel())
     {
-        panel->on_extended_profile_requested = [this, panel](std::string user_id)
-        {
-            fetch_user_extended_profile_async_(user_id, panel);
-        };
-
-        panel->on_common_rooms_requested = [this, panel](std::string user_id)
-        {
-            fetch_mutual_rooms_async_(user_id, panel, false);
-        };
-        panel->on_common_rooms_near_end = [this, panel]()
-        {
-            fetch_mutual_rooms_async_(panel->user_id(), panel, true);
-        };
-        // Row avatars use the shared thumbnail cache + lazy fetch, like the
-        // forward picker; `image_provider_` above is the full-res lightbox cache.
-        panel->set_common_room_avatar_provider(
-            [this](const std::string& mxc) -> const tk::Image*
-            {
-                return avatar_image_(mxc);
-            });
-        panel->on_common_room_avatar_needed = [this](std::string room_id)
-        {
-            auto room = std::find_if(rooms_.begin(), rooms_.end(),
-                                     [&room_id](const RoomInfo& r)
-                                     {
-                                         return r.id == room_id;
-                                     });
-            if (room != rooms_.end())
-            {
-                ensure_room_avatar_(*room);
-            }
-        };
-        panel->on_common_room_clicked = [this](std::string room_id)
-        {
-            if (room_view_)
-            {
-                room_view_->close_user_profile();
-            }
-            navigate_to_room_(room_id);
-        };
-
         // The panel shows the avatar much larger than every other avatar
         // context (room list, message senders), so it needs the actual
         // source image rather than the shared small thumbnail — reuse the
@@ -653,26 +609,50 @@ void ShellBase::handle_profile_field_result_ui_(std::uint64_t request_id, std::s
 }
 
 void ShellBase::fetch_user_extended_profile_async_(const std::string& user_id,
-                                                   views::UserProfilePanel* panel)
+                                                   views::UserProfilePanel* panel,
+                                                   const std::shared_ptr<AccountSession>& session)
 {
-    if (!client_ || !panel)
+    auto* client = session && session->client ? session->client.get() : client_;
+    if (!client || !panel)
     {
         return;
     }
     auto req_id = next_request_id_++;
     pending_user_profiles_[req_id] = panel;
-    client_->get_extended_profile_async(req_id, user_id);
+    client->get_extended_profile_async(req_id, user_id);
+}
+
+void ShellBase::forget_profile_panel_(const views::UserProfilePanel* panel)
+{
+    std::erase_if(pending_user_profiles_,
+                  [panel](const auto& e)
+                  {
+                      return e.second.panel == panel;
+                  });
+    std::erase_if(pending_mutual_rooms_,
+                  [panel](const auto& e)
+                  {
+                      return e.second.panel == panel;
+                  });
+    std::erase_if(mutual_rooms_paging_,
+                  [panel](const auto& e)
+                  {
+                      return e.first == panel;
+                  });
 }
 
 void ShellBase::fetch_mutual_rooms_async_(const std::string& user_id,
-                                          views::UserProfilePanel* panel, bool next_page)
+                                          views::UserProfilePanel* panel, bool next_page,
+                                          const std::shared_ptr<AccountSession>& session)
 {
     if (!panel)
     {
         return;
     }
-    if (!client_ || user_id.empty() || user_id == my_user_id_ ||
-        !server_info_.supports_mutual_rooms)
+    const bool other = session && session != active_account_;
+    auto* client = session && session->client ? session->client.get() : client_;
+    if (!client || user_id.empty() || user_id == (session ? session->user_id : my_user_id_) ||
+        !(other ? session->server_info : server_info_).supports_mutual_rooms)
     {
         mutual_rooms_paging_.erase(panel);
         panel->set_common_rooms_supported(false);
@@ -699,8 +679,8 @@ void ShellBase::fetch_mutual_rooms_async_(const std::string& user_id,
     paging.in_flight = true;
     panel->set_common_rooms_supported(true);
     auto req_id = next_request_id_++;
-    pending_mutual_rooms_[req_id] = MutualRoomsRequest{panel, user_id};
-    client_->get_mutual_rooms_async(req_id, user_id, from);
+    pending_mutual_rooms_[req_id] = MutualRoomsRequest{panel, user_id, session};
+    client->get_mutual_rooms_async(req_id, user_id, from);
 }
 
 void ShellBase::handle_mutual_rooms_ready_ui_(std::uint64_t request_id, std::string json)
@@ -733,6 +713,19 @@ void ShellBase::handle_mutual_rooms_ready_ui_(std::uint64_t request_id, std::str
     }
     paging.next_batch = page.next_batch;
 
+    // The rooms of the account that asked, which need not be the active one.
+    const auto session = req.session.lock();
+    const std::vector<RoomInfo>* rooms = &rooms_;
+    if (session && session != active_account_)
+    {
+        const auto cached = per_account_rooms_.find(session->user_id);
+        if (cached == per_account_rooms_.end())
+        {
+            return;
+        }
+        rooms = &cached->second;
+    }
+
     // Page N+1 appends to what the panel already lists.
     auto list = req.panel->common_rooms();
     std::unordered_set<std::string> seen;
@@ -746,12 +739,12 @@ void ShellBase::handle_mutual_rooms_ready_ui_(std::uint64_t request_id, std::str
         {
             continue;
         }
-        auto room = std::find_if(rooms_.begin(), rooms_.end(),
+        auto room = std::find_if(rooms->begin(), rooms->end(),
                                  [&id](const RoomInfo& r)
                                  {
                                      return r.id == id;
                                  });
-        if (room == rooms_.end())
+        if (room == rooms->end())
         {
             continue; // not a room we show (left, or not synced yet)
         }
@@ -764,7 +757,7 @@ void ShellBase::handle_mutual_rooms_ready_ui_(std::uint64_t request_id, std::str
     constexpr std::size_t kMinRowsBeforeScrolling = 12;
     if (!paging.next_batch.empty() && req.panel->common_rooms().size() < kMinRowsBeforeScrolling)
     {
-        fetch_mutual_rooms_async_(req.user_id, req.panel, true);
+        fetch_mutual_rooms_async_(req.user_id, req.panel, true, session);
     }
 }
 

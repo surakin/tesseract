@@ -700,6 +700,44 @@ void ShellBase::run_media_prefetch_()
 // failure/ok backoff bookkeeping on `cache_key`. The caller must have
 // already done the in-memory cache check and inserted `inflight_key`.
 // `group_id` is the cancellation group (0 = never cancelled).
+ShellBase::MediaOrigin ShellBase::origin_of_(const std::shared_ptr<AccountSession>& sess) const
+{
+    if (!sess || sess == active_account_)
+    {
+        return {};
+    }
+    return {.other = true, .account = sess};
+}
+
+ShellBase::MediaOrigin ShellBase::media_origin_() const
+{
+    if (media_scope_)
+    {
+        return *media_scope_;
+    }
+    if (!event_is_for_active_account_())
+    {
+        for (const auto& sess : account_manager_.accounts())
+        {
+            if (sess && sess->user_id == event_account_)
+            {
+                return origin_of_(sess);
+            }
+        }
+    }
+    return {};
+}
+
+tesseract::Client* ShellBase::media_client_(const MediaOrigin& origin) const
+{
+    if (!origin.other)
+    {
+        return client_;
+    }
+    const auto sess = origin.account.lock();
+    return sess ? sess->client.get() : nullptr;
+}
+
 void ShellBase::fetch_media_pipeline_(std::string cache_key, tk::CacheKey disk_key,
                                       std::string inflight_key, std::uint64_t group_id,
                                       tesseract::Client::MediaReqKind kind, std::string source,
@@ -749,7 +787,9 @@ void ShellBase::fetch_media_pipeline_(std::string cache_key, tk::CacheKey disk_k
                active_media_view_groups_.contains(group_id) ||
                active_popout_media_groups_.contains(group_id);
     };
-    spec.start_fetch_ = [this, group_id, kind, source, w, h, animated, cache_key](std::uint64_t id)
+    const MediaOrigin origin = media_origin_();
+    spec.start_fetch_ =
+        [this, group_id, kind, source, w, h, animated, cache_key, origin](std::uint64_t id)
     {
         const auto prio = media_fetch_failed_.contains(cache_key)
                               ? tesseract::Client::MediaPriority::Backoff
@@ -758,10 +798,17 @@ void ShellBase::fetch_media_pipeline_(std::string cache_key, tk::CacheKey disk_k
         {
             return;
         }
-        client_->fetch_media_async(id, group_id, kind, source, w, h, animated, prio);
+        if (auto* client = media_client_(origin))
+        {
+            client->fetch_media_async(id, group_id, kind, source, w, h, animated, prio);
+        }
+        else
+        {
+            handle_media_ready_ui_(id, {});
+        }
     };
     // The account the fetch is issued for: its back-off belongs to that account.
-    auto sess = active_account_;
+    auto sess = origin.other ? origin.account.lock() : active_account_;
     spec.on_empty_ = [this, cache_key, out_kind, deliver_key, sess]
     {
         note_media_fetch_failed_(cache_key, sess);
@@ -855,9 +902,12 @@ std::vector<std::uint8_t> ShellBase::voice_bytes_or_fetch_(const std::string& to
             });
         if (!serve_screenshot_media_(id, token))
         {
-            client_->fetch_media_async(id, /*group_id=*/0,
-                                       tesseract::Client::MediaReqKind::SourceFull, token, 0, 0,
-                                       false);
+            if (auto* client = media_client_(media_origin_()))
+            {
+                client->fetch_media_async(id, /*group_id=*/0,
+                                          tesseract::Client::MediaReqKind::SourceFull, token, 0, 0,
+                                          false);
+            }
         }
     }
     return {};

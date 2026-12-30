@@ -42,6 +42,11 @@ public:
     MacRoomWindow(tesseract::ShellBase* shell, const std::string& room_id);
     ~MacRoomWindow() override;
 
+    bool is_visible() const override
+    {
+        return !window_closed_ && controller_ && controller_.window.isVisible &&
+               !controller_.window.isMiniaturized && !NSApp.isHidden;
+    }
     void bring_to_front() override;
     void close_window() override;
     void request_relayout() override;
@@ -686,6 +691,15 @@ void MacRoomWindow::surface_repaint_()
         return rv && (rv->has_active_selection() || rv->has_context_link());
     }
     return YES;
+}
+
+- (void)showEmojiPicker:(id)sender
+{
+    auto* rv = _cppWindow ? _cppWindow->room_view() : nullptr;
+    if (rv)
+    {
+        rv->show_emoji_picker();
+    }
 }
 
 - (void)copy:(id)sender

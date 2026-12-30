@@ -26,6 +26,10 @@ public:
     ~RoomWindow() override;
 
     void bring_to_front() override;
+    bool is_visible() const override
+    {
+        return isVisible() && !isMinimized();
+    }
     void close_window() override;
     void request_relayout() override;
     void update_window_title_(const std::string& name) override;

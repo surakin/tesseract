@@ -1921,55 +1921,12 @@ bool MainAppWidget::dismiss_top_transient_()
         media_viewer_->set_visible(false);
         return true;
     }
-    if (auto* pl = room_view_ ? room_view_->power_level_dialog() : nullptr; pl && pl->is_open())
     {
-        pl->close();
         return true;
     }
-    if (auto* inv = room_view_ ? room_view_->invite_dialog() : nullptr; inv && inv->is_open())
+    if (room_view_ && room_view_->dismiss_top_panel())
     {
-        inv->close();
         return true;
-    }
-    if (auto* rmv = room_media_view(); rmv && rmv->is_open())
-    {
-        rmv->close();
-        return true;
-    }
-    if (room_view_ && room_view_->room_search_open())
-    {
-        room_view_->close_room_search();
-        return true;
-    }
-    // Panels that have no keyboard dismissal of their own. Escape closes them
-    // the same way their close buttons do.
-    if (room_view_)
-    {
-        if (auto* p = room_view_->room_settings_view(); p && p->is_open())
-        {
-            p->close();
-            return true;
-        }
-        if (auto* p = room_view_->user_profile_panel(); p && p->is_open())
-        {
-            p->close();
-            return true;
-        }
-        if (auto* p = room_view_->knock_requests_panel(); p && p->is_open())
-        {
-            p->close();
-            return true;
-        }
-        if (auto* p = room_view_->room_info_panel(); p && p->is_open())
-        {
-            p->close();
-            return true;
-        }
-        if (auto* p = room_view_->call_lobby(); p && p->is_open())
-        {
-            p->close();
-            return true;
-        }
     }
     if (export_history_dialog_ && export_history_dialog_->is_open())
     {

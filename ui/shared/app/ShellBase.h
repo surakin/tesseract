@@ -573,6 +573,8 @@ protected:
     // (0 = not in flight, restored at once). On a failure the composer content
     // goes back (see restore_failed_upload_); on success it is dropped.
     std::unordered_map<std::uint64_t, std::shared_ptr<UploadDraft>> upload_drafts_;
+    void add_save_failure_window_();
+    void remove_save_failure_window_();
     // Each shell's destructor calls this: the share picker's thumbnail thread
     // posts through post_to_ui_, which is gone once the derived window is.
     void join_screen_thumb_worker_();
@@ -791,7 +793,9 @@ protected:
     // UnjoinedFetchState::gen's exact idiom.
     std::uint64_t join_room_lookup_gen_ = 0;
     // Monotonically increasing counter for async FFI request IDs. UI-thread-only.
-    std::uint64_t next_request_id_ = 0;
+    // Request ids are process-wide: an account's event bridge can move to
+    // another window with requests in flight, and replies match on id alone.
+    static inline std::atomic<std::uint64_t> next_request_id_{0};
     // request_id → target_room_id for in-flight async forwards.
     std::unordered_map<std::uint64_t, std::string> pending_forwards_;
     // In-flight get_space_child_summary_async requests keyed by request_id.
@@ -940,6 +944,8 @@ protected:
     // which must resolve regardless of room scope) — the shortcode popup's
     // own candidate list is emoticons_for_room_(), not this.
     std::vector<tesseract::ImagePackImage> cached_emoticons_;
+    // Counts image pack updates, of any account, for caches that panes keep.
+    std::uint64_t image_packs_generation_ = 1;
     // Same images as cached_emoticons_, grouped by their owning pack — the
     // source emoticons_for_room_ filters per composer without re-fetching
     // from the SDK. Rebuilt alongside cached_emoticons_.
@@ -1078,7 +1084,7 @@ protected:
     // drop a room's pending requests in bulk and abort their Rust tasks.
     using PendingMediaReq = tesseract::PendingMediaReq;
     std::unordered_map<std::uint64_t, PendingMediaReq> pending_media_;
-    std::uint64_t next_media_req_id_ = 1;
+    static inline std::atomic<std::uint64_t> next_media_req_id_{1};
     // Reverse map: a media display/cache key → the request_id currently fetching
     // it. Lets on_visible_rows_changed_ translate the visible rows' fetch tokens
     // into the request_ids to raise via client_->prioritize_media. At most one
@@ -1319,6 +1325,7 @@ protected:
     {
         views::UserProfilePanel* panel = nullptr;
         std::string user_id;
+        std::weak_ptr<AccountSession> session;
     };
     std::unordered_map<std::uint64_t, MutualRoomsRequest> pending_mutual_rooms_;
     // Paging state per panel: the user whose rooms it lists, the token for the
@@ -1419,6 +1426,34 @@ protected:
     RoomListState last_room_list_state_ = RoomListState::Init;
     BackupState last_backup_state_ = BackupState::Unknown;
     std::uint64_t last_imported_keys_ = 0;
+    // The same, plus reachability and requests in flight, as each account last
+    // reported it. The members above and offline_ show the active account's.
+    struct AccountLink
+    {
+        bool offline = false;
+        RoomListState room_list = RoomListState::Init;
+        BackupState backup = BackupState::Unknown;
+        std::uint64_t imported_keys = 0;
+        std::uint32_t inflight = 0;
+    };
+    std::unordered_map<std::string, AccountLink> account_links_;
+    // The record of the account whose event is being dispatched.
+    AccountLink& event_link_()
+    {
+        return account_links_[!event_account_.empty() ? event_account_
+                              : active_account_       ? active_account_->user_id
+                                                      : my_user_id_];
+    }
+    // Whether a "reachable" report may have something to clear; handle_online_ui_
+    // decides what, by account.
+    bool event_account_offline_()
+    {
+        return offline_ || event_link_().offline;
+    }
+    // Puts an account's record on the window, when switching to it.
+    void show_account_link_(const std::string& user_id);
+    // Records the event account's request count; last_inflight_ is the sum.
+    void note_inflight_(std::uint32_t count);
     bool sync_progress_shown_ = false;
     // The 300 ms "Syncing rooms…" wait is scheduled and not yet fired.
     bool sync_status_debounce_pending_ = false;
@@ -1460,6 +1495,8 @@ protected:
     // Set when the user dismisses the overlay (Skip or Done). Prevents it from
     // re-appearing if recovery_state() returns Disabled again.
     bool encryption_setup_dismissed_ = false;
+    // Both of the above for the accounts not shown: {shown, dismissed}.
+    std::unordered_map<std::string, std::pair<bool, bool>> encryption_setup_parked_;
     // Non-null while a fresh-login's start_sync() was deliberately withheld
     // (see FinalizeLoginResult::needs_encryption_setup) pending the user
     // resolving the encryption-setup overlay. release_pending_sync_gate_()
@@ -1534,7 +1571,7 @@ protected:
     // request_id → room_id; cleared in handle_paginate_result_ui_.
     // true = backward paginate, false = forward paginate.
     std::unordered_map<std::uint64_t, std::pair<std::string, bool>> pending_paginates_;
-    std::uint64_t next_paginate_id_ = 1;
+    static inline std::atomic<std::uint64_t> next_paginate_id_{1};
 
     // request_id -> the RoomPane that issued a paginate_media_view_back_async
     // request (main_room_pane_ or a pop-out's own pane_). Every RoomPane
@@ -1577,7 +1614,7 @@ public:
 protected:
     // request_id → action; cleared in handle_room_action_complete_ui_.
     std::unordered_map<std::uint64_t, PendingRoomAction> pending_room_actions_;
-    std::uint64_t next_room_action_id_ = 1;
+    static inline std::atomic<std::uint64_t> next_room_action_id_{1};
 
     // In-flight invite_user_async requests (the /invite command and
     // InviteDialog), keyed by the same next_room_action_id_ counter since
@@ -2207,6 +2244,13 @@ protected:
         {
             login_view_->set_client(nullptr);
         }
+    }
+
+    // Destroys this window's tray icon once another window takes over; true
+    // when it had one.
+    virtual bool release_tray_icon_()
+    {
+        return false;
     }
 
     // The login page. Its surface is owned here and created on first use
@@ -3842,7 +3886,8 @@ protected:
     // `user_id` into `panel`. Hides the section for our own user and when the
     // server lacks MSC2666.
     void fetch_mutual_rooms_async_(const std::string& user_id, views::UserProfilePanel* panel,
-                                   bool next_page);
+                                   bool next_page,
+                                   const std::shared_ptr<AccountSession>& session = {});
     // Callback from get_mutual_rooms_async: resolve the room ids against rooms_
     // (unknown ones are skipped) and hand the list to the requesting panel.
     void handle_mutual_rooms_ready_ui_(std::uint64_t request_id, std::string json);
@@ -4766,7 +4811,10 @@ protected:
     /// result into panel via set_extended_profile(). panel must outlive the
     /// async call (guaranteed because it is owned by the main widget tree).
     void fetch_user_extended_profile_async_(const std::string& user_id,
-                                            views::UserProfilePanel* panel);
+                                            views::UserProfilePanel* panel,
+                                            const std::shared_ptr<AccountSession>& session = {});
+    // Drops the lookups a closing pane asked for.
+    void forget_profile_panel_(const views::UserProfilePanel* panel);
 
     /// Resolve user_id's grammatical-gender pronoun word for gendered
     /// membership-narration text (see the member_gender_cache_ comment
@@ -5236,6 +5284,45 @@ protected:
     // shell, and a room shared by two accounts has the same room_id in
     // both, so room_id alone can't tell whose event it is.
     std::string event_account_;
+
+public:
+    // The account media is being fetched for: a pop-out keeps its own after
+    // the main window switches. `other` false means the active account.
+    struct MediaOrigin
+    {
+        bool other = false;
+        std::weak_ptr<AccountSession> account;
+    };
+    // Fetches started while one of these is alive go through `sess`.
+    struct MediaAccountScope
+    {
+        MediaAccountScope(ShellBase& s, const std::shared_ptr<AccountSession>& sess)
+            : shell(s), prev(s.media_scope_)
+        {
+            shell.media_scope_ = shell.origin_of_(sess);
+        }
+        MediaAccountScope(ShellBase& s, MediaOrigin origin) : shell(s), prev(s.media_scope_)
+        {
+            shell.media_scope_ = std::move(origin);
+        }
+        ~MediaAccountScope()
+        {
+            shell.media_scope_ = std::move(prev);
+        }
+        MediaAccountScope(const MediaAccountScope&) = delete;
+        MediaAccountScope& operator=(const MediaAccountScope&) = delete;
+        ShellBase& shell;
+        std::optional<MediaOrigin> prev;
+    };
+    // From the scope above, else the account of the event being dispatched.
+    MediaOrigin media_origin_() const;
+    // Null when the origin's account is gone: never fall back to another's.
+    tesseract::Client* media_client_(const MediaOrigin& origin) const;
+
+protected:
+    MediaOrigin origin_of_(const std::shared_ptr<AccountSession>& sess) const;
+    std::optional<MediaOrigin> media_scope_;
+
     struct EventAccountScope
     {
         EventAccountScope(ShellBase& s, std::string uid)
@@ -5837,7 +5924,9 @@ protected:
     // immediately refreshes the in-memory rooms_ cache + dependent UI (call
     // button, threads button, open info panels) without waiting for the next
     // sync tick. Called from RoomGeneralSection's override checkbox.
-    void set_bridge_override_(const std::string& room_id, bool not_bridged);
+    // `session` is the account the override belongs to; null means the active one.
+    void set_bridge_override_(const std::string& room_id, bool not_bridged,
+                              const std::shared_ptr<AccountSession>& session = {});
     // The active account's default emoji skin tone (None when no account).
     // Pickers and :shortcode: autocomplete read it when they open / look up.
     tesseract::emoji::SkinTone emoji_skin_tone_();
@@ -6082,6 +6171,12 @@ protected:
     // kept) behind an undismissable BusyDialog so the encryption flags apply
     // without a restart. UI thread only; no-op without a pending change.
     void reload_clients_for_encryption_change_();
+    // The per-window halves of the reload: drop what the old client held
+    // (collecting this window's pop-out subscriptions), then bring the UI back.
+    using PopoutSubscriptions =
+        std::vector<std::pair<std::shared_ptr<AccountSession>, std::string>>;
+    void prepare_for_client_reload_(PopoutSubscriptions& popout_subs);
+    void finish_client_reload_(const std::string& first_error);
 
 public:
     // Pure function: returns {has_unread, has_highlight} computed across every
@@ -6205,6 +6300,19 @@ protected:
     std::uint64_t in_room_search_request_id_ = 0;
     std::unordered_map<std::uint64_t, std::string> in_room_search_pending_;
     std::string in_room_search_room_id_;
+    // Account searching; a pop-out's may not be the active one.
+    std::weak_ptr<AccountSession> in_room_search_acting_;
+    // The searching pop-out's account; null for the main window, which acts
+    // with client_.
+    std::shared_ptr<AccountSession> in_room_search_session_() const
+    {
+        return in_room_search_in_popout_() ? in_room_search_acting_.lock() : nullptr;
+    }
+    // True while a pop-out, not the main window, is searching.
+    bool in_room_search_in_popout_() const
+    {
+        return in_room_search_active_rv_ && in_room_search_active_rv_ != room_view_;
+    }
     // Non-null while a popout window's search is active; nullptr means the
     // main window's room_view_ is the search target.
     views::RoomView* in_room_search_active_rv_ = nullptr;
@@ -6231,7 +6339,11 @@ protected:
     // thread panels never appear in popout windows — so this is a smaller,
     // self-contained state set rather than a third mode threaded through
     // every in_room_search_* function above.
-    void handle_thread_search_query_(const std::string& query);
+    // `pane` is the window searching; null means the main one.
+    void handle_thread_search_query_(const std::string& query, RoomPane* pane = nullptr);
+    RoomPane* thread_search_target_() const;
+    views::RoomView* thread_search_room_view_() const;
+    RoomPane* thread_search_pane_ = nullptr;
     void handle_thread_search_results_ui_(std::uint64_t request_id,
                                           std::vector<tesseract::SearchHit> results);
     void handle_thread_search_failed_ui_(std::uint64_t request_id, const std::string& message);

@@ -491,7 +491,7 @@ TEST_CASE("the forward picker confirms, tracks each request and reports failures
     f.view->on_forward_requested("$e"); // already open: ignored
     CHECK(f.field_focus == 1);
 
-    const auto first = f.s.next_request_id_;
+    const std::uint64_t first = f.s.next_request_id_;
     REQUIRE(f.fwd->on_confirmed);
     f.fwd->on_confirmed({"!other:x", "!r:x"});
     CHECK_FALSE(f.pane().handle_forward_done_(9999)); // not ours
@@ -514,7 +514,7 @@ TEST_CASE("forwarding without a client does nothing", "[roompane][widgets][forwa
     f.view->on_forward_requested("$e");
     f.s.active_account_.reset();
     f.s.client_ = nullptr;
-    const auto before = f.s.next_request_id_;
+    const std::uint64_t before = f.s.next_request_id_;
     f.fwd->on_confirmed({"!other:x"});
     CHECK(f.s.next_request_id_ == before);
 }
@@ -589,4 +589,30 @@ TEST_CASE("gallery feeds only apply to the room the gallery shows", "[roompane][
     f.pane().feed_gallery_reset_("!other:x", {});
     f.s.pump();
     SUCCEED();
+}
+
+TEST_CASE("media for another account's pop-out is never fetched through the active one",
+          "[roompane][media]")
+{
+    RwFx f;
+    auto other = std::make_shared<tesseract::AccountSession>();
+    other->user_id = "@b:x";
+    other->client = std::make_unique<tesseract::Client>();
+    tesseract::Client* const active = f.s.client_;
+
+    CHECK(f.s.media_client_(f.s.media_origin_()) == active);
+    ShellBase::MediaOrigin kept;
+    {
+        const ShellBase::MediaAccountScope scope(f.s, other);
+        kept = f.s.media_origin_();
+        CHECK(f.s.media_client_(kept) == other->client.get());
+    }
+    CHECK(f.s.media_client_(f.s.media_origin_()) == active);
+    {
+        // The active account's own pane needs no override.
+        const ShellBase::MediaAccountScope scope(f.s, f.s.active_account_);
+        CHECK(f.s.media_client_(f.s.media_origin_()) == active);
+    }
+    other.reset(); // signed out
+    CHECK(f.s.media_client_(kept) == nullptr);
 }

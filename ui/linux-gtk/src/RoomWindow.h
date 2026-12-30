@@ -24,6 +24,20 @@ public:
     ~RoomWindow() override;
 
     void bring_to_front() override;
+    bool is_focused() const override
+    {
+        return window_ && gtk_window_is_active(window_);
+    }
+    bool is_visible() const override
+    {
+        if (!window_ || !gtk_widget_get_mapped(GTK_WIDGET(window_)))
+        {
+            return false;
+        }
+        auto* surface = gtk_native_get_surface(GTK_NATIVE(window_));
+        return !surface || !GDK_IS_TOPLEVEL(surface) ||
+               !(gdk_toplevel_get_state(GDK_TOPLEVEL(surface)) & GDK_TOPLEVEL_STATE_MINIMIZED);
+    }
     void close_window() override;
     void request_relayout() override;
     void update_window_title_(const std::string& name) override;

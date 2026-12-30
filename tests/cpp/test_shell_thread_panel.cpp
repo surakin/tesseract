@@ -49,6 +49,8 @@ struct ShellThreadPanelTestShell : tesseract::test::TestShellBase
     using ShellBase::thread_search_matches_;
     using ShellBase::thread_search_current_;
     using ShellBase::thread_search_pending_;
+    using ShellBase::thread_search_pane_;
+    using ShellBase::handle_thread_search_query_;
 
     std::string last_reset_root;
     std::vector<tesseract::views::MessageRowData> last_reset_rows;
@@ -246,4 +248,28 @@ TEST_CASE("Toggling the threads button is callable with null client", "[shell][t
     s.main_room_pane_->apply_thread_transition_(close);
     CHECK(s.main_room_pane_->thread_panel() ==
           tesseract::ThreadPanelController::ThreadPanel::Closed);
+}
+
+TEST_CASE("find-in-thread belongs to the window that asked for it", "[shell][thread_panel]")
+{
+    ShellThreadPanelTestShell s;
+    s.current_room_id_ = "!r:x";
+    AttachedPane main_pane(s);
+
+    auto pop_view = tk::create_root_widget<tesseract::views::RoomView>(nullptr);
+    RoomPane pop(RoomPane::Deps{.shell = &s, .repaint = [] {}, .relayout = [] {}}, "!p:x");
+    pop.attach({.room_view = pop_view.get()});
+
+    REQUIRE(pop_view->on_thread_search_query);
+    pop_view->on_thread_search_query("needle");
+    CHECK(s.thread_search_pane_ == &pop);
+
+    // The main window's thread panel changing leaves the pop-out's search alone.
+    s.thread_search_matches_.push_back({});
+    auto open = s.compute_thread_transition_(
+        tesseract::ThreadPanelController::ThreadPanel::Closed,
+        tesseract::ThreadPanelController::ThreadPanel::Closed, {},
+        tesseract::ThreadPanelController::ThreadTrigger::OpenFromMain, "$root");
+    s.main_room_pane_->apply_thread_transition_(open);
+    CHECK(s.thread_search_matches_.size() == 1);
 }

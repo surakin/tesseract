@@ -145,6 +145,8 @@ public:
     // surface is destroyed, so they never outlive the host they anchor to.
     void release_surfaces();
     void stop_sync();
+    // For app termination: the windows applicationWillTerminate doesn't reach.
+    void leave_other_windows();
 
     // NSWindowDelegate.
     void save_window_geometry();

@@ -88,6 +88,8 @@ struct SearchShell : tesseract::test::TestShellBase
     using ShellBase::handle_forward_failed_ui_;
     using ShellBase::handle_in_room_search_failed_ui_;
     using ShellBase::handle_in_room_search_query_;
+    using ShellBase::handle_paginate_result_ui_;
+    using ShellBase::in_room_search_active_rv_;
     using ShellBase::handle_in_room_search_results_ui_;
     using ShellBase::handle_room_directory_search_failed_ui_;
     using ShellBase::handle_room_directory_search_results_ui_;
@@ -460,7 +462,7 @@ TEST_CASE("in-room search navigation paginates at the oldest boundary", "[shell]
     CHECK(f.s.status_override_active_);
 
     // A second request while one is in flight does nothing.
-    const auto id = f.s.next_paginate_id_;
+    const std::uint64_t id = f.s.next_paginate_id_;
     f.s.in_room_search_maybe_paginate_(true);
     CHECK(f.s.next_paginate_id_ == id);
 }
@@ -636,4 +638,31 @@ TEST_CASE("clear_focused_state_ resets the focused-timeline bookkeeping", "[shel
     CHECK_FALSE(st.reached_end);
     CHECK_FALSE(st.fwd_in_flight);
     CHECK(st.reached_start); // history bound is untouched
+}
+
+TEST_CASE("in-room search paging from a pop-out leaves the main window alone",
+          "[shell][search][inroom]")
+{
+    SearchRoomFixture f({"$a"});
+    auto pop = tk::create_root_widget<tesseract::views::RoomView>(nullptr);
+    tesseract::RoomInfo info;
+    info.id = "!p:x";
+    pop->set_room(info);
+    pop->open_room_search();
+    f.s.in_room_search_active_rv_ = pop.get();
+    f.s.in_room_search_room_id_ = "!p:x";
+    f.s.in_room_search_paginate_ = true;
+    REQUIRE(pop->room_search_bar());
+    pop->room_search_bar()->set_query("needle");
+
+    f.s.in_room_search_maybe_paginate_(false);
+
+    CHECK(f.s.statuses.empty());
+    CHECK_FALSE(f.s.status_override_active_);
+    REQUIRE(f.s.pending_paginates_.size() == 1);
+
+    f.s.handle_paginate_result_ui_(f.s.pending_paginates_.begin()->first, true, false, false, {});
+
+    // The pop-out's query runs again.
+    CHECK(f.s.in_room_search_pending_.size() == 1);
 }

@@ -1389,7 +1389,7 @@ TEST_CASE("global media preview config: apply, updated and fetched",
     f.s.handle_media_preview_config_fetched_ui_(2, R"({"media_previews":2,"invite_avatars":true})");
     CHECK(tesseract::Settings::instance().media_previews == P::On);
 
-    const auto rid = f.s.next_request_id_;
+    const std::uint64_t rid = f.s.next_request_id_;
     f.s.handle_media_preview_config_updated_ui_("@me:x", "{}"); // no account
     CHECK(f.s.next_request_id_ == rid);
     f.s.active_account_ = std::make_shared<tesseract::AccountSession>();

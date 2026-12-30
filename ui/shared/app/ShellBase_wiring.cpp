@@ -898,6 +898,9 @@ void ShellBase::wire_main_app_widget_(views::MainAppWidget* app)
     {
         rv->on_room_search_query = [this](const std::string& q)
         {
+            // Take the search over from a pop-out that was running one.
+            in_room_search_active_rv_ = nullptr;
+            in_room_search_active_win_ = nullptr;
             handle_in_room_search_query_(q);
         };
         rv->on_room_search_navigate = [this](int delta)
@@ -914,20 +917,6 @@ void ShellBase::wire_main_app_widget_(views::MainAppWidget* app)
             ++status_msg_gen_; // cancel any queued "Fetching…" display post
             status_override_active_ = false;
             on_restore_status_ui_();
-        };
-
-        // Find-in-thread: same forwarding shape as the in-room search above,
-        // but ThreadView (and thus its search bar) is created lazily by
-        // set_thread_panel(), so these fields are wired once here and
-        // ThreadView's own on_close-style forwarding (in set_thread_panel())
-        // routes whichever instance exists back through them.
-        rv->on_thread_search_query = [this](const std::string& q)
-        {
-            handle_thread_search_query_(q);
-        };
-        rv->on_thread_search_navigate = [this](int delta)
-        {
-            thread_search_navigate_(delta);
         };
     }
 

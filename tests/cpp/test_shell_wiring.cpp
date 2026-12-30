@@ -762,6 +762,12 @@ struct WiringShell : tesseract::test::TestShellBase
     using ShellBase::account_manager_;
     using ShellBase::power_policy_;
     using ShellBase::active_account_;
+    using ShellBase::EventAccountScope;
+    using ShellBase::handle_offline_ui_;
+    using ShellBase::note_inflight_;
+    using ShellBase::offline_;
+    using ShellBase::push_room_list_state_;
+    using ShellBase::show_account_link_;
     using ShellBase::on_account_badges_changed_;
     using ShellBase::on_own_extended_profile_ready_ui_;
     using ShellBase::on_profile_field_result_ui_;
@@ -1717,7 +1723,7 @@ TEST_CASE("gif strip: a failed download is remembered and not retried on repaint
     CHECK(s.gif_strip_image_(gif_result(), [] {}) == nullptr);
     CHECK(s.gif_preview_unavailable_.count("mxc://x/preview") == 1);
     CHECK(s.gif_anim_unavailable_.count("mxc://x/strip") == 1);
-    const auto next_id = s.next_media_req_id_;
+    const std::uint64_t next_id = s.next_media_req_id_;
     CHECK(s.gif_strip_image_(gif_result(), [] {}) == nullptr);
     CHECK(s.next_media_req_id_ == next_id); // no new fetch was started
 }
@@ -1731,7 +1737,7 @@ TEST_CASE("gif strip: resetting the failure memory lets the fetch be tried again
     CHECK(s.gif_preview_unavailable_.empty());
     CHECK(s.gif_anim_unavailable_.empty());
     CHECK(s.gif_preview_inflight_.count("mxc://x/other") == 1);
-    const auto next_id = s.next_media_req_id_;
+    const std::uint64_t next_id = s.next_media_req_id_;
     s.gif_strip_image_(gif_result(), [] {});
     CHECK(s.next_media_req_id_ == next_id + 2); // preview and animation
     s.gif_anim_inflight_.insert("mxc://x/strip");
@@ -2279,6 +2285,38 @@ TEST_CASE("backup progress drives the key-download status text", "[shell][syncst
     p.imported_keys = 8;
     s.handle_backup_progress_ui_(p);
     CHECK(s.sync_texts.size() == 1);
+}
+
+TEST_CASE("another account's connection state stays off the window until it is shown",
+          "[shell][syncstatus]")
+{
+    WiringShell s;
+    tesseract::Client client;
+    s.client_ = &client;
+    s.my_user_id_ = "@a:x";
+    s.active_account_ = std::make_shared<tesseract::AccountSession>();
+    s.active_account_->user_id = "@a:x";
+    s.last_room_list_state_ = tesseract::RoomListState::Running;
+    s.note_inflight_(2);
+    {
+        WiringShell::EventAccountScope scope(s, "@b:x");
+        s.handle_offline_ui_();
+        s.push_room_list_state_(tesseract::RoomListState::Recovering);
+        tesseract::BackupProgress p;
+        p.state = tesseract::BackupState::Downloading;
+        p.imported_keys = 7;
+        s.handle_backup_progress_ui_(p);
+        s.note_inflight_(3);
+    }
+    CHECK_FALSE(s.offline_);
+    CHECK(s.last_room_list_state_ == tesseract::RoomListState::Running);
+    CHECK(s.sync_texts.empty());
+    CHECK(s.last_inflight_ == 5); // the counter is every account's work
+
+    s.active_account_->user_id = "@b:x";
+    s.show_account_link_("@b:x");
+    CHECK(s.offline_);
+    CHECK(s.last_room_list_state_ == tesseract::RoomListState::Recovering);
 }
 
 TEST_CASE("sync status: a persistent status override is not replaced by Connected",
@@ -4461,8 +4499,6 @@ TEST_CASE("main room pane: the DM and profile-panel callbacks are wired", "[shel
     CHECK(rv->on_open_dm != nullptr);
     CHECK(rv->on_has_dm != nullptr);
     REQUIRE(rv->user_profile_panel() != nullptr);
-    CHECK(rv->user_profile_panel()->on_extended_profile_requested != nullptr);
-    CHECK(rv->user_profile_panel()->on_common_rooms_requested != nullptr);
 
     auto dm = wiring_make_room("!dm:x");
     dm.is_direct = true;
@@ -4471,6 +4507,12 @@ TEST_CASE("main room pane: the DM and profile-panel callbacks are wired", "[shel
     f.s.mark_room_index_dirty_();
     CHECK(rv->on_has_dm("@known:x"));
     CHECK_FALSE(rv->on_has_dm("@other:x"));
+
+    // The panel's lookups belong to the pane, so that pop-outs have them too.
+    f.s.main_fake = std::make_unique<FakeMainSurface>(*f.surface);
+    f.s.create_main_room_pane_();
+    CHECK(rv->user_profile_panel()->on_extended_profile_requested != nullptr);
+    CHECK(rv->user_profile_panel()->on_common_rooms_requested != nullptr);
 }
 
 TEST_CASE("main room pane: a failed file drop shows its reason in the status bar",

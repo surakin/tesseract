@@ -345,6 +345,10 @@ void ShellBase::handle_server_info_async_ready_ui_(std::uint64_t /*request_id*/,
         return;
     }
     server_info_ = std::move(info);
+    if (active_account_)
+    {
+        active_account_->server_info = server_info_;
+    }
     push_own_status_to_strip_(); // profile-field support gates the placeholder
     on_server_info_ready_ui_();
     for (auto& [rid, w] : active_account_popouts_())

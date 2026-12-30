@@ -155,6 +155,7 @@ RoomInfoPanelBody::RoomInfoPanelBody()
         this, tk::tr("Leave Room"), std::function<void()>{}, tk::Button::Variant::Subtle));
     invite_btn_->set_leading_icon(kUserRoundPlusSvg, 16.0f);
     export_btn_->set_leading_icon(kDownloadSvg, 16.0f);
+    export_btn_->set_visible(false);
     leave_btn_->set_leading_icon(kLeaveRoomSvg, 16.0f);
 
     // Favourite / Low-priority tag switches (mutually exclusive in the UI).
@@ -316,6 +317,16 @@ void RoomInfoPanelBody::topic_save_failed(const std::string& attempted)
     {
         on_layout_changed();
     }
+}
+
+void RoomInfoPanelBody::set_export_available(bool available)
+{
+    export_btn_->set_visible(available);
+}
+
+bool RoomInfoPanelBody::export_available() const
+{
+    return export_btn_->own_visible();
 }
 
 void RoomInfoPanel::topic_save_failed(const std::string& attempted)
@@ -972,7 +983,7 @@ void RoomInfoPanelBody::arrange(tk::LayoutCtx& lc, tk::Rect bounds)
     // Export History button: flows after content, above the leave button
     // (export is non-destructive; leave is not — the more dangerous action
     // sits lower/last).
-    if (export_btn_)
+    if (export_btn_ && export_btn_->own_visible())
     {
         const float export_y = y + kPadY;
         export_btn_->arrange(lc, {px + kPadX, origin_y + export_y, iw, kButtonH});
@@ -1545,7 +1556,7 @@ void RoomInfoPanelBody::paint_before_children(tk::PaintCtx& ctx)
     {
         invite_btn_->paint(ctx);
     }
-    if (export_btn_)
+    if (export_btn_ && export_btn_->own_visible())
     {
         export_btn_->paint(ctx);
     }
@@ -1936,6 +1947,16 @@ bool RoomInfoPanelBody::on_wheel(tk::Point /*local*/, float /*dx*/, float dy, bo
 // ─────────────────────────────────────────────────────────────────────────
 //  RoomInfoPanel
 // ─────────────────────────────────────────────────────────────────────────
+
+void RoomInfoPanel::set_export_available(bool available)
+{
+    body_->set_export_available(available);
+}
+
+bool RoomInfoPanel::export_available() const
+{
+    return body_->export_available();
+}
 
 RoomInfoPanel::RoomInfoPanel()
 {

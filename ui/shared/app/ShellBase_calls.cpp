@@ -1498,6 +1498,7 @@ void ShellBase::on_call_overlay_mode_requested_(views::CallOverlayWidget::Mode m
         // Create the OS window and wire its overlay.
         auto* win = create_call_window_();
         call_window_.reset(win);
+        call_window_->apply_theme(current_theme_);
         // Override repaint_fn: the popout window is a separate OS surface;
         // request_repaint_() would repaint the main window, not the popout.
         // call_window_->request_repaint() targets the popout's own surface.

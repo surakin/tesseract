@@ -1,6 +1,8 @@
 #include "PopoutRoomWidget.h"
 
+#include "shortcut_registry.h"
 #include "CallLobbyView.h"
+
 namespace tesseract::views
 {
 
@@ -72,6 +74,11 @@ void PopoutRoomWidget::set_window_minimized(bool minimized)
 
 bool PopoutRoomWidget::on_key_down(const tk::KeyEvent& event)
 {
+    if (matches(ShortcutId::FindInRoom, event))
+    {
+        room_view_->open_room_search();
+        return true;
+    }
     if (event.key != tk::Key::Escape)
     {
         return false;
@@ -86,7 +93,18 @@ bool PopoutRoomWidget::on_key_down(const tk::KeyEvent& event)
         create_poll_dialog_->close();
         return true;
     }
-    return false;
+    if (confirm_dialog_ && confirm_dialog_->is_open())
+    {
+        return true;
+    }
+    // The viewer and the forward picker cover the panels; the window's own key
+    // handling closes those.
+    if ((media_viewer_ && media_viewer_->is_open()) ||
+        (forward_picker_ && forward_picker_->is_open()))
+    {
+        return false;
+    }
+    return room_view_->dismiss_top_panel();
 }
 
 void PopoutRoomWidget::show_media_viewer(bool show)

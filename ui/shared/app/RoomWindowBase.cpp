@@ -41,6 +41,11 @@ RoomWindowBase::~RoomWindowBase()
 {
     if (shell_)
     {
+        // The shell's search state points at this window and its view.
+        if (shell_->in_room_search_active_win_ == this)
+        {
+            shell_->in_room_search_clear_();
+        }
         remove_popout_from_settings_();
         shell_->unregister_room_window_(this);
         shell_->release_room_subscription_(owner_.lock(), room_id_);
@@ -61,6 +66,15 @@ void RoomWindowBase::init_pane_(tk::Host* host)
     deps.shell = shell_;
     deps.host = host;
     deps.owner = owner_;
+    // Typing in a pop-out keeps you "Online" like typing in the main window.
+    if (host)
+    {
+        host->set_on_user_activity(
+            [shell = shell_]
+            {
+                shell->notify_user_activity_();
+            });
+    }
     deps.repaint = [this]
     {
         surface_repaint_();

@@ -243,6 +243,7 @@ void ShellBase::handle_in_room_search_query_(const std::string& query,
     const auto acting = acting_session_(on_behalf_of);
     Client* const acting_client = acting_client_(on_behalf_of);
     EventAccountScope acting_scope(*this, acting ? acting->user_id : std::string{});
+    in_room_search_acting_ = acting;
     if (query.empty() || !acting_client)
     {
         cancel_debounce_(DebounceSlot::InRoomSearch);
@@ -502,9 +503,11 @@ void ShellBase::in_room_search_navigate_(int delta)
     {
         // At the oldest match, going further UP. Try to paginate back when
         // enabled and history is not exhausted; otherwise wrap to the newest.
+        const auto acting = in_room_search_session_();
         const bool can_paginate =
-            in_room_search_paginate_ && !(pagination_.contains(in_room_search_room_id_) &&
-                                          pagination_.at(in_room_search_room_id_).reached_start);
+            in_room_search_paginate_ &&
+            !pagination_for_(acting ? acting->user_id : std::string{}, in_room_search_room_id_)
+                 .reached_start;
         if (can_paginate)
         {
             in_room_search_maybe_paginate_(/*at_oldest_boundary=*/true);
@@ -536,9 +539,9 @@ void ShellBase::in_room_search_maybe_paginate_(bool at_oldest_boundary)
         return;
     }
 
-    const bool reached_start = pagination_.contains(in_room_search_room_id_) &&
-                               pagination_.at(in_room_search_room_id_).reached_start;
-    if (reached_start)
+    const auto acting = in_room_search_session_();
+    const std::string acting_id = acting ? acting->user_id : std::string{};
+    if (pagination_for_(acting_id, in_room_search_room_id_).reached_start)
     {
         if (at_oldest_boundary && !in_room_search_matches_.empty())
         {
@@ -558,7 +561,7 @@ void ShellBase::in_room_search_maybe_paginate_(bool at_oldest_boundary)
         return;
     }
 
-    auto& state = pagination_[in_room_search_room_id_];
+    auto& state = pagination_for_(acting_id, in_room_search_room_id_);
     if (state.in_flight)
     {
         return; // paginate already in progress
@@ -568,15 +571,18 @@ void ShellBase::in_room_search_maybe_paginate_(bool at_oldest_boundary)
     in_room_search_rerun_on_paginate_ = true;
     in_room_search_goto_oldest_ = at_oldest_boundary;
 
-    if (room_view_)
+    const bool popout = in_room_search_in_popout_();
+    if (auto* rv = popout ? in_room_search_active_rv_ : room_view_)
     {
-        room_view_->set_paginating(true);
+        rv->set_paginating(true);
     }
     start_anim_tick_();
 
+    // The status bar is the main window's: a pop-out shows its spinner only.
     // Status bar feedback while fetching.  Show how far back we've reached
     // using the oldest *loaded event* (front of the message list) — this
     // advances each batch even when no new matches have appeared yet.
+    if (!popout)
     {
         std::string status = tk::tr("Fetching older messages\xe2\x80\xa6");
         std::uint64_t ts_ms = 0;
@@ -619,9 +625,10 @@ void ShellBase::in_room_search_maybe_paginate_(bool at_oldest_boundary)
 
     const std::uint64_t req_id = next_paginate_id_++;
     pending_paginates_[req_id] = {in_room_search_room_id_, /*is_backward=*/true};
-    if (client_)
+    EventAccountScope scope(*this, acting_id);
+    if (auto* client = acting_client_(acting))
     {
-        client_->paginate_back_async(req_id, in_room_search_room_id_, 50);
+        client->paginate_back_async(req_id, in_room_search_room_id_, 50);
     }
 }
 
@@ -668,17 +675,41 @@ void ShellBase::in_room_search_clear_()
 
 // ── Find-in-thread search (ThreadView's own search bar) ──────────────────────
 
+RoomPane* ShellBase::thread_search_target_() const
+{
+    return thread_search_pane_ ? thread_search_pane_ : main_room_pane_.get();
+}
+
+views::RoomView* ShellBase::thread_search_room_view_() const
+{
+    return thread_search_pane_ && thread_search_pane_ != main_room_pane_.get()
+               ? thread_search_pane_->room_view()
+               : room_view_;
+}
+
 views::RoomSearchBar* ShellBase::thread_search_bar_() const
 {
-    auto* tv = room_view_ ? room_view_->thread_view() : nullptr;
+    auto* rv = thread_search_room_view_();
+    auto* tv = rv ? rv->thread_view() : nullptr;
     return tv ? tv->search_bar() : nullptr;
 }
 
-void ShellBase::handle_thread_search_query_(const std::string& query)
+void ShellBase::handle_thread_search_query_(const std::string& query, RoomPane* pane)
 {
-    const std::string current_thread_root =
-        main_room_pane_ ? main_room_pane_->thread_root() : std::string();
-    if (query.empty() || !client_ || current_thread_root.empty())
+    if (thread_search_target_() != (pane ? pane : main_room_pane_.get()))
+    {
+        // Another window takes over: drop the previous one's matches.
+        thread_search_matches_.clear();
+        thread_search_current_ = -1;
+        thread_search_apply_highlights_();
+    }
+    thread_search_pane_ = pane;
+    RoomPane* const target = thread_search_target_();
+    const bool is_main = target == main_room_pane_.get();
+    const std::shared_ptr<AccountSession> acting =
+        target && !is_main ? target->session_() : nullptr;
+    const std::string current_thread_root = target ? target->thread_root() : std::string();
+    if (query.empty() || !acting_client_(acting) || current_thread_root.empty())
     {
         cancel_debounce_(DebounceSlot::ThreadSearch);
         thread_search_matches_.clear();
@@ -692,24 +723,32 @@ void ShellBase::handle_thread_search_query_(const std::string& query)
     }
     // Capture context so the debounce lambda can detect a stale query (the
     // user switched threads, or closed the panel, before this fires).
-    const std::string search_room_id = current_room_id_;
+    const std::string search_room_id = is_main ? current_room_id_ : target->room_id();
     const std::string search_thread_root = current_thread_root;
     debounce_(DebounceSlot::ThreadSearch, 120,
-              [this, query, search_room_id, search_thread_root]()
+              [this, query, search_room_id, search_thread_root, pane, is_main,
+               weak_acting = std::weak_ptr<AccountSession>(acting)]()
               {
-                  if (query.empty() || !client_)
+                  // A closing window cancels this debounce, so `pane` is live.
+                  if (thread_search_pane_ != pane)
                   {
                       return;
                   }
-                  const std::string live_thread_root =
-                      main_room_pane_ ? main_room_pane_->thread_root() : std::string();
-                  if (current_room_id_ != search_room_id || live_thread_root != search_thread_root)
+                  auto still = weak_acting.lock();
+                  Client* const client = acting_client_(still);
+                  RoomPane* const target = thread_search_target_();
+                  if (!client || !target)
+                  {
+                      return;
+                  }
+                  const std::string live_room = is_main ? current_room_id_ : target->room_id();
+                  if (live_room != search_room_id || target->thread_root() != search_thread_root)
                   {
                       return;
                   }
                   const std::uint64_t id = ++thread_search_request_id_;
                   thread_search_pending_[id] = query;
-                  client_->search_messages(id, query, search_room_id, search_thread_root, 200);
+                  client->search_messages(id, query, search_room_id, search_thread_root, 200);
                   if (auto* bar = thread_search_bar_())
                   {
                       bar->set_match_status(0, 0, /*searching=*/true, false);
@@ -799,7 +838,8 @@ void ShellBase::handle_thread_search_failed_ui_(std::uint64_t request_id, const 
 
 void ShellBase::thread_search_apply_highlights_()
 {
-    auto* tv = room_view_ ? room_view_->thread_view() : nullptr;
+    auto* rv = thread_search_room_view_();
+    auto* tv = rv ? rv->thread_view() : nullptr;
     auto* ml = tv ? tv->message_list() : nullptr;
     if (!ml)
     {
@@ -833,7 +873,8 @@ void ShellBase::thread_search_focus_current_()
     }
 
     const auto& hit = thread_search_matches_[static_cast<std::size_t>(thread_search_current_)];
-    auto* tv = room_view_ ? room_view_->thread_view() : nullptr;
+    auto* rv = thread_search_room_view_();
+    auto* tv = rv ? rv->thread_view() : nullptr;
     auto* ml = tv ? tv->message_list() : nullptr;
     if (ml)
     {

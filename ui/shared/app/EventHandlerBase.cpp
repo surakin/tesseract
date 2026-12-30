@@ -568,7 +568,7 @@ void EventHandlerBase::on_server_reachability(bool reachable)
                 shell->handle_offline_ui_();
                 shell->mark_server_info_stale_();
             }
-            else if (shell->offline_)
+            else if (shell->event_account_offline_())
             {
                 shell->handle_online_ui_();
             }
@@ -641,7 +641,7 @@ void EventHandlerBase::on_room_list_state(RoomListState state)
                 shell->handle_room_list_running_ui_();
                 shell->refresh_server_info_after_reconnect_();
                 shell->begin_server_info_fetch_();
-                if (shell->offline_)
+                if (shell->event_account_offline_())
                 {
                     shell->handle_online_ui_();
                 }
@@ -661,7 +661,7 @@ void EventHandlerBase::on_inflight_changed(uint32_t count)
             // a MUT_FFI caller is queued, causing visible freezes.  Out-of-order
             // delivery is possible in theory but self-corrects on the next
             // callback; a briefly stale spinner is far preferable to a freeze.
-            shell->last_inflight_ = n;
+            shell->note_inflight_(n);
             if (shell->inflight_needs_anim_())
             {
                 shell->start_inflight_tick_();
@@ -682,7 +682,7 @@ void EventHandlerBase::on_inflight_changed_debug(uint32_t count, std::string url
         [shell = target, uid = user_id_, n = count, u = std::move(urls)]() mutable
         {
             ShellBase::EventAccountScope scope(*shell, uid);
-            shell->last_inflight_ = n;
+            shell->note_inflight_(n);
             shell->last_inflight_urls_ = std::move(u);
             if (shell->inflight_needs_anim_())
             {

@@ -38,6 +38,7 @@
 
 /// Stop the background sync loop. Called from
 /// `applicationWillTerminate:` so the SDK exits cleanly.
+- (void)leaveOtherWindows;
 - (void)stopSync;
 
 /// Show the emoji picker anchored to the compose bar. Wired from the

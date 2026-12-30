@@ -1970,7 +1970,11 @@ void ShellBase::handle_room_list_running_ui_()
 
 void ShellBase::push_room_list_state_(RoomListState state)
 {
-    last_room_list_state_ = state;
+    event_link_().room_list = state;
+    if (event_is_for_active_account_())
+    {
+        last_room_list_state_ = state;
+    }
     if (state == RoomListState::Init && !event_account_.empty())
     {
         room_list_running_accounts_.erase(event_account_);

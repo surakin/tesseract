@@ -1619,6 +1619,15 @@ void ShellBase::close_forward_picker_()
 
 void ShellBase::open_find_in_room_()
 {
+    for (auto& w : owned_secondary_windows_)
+    {
+        if (w && w->is_focused() && w->room_view() && w->room_view()->has_room())
+        {
+            w->room_view()->open_room_search();
+            w->request_relayout();
+            return;
+        }
+    }
     auto* rv = main_app_ ? main_app_->room_view() : nullptr;
     if (!rv || !rv->has_room() || current_room_id_.empty())
     {

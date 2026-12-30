@@ -2544,6 +2544,13 @@ void MainWindow::start_platform_services_ui_()
     start_mpris_if_needed_();
 }
 
+bool MainWindow::release_tray_icon_()
+{
+    const bool had = tray_ != nullptr;
+    tray_.reset();
+    return had;
+}
+
 void MainWindow::doLogout()
 {
     // Legacy shim that the tray / external code may still call. Routes to

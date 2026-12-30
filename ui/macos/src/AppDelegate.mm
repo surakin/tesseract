@@ -422,6 +422,7 @@ static void TkApplyShortcut(NSMenuItem* item, tesseract::views::ShortcutId id)
 
 - (void)applicationWillTerminate:(NSNotification*)note
 {
+    [_windowController leaveOtherWindows];
     [_windowController stopSync];
     // Terminate exits the process without running the shell's destructor, which
     // is where the last token refreshes are otherwise flushed.

@@ -426,6 +426,10 @@ public:
     // overlays cover the canvas.
     bool is_overlay_open() const;
 
+    // Escape: closes the topmost panel or dialog over the timeline. False when
+    // none is open.
+    bool dismiss_top_panel();
+
     // Forward DM button state to the user profile panel.
     void set_dm_button_state(UserProfilePanel::DmButtonState state);
 

@@ -140,10 +140,17 @@ void ShellBase::handle_paginate_result_ui_(std::uint64_t request_id, bool ok, bo
             room_view_->set_paginating(false);
             schedule_relayout_();
         }
+        const bool popout_search =
+            in_room_search_in_popout_() && room_id == in_room_search_room_id_;
+        if (popout_search)
+        {
+            in_room_search_active_rv_->set_paginating(false);
+        }
         // If the in-room search bar triggered this paginate, re-run the query
         // so newly-indexed older events appear in the results.
-        if (in_room_search_rerun_on_paginate_ && room_id == in_room_search_room_id_ && room_view_ &&
-            room_view_->room_search_open())
+        auto* search_rv = in_room_search_in_popout_() ? in_room_search_active_rv_ : room_view_;
+        if (in_room_search_rerun_on_paginate_ && room_id == in_room_search_room_id_ && search_rv &&
+            search_rv->room_search_open())
         {
             in_room_search_rerun_on_paginate_ = false;
             // Bypass the user-typing debounce: fire the re-index search
@@ -151,7 +158,9 @@ void ShellBase::handle_paginate_result_ui_(std::uint64_t request_id, bool ok, bo
             if (auto* bar = in_room_search_bar_())
             {
                 const std::string& q = bar->query();
-                if (!q.empty() && client_)
+                const auto acting = in_room_search_session_();
+                auto* const client = acting_client_(acting);
+                if (!q.empty() && client)
                 {
                     cancel_debounce_(DebounceSlot::InRoomSearch);
                     // Record state so the results handler knows this search
@@ -162,7 +171,7 @@ void ShellBase::handle_paginate_result_ui_(std::uint64_t request_id, bool ok, bo
                         static_cast<int>(in_room_search_matches_.size());
                     const std::uint64_t id = ++in_room_search_request_id_;
                     in_room_search_pending_[id] = q;
-                    client_->search_messages(id, q, in_room_search_room_id_, std::string(), 200);
+                    client->search_messages(id, q, in_room_search_room_id_, std::string(), 200);
                     // Don't reset the label to "Searching…" during pagination;
                     // the paginating spinner is sufficient feedback.
                 }
@@ -535,16 +544,23 @@ void ShellBase::mark_room_read_(const std::string& room_id)
 void ShellBase::handle_voice_waveform_ready_ui_(std::string room_id, std::string event_id,
                                                 std::vector<std::uint16_t> waveform)
 {
-    if (room_id != current_room_id_)
+    const auto deliver = [&](views::RoomView* rv)
     {
-        return;
-    }
-    if (room_view_)
-    {
-        if (auto* ml = room_view_->message_list())
+        if (auto* ml = rv ? rv->message_list() : nullptr)
         {
-            ml->update_voice_waveform(event_id, std::move(waveform));
+            ml->update_voice_waveform(event_id, waveform);
         }
+    };
+    for (const auto& [rid, w] : active_account_popouts_())
+    {
+        if (rid == room_id)
+        {
+            deliver(w->room_view());
+        }
+    }
+    if (room_id == current_room_id_)
+    {
+        deliver(room_view_);
     }
 }
 

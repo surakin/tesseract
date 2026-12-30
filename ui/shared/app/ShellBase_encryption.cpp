@@ -44,6 +44,11 @@ bool ShellBase::foreign_cross_signing_identity_() const
 
 void ShellBase::handle_offline_ui_()
 {
+    event_link_().offline = true;
+    if (!event_is_for_active_account_())
+    {
+        return;
+    }
     offline_ = true;
     if (main_app_)
     {
@@ -54,6 +59,11 @@ void ShellBase::handle_offline_ui_()
 
 void ShellBase::handle_online_ui_()
 {
+    event_link_().offline = false;
+    if (!event_is_for_active_account_())
+    {
+        return;
+    }
     offline_ = false;
     if (main_app_)
     {
@@ -69,9 +79,41 @@ void ShellBase::handle_backup_progress_ui_(BackupProgress progress)
     {
         return;
     }
+    auto& link = event_link_();
+    link.backup = progress.state;
+    link.imported_keys = progress.imported_keys;
+    if (!event_is_for_active_account_())
+    {
+        return;
+    }
     last_backup_state_ = progress.state;
     last_imported_keys_ = progress.imported_keys;
     refresh_sync_status_();
+}
+
+void ShellBase::show_account_link_(const std::string& user_id)
+{
+    const AccountLink link = account_links_[user_id];
+    last_room_list_state_ = link.room_list;
+    last_backup_state_ = link.backup;
+    last_imported_keys_ = link.imported_keys;
+    offline_ = link.offline;
+    if (main_app_)
+    {
+        main_app_->set_offline(link.offline);
+    }
+    refresh_sync_status_();
+    request_relayout_();
+}
+
+void ShellBase::note_inflight_(std::uint32_t count)
+{
+    event_link_().inflight = count;
+    last_inflight_ = 0;
+    for (const auto& [_, link] : account_links_)
+    {
+        last_inflight_ += link.inflight;
+    }
 }
 
 void ShellBase::handle_enable_recovery_progress_ui_(uint8_t step, std::string recovery_key,

@@ -1229,6 +1229,14 @@ bool ShellBase::switch_active_account_impl_(const std::string& user_id)
         return false;
     }
 
+    // A call's frames would go to the new account's client while its session
+    // lives on the old one. The old client stays alive, so the leave can finish
+    // in the background.
+    if (call_session_)
+    {
+        end_call();
+    }
+
     // Park the outgoing account's live tab layout on its session so switching
     // back reopens the tabs as they are now, not as they were at startup. A
     // layout still waiting to be restored (nothing open yet) is already what
@@ -1406,8 +1414,15 @@ bool ShellBase::switch_active_account_impl_(const std::string& user_id)
     {
         active_account_->recent_rooms = recent_room_ids_;
     }
+    if (active_account_)
+    {
+        encryption_setup_parked_[active_account_->user_id] = {encryption_setup_shown_,
+                                                              encryption_setup_dismissed_};
+    }
     active_account_ = new_session;
     auto& sess = *active_account_;
+    std::tie(encryption_setup_shown_, encryption_setup_dismissed_) =
+        encryption_setup_parked_[sess.user_id];
     // ...and bring back the incoming account's own pop-out rooms' state.
     if (auto it = other_account_pagination_.find(sess.user_id);
         it != other_account_pagination_.end())
@@ -1418,6 +1433,7 @@ bool ShellBase::switch_active_account_impl_(const std::string& user_id)
 
     client_ = sess.client.get();
     event_handler_ = sess.bridge.get(); // keep ShellBase's non-owning alias in sync
+    show_account_link_(sess.user_id);
 
     // Cover the startup race where this account's room list already reached
     // Running (bridge construction + start_sync run on a worker thread ahead
@@ -2063,6 +2079,11 @@ void ShellBase::hand_over_accounts_()
         release_dedicated_(sess->user_id);
     }
     account_manager_.release_tray_owner(this);
+    // A shell that owned a tray icon hands it to a window that stays.
+    if (release_tray_icon_() && heir)
+    {
+        heir->start_platform_services_ui_();
+    }
 }
 
 bool ShellBase::is_account_bridge_target_() const
@@ -2091,6 +2112,8 @@ void ShellBase::forget_account_(const std::string& uid)
     account_manager_.clear_dedicated(uid);
     account_manager_.mark_draining(uid);
     account_manager_.remove_account(uid);
+    account_links_.erase(uid);
+    encryption_setup_parked_.erase(uid);
     sync_error_restarts_.erase(uid);
     for (auto it = upload_drafts_.begin(); it != upload_drafts_.end();)
     {
@@ -2692,7 +2715,7 @@ void ShellBase::restart_sdk_begin_(
     pending_restore_rooms_.clear();
 
     // Close every pop-out window for this account and forget them.
-    close_all_popouts_();
+    close_popouts_for_account_(my_user_id_);
 
     // Drop every per-account, room-keyed cache (superset of the account-switch
     // reset in switch_active_account_impl_).
@@ -2867,7 +2890,18 @@ void ShellBase::reload_clients_for_encryption_change_()
         return;
     }
 
-    if (active_call())
+    // Every window's clients are rebuilt, so every window takes part.
+    const auto registered = account_manager_.all_windows();
+    std::vector<ShellBase*> windows(registered.begin(), registered.end());
+    if (std::find(windows.begin(), windows.end(), this) == windows.end())
+    {
+        windows.push_back(this);
+    }
+    if (std::any_of(windows.begin(), windows.end(),
+                    [](const ShellBase* w)
+                    {
+                        return w->active_call() != nullptr;
+                    }))
     {
         show_status_message_(tk::tr("Encryption settings will apply once the call ends."));
         return;
@@ -2917,49 +2951,21 @@ void ShellBase::reload_clients_for_encryption_change_()
     }
 
     // ── Phase A (UI thread) ─────────────────────────────────────────────────
-    busy_dialog_open_ = true;
-    if (main_app_ && main_app_->busy_dialog())
-    {
-        main_app_->busy_dialog()->open(
-            tk::tr("Applying encryption settings…"),
-            tk::tr("Your accounts are reconnecting. This takes a few seconds."));
-        request_relayout_();
-    }
-    show_status_message_(tk::tr("Applying encryption settings…"), /*auto_clear_ms=*/0);
-
     for (const auto& j : jobs)
     {
         flush_pending_fully_read_now_(j.sess->user_id);
     }
-
-    // The active account's thread panel and live timeline subscriptions go
-    // away with the client; forget their bookkeeping so reopening the room
-    // below re-subscribes from scratch. Tabs, drafts and recents stay.
-    if (main_room_pane_)
-    {
-        auto _tt = compute_thread_transition_(
-            main_room_pane_->thread_panel(), main_room_pane_->thread_panel_prev(),
-            main_room_pane_->thread_root(), ThreadTrigger::RoomSwitch, {});
-        main_room_pane_->apply_thread_transition_(_tt);
-    }
-    visited_lru_.clear();
-    room_last_active_.clear();
-    thread_last_active_.clear();
-    pagination_.clear();
-    reply_details_requested_.clear();
-
     // Pop-outs keep their own timeline subscriptions; collect them to restore.
-    std::vector<std::pair<std::shared_ptr<AccountSession>, std::string>> popout_subs;
-    for (const auto& [rid, w] : secondary_windows_)
+    PopoutSubscriptions popout_subs;
+    for (ShellBase* w : windows)
     {
-        if (!w)
-        {
-            continue;
-        }
-        if (auto sess = account_manager_.find(w->owner_user_id()))
-        {
-            popout_subs.emplace_back(std::move(sess), rid);
-        }
+        w->prepare_for_client_reload_(popout_subs);
+    }
+    for (const auto& j : jobs)
+    {
+        // Tell any in-flight run_async_mut_ task to give up before the
+        // reload below queues behind it for the exclusive FFI lock.
+        j.sess->client->request_stop();
     }
 
     // ── Phase B (mut_pool_): blocking rebuild of every account ──────────────
@@ -3013,33 +3019,92 @@ void ShellBase::reload_clients_for_encryption_change_()
                             first_error = j.error;
                         }
                     }
-                    busy_dialog_open_ = false;
-                    if (main_app_ && main_app_->busy_dialog())
+                    const auto registered = account_manager_.all_windows();
+                    std::vector<ShellBase*> windows(registered.begin(), registered.end());
+                    if (std::find(windows.begin(), windows.end(), this) == windows.end())
                     {
-                        main_app_->busy_dialog()->close();
-                        request_relayout_();
+                        windows.push_back(this);
                     }
-                    if (first_error.empty())
+                    for (ShellBase* w : windows)
                     {
-                        show_status_message_(tk::tr("Encryption settings applied."));
-                    }
-                    else
-                    {
-                        show_status_message_(tk::trf(tk::tr("Encryption settings applied, but "
-                                                            "reloading failed: {0}"),
-                                                     {first_error}),
-                                             /*auto_clear_ms=*/0);
-                    }
-                    if (active_account_ && client_)
-                    {
-                        refresh_account_ui_after_switch_();
-                        if (!current_room_id_.empty())
-                        {
-                            on_room_selected_(current_room_id_);
-                        }
+                        w->finish_client_reload_(first_error);
                     }
                 });
         });
+}
+
+void ShellBase::prepare_for_client_reload_(PopoutSubscriptions& popout_subs)
+{
+    busy_dialog_open_ = true;
+    if (main_app_ && main_app_->busy_dialog())
+    {
+        main_app_->busy_dialog()->open(
+            tk::tr("Applying encryption settings…"),
+            tk::tr("Your accounts are reconnecting. This takes a few seconds."));
+        request_relayout_();
+    }
+    show_status_message_(tk::tr("Applying encryption settings…"), /*auto_clear_ms=*/0);
+
+    // The thread panels and live timeline subscriptions go away with the
+    // client; forget their bookkeeping so reopening the room re-subscribes
+    // from scratch. Tabs, drafts and recents stay.
+    const auto close_thread = [](RoomPane* pane)
+    {
+        if (pane)
+        {
+            pane->apply_thread_transition_(
+                compute_thread_transition_(pane->thread_panel(), pane->thread_panel_prev(),
+                                           pane->thread_root(), ThreadTrigger::RoomSwitch, {}));
+        }
+    };
+    close_thread(main_room_pane_.get());
+    visited_lru_.clear();
+    room_last_active_.clear();
+    thread_last_active_.clear();
+    pagination_.clear();
+    reply_details_requested_.clear();
+
+    for (const auto& [rid, w] : secondary_windows_)
+    {
+        if (!w)
+        {
+            continue;
+        }
+        close_thread(w->pane());
+        if (auto sess = account_manager_.find(w->owner_user_id()))
+        {
+            popout_subs.emplace_back(std::move(sess), rid);
+        }
+    }
+}
+
+void ShellBase::finish_client_reload_(const std::string& first_error)
+{
+    busy_dialog_open_ = false;
+    if (main_app_ && main_app_->busy_dialog())
+    {
+        main_app_->busy_dialog()->close();
+        request_relayout_();
+    }
+    if (first_error.empty())
+    {
+        show_status_message_(tk::tr("Encryption settings applied."));
+    }
+    else
+    {
+        show_status_message_(tk::trf(tk::tr("Encryption settings applied, but "
+                                            "reloading failed: {0}"),
+                                     {first_error}),
+                             /*auto_clear_ms=*/0);
+    }
+    if (active_account_ && client_)
+    {
+        refresh_account_ui_after_switch_();
+        if (!current_room_id_.empty())
+        {
+            on_room_selected_(current_room_id_);
+        }
+    }
 }
 
 void ShellBase::set_initial_account(std::shared_ptr<AccountSession> account)
@@ -3072,13 +3137,6 @@ void ShellBase::on_account_picker_select_(const std::string& uid)
     {
         owner->raise_and_activate_();
         return;
-    }
-    // Switching accounts would send the call's frames to the new account's
-    // client while the session lives on the old one. Hang up first; the old
-    // account's client stays alive, so its leave can finish in the background.
-    if (call_session_ && !(active_account_ && active_account_->user_id == uid))
-    {
-        end_call();
     }
     if (is_ctrl_held_())
     {

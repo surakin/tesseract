@@ -2466,6 +2466,21 @@ void MainWindow::window_did_change_occlusion_state()
     update_video_playback_suspension_();
 }
 
+void MainWindow::leave_other_windows()
+{
+    // Quitting never runs the other account windows' own teardown: leave their
+    // calls and send their deferred read markers from here.
+    for (tesseract::ShellBase* w : account_manager_.all_windows())
+    {
+        if (w != this)
+        {
+            auto* other = static_cast<MainWindow*>(w);
+            other->end_call(true);
+            other->flush_pending_fully_read_now_();
+        }
+    }
+}
+
 void MainWindow::stop_sync()
 {
     // Hang up an active call before anything else: end_call() is a safe no-op

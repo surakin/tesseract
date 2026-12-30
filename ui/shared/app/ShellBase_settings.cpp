@@ -137,14 +137,16 @@ void ShellBase::apply_bridge_overrides_(std::vector<RoomInfo>& rooms,
     }
 }
 
-void ShellBase::set_bridge_override_(const std::string& room_id, bool not_bridged)
+void ShellBase::set_bridge_override_(const std::string& room_id, bool not_bridged,
+                                     const std::shared_ptr<AccountSession>& session)
 {
-    if (!active_account_ || room_id.empty())
+    const auto account = session ? session : active_account_;
+    if (!account || room_id.empty())
     {
         return;
     }
 
-    auto& overrides = active_account_->bridge_not_bridged_overrides;
+    auto& overrides = account->bridge_not_bridged_overrides;
     auto it = std::find(overrides.begin(), overrides.end(), room_id);
     if (not_bridged && it == overrides.end())
     {
@@ -161,6 +163,24 @@ void ShellBase::set_bridge_override_(const std::string& room_id, bool not_bridge
 
     // Local-only preference — applies immediately rather than being staged
     // with the rest of RoomSettingsView's fields (see Accept/Cancel there).
+    if (account != active_account_)
+    {
+        // Another account's: only its overrides change in its synced prefs.
+        run_async_mut_(
+            [account, list = overrides]
+            {
+                const std::string base = account->client->load_prefs_json();
+                auto prefs = tesseract::Prefs::parse(base);
+                prefs.bridge_not_bridged_overrides = list;
+                account->client->save_prefs_json(tesseract::Prefs::serialize(prefs, base));
+            });
+        if (auto rooms = per_account_rooms_.find(account->user_id);
+            rooms != per_account_rooms_.end())
+        {
+            apply_bridge_overrides_(rooms->second, overrides);
+        }
+        return;
+    }
     persist_room_layout_pref_();
 
     // Refresh the in-memory cache + dependent UI without waiting for the next
@@ -397,6 +417,7 @@ void ShellBase::trigger_update_check_()
 
 void ShellBase::handle_image_packs_updated_ui_()
 {
+    ++image_packs_generation_;
     refresh_pickers_packs_();
     cached_emoticons_.clear();
     emoticon_packs_.clear();
