@@ -756,7 +756,7 @@ float RoomInfoPanelBody::measure_topic_height_(tk::CanvasFactory& factory, float
     {
         if (!topic_html_.empty())
         {
-            auto spans = html_to_spans(topic_html_);
+            auto spans = topic_html_to_spans(topic_html_);
             if (high_contrast_)
             {
                 flatten_span_colours(spans);
@@ -1077,7 +1077,7 @@ void RoomInfoPanelBody::place_keyboard_targets_(tk::LayoutCtx& lc)
     {
         topic_links_html_ = topic_html_;
         topic_html_spans_ =
-            topic_html_.empty() ? std::vector<tk::TextSpan>{} : html_to_spans(topic_html_);
+            topic_html_.empty() ? std::vector<tk::TextSpan>{} : topic_html_to_spans(topic_html_);
     }
     topic_target_->set_links_from_spans(topic_html_.empty() ? topic_spans_ : topic_html_spans_);
     topic_target_->arrange(lc, open_ && !editing_topic_ ? world(topic_rect_) : tk::Rect{});
@@ -1215,7 +1215,7 @@ void RoomInfoPanelBody::paint_before_children(tk::PaintCtx& ctx)
 
             if (!topic_html_.empty())
             {
-                auto spans = html_to_spans(topic_html_);
+                auto spans = topic_html_to_spans(topic_html_);
                 if (ctx.theme.high_contrast)
                 {
                     flatten_span_colours(spans);

@@ -121,3 +121,19 @@ TEST_CASE("code highlight: entities inside a code block are decoded", "[html_spa
     REQUIRE_FALSE(spans.empty());
     CHECK(joined(spans) == "let a = b < c;");
 }
+
+TEST_CASE("a mention pill in a topic is labelled by its target", "[html_spans]")
+{
+    const auto spans = tesseract::views::topic_html_to_spans(
+        "<a href=\"https://matrix.to/#/@mallory:evil.org\">@alice</a>");
+    bool pill = false;
+    for (const auto& span : spans)
+    {
+        if (span.is_mention)
+        {
+            pill = true;
+            CHECK(span.image_alt == "@mallory:evil.org");
+        }
+    }
+    CHECK(pill);
+}

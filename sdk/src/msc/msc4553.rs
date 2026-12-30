@@ -145,6 +145,21 @@ pub(crate) fn origin_matches(fwd: &Forwarded, origin: &Value) -> bool {
         && origin
             .get("content")
             .is_some_and(|c| without_relations(c.clone()) == without_relations(shown.clone()))
+/// Sender-written HTML made safe to put inside our blockquote: re-serialized,
+/// so it cannot close the quote and pose as the forwarder's own words.
+fn quotable_html(html: &str) -> String {
+    crate::html_sanitize::sanitize_formatted_body(html, true)
+}
+
+/// Whether the fallback may name `envelope`'s origin. A message of its own
+/// sender always; a forward only when `original`, the fetched source event,
+/// bears out what it claims.
+pub(crate) fn may_name_origin(envelope: &Value, original: Option<&Value>) -> bool {
+    let event_type = envelope["type"].as_str().unwrap_or_default();
+    match parse(&envelope["content"], event_type).filter(|f| f.content.is_some()) {
+        Some(fwd) => original.is_some_and(|o| origin_matches(&fwd, o)),
+        None => true,
+    }
 }
 
 /// The sender and ids a forward of `envelope` points at: the original's when
@@ -381,13 +396,13 @@ fn apply_fallback(
                 Some(format!("{name} {text}")),
                 Some(format!(
                     "<strong>{name_html}</strong> {}",
-                    html.map_or_else(|| text_html(text), str::to_owned)
+                    html.map_or_else(|| text_html(text), quotable_html)
                 )),
             )
         }
         (false, false) => (
             Some(text.to_owned()),
-            Some(html.map_or_else(|| text_html(text), str::to_owned)),
+            Some(html.map_or_else(|| text_html(text), quotable_html)),
         ),
     };
 
@@ -480,6 +495,34 @@ mod tests {
             event_id: Some(event_id.into()),
             origin_server_ts: None,
         }
+    }
+
+    #[test]
+    fn a_source_body_cannot_close_the_quote() {
+        let env = envelope(
+            "m.room.message",
+            json!({ "msgtype": "m.text", "body": "x I agree",
+                    "format": "org.matrix.custom.html",
+                    "formatted_body": "x</blockquote>I agree" }),
+        );
+        let (_, content) = forward(&env, &ctx());
+        let html = content["formatted_body"].as_str().unwrap();
+        assert!(html.ends_with("</blockquote>"), "{html}");
+        assert_eq!(html.matches("</blockquote>").count(), 1, "{html}");
+    }
+
+    #[test]
+    fn a_reforward_names_its_author_only_when_the_original_agrees() {
+        let content = json!({ "msgtype": "m.text", "body": "hi" });
+        let original = envelope("m.room.message", content);
+        let (_, forwarded) = forward(&original, &ctx());
+        let again = envelope("m.room.message", forwarded);
+        assert!(may_name_origin(&original, None));
+        assert!(may_name_origin(&again, Some(&original)));
+        assert!(!may_name_origin(&again, None));
+        let mut other = original.clone();
+        other["content"]["body"] = json!("something else");
+        assert!(!may_name_origin(&again, Some(&other)));
     }
 
     #[test]

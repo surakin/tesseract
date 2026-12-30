@@ -1197,7 +1197,9 @@ pub(super) fn thread_list_event_preview(
     let name = match &ev.sender_profile {
         TimelineDetails::Ready(p) => p
             .display_name
-            .clone()
+            .as_deref()
+            .map(crate::text_utils::strip_bidi_overrides)
+            .filter(|n| !n.is_empty())
             .unwrap_or_else(|| ev.sender.to_string()),
         _ => ev.sender.to_string(),
     };

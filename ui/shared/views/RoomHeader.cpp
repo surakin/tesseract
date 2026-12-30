@@ -325,7 +325,7 @@ void RoomHeader::set_room(const tesseract::RoomInfo& info)
     {
         if (!topic_html_.empty())
         {
-            topic_spans_ = html_to_spans(topic_html_);
+            topic_spans_ = topic_html_to_spans(topic_html_);
             // Build first-line display spans: scan for \n, stop there.
             topic_display_spans_ = {};
             for (const auto& span : topic_spans_)

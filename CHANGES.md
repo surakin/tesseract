@@ -23,7 +23,9 @@ Tagged releases summarize all changes since the previous tag.
 - fix(privacy): media-preview settings are honoured everywhere, per account. ctest, cargo test, CI build
 - fix(privacy): passwords, recovery keys and the proxy password are better kept from other programs. ctest, cargo test, CI build
 - fix(privacy): account data and search indexes are now readable only by you. ctest, cargo test, CI build
+- fix(security): names, file names, forwards, mentions and exports can no longer be used to mislead. ctest, cargo test, CI build
 - fix(security): crafted messages, images and files can no longer crash the app or exhaust memory. ctest, cargo test, CI build
+- fix(security): downloaded attachments are marked as such, and more risky file types are never opened. ctest, cargo test, CI build
 - fix(notifications): other programs can no longer redirect Linux push notifications. ctest, cargo test, CI build
 - fix(room): people invited to a new private room or space no longer get your power level. ctest, cargo test, CI build
 - fix(app): many crashes on closing windows, signing out and quitting are fixed. ctest, cargo test, CI build

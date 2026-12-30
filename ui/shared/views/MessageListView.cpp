@@ -513,9 +513,9 @@ static std::string mention_user_id_from_url(const std::string& url)
 // the name of the room they point into. A pill's anchor text is whatever the
 // sender wrote, so "[Alice](https://matrix.to/#/@bob:x)" would otherwise read
 // as Alice. The @room self-mention has no url and keeps its own label.
-static void relabel_mention_pills(std::vector<tk::TextSpan>& spans,
-                                  const std::function<std::string(const std::string&)>& user_name,
-                                  const MessageListView::MentionRoomNameProvider& room_name)
+void relabel_mention_pills(std::vector<tk::TextSpan>& spans,
+                           const std::function<std::string(const std::string&)>& user_name,
+                           const std::function<std::string(const std::string&)>& room_name)
 {
     using Kind = tesseract::Client::MatrixLink::Kind;
     for (auto& sp : spans)
@@ -547,6 +547,13 @@ static void relabel_mention_pills(std::vector<tk::TextSpan>& spans,
                            ? tk::trf(tk::tr("{0} › message"), {std::move(name)})
                            : std::move(name);
     }
+}
+
+std::vector<tk::TextSpan> topic_html_to_spans(std::string_view html, bool dark)
+{
+    auto spans = html_to_spans(html, dark);
+    relabel_mention_pills(spans, {}, {});
+    return spans;
 }
 
 static std::pair<int, int> word_range_in_text(const std::string& text, int byte_offset)
@@ -2242,9 +2249,28 @@ std::unique_ptr<MessageRowRenderer> make_row_renderer(tesseract::Settings::Messa
 // Screen-reader description of a message's content (not its sender):
 // deleted / undecryptable text, the media kind or caption, the file name,
 // or the plain body. Shared with RoomMediaView's thumbnails.
-std::string message_access_body(const MessageRowData& m)
+std::string message_access_body(const MessageRowData& m, bool hide_spoilers)
 {
     using Kind = MessageRowData::Kind;
+    // The plain body repeats what a spoiler hides.
+    if (hide_spoilers && m.formatted_body.find("data-mx-spoiler") != std::string::npos)
+    {
+        std::string text;
+        bool in_spoiler = false;
+        for (const auto& sp : html_to_spans(m.formatted_body, false))
+        {
+            if (!sp.spoiler)
+            {
+                text += sp.is_image ? sp.image_alt : sp.text;
+            }
+            else if (!in_spoiler)
+            {
+                text += tk::tr("[Spoiler]");
+            }
+            in_spoiler = sp.spoiler;
+        }
+        return text;
+    }
     switch (m.kind)
     {
     case Kind::Redacted:
@@ -5381,9 +5407,9 @@ private:
     // Plain-text description of a content row's body, independent of the
     // sender-name prefix access_name_for_row adds. Falls back to a generic
     // type description for media kinds with no caption.
-    static std::string message_row_access_body_(const MessageRowData& m)
+    std::string message_row_access_body_(const MessageRowData& m) const
     {
-        return message_access_body(m);
+        return message_access_body(m, !owner_.spoilers_.is_revealed(m.event_id));
     }
 
     // ── Row hover-highlight cross-fade (see paint_row) ──────────────────────
@@ -7213,6 +7239,19 @@ private:
         return m.formatted_body.find("data-mx-spoiler") != std::string::npos;
     }
 
+    // No link, pill or picture survives from a hidden run.
+    static void conceal_span(tk::TextSpan& sp)
+    {
+        sp.url = {};
+        sp.is_image = false;
+        sp.image_mxc = {};
+        sp.image_alt = {};
+        sp.is_mention = false;
+        sp.pill_kind = tk::PillKind::Generic;
+        sp.has_background = false;
+        sp.has_color = false;
+    }
+
     // Pre-process spans for rendering: when unrevealed, replace hidden spoiler
     // text with a bold label so the content is hidden but the span is visible.
     std::vector<tk::TextSpan> prepare_spans(const MessageRowData& m, bool revealed, bool dark) const
@@ -7238,7 +7277,7 @@ private:
                 sp.bold = true;
                 sp.italic = false;
                 sp.strikethrough = false;
-                sp.url = {};
+                conceal_span(sp);
             }
         }
         substitute_image_placeholders(spans);
@@ -7310,7 +7349,7 @@ private:
                     sp.bold = true;
                     sp.italic = false;
                     sp.strikethrough = false;
-                    sp.url = {};
+                    conceal_span(sp);
                 }
             }
             substitute_image_placeholders(spans);

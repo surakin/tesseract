@@ -60,7 +60,7 @@ TEST_CASE("InviteCard group invite: name, Accept/Decline, no Block", "[tk][view]
     s.card->set_invite(ic_invite(false), nullptr);
     s.run();
     CHECK(s.card->access_role() == tk::Role::Group);
-    CHECK(s.card->access_name() == "Bob invited you to Cool Room");
+    CHECK(s.card->access_name() == "@bob:x (Bob) invited you to Cool Room");
 
     int accepted = 0, declined = 0, blocked = 0;
     s.card->on_accept = [&]

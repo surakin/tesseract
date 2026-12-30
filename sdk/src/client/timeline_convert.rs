@@ -80,8 +80,9 @@ pub(super) fn sender_profile_ffi(
 pub(super) fn status_ffi(
     status: Option<&matrix_sdk::ruma::profile::StatusProfileField>,
 ) -> (String, String) {
+    let strip = crate::text_utils::strip_bidi_overrides;
     status
-        .map(|s| (s.emoji.clone(), s.text.clone()))
+        .map(|s| (strip(&s.emoji), strip(&s.text)))
         .unwrap_or_default()
 }
 
@@ -1702,7 +1703,7 @@ fn message_type_fields(
                 msg_type: "m.file".to_owned(),
                 file_url,
                 file_encrypted_json: file_enc,
-                file_name: name,
+                file_name: crate::text_utils::strip_bidi_overrides(&name),
                 file_size: size,
                 file_filename,
                 file_mime: f
@@ -1764,7 +1765,7 @@ fn message_type_fields(
                 TimelineEvent {
                     body: a.body.clone(),
                     msg_type: "m.audio".to_owned(),
-                    file_name: name,
+                    file_name: crate::text_utils::strip_bidi_overrides(&name),
                     file_size: size,
                     audio_url: aud_url,
                     audio_encrypted_json: aud_enc,
@@ -2262,8 +2263,8 @@ pub(super) async fn timeline_item_to_ffi_opts(
             sender_status_text,
             membership_action: action.to_owned(),
             membership_target_user_id: p.user_id().to_string(),
-            membership_target_name: target_name,
-            membership_target_old_name: target_old_name,
+            membership_target_name: crate::text_utils::strip_bidi_overrides(&target_name),
+            membership_target_old_name: crate::text_utils::strip_bidi_overrides(&target_old_name),
             membership_target_avatar_url: target_avatar_url,
             timestamp: event_item.timestamp().get().into(),
             ..ffi_event_defaults()

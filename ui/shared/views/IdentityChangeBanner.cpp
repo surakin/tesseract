@@ -13,14 +13,16 @@ namespace
 {
 constexpr float kIdentityButtonH = 28.0f;
 
-// "Alice (@alice:example.org)", or just the user id when no name is known.
+// "@alice:example.org (Alice)", or just the user id when no name is known. The
+// name is the warned-about user's choice, so the id comes first, where trimming
+// cannot take it.
 std::string identity_who(const tesseract::IdentityWarning& w)
 {
     if (w.display_name.empty() || w.display_name == w.user_id)
     {
         return w.user_id;
     }
-    return tk::trf(tk::tr("{0} ({1})"), {w.display_name, w.user_id});
+    return tk::trf(tk::tr("{0} ({1})"), {w.user_id, w.display_name});
 }
 } // namespace
 

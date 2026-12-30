@@ -4556,6 +4556,22 @@ async fn forward_fallback_ctx(
         (None, raw) => raw.clone(),
     };
     let sender_label = sender_label.map(|n| crate::text_utils::strip_bidi_overrides(&n));
+    // A received forward's claim of who wrote it is only its sender's word.
+    // Check it against the source room before repeating it.
+    let claimed_id = origin
+        .event_id
+        .as_deref()
+        .and_then(|e| e.parse::<OwnedEventId>().ok());
+    let original = match &claimed_id {
+        Some(id) if origin_is_source && !crate::msc::msc4553::may_name_origin(envelope, None) => {
+            source_room.event(id, None).await.ok().and_then(|ev| {
+                serde_json::from_str::<serde_json::Value>(ev.raw().json().get()).ok()
+            })
+        }
+        _ => None,
+    };
+    let verified = crate::msc::msc4553::may_name_origin(envelope, original.as_ref());
+    let sender_label = sender_label.filter(|_| verified);
 
     let event_id = origin.event_id.and_then(|e| e.parse::<OwnedEventId>().ok());
     let event_permalink = match (origin_room_id, event_id) {
@@ -4576,7 +4592,9 @@ async fn forward_fallback_ctx(
     };
     crate::msc::msc4553::FallbackCtx {
         sender_label,
-        sender_permalink: sender.map(|u| u.matrix_to_uri().to_string()),
+        sender_permalink: sender
+            .filter(|_| verified)
+            .map(|u| u.matrix_to_uri().to_string()),
         event_permalink: event_permalink.map(|u| u.to_string()),
     }
 }

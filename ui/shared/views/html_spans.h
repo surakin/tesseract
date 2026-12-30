@@ -1,6 +1,7 @@
 #pragma once
 #include "tk/canvas.h"
 #include "tk/emoji_segmentation.h"
+#include <functional>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -29,6 +30,16 @@ namespace tesseract::views
 //
 // Returns a single plain-text span when `html` is empty.
 std::vector<tk::TextSpan> html_to_spans(std::string_view html, bool dark = false);
+
+// Relabel mention pills with the real target's name (else its id): a pill's
+// anchor text is whatever the sender wrote. Either lookup may be empty.
+void relabel_mention_pills(
+    std::vector<tk::TextSpan>& spans,
+    const std::function<std::string(const std::string& user_id)>& user_name,
+    const std::function<std::string(const std::string& link_url)>& room_name);
+
+// html_to_spans for a room topic, which anyone allowed to set it writes.
+std::vector<tk::TextSpan> topic_html_to_spans(std::string_view html, bool dark = false);
 
 // Return the URL a message's preview card should show: the first bare
 // http(s) URL in the HTML `formatted_body` (a link whose visible text is the

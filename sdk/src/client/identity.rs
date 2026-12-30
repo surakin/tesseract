@@ -87,8 +87,8 @@ pub(crate) const IDENTITY_VERIFICATION_VIOLATION: u8 = 2;
 
 /// Watch `room`'s members for identity changes and report the room's full
 /// current set of violations to the UI: once right away (usually empty, which
-/// clears any banner left from before) and then on every change. Rooms that
-/// turn out not to be encrypted get that one empty report and nothing more.
+/// clears any banner left from before) and then on every change. A room that is
+/// not (known to be) encrypted is watched until it is.
 #[cfg(not(test))]
 pub(super) fn spawn_identity_watcher(
     room: &matrix_sdk::Room,
@@ -107,20 +107,26 @@ pub(super) fn spawn_identity_watcher(
     let task = rt.spawn(async move {
         // user_id → violation kind; users back in Pinned/Verified are removed.
         let mut violations: BTreeMap<OwnedUserId, u8> = BTreeMap::new();
-        // encryption_state() is Unknown until the room's state is loaded
-        // (fresh joins, sliding sync); this asks the server when needed.
-        let encrypted = match room.latest_encryption_state().await {
-            Ok(state) => state.is_encrypted(),
-            Err(e) => {
-                tracing::warn!("encryption state unavailable for {room_id}: {e}");
-                false
-            }
-        };
         // matrix-sdk's stream only yields its initial state when non-empty,
         // so start from an explicit empty report.
-        let sent = report_violations(&room, &room_id, &h, &cancelled, &violations).await;
-        if !sent || !encrypted {
+        if !report_violations(&room, &room_id, &h, &cancelled, &violations).await {
             return;
+        }
+        // Wait until the room is encrypted: it may be turned on while open, or
+        // the lookup may fail for now. Subscribed before the first check so no
+        // change is missed; the task is aborted with the timeline.
+        let mut info = room.subscribe_info();
+        loop {
+            // encryption_state() is Unknown until the room's state is loaded
+            // (fresh joins, sliding sync); this asks the server when needed.
+            match room.latest_encryption_state().await {
+                Ok(state) if state.is_encrypted() => break,
+                Ok(_) => {}
+                Err(e) => tracing::warn!("encryption state unavailable for {room_id}: {e}"),
+            }
+            if info.next().await.is_none() {
+                return;
+            }
         }
         let stream = match room.subscribe_to_identity_status_changes().await {
             Ok(s) => s,

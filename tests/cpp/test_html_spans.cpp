@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "views/MessageListView.h"
 #include "views/html_spans.h"
 
 #include <tesseract/client.h>
@@ -2126,4 +2127,31 @@ TEST_CASE("a message has a bounded number of spans and spoiler reason", "[html_s
         CHECK(sp.spoiler_reason.size() <= 256);
     }
     CHECK(text == 6000);
+}
+
+TEST_CASE("a spoiler hides its emoticons and links", "[html_spans][spoiler]")
+{
+    const std::string html =
+        "<span data-mx-spoiler>the end https://example.com/ending "
+        "<img data-mx-emoticon src=\"mxc://x/y\" alt=\":y:\"></span> see https://example.org/ok";
+    bool seen = false;
+    for (const auto& sp : tesseract::views::html_to_spans(html, false))
+    {
+        if (sp.is_image)
+        {
+            seen = true;
+            CHECK(sp.spoiler);
+        }
+    }
+    CHECK(seen);
+    CHECK(tesseract::views::first_preview_url(html, "https://example.com/ending") ==
+          "https://example.org/ok");
+
+    tesseract::views::MessageRowData m;
+    m.formatted_body = "Bob dies: <span data-mx-spoiler>on page 3</span>";
+    m.body = "Bob dies: on page 3";
+    const auto hidden = tesseract::views::message_access_body(m, /*hide_spoilers=*/true);
+    CHECK(hidden.find("page 3") == std::string::npos);
+    CHECK(hidden.find("Bob dies:") != std::string::npos);
+    CHECK(tesseract::views::message_access_body(m) == m.body);
 }

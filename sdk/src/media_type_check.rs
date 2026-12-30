@@ -78,6 +78,14 @@ const EXEC_EXTS: &[&str] = &[
     "jnlp",
     "appx",
     "msix",
+    "msixbundle",
+    "appxbundle",
+    "appinstaller",
+    "msu",
+    "flatpak",
+    "snap",
+    "accdb",
+    "accde",
     "gadget",
     "sh",
     "bash",
@@ -744,6 +752,22 @@ mod tests {
         h
     };
     const PDF: &[u8] = b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n";
+
+    #[test]
+    fn installer_and_database_packages_are_never_launched() {
+        for ext in [
+            "msixbundle",
+            "appxbundle",
+            "appinstaller",
+            "msu",
+            "flatpak",
+            "snap",
+            "accdb",
+            "accde",
+        ] {
+            assert!(EXEC_EXTS.contains(&ext), "{ext}");
+        }
+    }
 
     #[test]
     fn matching_png_is_ok() {

@@ -1089,6 +1089,8 @@ std::vector<tk::TextSpan> html_to_spans(std::string_view html, bool dark)
                     sp.is_image = true;
                     sp.image_mxc = tag.img_src;
                     sp.image_alt = tag.img_alt;
+                    sp.spoiler = stack.back().spoiler;
+                    sp.spoiler_reason = stack.back().spoiler_reason;
                     spans.push_back(std::move(sp));
                 }
                 else if (!tag.img_alt.empty())
@@ -1421,6 +1423,27 @@ static std::string first_bare_url_from_html(std::string_view html,
 std::string first_preview_url(std::string_view html, std::string_view body)
 {
     std::vector<std::string> embedded;
+    // With spoilers only a link outside them gets a card, and the plain body
+    // (which repeats the hidden ones) is not consulted.
+    if (html.find("data-mx-spoiler") != std::string_view::npos)
+    {
+        for (const auto& sp : html_to_spans(html, false))
+        {
+            if (sp.spoiler)
+            {
+                continue;
+            }
+            for (const auto& found :
+                 tesseract::find_preview_url_spans(sp.url.empty() ? sp.text : sp.url))
+            {
+                if (!is_matrix_to_url(found.url))
+                {
+                    return found.url;
+                }
+            }
+        }
+        return {};
+    }
     if (!html.empty())
     {
         std::string url = first_bare_url_from_html(html, embedded);
@@ -2274,6 +2297,8 @@ std::vector<BodyBlock> html_to_blocks(std::string_view html, bool dark)
                 sp.is_image = true;
                 sp.image_mxc = tag.img_src;
                 sp.image_alt = tag.img_alt;
+                sp.spoiler = stack.back().spoiler;
+                sp.spoiler_reason = stack.back().spoiler_reason;
                 cur.spans.push_back(std::move(sp));
             }
             else if (!tag.img_alt.empty())

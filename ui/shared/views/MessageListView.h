@@ -550,7 +550,7 @@ std::string membership_run_phrase(const std::vector<MessageRowData>& msgs,
 
 // Screen-reader description of a message's content (media kind / caption,
 // file name, deleted / undecryptable, or the body) — see MessageListView.cpp.
-std::string message_access_body(const MessageRowData& m);
+std::string message_access_body(const MessageRowData& m, bool hide_spoilers = false);
 
 class MessageListView : public tk::ListView
 {

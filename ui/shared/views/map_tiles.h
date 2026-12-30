@@ -190,7 +190,23 @@ inline bool is_known_map_url(std::string_view url)
     }
     if (host == "maps.google.com" || host == "www.google.com" || host == "google.com")
     {
-        return path.starts_with("/maps");
+        // A browser resolves dot segments (and backslashes) before asking, so a
+        // path that has any could end up outside /maps.
+        const auto route = path.substr(0, path.find_first_of("?#"));
+        std::string flat;
+        for (std::size_t i = 0; i < route.size(); ++i)
+        {
+            if (route.compare(i, 3, "%2e") == 0 || route.compare(i, 3, "%2E") == 0)
+            {
+                flat += '.';
+                i += 2;
+                continue;
+            }
+            flat += route[i] == '\\' ? '/' : route[i];
+        }
+        flat += '/';
+        return flat.starts_with("/maps/") && flat.find("/./") == std::string::npos &&
+               flat.find("/../") == std::string::npos;
     }
     return false;
 }

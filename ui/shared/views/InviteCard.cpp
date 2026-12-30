@@ -277,14 +277,19 @@ void InviteCard::paint_before_children(tk::PaintCtx& ctx)
     }
 }
 
+// "@bob:x (Bob)": the name is the inviter's choice, so the id comes first
+// where trimming cannot take it.
+std::string InviteCard::who_(const tesseract::InviteInfo& i)
+{
+    if (i.inviter_display_name.empty() || i.inviter_display_name == i.inviter_user_id)
     {
-        const std::string inviter_name = invite_->inviter_display_name.empty()
-                                             ? invite_->inviter_user_id
-                                             : invite_->inviter_display_name;
-        const std::string invited_by_str = tk::trf(tk::tr("Invited by {0}"), {inviter_name});
+        return i.inviter_user_id;
     }
+    if (i.inviter_user_id.empty())
     {
+        return i.inviter_display_name;
     }
+    return tk::trf(tk::tr("{0} ({1})"), {i.inviter_user_id, i.inviter_display_name});
 }
 
 std::string InviteCard::access_name() const
@@ -294,8 +299,9 @@ std::string InviteCard::access_name() const
         return {};
     }
     const auto& i = *invite_;
+    // A group invite's card shows no id of its own, unlike a direct one.
     const std::string inviter =
-        i.inviter_display_name.empty() ? i.inviter_user_id : i.inviter_display_name;
+        i.is_direct && !i.inviter_display_name.empty() ? i.inviter_display_name : who_(i);
     if (i.is_direct)
     {
         return tk::trf(tk::tr("{0} invited you to a direct message"), {inviter});

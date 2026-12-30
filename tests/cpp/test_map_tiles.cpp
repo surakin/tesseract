@@ -168,3 +168,13 @@ TEST_CASE("is_png_bytes accepts the PNG signature and refuses other bodies", "[m
     // A truncated signature is not enough.
     CHECK_FALSE(is_png_bytes({0x89, 'P', 'N', 'G'}));
 }
+
+TEST_CASE("is_known_map_url refuses a Google path that leaves /maps", "[map_tiles]")
+{
+    using tesseract::views::is_known_map_url;
+    CHECK(is_known_map_url("https://www.google.com/maps/place/x?q=../y"));
+    CHECK_FALSE(is_known_map_url("https://www.google.com/maps/../url?q=https://evil.example/"));
+    CHECK_FALSE(is_known_map_url("https://google.com/maps/%2E%2e/url"));
+    CHECK_FALSE(is_known_map_url("https://maps.google.com/maps\\..\\url"));
+    CHECK_FALSE(is_known_map_url("https://google.com/mapsearch"));
+}

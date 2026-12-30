@@ -386,7 +386,7 @@ pub(super) async fn member_display_name(
     match room.get_member_no_sync(uid).await {
         Ok(Some(m)) => m
             .display_name()
-            .map(str::to_owned)
+            .map(crate::text_utils::strip_bidi_overrides)
             .unwrap_or_else(|| uid.to_string()),
         _ => uid.to_string(),
     }
@@ -402,8 +402,8 @@ pub(super) async fn member_display_name_local(
         // An empty name counts as none: callers read "" as "this is you".
         Ok(Some(m)) => m
             .display_name()
-            .map(str::to_owned)
             .filter(|n| !n.is_empty())
+            .map(crate::text_utils::strip_bidi_overrides)
             .unwrap_or_else(|| uid.localpart().to_string()),
         _ => uid.localpart().to_string(),
     }
@@ -2168,7 +2168,7 @@ pub(super) async fn fetch_room_bot_commands(
                         .map(|m| {
                             let name = m
                                 .display_name()
-                                .map(str::to_owned)
+                                .map(crate::text_utils::strip_bidi_overrides)
                                 .unwrap_or_else(|| m.user_id().to_string());
                             (m.user_id().to_string(), name)
                         })
@@ -2275,7 +2275,7 @@ async fn discover_and_parse_room_packs(
                     Some(r) => r
                         .display_name()
                         .await
-                        .map(|n| n.to_string())
+                        .map(|n| crate::text_utils::strip_bidi_overrides(&n.to_string()))
                         .unwrap_or_default(),
                     None => String::new(),
                 });
@@ -2388,7 +2388,7 @@ async fn fetch_room_pack(
                     pack.display_name = room
                         .display_name()
                         .await
-                        .map(|n| n.to_string())
+                        .map(|n| crate::text_utils::strip_bidi_overrides(&n.to_string()))
                         .unwrap_or_default();
                 }
                 return Ok(Some(pack));
@@ -2478,7 +2478,7 @@ async fn fetch_room_pack(
             Some(r) => r
                 .display_name()
                 .await
-                .map(|n| n.to_string())
+                .map(|n| crate::text_utils::strip_bidi_overrides(&n.to_string()))
                 .unwrap_or_default(),
             None => String::new(),
         };
@@ -3252,7 +3252,7 @@ pub(super) async fn dm_other_user(room: &Room, me: &UserId) -> Option<crate::ffi
         let uid = m.user_id();
         let display_name = m
             .display_name()
-            .map(str::to_owned)
+            .map(crate::text_utils::strip_bidi_overrides)
             .unwrap_or_else(|| uid.localpart().to_string());
         let avatar_url = m.avatar_url().map(|u| u.to_string()).unwrap_or_default();
         let power_level = match m.power_level() {
@@ -4323,7 +4323,7 @@ pub(super) async fn build_invite_infos(client: &Client) -> Vec<crate::ffi::Invit
         let room_name = room
             .display_name()
             .await
-            .map(|n| n.to_string())
+            .map(|n| crate::text_utils::strip_bidi_overrides(&n.to_string()))
             .unwrap_or_else(|_| room_id.clone());
         let room_avatar_url = room.avatar_url().map(|u| u.to_string()).unwrap_or_default();
         let room_topic = room.topic().unwrap_or_default();
@@ -4353,7 +4353,7 @@ pub(super) async fn build_invite_infos(client: &Client) -> Vec<crate::ffi::Invit
                         Some(m) => {
                             let dn = m
                                 .display_name()
-                                .map(str::to_owned)
+                                .map(crate::text_utils::strip_bidi_overrides)
                                 .unwrap_or_else(|| details.inviter_id.localpart().to_string());
                             let av = m.avatar_url().map(|u| u.to_string()).unwrap_or_default();
                             (uid, dn, av, ts, reason)
@@ -4406,7 +4406,7 @@ pub(super) async fn build_knocked_room_infos(client: &Client) -> Vec<crate::ffi:
         let room_name = room
             .display_name()
             .await
-            .map(|n| n.to_string())
+            .map(|n| crate::text_utils::strip_bidi_overrides(&n.to_string()))
             .unwrap_or_else(|_| room_id.clone());
         let room_avatar_url = room.avatar_url().map(|u| u.to_string()).unwrap_or_default();
         let room_topic = room.topic().unwrap_or_default();

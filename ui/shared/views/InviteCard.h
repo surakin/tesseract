@@ -84,6 +84,8 @@ private:
     };
     Flow flow_(tk::CanvasFactory& factory);
 
+    static std::string who_(const tesseract::InviteInfo& i);
+
     std::optional<tesseract::InviteInfo> invite_;
     ImageProvider image_provider_;
 
