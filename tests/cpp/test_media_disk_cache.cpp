@@ -268,7 +268,8 @@ TEST_CASE("reading an entry again within the hour does not write to it", "[media
 
     REQUIRE(c.load(key) == payload);
 
-    CHECK(std::filesystem::last_write_time(file) == before);
+    // Double parentheses: Catch2 cannot print macOS file times (128-bit counts).
+    CHECK((std::filesystem::last_write_time(file) == before));
 }
 
 TEST_CASE("replacing an entry does not count it twice", "[media-disk-cache]")
