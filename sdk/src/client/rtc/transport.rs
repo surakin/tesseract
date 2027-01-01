@@ -2,12 +2,22 @@ use anyhow::{anyhow, Context};
 use serde::{Deserialize, Serialize};
 
 /// Resolved LiveKit connection details for one call session.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct LiveKitTransport {
     /// WebSocket URL of the LiveKit SFU returned by the auth service.
     pub server_url: String,
     /// Short-lived JWT for connecting to the SFU.
     pub jwt: String,
+}
+
+// Not derived: the token must never reach a log.
+impl std::fmt::Debug for LiveKitTransport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LiveKitTransport")
+            .field("server_url", &self.server_url)
+            .field("jwt", &"<redacted>")
+            .finish()
+    }
 }
 
 #[derive(Deserialize)]
@@ -390,6 +400,15 @@ mod tests {
             .err()
             .unwrap();
         assert!(err.to_string().contains("too large"), "{err}");
+    }
+
+    #[test]
+    fn a_transport_never_prints_its_token() {
+        let t = LiveKitTransport {
+            server_url: "wss://sfu".to_owned(),
+            jwt: "hunter2".to_owned(),
+        };
+        assert!(!format!("{t:?}").contains("hunter2"));
     }
 
     #[test]

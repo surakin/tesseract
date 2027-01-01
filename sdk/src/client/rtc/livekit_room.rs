@@ -1660,12 +1660,21 @@ fn spawn_event_task(
                     break;
                 }
                 other => {
-                    tracing::debug!("rtc: unhandled event: {other:?}");
+                    tracing::debug!("rtc: unhandled event: {}", event_text(&other));
                 }
             }
         }
     })
     .abort_handle()
+}
+
+/// A room event as it may be logged: a refreshed token is the access token
+/// itself, so it is named without its payload.
+fn event_text(event: &RoomEvent) -> String {
+    match event {
+        RoomEvent::TokenRefreshed { .. } => "TokenRefreshed".to_owned(),
+        other => format!("{other:?}"),
+    }
 }
 
 /// Whether a remote track may be played. LiveKit attaches no decryptor to a
@@ -2095,6 +2104,14 @@ mod participant_filter_tests {
 #[cfg(test)]
 mod helper_tests {
     use super::*;
+
+    #[test]
+    fn a_refreshed_access_token_is_not_in_the_log_text() {
+        let text = event_text(&RoomEvent::TokenRefreshed {
+            token: "hunter2".into(),
+        });
+        assert!(!text.contains("hunter2"), "{text}");
+    }
 
     #[test]
     fn a_screen_share_is_neither_camera_nor_microphone() {
