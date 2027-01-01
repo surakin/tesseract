@@ -320,8 +320,6 @@ TEST_CASE("a FIFO at the legacy lock path does not hang startup")
     remove_new_lock_files();
 }
 
-#endif
-
 TEST_CASE("a variable is read from a /proc environ block", "[single_instance]")
 {
     const std::string blob("A=1\0XDG_ACTIVATION_TOKEN=abc=def\0B=2\0", 37);
@@ -329,3 +327,5 @@ TEST_CASE("a variable is read from a /proc environ block", "[single_instance]")
     CHECK(tk::environ_block_value(blob, "XDG_ACTIVATION").empty());
     CHECK(tk::environ_block_value("", "A").empty());
 }
+
+#endif
