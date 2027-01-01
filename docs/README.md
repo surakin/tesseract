@@ -27,6 +27,7 @@
 ## Project state
 
 - [Roadmap](../ROADMAP.md): pending work and open design decisions.
+- [Calls and the MatrixRTC spec](CALLS-SPEC-NOTES.md): why calls use the older format for now, and when to switch.
 - [Changelog](../CHANGES.md): what changed, newest first.
 - [Features](../FEATURES.md) and [status](../STATUS.md): what is implemented.
 - [Accessibility plan](ACCESSIBILITY-PLAN.md) and [known gaps](ACCESSIBILITY-GAPS.md).

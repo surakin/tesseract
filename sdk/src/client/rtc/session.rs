@@ -54,6 +54,10 @@ const INITIAL_MEMBERS_TIMEOUT: Duration = Duration::from_secs(8);
 /// While a new key waits to be put to use, sends that end are looked at at most
 /// this often.
 const GATE_RECHECK_COALESCE: Duration = Duration::from_millis(250);
+/// Off because clients that read both kinds show one device twice, and Element
+/// X's native calls cannot match a sticky member's media keys; see
+/// docs/CALLS-SPEC-NOTES.md.
+const ANNOUNCE_STICKY_MEMBER: bool = false;
 
 /// A fresh session id. Ids are process-wide and never 0, so the UI can tell a
 /// stale event of an earlier call from the current one.
@@ -808,14 +812,16 @@ pub async fn start_call(
     };
 
     // MatrixRTC membership next to the legacy one, like Element Call's
-    // compatibility mode: a sticky m.rtc.member while the slot is usable.
+    // compatibility mode: a sticky m.rtc.member while the slot is usable. Not
+    // sent while `ANNOUNCE_STICKY_MEMBER` is off: we announce the legacy one only.
     // `mrtc` is the membership that joined; `announced` also keeps one whose
     // join failed, since the send may still have gone through.
-    let mrtc: Option<Arc<MrtcMembership>> = if should_write_member_events(
-        client.supports_sticky_events().await.unwrap_or(false),
-        slot_usable,
-        can_send_member_event(&room).await,
-    ) {
+    let mrtc: Option<Arc<MrtcMembership>> = if ANNOUNCE_STICKY_MEMBER
+        && should_write_member_events(
+            client.supports_sticky_events().await.unwrap_or(false),
+            slot_usable,
+            can_send_member_event(&room).await,
+        ) {
         let membership = Arc::new(MrtcMembership::new(
             room.clone(),
             JoinParams {

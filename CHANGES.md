@@ -5,6 +5,9 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- fix(calls): Element X no longer shows you twice in a call. cargo test
+- fix(calls): people who join from Element Call's web client now show up in the call. Windows, tested by hand
+- fix(calls): people who join from Element Call in Matrix 2.0 mode now show up in the call. Windows, tested by hand
 - fix(security): call access tokens are no longer written to the debug log. cargo test
 - fix(media): media you still look at is no longer downloaded again, and the disk cache holds 1 GiB. Linux build, ctest
 - fix(cli): `--logoutall` no longer says an account was removed when it was kept. Linux build, ctest

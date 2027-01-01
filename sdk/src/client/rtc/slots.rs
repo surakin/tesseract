@@ -587,17 +587,22 @@ impl JoinTimes {
     }
 }
 
-/// LiveKit identity -> `(user, device)` for the MatrixRTC members, whose
-/// identity is a hash of their user and `member.id` (MSC4195).
+/// LiveKit identity -> `(user, device)` for members whose identity is a hash of
+/// their user and member id (MSC4195). A legacy member's id is `user:device`:
+/// Element Call's web client announces itself the legacy way, but has a hashed
+/// identity when its homeserver gives it the token.
 pub fn hashed_identities(
     members: &[CallMember],
 ) -> std::collections::HashMap<String, (String, String)> {
     members
         .iter()
-        .filter(|m| m.source == MemberSource::MatrixRtc)
         .map(|m| {
+            let member_id = match m.source {
+                MemberSource::MatrixRtc => m.member_id.clone(),
+                MemberSource::Legacy => format!("{}:{}", m.user_id, m.device_id),
+            };
             (
-                super::identity::livekit_participant_identity(&m.user_id, &m.member_id),
+                super::identity::livekit_participant_identity(&m.user_id, &member_id),
                 (m.user_id.clone(), m.device_id.clone()),
             )
         })
@@ -1232,7 +1237,7 @@ mod tests {
     }
 
     #[test]
-    fn hashed_identities_cover_matrixrtc_members_only() {
+    fn hashed_identities_cover_matrixrtc_and_legacy_members() {
         let mrtc = call_member_from(&entry(
             "@a:x",
             join_content("@a:x", Some("D")),
@@ -1246,8 +1251,11 @@ mod tests {
         legacy.user_id = "@b:x".into();
         let map = hashed_identities(&[mrtc, legacy]);
         let id = crate::client::rtc::identity::livekit_participant_identity("@a:x", "mid1");
-        assert_eq!(map.len(), 1);
+        let legacy_id =
+            crate::client::rtc::identity::livekit_participant_identity("@b:x", "@b:x:D");
+        assert_eq!(map.len(), 2);
         assert_eq!(map[&id], ("@a:x".to_owned(), "D".to_owned()));
+        assert_eq!(map[&legacy_id], ("@b:x".to_owned(), "D".to_owned()));
     }
 
     #[test]

@@ -20,12 +20,12 @@ use matrix_sdk_base::sticky::{StickyEvent, StickyKey};
 use serde_json::Value;
 use tracing::debug;
 
-use super::model::{sticky_key_of, DECLINE_TYPE, INVITE_TYPE, MEMBER_TYPE};
+use super::model::{sticky_key_of, DECLINE_TYPE, INVITE_TYPE, MEMBER_TYPE, STABLE_MEMBER_TYPE};
 
 /// Servers cap stickiness at one hour; so do we.
 pub const MAX_STICKY_MS: u64 = 3_600_000;
 
-const TRACKED: [&str; 3] = [MEMBER_TYPE, INVITE_TYPE, DECLINE_TYPE];
+const TRACKED: [&str; 4] = [MEMBER_TYPE, STABLE_MEMBER_TYPE, INVITE_TYPE, DECLINE_TYPE];
 
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -78,6 +78,12 @@ pub fn entry_from_parts(
     if !TRACKED.contains(&event_type) {
         return None;
     }
+    // Both names of the member event are one type to every reader.
+    let event_type = if event_type == STABLE_MEMBER_TYPE {
+        MEMBER_TYPE
+    } else {
+        event_type
+    };
     let content = ev.get("content")?;
     sticky_key_of(content)?;
     let origin_ts = ev.get("origin_server_ts")?.as_u64()?;
@@ -423,6 +429,14 @@ mod tests {
         ev["origin_server_ts"] = json!(9_000_000u64);
         let e = entry_from_parts(&ev, 1_300_000, false, None).unwrap();
         assert_eq!(e.end_ms(), 1_300_000);
+    }
+
+    #[test]
+    fn a_member_event_under_its_stable_name_is_the_same_type() {
+        let mut ev = member_event();
+        ev["type"] = json!("m.rtc.member");
+        let e = entry_from_parts(&ev, 1_300_000, false, None).unwrap();
+        assert_eq!(e.event_type, MEMBER_TYPE);
     }
 
     #[test]

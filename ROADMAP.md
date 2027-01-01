@@ -220,14 +220,12 @@ and in-progress work, as a single backlog ordered by priority/urgency.
 
 - Group calls beyond current MatrixRTC support, Multi-SFU tracking as the
   spec evolves.
-- **MatrixRTC, remaining**: publishers still use the lk-jwt-service
-  `/sfu/get` token and legacy LiveKit identity, as Element Call does; the
-  homeserver `get_token` endpoint, hashed publisher identities and delegated
-  delayed leave are not used. No delayed leave is scheduled for the
-  `m.rtc.member` event (a delayed event cannot be encrypted client-side); its
-  5 minute sticky lifetime bounds how long a crashed client looks joined.
-  Verified live against Element Call and an Element phone on a Synapse with
-  MSC4354; still untested: servers without it, and the GTK4/Windows/macOS builds.
+- **MatrixRTC, move to the spec**: calls are announced only with the legacy
+  `call.member` event for now, on purpose; sticky `m.rtc.member` events of
+  others are still read. Switch to the spec format (sticky event, homeserver
+  `get_token`, hashed identities) once Element X's native calls use it by
+  default, or can at least decrypt media from members who do. Findings, the
+  blocking bug and the stashed attempt: [docs/CALLS-SPEC-NOTES.md](docs/CALLS-SPEC-NOTES.md).
 - **Notifications, layer 2 server pushers** — Windows deferred (WNS needs
   Store registration; UnifiedPush distributors on Windows are an option);
   macOS deferred (APNs).

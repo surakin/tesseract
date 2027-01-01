@@ -11,6 +11,8 @@ use super::signaling::{RtcKeyContent, RtcKeyMember, RtcKeySession};
 
 pub const SLOT_TYPE: &str = "org.matrix.msc4143.rtc.slot";
 pub const MEMBER_TYPE: &str = "org.matrix.msc4143.rtc.member";
+/// The stable name of the same event, which newer clients send.
+pub const STABLE_MEMBER_TYPE: &str = "m.rtc.member";
 /// Unstable name of `m.rtc.invite` (an earlier iteration used this first).
 pub const INVITE_TYPE: &str = "org.matrix.msc4075.rtc.notification";
 pub const DECLINE_TYPE: &str = "org.matrix.msc4310.rtc.decline";
