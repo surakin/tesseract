@@ -18,25 +18,27 @@ namespace tk
 class MediaDiskCache
 {
 public:
-    static constexpr std::uintmax_t kDefaultMaxBytes = 256ULL * 1024 * 1024;
+    static constexpr std::uintmax_t kDefaultMaxBytes = 1024ULL * 1024 * 1024;
 
     // Creates dir_ (and any missing parents) on construction. max_bytes is the
     // size the cache keeps itself under once its total is known (see store()).
     explicit MediaDiskCache(std::filesystem::path dir, std::uintmax_t max_bytes = kDefaultMaxBytes);
 
-    // Returns cached bytes, or an empty vector on miss.
+    // Returns cached bytes, or an empty vector on miss. A hit marks the entry as
+    // recently used (its mtime, updated at most once an hour per entry), so
+    // pruning removes the media nobody looks at first.
     std::vector<uint8_t> load(const CacheKey& key) const;
 
     // Writes bytes atomically. No-op if bytes is empty. Keeps a running total
-    // of the cache size; when a write takes it past max_bytes, prunes the oldest
-    // entries down to 90% of it, so the scan happens once per ~10% of growth.
+    // of the cache size; when a write takes it past max_bytes, prunes the least
+    // recently used entries down to 90% of it, so the scan happens once per ~10% of growth.
     // The first store (or prune) scans the directory to learn the starting size.
     void store(const CacheKey& key, const std::vector<uint8_t>& bytes) const;
 
     // Removes the cached entry for key. No-op on miss. Thread-safe.
     void evict(const CacheKey& key) const;
 
-    // Deletes oldest entries (by mtime) until total size ≤ max_bytes.
+    // Deletes the least recently used entries (by mtime) until total size ≤ max_bytes.
     // Also (re)learns the running total, so the owner calls it once at startup
     // from a background thread as a safety net; store() keeps the cap afterwards.
     void prune(std::uintmax_t max_bytes = kDefaultMaxBytes) const;
@@ -73,7 +75,7 @@ public:
 
 private:
     std::filesystem::path path_for(const CacheKey& key) const;
-    // Scans dir_, removes oldest entries while the total exceeds `trigger` until
+    // Scans dir_, removes the least recently used entries while the total exceeds `trigger` until
     // it is <= `target`, and resyncs the running total. Serialised by prune_mu_;
     // with wait=false a scan already running makes this a no-op.
     void prune_scan_(std::uintmax_t trigger, std::uintmax_t target, bool wait) const;

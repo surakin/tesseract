@@ -5,6 +5,7 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- fix(media): media you still look at is no longer downloaded again, and the disk cache holds 1 GiB. Linux build, ctest
 - fix(cli): `--logoutall` no longer says an account was removed when it was kept. Linux build, ctest
 - feat(accounts): password accounts can sign out other devices and reset their digital identity. ctest, cargo test, CI build
 - feat(accounts): Tesseract now says when your sign-in is saved unencrypted for want of a keyring. ctest, cargo test, CI build

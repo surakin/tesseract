@@ -218,6 +218,59 @@ TEST_CASE("evicting an entry frees room under the cap", "[media-disk-cache]")
     }
 }
 
+// Sets the modification time of every file in `dir` to `age` ago.
+static void age_entries(const std::filesystem::path& dir, std::chrono::minutes age)
+{
+    const auto when = std::filesystem::file_time_type::clock::now() - age;
+    for (const auto& de : std::filesystem::directory_iterator(dir))
+    {
+        std::filesystem::last_write_time(de.path(), when);
+    }
+}
+
+TEST_CASE("pruning keeps an old entry that was read recently", "[media-disk-cache]")
+{
+    TmpDir tmp;
+    tk::MediaDiskCache c(tmp.path);
+    const std::vector<std::uint8_t> payload(100, 0xAA);
+    const auto read = tk::CacheKey::media("mxc://example.org/read");
+    const auto unread = tk::CacheKey::media("mxc://example.org/unread");
+    c.store(read, payload);
+    age_entries(tmp.path, std::chrono::hours(48));
+    c.store(unread, payload);
+    // `unread` was downloaded later, but not looked at since.
+    for (const auto& de : std::filesystem::directory_iterator(tmp.path))
+    {
+        const auto now = std::filesystem::file_time_type::clock::now();
+        if (now - de.last_write_time() < std::chrono::hours(1))
+        {
+            std::filesystem::last_write_time(de.path(), now - std::chrono::hours(24));
+        }
+    }
+    REQUIRE(c.load(read) == payload);
+
+    c.prune(c.size_bytes() - 1); // room for one of the two
+
+    CHECK(c.load(read) == payload);
+    CHECK(c.load(unread).empty());
+}
+
+TEST_CASE("reading an entry again within the hour does not write to it", "[media-disk-cache]")
+{
+    TmpDir tmp;
+    tk::MediaDiskCache c(tmp.path);
+    const std::vector<std::uint8_t> payload(100, 0xBB);
+    const auto key = tk::CacheKey::media("mxc://example.org/a");
+    c.store(key, payload);
+    age_entries(tmp.path, std::chrono::minutes(30));
+    const auto file = std::filesystem::directory_iterator(tmp.path)->path();
+    const auto before = std::filesystem::last_write_time(file);
+
+    REQUIRE(c.load(key) == payload);
+
+    CHECK(std::filesystem::last_write_time(file) == before);
+}
+
 TEST_CASE("replacing an entry does not count it twice", "[media-disk-cache]")
 {
     TmpDir tmp;

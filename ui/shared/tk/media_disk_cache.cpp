@@ -32,6 +32,10 @@ static uint64_t fnv1a64(std::string_view s)
 // 64-bit hash, and two keys can share one.
 static constexpr char kEntryMagic[4] = {'T', 'S', 'C', 'L'};
 
+// How old an entry's mtime gets before a hit refreshes it: recent enough to
+// order the entries by use, without a metadata write on every read.
+static constexpr auto kTouchInterval = std::chrono::hours(1);
+
 MediaDiskCache::MediaDiskCache(fs::path dir, std::uintmax_t max_bytes)
     : dir_(std::move(dir)), max_bytes_(max_bytes)
 {
@@ -107,6 +111,15 @@ std::vector<uint8_t> MediaDiskCache::load(const CacheKey& key) const
         return {};
     }
     ++hits_;
+    f.close();
+    // Best effort: an entry that cannot be marked as used is only pruned sooner.
+    std::error_code ec;
+    const auto now = fs::file_time_type::clock::now();
+    const auto used = fs::last_write_time(p, ec);
+    if (!ec && now - used > kTouchInterval)
+    {
+        fs::last_write_time(p, now, ec);
+    }
     return std::vector<uint8_t>(buf.begin() + static_cast<std::ptrdiff_t>(header), buf.end());
 }
 
