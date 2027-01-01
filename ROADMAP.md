@@ -225,8 +225,7 @@ and in-progress work, as a single backlog ordered by priority/urgency.
   MSCs (sticky `m.rtc.member`, homeserver `get_token`, hashed identities) or
   fail. Known limit: with the setting on, Element X native calls in their
   default (room state) mode cannot decrypt our media in encrypted rooms; turn
-  it on by default once Element X changes that default
-  ([docs/CALLS-SPEC-NOTES.md](docs/CALLS-SPEC-NOTES.md)). No delayed
+  it on by default once Element X changes that default. No delayed
   leave is scheduled for the `m.rtc.member` event (a delayed event cannot be
   encrypted client-side) and delegated delayed leave is not used; its 5 minute
   sticky lifetime bounds how long a crashed client looks joined. The
