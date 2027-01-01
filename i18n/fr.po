@@ -8503,3 +8503,9 @@ msgstr "{0} a été conservé : impossible de lire sa connexion enregistrée. D�
 
 msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
 msgstr "Votre jeu d'autocollants personnel est désactivé. Activez « Prendre en charge les anciens packs d’images » dans Paramètres → Émojis et autocollants."
+
+msgid "Join calls using the new Matrix 2.0 format (experimental)"
+msgstr "Rejoindre les appels avec le nouveau format Matrix 2.0 (expérimental)"
+
+msgid "Leave this off unless the people you call use the new format too. With it on, Element X users may not see or hear you in encrypted rooms, and calls won't work if your server doesn't support it."
+msgstr "Laissez cette option désactivée, sauf si les personnes que vous appelez utilisent aussi le nouveau format. Si elle est activée, les utilisateurs d'Element X risquent de ne pas vous voir ni vous entendre dans les salons chiffrés, et les appels ne fonctionneront pas si votre serveur ne le prend pas en charge."

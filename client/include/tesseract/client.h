@@ -382,6 +382,10 @@ public:
     /// changed or they have an unconfirmed device; off shares with every
     /// device. Same timing as `set_exclude_insecure_devices`.
     static void set_block_sends_on_unverified_devices(bool enabled);
+
+    /// Process-wide: make every call follow the merged call MSCs instead of
+    /// the legacy format. Applies to the next call.
+    static void set_strict_call_spec(bool enabled);
     /// The value last passed to `set_exclude_insecure_devices`, i.e. what the
     /// current clients were built with; a change applies on the next client reload.
     static bool exclude_insecure_devices_applied();

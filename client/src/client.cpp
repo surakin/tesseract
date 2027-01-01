@@ -359,6 +359,11 @@ void Client::set_exclude_insecure_devices(bool enabled)
     tesseract_ffi::set_exclude_insecure_devices(enabled);
 }
 
+void Client::set_strict_call_spec(bool enabled)
+{
+    tesseract_ffi::set_strict_call_spec(enabled);
+}
+
 static std::atomic<bool> g_block_sends_applied{true};
 
 void Client::set_block_sends_on_unverified_devices(bool enabled)

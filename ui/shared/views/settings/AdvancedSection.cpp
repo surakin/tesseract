@@ -3,6 +3,7 @@
 #include "SettingsGroup.h"
 
 #include "tesseract/settings.h"
+#include "tk/host.h"
 #include "tk/i18n.h"
 
 #include <memory>
@@ -19,6 +20,33 @@ AdvancedSection::AdvancedSection(SettingBinder& binder)
     show_state_events_cb_ = timeline_group->add_widget(tk::create_widget<tk::CheckButton>(
         this, tk::tr("Show state events in the timeline"), s.show_state_events));
     binder.bind(show_state_events_cb_, &S::show_state_events, SettingKey::ShowStateEvents);
+
+    auto* call_group = add_group(tk::tr("Calls"));
+    auto strict_cb = tk::create_widget<tk::CheckButton>(
+        this, tk::tr("Join calls using the new Matrix 2.0 format (experimental)"),
+        s.strict_call_spec);
+    strict_call_spec_cb_ = call_group->add_widget(std::move(strict_cb));
+    binder.bind(strict_call_spec_cb_, &S::strict_call_spec, SettingKey::StrictCallSpec);
+    strict_call_spec_cb_->on_hover_enter = [this]
+    {
+        if (host_)
+        {
+            host_->show_tooltip(
+                strict_call_spec_cb_,
+                tk::tr(
+                    "Leave this off unless the people you call use the new "
+                    "format too. With it on, Element X users may not see or hear you "
+                    "in encrypted rooms, and calls won't work if your server doesn't support it."),
+                strict_call_spec_cb_->bounds());
+        }
+    };
+    strict_call_spec_cb_->on_hover_leave = [this]
+    {
+        if (host_)
+        {
+            host_->hide_tooltip(strict_call_spec_cb_);
+        }
+    };
 
     auto* dev_group = add_group(tk::tr("Developer"));
 
@@ -51,6 +79,12 @@ AdvancedSection::AdvancedSection(SettingBinder& binder)
             }
         },
         tk::Button::Variant::Subtle));
+}
+
+void AdvancedSection::paint_before_children(tk::PaintCtx& ctx)
+{
+    host_ = ctx.host;
+    SettingsPage::paint_before_children(ctx);
 }
 
 } // namespace tesseract::views

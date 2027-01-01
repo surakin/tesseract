@@ -8987,3 +8987,9 @@ msgstr "[Ķéƥţ {0}: îţš šåṽéđ šîĝñ-îñ çåñ'ţ ƀé ŕéåđ.
 
 msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
 msgstr "[Yöùr pérsöñàl stïçkér pàçk ïs tùrñéd öff. Tùrñ öñ “Sùppört öldér ïmàgé pàçks” ïñ Séttïñgs → Émöjïs & Stïçkérs.xxxxxxxxxxxxxxxxxxxxxx]"
+
+msgid "Join calls using the new Matrix 2.0 format (experimental)"
+msgstr "[Jöïñ çàlls ùsïñg thé ñéw Màtrïx 2.0 förmàt (éxpérïméñtàl)xxxxxxxxxxx]"
+
+msgid "Leave this off unless the people you call use the new format too. With it on, Element X users may not see or hear you in encrypted rooms, and calls won't work if your server doesn't support it."
+msgstr "[Léàvé thïs öff ùñléss thé péöplé yöù çàll ùsé thé ñéw förmàt töö. Wïth ït öñ, Éléméñt X ùsérs mày ñöt séé ör héàr yöù ïñ éñçryptéd rööms, àñd çàlls wöñ't wörk ïf yöùr sérvér döésñ't sùppört ït.xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx]"

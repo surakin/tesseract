@@ -6,7 +6,7 @@
 //! every other member so we receive their media.
 
 use std::{
-    collections::{BTreeSet, HashMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -14,14 +14,17 @@ use std::{
     time::{Duration, Instant},
 };
 
+use matrix_sdk::ruma::{OwnedServerName, RoomId};
 use parking_lot::Mutex as PLMutex;
 use tracing::{info, warn};
 
 use super::{
+    call_mode::{request_homeserver_token, TokenError},
     e2ee::SecretBytes,
     livekit_room::{LiveKitRoom, MemberTransports, RemoteSfuRoom, SharedKeys},
+    members::{same_sfu_url, RemoteSfu},
     session::get_openid_token,
-    transport::fetch_livekit_jwt,
+    transport::{decode_jwt_sub, fetch_livekit_jwt},
     RtcEventSink,
 };
 
@@ -65,6 +68,18 @@ pub(crate) fn remote_ws_url_to_check(raw: &str) -> Option<reqwest::Url> {
     crate::net_guard::url_is_fetchable(&https).then_some(https)
 }
 
+/// Whether there is an allowed way to reach `sfu`: a public `wss` URL our
+/// homeserver can give a token for, or a public https token service.
+fn remote_sfu_ok(sfu: &RemoteSfu) -> bool {
+    sfu.url
+        .as_deref()
+        .is_some_and(|u| remote_ws_url_to_check(u).is_some())
+        || sfu
+            .service_url
+            .as_deref()
+            .is_some_and(remote_service_url_ok)
+}
+
 /// What is needed to obtain a token and connect to another SFU.
 pub struct SfuContext {
     pub client: matrix_sdk::Client,
@@ -77,6 +92,8 @@ pub struct SfuContext {
     pub sink: Option<Arc<dyn RtcEventSink>>,
     pub use_e2ee: bool,
     pub members: MemberTransports,
+    /// The WebSocket URL of our own SFU.
+    pub own_url: String,
 }
 
 struct Remote {
@@ -187,7 +204,8 @@ impl SfuSet {
     }
 
     /// Connect to newly needed SFUs and drop the ones nobody publishes on.
-    pub async fn reconcile(self: &Arc<Self>, desired: &BTreeSet<String>) {
+    pub async fn reconcile(self: &Arc<Self>, sfus: &BTreeMap<String, RemoteSfu>) {
+        let desired: BTreeSet<String> = sfus.keys().cloned().collect();
         // Backoff state only for URLs still in use, or ones abandoned by their
         // members would count against the cap for the rest of the call.
         self.retries.lock().retain(|url, _| desired.contains(url));
@@ -212,7 +230,7 @@ impl SfuSet {
         let (to_connect, to_drop) = {
             let mut remotes = self.remotes.lock();
             let current: BTreeSet<String> = remotes.keys().cloned().collect();
-            let (to_connect, to_drop) = diff_sfus(&current, desired);
+            let (to_connect, to_drop) = diff_sfus(&current, &desired);
             for (url, remote) in remotes.iter_mut() {
                 if desired.contains(url) {
                     remote.unused_since = None;
@@ -243,19 +261,22 @@ impl SfuSet {
 
         let mut connects = self.connects.lock();
         while connects.try_join_next().is_some() {}
-        for url in to_connect {
-            if self.may_connect(&url) {
+        for key in to_connect {
+            let Some(sfu) = sfus.get(&key).cloned() else {
+                continue;
+            };
+            if self.may_connect(&key, &sfu) {
                 let set = Arc::clone(self);
-                connects.spawn(async move { set.connect_remote(url).await });
+                connects.spawn(async move { set.connect_remote(key, sfu).await });
             }
         }
     }
 
-    /// Whether to start connecting to `service_url` now; if so it is marked
-    /// as being connected.
-    fn may_connect(&self, service_url: &str) -> bool {
+    /// Whether to start connecting to the SFU named `service_url` now; if so it
+    /// is marked as being connected.
+    fn may_connect(&self, service_url: &str, sfu: &RemoteSfu) -> bool {
         // Refused for good: not an attempt, so it takes no retry slot.
-        if !remote_service_url_ok(service_url) {
+        if !remote_sfu_ok(sfu) {
             return false;
         }
         {
@@ -283,10 +304,10 @@ impl SfuSet {
         true
     }
 
-    async fn connect_remote(&self, url: String) {
+    async fn connect_remote(&self, url: String, sfu: RemoteSfu) {
         let service_url = url.as_str();
         info!("rtc: connecting to remote SFU {service_url}");
-        match self.try_connect_remote(service_url).await {
+        match self.try_connect_remote(service_url, &sfu).await {
             Ok(room) => {
                 self.retries.lock().remove(service_url);
                 room.apply_all_peer_keys();
@@ -329,8 +350,31 @@ impl SfuSet {
         self.connecting.lock().remove(service_url);
     }
 
-    async fn try_connect_remote(&self, service_url: &str) -> anyhow::Result<RemoteSfuRoom> {
+    /// `key` is the name members are matched to this connection by.
+    async fn try_connect_remote(
+        &self,
+        key: &str,
+        sfu: &RemoteSfu,
+    ) -> anyhow::Result<RemoteSfuRoom> {
         let c = &self.ctx;
+        // Spec mode: our homeserver gets the token, the other server never
+        // sees anything of ours but what the homeserver relays.
+        if let Some(url) = &sfu.url {
+            // The URL is another member's choice: public `wss` only.
+            self.check_ws_url(url).await?;
+            match self.homeserver_token(url, &sfu.server_names).await {
+                Ok(jwt) => return self.join_remote(url, &jwt, key).await,
+                Err(TokenError::Unrecognised) if sfu.service_url.is_some() => {}
+                Err(TokenError::Unrecognised) => {
+                    anyhow::bail!("no token endpoint for the remote SFU")
+                }
+                Err(TokenError::Failed(e)) => return Err(e),
+            }
+        }
+        let service_url = sfu
+            .service_url
+            .as_deref()
+            .ok_or_else(|| anyhow::anyhow!("the remote SFU names no token service"))?;
         // The URL is another member's choice and is sent our OpenID token, so
         // it must be a public https service, reached through the guarded
         // client (no redirects, resolver refuses internal addresses).
@@ -354,22 +398,68 @@ impl SfuSet {
         )
         .await?;
         // The service also chooses the websocket we then connect to.
-        let ws_host = remote_ws_url_to_check(&transport.server_url)
+        self.check_ws_url(&transport.server_url).await?;
+        // A second connection under our identity would throw the first one out.
+        if same_sfu_url(&transport.server_url, &c.own_url)
+            && decode_jwt_sub(&transport.jwt).as_deref() == Some(self.primary.local_identity())
+        {
+            anyhow::bail!("the remote SFU is our own");
+        }
+        self.join_remote(&transport.server_url, &transport.jwt, key)
+            .await
+    }
+
+    async fn check_ws_url(&self, url: &str) -> anyhow::Result<()> {
+        let ws_host = remote_ws_url_to_check(url)
             .ok_or_else(|| anyhow::anyhow!("remote SFU returned a disallowed LiveKit URL"))?;
         if !crate::net_guard::host_is_safe(&ws_host).await {
             anyhow::bail!("remote SFU LiveKit host resolves to a disallowed address");
         }
+        Ok(())
+    }
+
+    /// A token for the SFU at `url` from our homeserver, trying each server it
+    /// may belong to.
+    async fn homeserver_token(
+        &self,
+        url: &str,
+        server_names: &[String],
+    ) -> Result<String, TokenError> {
+        let c = &self.ctx;
+        let room =
+            <&RoomId>::try_from(c.room_id.as_str()).map_err(|e| TokenError::Failed(e.into()))?;
+        let mut last = TokenError::Failed(anyhow::anyhow!("the remote SFU names no server"));
+        for name in server_names {
+            let Ok(name) = OwnedServerName::try_from(name.as_str()) else {
+                continue;
+            };
+            match request_homeserver_token(&c.client, url, room, &c.member_id, Some(name)).await {
+                Ok(jwt) => return Ok(jwt),
+                Err(TokenError::Unrecognised) => return Err(TokenError::Unrecognised),
+                Err(e) => last = e,
+            }
+        }
+        Err(last)
+    }
+
+    async fn join_remote(
+        &self,
+        server_url: &str,
+        jwt: &str,
+        key: &str,
+    ) -> anyhow::Result<RemoteSfuRoom> {
+        let c = &self.ctx;
         if self.closed.load(Ordering::Acquire) {
             anyhow::bail!("the call ended while connecting");
         }
         RemoteSfuRoom::connect(
-            &transport.server_url,
-            &transport.jwt,
+            server_url,
+            jwt,
             c.session_id,
             c.sink.clone(),
             c.use_e2ee,
             self.keys.clone(),
-            service_url,
+            key,
             c.members.clone(),
         )
         .await
@@ -460,6 +550,24 @@ mod tests {
             "",
         ] {
             assert!(remote_ws_url_to_check(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_remote_sfu_needs_a_public_url_or_token_service() {
+        let sfu = |url: Option<&str>, service: Option<&str>| RemoteSfu {
+            url: url.map(str::to_owned),
+            server_names: Vec::new(),
+            service_url: service.map(str::to_owned),
+        };
+        assert!(remote_sfu_ok(&sfu(Some("wss://sfu.example.org"), None)));
+        assert!(remote_sfu_ok(&sfu(None, Some("https://jwt.example.org"))));
+        for bad in [
+            sfu(None, None),
+            sfu(Some("ws://sfu.example.org"), None),
+            sfu(Some("wss://127.0.0.1"), Some("https://10.0.0.1")),
+        ] {
+            assert!(!remote_sfu_ok(&bad), "{bad:?}");
         }
     }
 

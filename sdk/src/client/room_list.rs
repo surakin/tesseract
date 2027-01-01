@@ -3713,10 +3713,10 @@ fn apply_power_level_levels(
         start_calls_level,
     );
     let join_calls_level = to_int(levels.join_calls)?;
-    pl.events.insert(
-        TimelineEventType::from("org.matrix.msc4143.rtc.member"),
-        join_calls_level,
-    );
+    for member_type in ["m.rtc.member", "org.matrix.msc4143.rtc.member"] {
+        pl.events
+            .insert(TimelineEventType::from(member_type), join_calls_level);
+    }
     pl.events.insert(
         TimelineEventType::from("org.matrix.msc3401.call.member"),
         join_calls_level,
@@ -3724,14 +3724,12 @@ fn apply_power_level_levels(
     Ok(())
 }
 
-/// The levels needed to start and to join a call, as the gate that decides
-/// whether we may (`may_start_call`, `may_join_call`) reads them: the legacy
+/// The levels needed to start and to join a legacy-mode call: the legacy
 /// `call.member` state event for joining, plus the legacy `call` event for
-/// starting, each falling back to the room's default state level. The
-/// MatrixRTC `rtc.slot` / `rtc.member` types are no part of the gate (a session
-/// that may not write them runs legacy-only), so the tab must not show them: a
-/// level the tab shows is the level that is enforced. The tab writes both
-/// families, so rooms it has edited agree either way.
+/// starting, each falling back to the room's default state level. With the
+/// `strict_call_spec` setting on, `may_start_call` / `may_join_call` read the
+/// MatrixRTC `rtc.member` level instead, which the tab does not show. It writes
+/// both families, so rooms it has edited agree either way.
 fn call_permission_levels(
     events: &std::collections::BTreeMap<
         matrix_sdk::ruma::events::TimelineEventType,
@@ -4133,6 +4131,7 @@ mod room_power_levels_tests {
         for k in [
             "org.matrix.msc3401.call.member",
             "org.matrix.msc4143.rtc.member",
+            "m.rtc.member",
         ] {
             assert_eq!(event_level(&pl, k), 5, "{k}");
         }

@@ -1163,3 +1163,21 @@ TEST_CASE("Settings keep a window's maximized flag", "[settings]")
 
     fs::remove_all(dir);
 }
+
+TEST_CASE("Settings strict_call_spec defaults off and round-trips")
+{
+    auto dir = make_tmp_dir("strict_call_spec");
+    auto& s = tesseract::Settings::instance();
+    const bool was = s.strict_call_spec;
+    s.load_from_disk(dir); // no file: defaults
+    CHECK_FALSE(s.strict_call_spec);
+
+    s.strict_call_spec = true;
+    s.save_to_disk(dir);
+    s.strict_call_spec = false;
+    s.load_from_disk(dir);
+    CHECK(s.strict_call_spec);
+
+    s.strict_call_spec = was;
+    fs::remove_all(dir);
+}

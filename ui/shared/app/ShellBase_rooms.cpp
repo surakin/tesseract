@@ -204,20 +204,7 @@ void ShellBase::push_rooms_(std::string user_id, std::vector<RoomInfo> rooms)
     // won't re-run. Read from rooms_ which on_rooms_updated_() just refreshed.
     if (!current_room_id_.empty())
     {
-        if (room_view_ && room_view_->header())
-        {
-            update_call_btn_visibility_(room_view_->header(), current_room_id_);
-        }
-        for (auto& [rid, w] : active_account_popouts_())
-        {
-            if (auto* rv = w->room_view())
-            {
-                if (auto* h = rv->header())
-                {
-                    update_call_btn_visibility_(h, rid);
-                }
-            }
-        }
+        refresh_call_buttons_();
         if (client_ && room_view_)
         {
             refresh_threads_list_async_(current_room_id_);

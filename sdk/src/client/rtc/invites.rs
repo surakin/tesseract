@@ -5,9 +5,9 @@
 use serde_json::{json, Value};
 
 use super::model::{
-    DeclineContent, InviteContent, MemberContent, DECLINE_TYPE, INVITE_TYPE, MEMBER_TYPE,
+    DeclineContent, InviteContent, MemberContent, CALL_SLOT_ID, DECLINE_TYPE, INVITE_TYPE,
 };
-use super::sticky::StickyEntry;
+use super::sticky::{latest_member_entries, StickyEntry};
 
 /// No invite lives longer than this, whatever it claims (MSC4075).
 pub const MAX_INVITE_LIFETIME_MS: u64 = 120_000;
@@ -42,6 +42,9 @@ pub struct InviteContext<'a> {
     pub first_seen: &'a dyn Fn(&str) -> Option<u64>,
     /// Whether this user is the other party of a direct chat the room is.
     pub is_dm_peer: &'a dyn Fn(&str) -> bool,
+    /// When our other devices joined the room's call with a legacy
+    /// `call.member` event (ms since the epoch), for those still live.
+    pub my_legacy_joins: &'a [u64],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,10 +82,8 @@ pub fn active_invites(
     let mine = |e: &&StickyEntry| e.sender == ctx.me;
     let usable = |e: &&StickyEntry| !ctx.room_encrypted || e.was_encrypted;
     let member_entries = || {
-        entries
-            .iter()
-            .filter(usable)
-            .filter(|e| e.event_type == MEMBER_TYPE)
+        latest_member_entries(entries.iter().filter(usable))
+            .into_iter()
             .filter_map(|e| {
                 Some((
                     e,
@@ -152,7 +153,14 @@ pub fn active_invites(
                 } else {
                     m.start_ms > start
                 }
-        }) || my_declines.contains(&e.event_id);
+        }) || my_declines.contains(&e.event_id)
+            // The same from a device that answered with the legacy membership,
+            // which is always the room's call.
+            || (same_slot(&inv.slot_id, CALL_SLOT_ID)
+                && ctx
+                    .my_legacy_joins
+                    .iter()
+                    .any(|at| at.saturating_add(CLOCK_SKEW_MS) >= start));
         if acted {
             continue;
         }
@@ -401,11 +409,25 @@ pub async fn notify_active(room: &matrix_sdk::Room) {
     } else {
         Vec::new()
     };
+    let my_legacy_joins: Vec<u64> = match (client.user_id(), client.device_id()) {
+        (Some(user), Some(device)) => super::members::read_call_members(
+            room,
+            Some((user, device)),
+            super::members::JoinCheck::Cached,
+        )
+        .await
+        .into_iter()
+        .filter(|m| m.user_id == me)
+        .map(|m| u64::from(m.joined_at.0))
+        .collect(),
+        _ => Vec::new(),
+    };
     let ctx = InviteContext {
+        my_legacy_joins: &my_legacy_joins,
         me: &me,
         room_encrypted: room.encryption_state().is_encrypted(),
         sender_in_room: &|s| senders_in_room.iter().any(|u| u == s),
-        slot_open: &|id| slot_is_open && id.eq_ignore_ascii_case(super::model::CALL_SLOT_ID),
+        slot_open: &|id| slot_is_open && id.eq_ignore_ascii_case(CALL_SLOT_ID),
         can_notify_room: &|s| may_notify_room.iter().any(|u| u == s),
         sender_ignored: &|s| ignored.contains(s),
         first_seen: &|id| first_seen.get(id).copied(),
@@ -687,7 +709,32 @@ mod tests {
             sender_ignored: &|_| false,
             first_seen: &|_| None,
             is_dm_peer: &|_| false,
+            my_legacy_joins: &[],
         }
+    }
+
+    #[test]
+    fn a_legacy_join_from_another_device_of_ours_stops_the_ring() {
+        let ring = [invite(
+            "$i",
+            "@a:x",
+            good_content(NOW - 10_000),
+            NOW - 10_000,
+        )];
+        assert_eq!(active(&ring, &ctx()).len(), 1);
+        let joined = |at: u64| {
+            let joins = [at];
+            let ctx = InviteContext {
+                my_legacy_joins: &joins,
+                ..ctx()
+            };
+            active(&ring, &ctx).len()
+        };
+        assert_eq!(joined(NOW - 2_000), 0);
+        // Within the two servers' clock skew.
+        assert_eq!(joined(NOW - 12_000), 0);
+        // Left over from an earlier call: a new ring still rings.
+        assert_eq!(joined(NOW - 60_000), 1);
     }
 
     fn active(entries: &[StickyEntry], ctx: &InviteContext) -> Vec<ActiveInvite> {

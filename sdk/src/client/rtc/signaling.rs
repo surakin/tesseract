@@ -54,6 +54,9 @@ pub struct RtcKeyMember {
     /// Sender's Matrix device ID (used by receiver to target key delivery).
     pub claimed_device_id: String,
     /// Sender's LiveKit participant identity (`@user:server:session_id`).
+    /// Absent from matrix-js-sdk's `m.rtc.encryption_key`, which names the
+    /// member in `member_id` only.
+    #[serde(default)]
     pub id: String,
 }
 

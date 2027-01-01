@@ -3,6 +3,7 @@
 // Layer 4 (C++ client).  Suppress dead-code warnings until then.
 
 pub mod audio_mix;
+pub mod call_mode;
 pub mod e2ee;
 pub mod identity;
 pub mod invites;

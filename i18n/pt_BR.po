@@ -8650,3 +8650,9 @@ msgstr "{0} foi mantida: não é possível ler o login salvo. Desbloqueie o chav
 
 msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
 msgstr "Seu pacote de figurinhas pessoal está desativado. Ative “Suportar pacotes de imagens antigos” em Configurações → Emojis e stickers."
+
+msgid "Join calls using the new Matrix 2.0 format (experimental)"
+msgstr "Entrar em chamadas com o novo formato do Matrix 2.0 (experimental)"
+
+msgid "Leave this off unless the people you call use the new format too. With it on, Element X users may not see or hear you in encrypted rooms, and calls won't work if your server doesn't support it."
+msgstr "Deixe esta opção desativada, a menos que as pessoas para quem você liga também usem o novo formato. Com ela ativada, usuários do Element X podem não conseguir ver nem ouvir você em salas criptografadas, e as chamadas não funcionarão se o seu servidor não oferecer suporte."

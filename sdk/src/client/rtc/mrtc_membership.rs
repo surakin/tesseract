@@ -1,6 +1,6 @@
-//! Our side of MatrixRTC membership: opening the room's `m.call` slot, and the
-//! sticky `m.rtc.member` (and DM `m.rtc.invite`) events a call sends next to
-//! the legacy `org.matrix.msc3401.call.member` one.
+//! Our side of MatrixRTC membership: opening the room's `m.call` slot, the
+//! sticky `m.rtc.member` a spec-mode call announces (instead of the legacy
+//! `org.matrix.msc3401.call.member`, see `call_mode`) and the DM `m.rtc.invite`.
 
 use matrix_sdk::{
     ruma::{
@@ -14,7 +14,7 @@ use super::model::{
     AppRef, EncryptionRef, SlotContent, SlotStatus, CALL_SLOT_ID, INVITE_TYPE, MEMBER_TYPE,
     SLOT_TYPE,
 };
-use super::slots::SlotState;
+use super::slots::{SlotState, StaleJoin};
 use super::sticky::send_sticky;
 use base64ct::{Base64UrlUnpadded, Encoding};
 use rand::RngCore;
@@ -51,10 +51,8 @@ pub struct JoinParams {
     pub member_id: String,
     pub user_id: String,
     pub device_id: String,
-    /// The SFU WebSocket URL we publish on.
-    pub sfu_url: String,
-    /// The lk-jwt-service base URL (older clients use this one).
-    pub service_url: String,
+    /// The transport we publish on, as our homeserver advertises it.
+    pub transport: Value,
     pub audio_only: bool,
 }
 
@@ -82,12 +80,8 @@ pub fn build_member_join(p: &JoinParams) -> Value {
             "capabilities": ["m.render_audio", "m.render_video"],
         },
         "transports": {
-            "published": [{
-                "type": "livekit",
-                "url": p.sfu_url,
-                "livekit_service_url": p.service_url,
-            }],
-            "can_subscribe": ["livekit"],
+            "published": [p.transport],
+            "can_subscribe": ["m.livekit"],
         },
         "sticky_key": p.member_id,
         "msc4354_sticky_key": p.member_id,
@@ -158,14 +152,17 @@ pub fn encryption_flipped_mid_call(use_e2ee: bool, encrypted_now: bool) -> bool 
     encrypted_now && !use_e2ee
 }
 
-/// Write MatrixRTC member events only when the server supports sticky events,
-/// the room has an open slot and our power level lets us send the event.
-pub fn should_write_member_events(
+/// Whether to send the sticky DM invite, in either call mode: the server
+/// takes sticky events, the slot is open, we may send it, nobody is in the
+/// call yet and the room is a direct chat that is not a call room.
+pub fn should_invite(
     sticky_supported: bool,
     slot_open: bool,
-    can_send_member: bool,
+    can_send_invite: bool,
+    ring: bool,
+    is_direct: bool,
 ) -> bool {
-    sticky_supported && slot_open && can_send_member
+    sticky_supported && slot_open && can_send_invite && ring && is_direct
 }
 
 /// The invite that rings a DM (`@room` mention; group rooms are not rung).
@@ -187,12 +184,17 @@ pub fn build_invite_withdrawal() -> Value {
 
 /// Whether the power levels let us send the `m.rtc.member` event.
 pub async fn can_send_member_event(room: &Room) -> bool {
+    can_send_message_type(room, MEMBER_TYPE).await
+}
+
+/// Whether the power levels let us send a message-like event of `event_type`.
+pub async fn can_send_message_type(room: &Room, event_type: &str) -> bool {
     use matrix_sdk::ruma::events::MessageLikeEventType;
     let Some(user) = room.client().user_id().map(|u| u.to_owned()) else {
         return false;
     };
     match room.power_levels().await {
-        Ok(pl) => pl.user_can_send_message(&user, MessageLikeEventType::from(MEMBER_TYPE)),
+        Ok(pl) => pl.user_can_send_message(&user, MessageLikeEventType::from(event_type)),
         Err(_) => false,
     }
 }
@@ -232,6 +234,11 @@ pub trait StickySink: Send + Sync {
     ) -> anyhow::Result<()>;
 }
 
+/// The [`StickySink`] of a room.
+pub fn room_sink(room: Room) -> std::sync::Arc<dyn StickySink> {
+    std::sync::Arc::new(RoomSink(room))
+}
+
 struct RoomSink(Room);
 
 #[async_trait::async_trait]
@@ -244,6 +251,31 @@ impl StickySink for RoomSink {
     ) -> anyhow::Result<()> {
         send_sticky(&self.0, event_type, content, duration).await?;
         Ok(())
+    }
+}
+
+/// Withdraw earlier joins of ours (see [`super::slots::stale_own_members`])
+/// that a new call replaces, each under the type it was sent with.
+/// Best effort: a failure only means the ghost lives out its lifetime.
+pub async fn withdraw_stale_joins(sink: &dyn StickySink, stale: &[StaleJoin]) {
+    for StaleJoin {
+        event_type,
+        slot_id,
+        member_id,
+    } in stale
+    {
+        let body = build_member_leave(
+            slot_id,
+            member_id,
+            LeaveCode::Leave,
+            Some("replaced by a new session"),
+        );
+        match sink.send(event_type, body, STICKY_DURATION).await {
+            Ok(()) => info!("rtc: withdrew a stale MatrixRTC join of ours ({member_id})"),
+            Err(e) => {
+                warn!("rtc: could not withdraw a stale MatrixRTC join ({member_id}): {e}")
+            }
+        }
     }
 }
 
@@ -346,25 +378,10 @@ impl MrtcMembership {
         *delivered
     }
 
-    /// Withdraw earlier joins of ours (`(slot_id, member_id)`, see
-    /// [`super::slots::stale_own_members`]) that a new session replaces.
-    /// Best effort: a failure only means the ghost lives out its lifetime.
-    pub async fn withdraw_stale(&self, stale: &[(String, String)]) {
+    /// [`withdraw_stale_joins`], kept from racing our own sends.
+    pub async fn withdraw_stale(&self, stale: &[StaleJoin]) {
         let _io = self.io.lock().await;
-        for (slot_id, member_id) in stale {
-            let body = build_member_leave(
-                slot_id,
-                member_id,
-                LeaveCode::Leave,
-                Some("replaced by a new session"),
-            );
-            match self.sink.send(MEMBER_TYPE, body, STICKY_DURATION).await {
-                Ok(()) => info!("rtc: withdrew a stale MatrixRTC join of ours ({member_id})"),
-                Err(e) => {
-                    warn!("rtc: could not withdraw a stale MatrixRTC join ({member_id}): {e}")
-                }
-            }
-        }
+        withdraw_stale_joins(&*self.sink, stale).await;
     }
 
     /// Resend the join before it expires until we leave. A failed resend is
@@ -461,8 +478,7 @@ pub fn leave_reason_now(
 ///
 /// A slot we wrote ourselves ([`Self::wrote_slot`]) is not judged for
 /// [`SlotWatch::WRITE_GRACE`]: its echo can reach the store later than that
-/// of the passes which ask, and would read as missing. A leave it asked for
-/// stays asked for until [`Self::delivered`], so one that failed is sent again.
+/// of the passes which ask, and would read as missing.
 #[derive(Default)]
 pub struct SlotWatch {
     /// When the slot first read as missing, in the current run of misses.
@@ -470,8 +486,6 @@ pub struct SlotWatch {
     misses: u32,
     /// The slot is not judged before this.
     grace_until: Option<Instant>,
-    /// The leave asked for and not yet delivered.
-    due: Option<(LeaveCode, &'static str)>,
 }
 
 impl SlotWatch {
@@ -487,19 +501,8 @@ impl SlotWatch {
         self.misses = 0;
     }
 
-    /// Whether a leave was asked for and is not delivered yet.
-    pub fn leave_due(&self) -> bool {
-        self.due.is_some()
-    }
-
-    /// The leave that was asked for went out.
-    pub fn delivered(&mut self) {
-        self.due = None;
-    }
-
     /// Feed the slot as read this pass, at `now`; returns why to leave now, if
-    /// so. Once it has said to leave it says so again on every pass, until
-    /// [`Self::delivered`].
+    /// so.
     pub fn observe(
         &mut self,
         state: &SlotState,
@@ -507,9 +510,6 @@ impl SlotWatch {
         encrypted_now: bool,
         now: Instant,
     ) -> Option<(LeaveCode, &'static str)> {
-        if self.due.is_some() {
-            return self.due;
-        }
         let judged = self.grace_until.is_none_or(|g| now >= g);
         let slot = match state {
             SlotState::Present(slot) => {
@@ -532,14 +532,12 @@ impl SlotWatch {
                 if self.misses >= Self::MISSES_TO_LEAVE
                     && now.saturating_duration_since(since) >= Self::MISS_PERIOD
                 {
-                    self.due = Some((LeaveCode::SlotClosed, "the slot was removed"));
-                    return self.due;
+                    return Some((LeaveCode::SlotClosed, "the slot was removed"));
                 }
                 None
             }
         };
-        self.due = leave_reason_now(slot, encrypted_at_join, encrypted_now);
-        self.due
+        leave_reason_now(slot, encrypted_at_join, encrypted_now)
     }
 }
 
@@ -591,23 +589,35 @@ pub fn others_may_be_present(known_members: usize, member_read_complete: bool) -
     known_members > 0 || !member_read_complete
 }
 
-/// The legacy state events a call runs on (MSC3401).
+/// The legacy state events a legacy-mode call runs on (MSC3401).
 const LEGACY_CALL_TYPE: &str = "org.matrix.msc3401.call";
 const LEGACY_MEMBER_TYPE: &str = "org.matrix.msc3401.call.member";
 
-/// Whether the power levels let `user` join a call: the legacy `call.member`
-/// state event the call runs on. The sticky `m.rtc.member` is not part of this
-/// gate: where the room forbids it the session degrades to a legacy-only call
-/// (see `should_write_member_events`).
-pub fn may_join_call(pl: &RoomPowerLevels, user: &UserId) -> bool {
-    pl.user_can_send_state(user, StateEventType::from(LEGACY_MEMBER_TYPE))
+/// Whether the power levels let `user` join a call of the mode `spec` says: the
+/// `m.rtc.member` event of a spec-mode call, else the legacy `call.member`
+/// state event.
+///
+/// This cannot know the room's slot or whether the token endpoint exists, so a
+/// spec-mode call can still be offered and then fail when either is missing.
+pub fn may_join_call(pl: &RoomPowerLevels, user: &UserId, spec: bool) -> bool {
+    use matrix_sdk::ruma::events::MessageLikeEventType;
+    if spec {
+        pl.user_can_send_message(user, MessageLikeEventType::from(MEMBER_TYPE))
+    } else {
+        pl.user_can_send_state(user, StateEventType::from(LEGACY_MEMBER_TYPE))
+    }
 }
 
-/// Whether the power levels let `user` start a call: join permission plus the
-/// legacy `call` state event. `m.rtc.slot` is not part of this gate either: a
-/// session that may not write it runs legacy-only (see `plan_slot`).
-pub fn may_start_call(pl: &RoomPowerLevels, user: &UserId) -> bool {
-    may_join_call(pl, user) && pl.user_can_send_state(user, StateEventType::from(LEGACY_CALL_TYPE))
+/// Whether the power levels let `user` start a call: join permission, plus the
+/// legacy `call` state event in legacy mode.
+///
+/// A spec-mode call does not ask for `m.rtc.slot`: an already open slot needs
+/// no such level. The slot is checked when the call starts, not here, because
+/// the synced store often lacks it and this runs on the UI thread, so it must
+/// not touch the network.
+pub fn may_start_call(pl: &RoomPowerLevels, user: &UserId, spec: bool) -> bool {
+    may_join_call(pl, user, spec)
+        && (spec || pl.user_can_send_state(user, StateEventType::from(LEGACY_CALL_TYPE)))
 }
 
 /// Whether the power levels let us send the slot state event.
@@ -635,7 +645,8 @@ pub async fn open_slot(room: &Room, state_key: &str) -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::client::rtc::model::{AppRef, SlotContent, SlotStatus};
+    use crate::client::rtc::model::{AppRef, SlotContent, SlotStatus, UNSTABLE_MEMBER_TYPE};
+    use crate::client::test_server::{logged_in_asking_versions, serve_with};
 
     #[test]
     fn join_body_satisfies_matrix_js_sdk_validation() {
@@ -643,8 +654,7 @@ mod tests {
             member_id: "mid1".into(),
             user_id: "@a:x.org".into(),
             device_id: "DEV".into(),
-            sfu_url: "wss://sfu.x.org".into(),
-            service_url: "https://jwt.x.org".into(),
+            transport: json!({"type": "m.livekit", "url": "wss://s"}),
             audio_only: true,
         });
         assert!(v["slot_id"].as_str().unwrap().starts_with("m.call#"));
@@ -655,12 +665,13 @@ mod tests {
         assert_eq!(v["application"]["type"], "m.call");
         assert_eq!(
             v["transports"]["can_subscribe"],
-            serde_json::json!(["livekit"])
+            serde_json::json!(["m.livekit"])
         );
-        let t = &v["transports"]["published"][0];
-        assert_eq!(t["type"], "livekit");
-        assert_eq!(t["url"], "wss://sfu.x.org");
-        assert_eq!(t["livekit_service_url"], "https://jwt.x.org");
+        // The published transport is the advertised object, untouched.
+        assert_eq!(
+            v["transports"]["published"],
+            serde_json::json!([{"type": "m.livekit", "url": "wss://s"}])
+        );
         assert_eq!(v["sticky_key"], "mid1");
         assert_eq!(v["msc4354_sticky_key"], "mid1");
     }
@@ -672,8 +683,7 @@ mod tests {
                 member_id: "m".into(),
                 user_id: "@a:x".into(),
                 device_id: "D".into(),
-                sfu_url: "wss://s".into(),
-                service_url: "https://j".into(),
+                transport: json!({"type": "m.livekit", "url": "wss://s"}),
                 audio_only,
             })
         };
@@ -694,8 +704,7 @@ mod tests {
             member_id: "m".into(),
             user_id: "@a:x".into(),
             device_id: "D".into(),
-            sfu_url: "wss://s".into(),
-            service_url: "https://j".into(),
+            transport: json!({"type": "m.livekit", "url": "wss://s"}),
             audio_only: false,
         });
         let c: crate::client::rtc::model::MemberContent = serde_json::from_value(v).unwrap();
@@ -962,31 +971,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_leave_that_failed_is_asked_for_again_until_it_is_delivered() {
-        let t0 = Instant::now();
-        let closed = SlotState::Present(SlotContent {
-            status: SlotStatus::Closed,
-            application: None,
-            encryption: None,
-        });
-        let mut w = SlotWatch::default();
-        assert!(!w.leave_due());
-        let ask = w.observe(&closed, true, true, t0);
-        assert_eq!(ask, Some((LeaveCode::SlotClosed, "the slot was closed")));
-        assert!(w.leave_due());
-        // The send failed; the next passes ask again, whatever the slot says by then.
-        let open = SlotState::Present(slot_for(true));
-        assert_eq!(w.observe(&open, true, true, secs(t0, 30)), ask);
-        assert_eq!(
-            w.observe(&SlotState::Unreadable, true, true, secs(t0, 60)),
-            ask
-        );
-        w.delivered();
-        assert!(!w.leave_due());
-        assert_eq!(w.observe(&open, true, true, secs(t0, 90)), None);
-    }
-
     // ── MrtcMembership with a recording sink ────────────────────────────────
 
     #[derive(Default)]
@@ -1015,8 +999,7 @@ mod tests {
                 member_id: "mid1".into(),
                 user_id: "@a:x".into(),
                 device_id: "D".into(),
-                sfu_url: "wss://s".into(),
-                service_url: "https://j".into(),
+                transport: json!({"type": "m.livekit", "url": "wss://s"}),
                 audio_only: false,
             },
             true,
@@ -1046,6 +1029,63 @@ mod tests {
         assert_eq!(sent.len(), 1);
         assert_eq!(sent[0].0, MEMBER_TYPE);
         assert_eq!(sent[0].1["member"]["id"], "mid1");
+    }
+
+    #[tokio::test]
+    async fn a_stale_join_is_withdrawn_under_its_own_type() {
+        let sink = FakeSink::default();
+        let stale: Vec<StaleJoin> = [MEMBER_TYPE, UNSTABLE_MEMBER_TYPE]
+            .into_iter()
+            .map(|event_type| StaleJoin {
+                event_type,
+                slot_id: CALL_SLOT_ID.into(),
+                member_id: "old".into(),
+            })
+            .collect();
+        withdraw_stale_joins(&sink, &stale).await;
+        let types: Vec<String> = sink
+            .sent
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(t, _)| t.clone())
+            .collect();
+        assert_eq!(types, vec![MEMBER_TYPE, UNSTABLE_MEMBER_TYPE]);
+    }
+
+    /// Through the SDK's own send path, which must not rename the type.
+    #[tokio::test]
+    async fn the_join_goes_out_as_m_rtc_member() {
+        let (base, seen) = serve_with(|request| {
+            if request.contains("/state/m.room.encryption") {
+                (404, r#"{"errcode":"M_NOT_FOUND","error":"none"}"#)
+            } else if request.starts_with("GET ") {
+                (
+                    200,
+                    r#"{"versions":["v1.11"],
+                        "unstable_features":{"org.matrix.msc4354":true},
+                        "next_batch":"s","rooms":{"join":{"!r:example.org":{}}}}"#,
+                )
+            } else {
+                (200, r#"{"event_id":"$e"}"#)
+            }
+        })
+        .await;
+        let client = logged_in_asking_versions(&base).await;
+        client.sync_once(Default::default()).await.unwrap();
+        let room = client
+            .get_room(<&matrix_sdk::ruma::RoomId>::try_from("!r:example.org").unwrap())
+            .unwrap();
+        let params = membership(&Default::default()).params;
+        MrtcMembership::new(room, params).join().await.unwrap();
+        let sends: Vec<String> = seen
+            .lock()
+            .iter()
+            .filter(|r| r.contains("/send/"))
+            .map(|r| r.lines().next().unwrap_or_default().to_owned())
+            .collect();
+        assert_eq!(sends.len(), 1, "{sends:?}");
+        assert!(sends[0].contains("/send/m.rtc.member/"), "{}", sends[0]);
     }
 
     #[tokio::test]
@@ -1151,8 +1191,7 @@ mod tests {
                 member_id: "mid1".into(),
                 user_id: "@a:x".into(),
                 device_id: "D".into(),
-                sfu_url: "wss://s".into(),
-                service_url: "https://j".into(),
+                transport: json!({"type": "m.livekit", "url": "wss://s"}),
                 audio_only: false,
             },
             true,
@@ -1292,8 +1331,7 @@ mod tests {
                 member_id: "mid1".into(),
                 user_id: "@a:x".into(),
                 device_id: "D".into(),
-                sfu_url: "wss://s".into(),
-                service_url: "https://j".into(),
+                transport: json!({"type": "m.livekit", "url": "wss://s"}),
                 audio_only: false,
             },
             true,
@@ -1342,11 +1380,13 @@ mod tests {
     async fn stale_joins_of_ours_are_withdrawn_with_their_own_ids() {
         let sink = std::sync::Arc::new(FakeSink::default());
         let m = membership(&sink);
-        m.withdraw_stale(&[
-            ("m.call#room".into(), "old1".into()),
-            ("m.call#ROOM".into(), "old2".into()),
-        ])
-        .await;
+        let stale = |slot_id: &str, member_id: &str| StaleJoin {
+            event_type: MEMBER_TYPE,
+            slot_id: slot_id.into(),
+            member_id: member_id.into(),
+        };
+        m.withdraw_stale(&[stale("m.call#room", "old1"), stale("m.call#ROOM", "old2")])
+            .await;
         let sent = sink.sent.lock().unwrap();
         assert_eq!(sent.len(), 2);
         assert_eq!(
@@ -1371,20 +1411,17 @@ mod tests {
     }
 
     #[test]
-    fn member_events_are_written_only_when_sticky_slot_and_permission_line_up() {
-        assert!(should_write_member_events(true, true, true));
-        assert!(
-            !should_write_member_events(false, true, true),
-            "server without sticky"
-        );
-        assert!(
-            !should_write_member_events(true, false, true),
-            "no open slot"
-        );
-        assert!(
-            !should_write_member_events(true, true, false),
-            "may not send the event"
-        );
+    fn the_invite_does_not_depend_on_our_membership() {
+        assert!(should_invite(true, true, true, true, true));
+        for (a, b, c, d, e) in [
+            (false, true, true, true, true),
+            (true, false, true, true, true),
+            (true, true, false, true, true),
+            (true, true, true, false, true),
+            (true, true, true, true, false),
+        ] {
+            assert!(!should_invite(a, b, c, d, e));
+        }
     }
 
     #[test]
@@ -1565,16 +1602,16 @@ mod tests {
     #[test]
     fn the_legacy_events_decide_when_the_room_sets_no_matrixrtc_levels() {
         let (pl, me) = levels_for(serde_json::json!({}), 50);
-        assert!(may_start_call(&pl, &me) && may_join_call(&pl, &me));
+        assert!(may_start_call(&pl, &me, false) && may_join_call(&pl, &me, false));
         let (pl, me) = levels_for(serde_json::json!({}), 10);
         assert!(
-            !may_start_call(&pl, &me) && !may_join_call(&pl, &me),
+            !may_start_call(&pl, &me, false) && !may_join_call(&pl, &me, false),
             "state_default is 50"
         );
         let (pl, me) = levels_for(serde_json::json!({LEGACY_MEMBER_TYPE: 0}), 0);
-        assert!(may_join_call(&pl, &me));
+        assert!(may_join_call(&pl, &me, false));
         assert!(
-            !may_start_call(&pl, &me),
+            !may_start_call(&pl, &me, false),
             "starting also needs the legacy call event"
         );
     }
@@ -1589,17 +1626,30 @@ mod tests {
                 .extend(extra.as_object().unwrap().clone());
             e
         };
-        // The slot or the sticky member needs more than we have: the call
-        // still starts and joins, legacy-only.
-        let (pl, me) = levels_for(with(serde_json::json!({SLOT_TYPE: 50})), 0);
-        assert!(may_join_call(&pl, &me) && may_start_call(&pl, &me));
-        let (pl, me) = levels_for(with(serde_json::json!({MEMBER_TYPE: 50})), 0);
-        assert!(may_join_call(&pl, &me) && may_start_call(&pl, &me));
-        // The legacy levels still decide.
+        for extra in [
+            serde_json::json!({SLOT_TYPE: 50}),
+            serde_json::json!({MEMBER_TYPE: 50}),
+        ] {
+            let (pl, me) = levels_for(with(extra), 0);
+            assert!(may_join_call(&pl, &me, false) && may_start_call(&pl, &me, false));
+        }
+    }
+
+    #[test]
+    fn a_spec_call_goes_by_the_matrixrtc_levels_alone() {
+        // The legacy events and the slot are closed to us; the sticky member is
+        // enough to join and to start.
         let (pl, me) = levels_for(
-            serde_json::json!({LEGACY_MEMBER_TYPE: 50, LEGACY_CALL_TYPE: 0}),
+            serde_json::json!({LEGACY_MEMBER_TYPE: 50, LEGACY_CALL_TYPE: 50, SLOT_TYPE: 50}),
             0,
         );
-        assert!(!may_join_call(&pl, &me) && !may_start_call(&pl, &me));
+        assert!(may_join_call(&pl, &me, true) && may_start_call(&pl, &me, true));
+        assert!(!may_join_call(&pl, &me, false) && !may_start_call(&pl, &me, false));
+        // Open legacy events do not help a spec call.
+        let (pl, me) = levels_for(
+            serde_json::json!({LEGACY_CALL_TYPE: 0, LEGACY_MEMBER_TYPE: 0, MEMBER_TYPE: 50}),
+            0,
+        );
+        assert!(!may_join_call(&pl, &me, true) && !may_start_call(&pl, &me, true));
     }
 }

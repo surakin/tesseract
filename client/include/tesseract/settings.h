@@ -323,6 +323,11 @@ public:
     // applied when Settings closes, by reloading every account's client.
     bool block_sends_on_unverified_devices = true;
 
+    // Make every call follow the merged Matrix call MSCs; off uses the legacy
+    // format that older apps and servers understand. Applied via
+    // Client::set_strict_call_spec at launch and on change (next call).
+    bool strict_call_spec = false;
+
     // ── Network proxy ─────────────────────────────────────────────────
     // System → OS/environment proxy (default); None → never use a proxy;
     // Manual → proxy_url (`http(s)://[user:pass@]host:port`). Applied via

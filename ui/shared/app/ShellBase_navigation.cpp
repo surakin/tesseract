@@ -541,6 +541,28 @@ void ShellBase::update_call_btn_visibility_(views::RoomHeader* header, const std
     update_call_lobby_gate_(room_id);
 }
 
+void ShellBase::refresh_call_buttons_()
+{
+    if (current_room_id_.empty())
+    {
+        return;
+    }
+    if (room_view_ && room_view_->header())
+    {
+        update_call_btn_visibility_(room_view_->header(), current_room_id_);
+    }
+    for (auto& [rid, w] : active_account_popouts_())
+    {
+        if (auto* rv = w->room_view())
+        {
+            if (auto* h = rv->header())
+            {
+                update_call_btn_visibility_(h, rid);
+            }
+        }
+    }
+}
+
 void ShellBase::update_call_lobby_gate_(const std::string& room_id)
 {
     views::RoomView* rv = room_view_for_room_(room_id);

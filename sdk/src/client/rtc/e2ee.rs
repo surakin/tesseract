@@ -512,8 +512,8 @@ pub fn withheld_by_policy(exclude_insecure: bool, cross_signed_by_owner: bool) -
 /// devices it learns about) when `may_query` allows it; when it is still
 /// missing the answer is [`Delivery::NoDevice`], not success.
 ///
-/// Uses the `io.element.call.encryption_keys` event format (Element Call wire
-/// protocol), validated against Element Call 0.20.1.
+/// `event_type` is the one the recipient's client reads, see
+/// [`key_event_type`].
 pub async fn send_frame_key_to_user(
     client: &matrix_sdk::Client,
     matrix_user_id: &str,
@@ -523,6 +523,7 @@ pub async fn send_frame_key_to_user(
     key_b64: &str,
     index: u8,
     mrtc_member_id: Option<&str>,
+    event_type: &str,
     may_query: &(dyn Fn() -> bool + Sync),
 ) -> Delivery {
     use matrix_sdk::encryption::identities::Device;
@@ -598,7 +599,7 @@ pub async fn send_frame_key_to_user(
         .encryption()
         .encrypt_and_send_raw_to_device(
             refs,
-            "io.element.call.encryption_keys",
+            event_type,
             raw_content,
             crate::client::identity::room_key_recipient_strategy(
                 crate::client::identity::exclude_insecure_devices(),
@@ -635,6 +636,22 @@ pub async fn send_frame_key_to_user(
 
 /// A `(user_id, device_id)` of a live call member.
 pub type Recipient = (String, String);
+
+/// The recipients whose membership is a sticky `m.rtc.member`.
+pub type StickyRecipients =
+    std::sync::Arc<parking_lot::Mutex<std::collections::HashSet<Recipient>>>;
+
+/// The to-device type of a key, as matrix-js-sdk sends it: in a spec-mode call
+/// (`spec`) a member that joined with a sticky event gets
+/// `m.rtc.encryption_key`, every other one Element's legacy type. A
+/// legacy-mode call has no `member_id`, which the former requires.
+pub fn key_event_type(spec: bool, recipient_is_sticky: bool) -> &'static str {
+    if spec && recipient_is_sticky {
+        "m.rtc.encryption_key"
+    } else {
+        "io.element.call.encryption_keys"
+    }
+}
 
 /// Waits before the 2nd, 3rd, ... attempt to deliver a key. After the last one
 /// fails the recipient is called unreachable and the key is tried again, with
@@ -859,8 +876,11 @@ const DEVICE_QUERY_USERS: usize = 256;
 pub struct ClientKeySender {
     pub client: matrix_sdk::Client,
     pub room_id: String,
+    /// Sent as `member.id`.
     pub lk_identity: String,
+    /// Sent as `member_id`: set in a spec-mode call only.
     pub mrtc_member_id: Option<String>,
+    sticky: StickyRecipients,
     device_queries: parking_lot::Mutex<RateLimiter>,
 }
 
@@ -870,12 +890,14 @@ impl ClientKeySender {
         room_id: String,
         lk_identity: String,
         mrtc_member_id: Option<String>,
+        sticky: StickyRecipients,
     ) -> Self {
         Self {
             client,
             room_id,
             lk_identity,
             mrtc_member_id,
+            sticky,
             device_queries: parking_lot::Mutex::new(RateLimiter::new(
                 DEVICE_QUERY_INTERVAL,
                 DEVICE_QUERY_USERS,
@@ -887,6 +909,8 @@ impl ClientKeySender {
 #[async_trait::async_trait]
 impl KeySender for ClientKeySender {
     async fn send(&self, to: &Recipient, index: u8, key_b64: &str) -> Delivery {
+        // Read before the send: the lock must not be held across it.
+        let sticky = self.sticky.lock().contains(to);
         send_frame_key_to_user(
             &self.client,
             &to.0,
@@ -896,6 +920,7 @@ impl KeySender for ClientKeySender {
             key_b64,
             index,
             self.mrtc_member_id.as_deref(),
+            key_event_type(self.mrtc_member_id.is_some(), sticky),
             &|| self.device_queries.lock().allow(&to.0, clock_now()),
         )
         .await
@@ -921,11 +946,14 @@ struct DeliveryShared {
 #[derive(Clone)]
 pub struct KeyDelivery {
     shared: std::sync::Arc<DeliveryShared>,
+    /// Kept by the call as members come and go; read by [`ClientKeySender`].
+    pub sticky: StickyRecipients,
 }
 
 impl KeyDelivery {
     pub fn new() -> Self {
         Self {
+            sticky: Default::default(),
             shared: std::sync::Arc::new(DeliveryShared {
                 pending: parking_lot::Mutex::new(PendingDeliveries::new()),
                 wake: tokio::sync::Notify::new(),
@@ -1389,6 +1417,17 @@ mod tests {
         );
         assert_eq!(v["session"]["application"], "m.call");
         assert!(v.get("member_id").is_none() && v.get("media_key").is_none());
+    }
+
+    #[test]
+    fn the_key_event_type_follows_the_mode_and_the_recipient() {
+        assert_eq!(key_event_type(true, true), "m.rtc.encryption_key");
+        for (spec, sticky) in [(true, false), (false, true), (false, false)] {
+            assert_eq!(
+                key_event_type(spec, sticky),
+                "io.element.call.encryption_keys"
+            );
+        }
     }
 
     #[test]

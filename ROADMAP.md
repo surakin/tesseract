@@ -220,12 +220,19 @@ and in-progress work, as a single backlog ordered by priority/urgency.
 
 - Group calls beyond current MatrixRTC support, Multi-SFU tracking as the
   spec evolves.
-- **MatrixRTC, move to the spec**: calls are announced only with the legacy
-  `call.member` event for now, on purpose; sticky `m.rtc.member` events of
-  others are still read. Switch to the spec format (sticky event, homeserver
-  `get_token`, hashed identities) once Element X's native calls use it by
-  default, or can at least decrypt media from members who do. Findings, the
-  blocking bug and the stashed attempt: [docs/CALLS-SPEC-NOTES.md](docs/CALLS-SPEC-NOTES.md).
+- **MatrixRTC, remaining**: calls use the legacy (MSC3401) format by default;
+  with "Join calls using the new Matrix 2.0 format (experimental)" on they follow the merged
+  MSCs (sticky `m.rtc.member`, homeserver `get_token`, hashed identities) or
+  fail. Known limit: with the setting on, Element X native calls in their
+  default (room state) mode cannot decrypt our media in encrypted rooms; turn
+  it on by default once Element X changes that default
+  ([docs/CALLS-SPEC-NOTES.md](docs/CALLS-SPEC-NOTES.md)). No delayed
+  leave is scheduled for the `m.rtc.member` event (a delayed event cannot be
+  encrypted client-side) and delegated delayed leave is not used; its 5 minute
+  sticky lifetime bounds how long a crashed client looks joined. The
+  permissions tab shows the legacy power levels only. The spec-mode path is not
+  yet verified against a live server or Element X; neither are the GTK4/macOS
+  builds.
 - **Notifications, layer 2 server pushers** — Windows deferred (WNS needs
   Store registration; UnifiedPush distributors on Windows are an option);
   macOS deferred (APNs).

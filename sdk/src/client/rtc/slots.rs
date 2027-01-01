@@ -14,9 +14,10 @@ use super::members::{
     MemberSource, Participant, SELECTION_MULTI_SFU,
 };
 use super::model::{
-    transport_is_livekit, MemberContent, SlotContent, CALL_SLOT_ID, MEMBER_TYPE, SLOT_TYPE,
+    is_member_type, transport_is_livekit, MemberContent, SlotContent, CALL_SLOT_ID, MEMBER_TYPE,
+    SLOT_TYPE, UNSTABLE_MEMBER_TYPE,
 };
-use super::sticky::{live_entries, now_ms, StickyEntry};
+use super::sticky::{latest_member_entries, live_entries, now_ms, StickyEntry};
 
 /// The slot ids a `m.call` slot may use: the MSC's and the reference implementation's.
 const SLOT_KEYS: [&str; 2] = [CALL_SLOT_ID, "m.call#ROOM"];
@@ -145,13 +146,14 @@ pub fn merge_members(legacy: Vec<CallMember>, mrtc: Vec<CallMember>) -> Vec<Call
     let mut out: Vec<CallMember> = Vec::with_capacity(legacy.len() + mrtc.len());
     for mut m in mrtc {
         if let Some(l) = legacy.iter().find(|l| l.key() == m.key()) {
-            // Also when its transports name no JWT service we can reach (an SFU URL only).
+            // Also when its transports name no JWT service (an SFU URL only):
+            // a legacy-mode call can only use the legacy ones.
             if !m
                 .foci_preferred
                 .iter()
                 .any(|f| usable_service_url(&f.service_url))
             {
-                m.foci_preferred = l.foci_preferred.clone();
+                m.foci_preferred.extend(l.foci_preferred.iter().cloned());
             }
         }
         out.push(m);
@@ -164,20 +166,29 @@ pub fn merge_members(legacy: Vec<CallMember>, mrtc: Vec<CallMember>) -> Vec<Call
     out
 }
 
+/// A join of ours to withdraw.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StaleJoin {
+    /// The type it was sent with: a leave under the other one would not replace it.
+    pub event_type: &'static str,
+    pub slot_id: String,
+    pub member_id: String,
+}
+
 /// Our own `m.rtc.member` joins from this device that are still live under a
 /// member id other than `current_member_id`: ghosts of an earlier session that
-/// ended without leaving. Returns `(slot_id, member_id)` for each, so the new
-/// session can withdraw them instead of showing peers two members for one device.
+/// ended without leaving. Returns each, so the new session can withdraw them
+/// instead of showing peers two members for one device.
 pub fn stale_own_members(
     entries: &[StickyEntry],
     own_user: &str,
     own_device: &str,
     current_member_id: &str,
     now_ms: u64,
-) -> Vec<(String, String)> {
-    let mut out: Vec<(String, String)> = Vec::new();
+) -> Vec<StaleJoin> {
+    let mut out: Vec<StaleJoin> = Vec::new();
     for e in entries {
-        if e.event_type != MEMBER_TYPE || e.sender != own_user || e.end_ms() <= now_ms {
+        if !is_member_type(&e.event_type) || e.sender != own_user || e.end_ms() <= now_ms {
             continue;
         }
         let Ok(m) = serde_json::from_value::<MemberContent>(e.content.clone()) else {
@@ -187,10 +198,23 @@ pub fn stale_own_members(
             continue;
         }
         let device = member_device(m.member.device_id.as_deref(), e.sender_device.as_deref());
-        if device.as_deref() != Some(own_device) || out.iter().any(|(_, id)| *id == m.member.id) {
+        let event_type = if e.event_type == MEMBER_TYPE {
+            MEMBER_TYPE
+        } else {
+            UNSTABLE_MEMBER_TYPE
+        };
+        if device.as_deref() != Some(own_device)
+            || out
+                .iter()
+                .any(|s| s.member_id == m.member.id && s.event_type == event_type)
+        {
             continue;
         }
-        out.push((m.slot_id.clone(), m.member.id.clone()));
+        out.push(StaleJoin {
+            event_type,
+            slot_id: m.slot_id,
+            member_id: m.member.id,
+        });
     }
     out
 }
@@ -203,9 +227,8 @@ pub fn live_mrtc_members(
     room_encrypted: bool,
     now_ms: u64,
 ) -> Vec<CallMember> {
-    let members = entries
-        .iter()
-        .filter(|e| e.event_type == MEMBER_TYPE)
+    let members = latest_member_entries(entries)
+        .into_iter()
         .filter_map(|e| {
             let m: MemberContent = serde_json::from_value(e.content.clone()).ok()?;
             if !m.slot_id.eq_ignore_ascii_case(CALL_SLOT_ID) {
@@ -925,7 +948,11 @@ mod tests {
         let merged = merge_members(vec![legacy], vec![mrtc]);
         assert_eq!(merged.len(), 1);
         assert_eq!(merged[0].source, MemberSource::MatrixRtc);
-        assert_eq!(merged[0].foci_preferred[0].service_url, "https://jwt.a.org");
+        // Its own transport is kept: the legacy focus is added to it.
+        assert!(merged[0]
+            .foci_preferred
+            .iter()
+            .any(|f| f.service_url == "https://jwt.a.org"));
     }
 
     // ── The slot state ──────────────────────────────────────────────────────
@@ -1161,8 +1188,51 @@ mod tests {
         ];
         assert_eq!(
             stale_own_members(&ents, "@me:x", "D", "current", NOW),
-            vec![("m.call#room".to_owned(), "old".to_owned())]
+            vec![StaleJoin {
+                event_type: MEMBER_TYPE,
+                slot_id: "m.call#room".into(),
+                member_id: "old".into(),
+            }]
         );
+    }
+
+    #[test]
+    fn a_stale_join_keeps_the_type_it_was_sent_with() {
+        for name in [MEMBER_TYPE, UNSTABLE_MEMBER_TYPE] {
+            let mut e = entry_with_id("@me:x", "old", "D", NOW - 1_000);
+            e.event_type = name.into();
+            let stale = stale_own_members(&[e], "@me:x", "D", "current", NOW);
+            assert_eq!(stale.len(), 1);
+            assert_eq!(stale[0].event_type, name);
+        }
+    }
+
+    #[test]
+    fn the_newer_event_of_a_membership_wins_across_type_names() {
+        let s = slot(true, true);
+        for (old_name, new_name) in [
+            (UNSTABLE_MEMBER_TYPE, MEMBER_TYPE),
+            (MEMBER_TYPE, UNSTABLE_MEMBER_TYPE),
+        ] {
+            let mut join = entry_with_id("@a:x", "mid", "D", NOW - 10_000);
+            join.event_type = old_name.into();
+            let mut leave = entry_with_id("@a:x", "mid", "D", NOW - 1_000);
+            leave.event_type = new_name.into();
+            leave.content["member"]["membership"] = json!("leave");
+            let mut withdrawal = leave.clone();
+            withdrawal.content = json!({"sticky_key": "mid"});
+            let read = |e: &[StickyEntry]| live_mrtc_members(e, Some(&s), &|_| true, true, NOW);
+            assert_eq!(read(std::slice::from_ref(&join)).len(), 1, "{old_name}");
+            for end in [leave, withdrawal] {
+                assert!(read(&[join.clone(), end.clone()]).is_empty());
+                assert!(read(&[end, join.clone()]).is_empty());
+            }
+            // A newer join is not undone by an older leave.
+            let mut early = entry_with_id("@a:x", "mid", "D", NOW - 20_000);
+            early.event_type = new_name.into();
+            early.content["member"]["membership"] = json!("leave");
+            assert_eq!(read(&[early, join]).len(), 1);
+        }
     }
 
     #[test]

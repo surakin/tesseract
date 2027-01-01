@@ -10,13 +10,19 @@ use super::e2ee::SecretString;
 use super::signaling::{RtcKeyContent, RtcKeyMember, RtcKeySession};
 
 pub const SLOT_TYPE: &str = "org.matrix.msc4143.rtc.slot";
-pub const MEMBER_TYPE: &str = "org.matrix.msc4143.rtc.member";
-/// The stable name of the same event, which newer clients send.
-pub const STABLE_MEMBER_TYPE: &str = "m.rtc.member";
+/// The member event we send.
+pub const MEMBER_TYPE: &str = "m.rtc.member";
+/// Its unstable name, still sent by some clients: read both.
+pub const UNSTABLE_MEMBER_TYPE: &str = "org.matrix.msc4143.rtc.member";
 /// Unstable name of `m.rtc.invite` (an earlier iteration used this first).
 pub const INVITE_TYPE: &str = "org.matrix.msc4075.rtc.notification";
 pub const DECLINE_TYPE: &str = "org.matrix.msc4310.rtc.decline";
 pub const CALL_SLOT_ID: &str = "m.call#room";
+
+/// Whether `event_type` names an `m.rtc.member` event.
+pub fn is_member_type(event_type: &str) -> bool {
+    event_type == MEMBER_TYPE || event_type == UNSTABLE_MEMBER_TYPE
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -445,6 +451,21 @@ mod tests {
             Some((7, SecretString::new("BBBB".to_owned())))
         );
         assert!(c.member_id.is_none());
+    }
+
+    #[test]
+    fn key_event_as_matrix_js_sdk_sends_it_to_sticky_members() {
+        let c: MediaKeyContent = serde_json::from_value(json!({
+            "room_id": "!r:x", "member_id": "m1",
+            "media_key": { "index": 2, "key": "CCCC" },
+            "member": { "claimed_device_id": "DEV" }
+        }))
+        .unwrap();
+        assert_eq!(c.member_id.as_deref(), Some("m1"));
+        assert_eq!(
+            c.media_key_parts(),
+            Some((2, SecretString::new("CCCC".to_owned())))
+        );
     }
 
     #[test]

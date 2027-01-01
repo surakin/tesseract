@@ -20,12 +20,14 @@ use matrix_sdk_base::sticky::{StickyEvent, StickyKey};
 use serde_json::Value;
 use tracing::debug;
 
-use super::model::{sticky_key_of, DECLINE_TYPE, INVITE_TYPE, MEMBER_TYPE, STABLE_MEMBER_TYPE};
+use super::model::{
+    is_member_type, sticky_key_of, DECLINE_TYPE, INVITE_TYPE, MEMBER_TYPE, UNSTABLE_MEMBER_TYPE,
+};
 
 /// Servers cap stickiness at one hour; so do we.
 pub const MAX_STICKY_MS: u64 = 3_600_000;
 
-const TRACKED: [&str; 4] = [MEMBER_TYPE, STABLE_MEMBER_TYPE, INVITE_TYPE, DECLINE_TYPE];
+const TRACKED: [&str; 4] = [MEMBER_TYPE, UNSTABLE_MEMBER_TYPE, INVITE_TYPE, DECLINE_TYPE];
 
 pub fn now_ms() -> u64 {
     std::time::SystemTime::now()
@@ -65,6 +67,41 @@ impl StickyEntry {
     }
 }
 
+/// The member entries of `entries`, one per `(sender, sticky key)`, the newest.
+/// The SDK keys its map by event type too, so a membership sent under both
+/// member type names shows up twice, and an older join must not outlive a newer
+/// leave. A leave wins a tie.
+pub fn latest_member_entries<'a>(
+    entries: impl IntoIterator<Item = &'a StickyEntry>,
+) -> Vec<&'a StickyEntry> {
+    let rank = |e: &StickyEntry| {
+        let left = e.is_withdrawal() || e.content["member"]["membership"] == "leave";
+        (e.start_ms, left)
+    };
+    let mut out: Vec<&StickyEntry> = Vec::new();
+    let mut at: HashMap<(&str, String), usize> = HashMap::new();
+    for e in entries {
+        if !is_member_type(&e.event_type) {
+            continue;
+        }
+        let Some(key) = sticky_key_of(&e.content) else {
+            continue;
+        };
+        match at.get(&(e.sender.as_str(), key.clone())) {
+            Some(&i) => {
+                if rank(e) > rank(out[i]) {
+                    out[i] = e;
+                }
+            }
+            None => {
+                at.insert((e.sender.as_str(), key), out.len());
+                out.push(e);
+            }
+        }
+    }
+    out
+}
+
 /// Build an entry from a (decrypted) event's JSON and the instant the SDK says
 /// it stops being sticky. `None` unless it is one of the tracked types with a
 /// sticky key.
@@ -78,12 +115,6 @@ pub fn entry_from_parts(
     if !TRACKED.contains(&event_type) {
         return None;
     }
-    // Both names of the member event are one type to every reader.
-    let event_type = if event_type == STABLE_MEMBER_TYPE {
-        MEMBER_TYPE
-    } else {
-        event_type
-    };
     let content = ev.get("content")?;
     sticky_key_of(content)?;
     let origin_ts = ev.get("origin_server_ts")?.as_u64()?;
@@ -432,11 +463,13 @@ mod tests {
     }
 
     #[test]
-    fn a_member_event_under_its_stable_name_is_the_same_type() {
-        let mut ev = member_event();
-        ev["type"] = json!("m.rtc.member");
-        let e = entry_from_parts(&ev, 1_300_000, false, None).unwrap();
-        assert_eq!(e.event_type, MEMBER_TYPE);
+    fn both_member_type_names_are_read() {
+        for name in ["m.rtc.member", "org.matrix.msc4143.rtc.member"] {
+            let mut ev = member_event();
+            ev["type"] = json!(name);
+            let e = entry_from_parts(&ev, 1_300_000, false, None).unwrap();
+            assert_eq!(e.event_type, name);
+        }
     }
 
     #[test]

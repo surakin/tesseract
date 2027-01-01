@@ -519,17 +519,16 @@ impl ClientFfi {
     }
 
     /// Returns true iff the current user may join a MatrixRTC call in this room:
-    /// the legacy `org.matrix.msc3401.call.member` state event (the sticky
-    /// MatrixRTC events degrade to a legacy-only call). Reads cached
-    /// m.room.power_levels — no network round-trip. Returns false on any
-    /// uncertainty (not logged in, room unknown, PL unreadable).
+    /// see `may_join_call`. Reads cached m.room.power_levels — no network
+    /// round-trip. Returns false on any uncertainty (not logged in, room
+    /// unknown, PL unreadable).
     pub fn can_join_call_in_room(&self, room_id: &str) -> bool {
         self.call_permission(room_id, crate::client::rtc::mrtc_membership::may_join_call)
     }
 
-    /// Returns true iff the current user may start a call in this room: join
-    /// permission plus the legacy `org.matrix.msc3401.call` event. Same cached
-    /// read and fail-closed behaviour as `can_join_call_in_room`.
+    /// Returns true iff the current user may start a call in this room: see
+    /// `may_start_call`. Same cached read and fail-closed behaviour as
+    /// `can_join_call_in_room`.
     pub fn can_start_call_in_room(&self, room_id: &str) -> bool {
         self.call_permission(room_id, crate::client::rtc::mrtc_membership::may_start_call)
     }
@@ -540,6 +539,7 @@ impl ClientFfi {
         check: fn(
             &matrix_sdk::ruma::events::room::power_levels::RoomPowerLevels,
             &matrix_sdk::ruma::UserId,
+            bool,
         ) -> bool,
     ) -> bool {
         use matrix_sdk::ruma::OwnedRoomId;
@@ -557,8 +557,18 @@ impl ClientFfi {
             return false;
         };
 
+        // The answer is for the mode a call would use; a spec-mode call also
+        // needs a server that can run it.
+        let spec = crate::client::rtc::call_mode::strict_call_spec();
+        if spec
+            && !self
+                .homeserver_spec_calls
+                .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            return false;
+        }
         match self.rt.block_on(room.power_levels()) {
-            Ok(pl) => check(&pl, user_id),
+            Ok(pl) => check(&pl, user_id, spec),
             Err(_) => false,
         }
     }

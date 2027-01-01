@@ -8950,3 +8950,9 @@ msgstr "{0} foi mantida: não é possível ler o início de sessão guardado. De
 
 msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
 msgstr "O seu pacote de autocolantes pessoal está desativado. Ative «Suportar pacotes de imagens antigos» em Definições → Emojis e autocolantes."
+
+msgid "Join calls using the new Matrix 2.0 format (experimental)"
+msgstr "Entrar em chamadas com o novo formato do Matrix 2.0 (experimental)"
+
+msgid "Leave this off unless the people you call use the new format too. With it on, Element X users may not see or hear you in encrypted rooms, and calls won't work if your server doesn't support it."
+msgstr "Deixe esta opção desativada, a menos que as pessoas a quem liga também usem o novo formato. Com ela ativada, os utilizadores do Element X podem não conseguir vê-lo nem ouvi-lo em salas encriptadas, e as chamadas não funcionarão se o seu servidor não o suportar."

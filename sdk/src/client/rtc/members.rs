@@ -6,7 +6,7 @@
 //! members share the oldest member's SFU. This mirrors matrix-js-sdk's
 //! `CallMembership.getTransport()`.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, HashSet};
 
 use matrix_sdk::ruma::{
     events::{
@@ -78,6 +78,88 @@ pub fn same_sfu_url(a: &str, b: &str) -> bool {
         _ => false,
     }
 }
+
+/// Our own SFU, as other members may name it, and how this call names the
+/// others.
+#[derive(Clone, Debug)]
+pub struct LocalSfu {
+    /// The focus the primary connection covers; `LkFocus::key` is its name.
+    pub focus: LkFocus,
+    /// Other JWT service URLs of this SFU.
+    pub service_aliases: Vec<String>,
+    /// A spec-mode call: a remote SFU is named by its `url`, and our own
+    /// homeserver gives the token for it.
+    pub via_homeserver: bool,
+}
+
+impl LocalSfu {
+    /// The SFU of a legacy-mode call.
+    pub fn legacy(focus: LkFocus) -> Self {
+        Self {
+            focus,
+            service_aliases: Vec::new(),
+            via_homeserver: false,
+        }
+    }
+
+    /// Whether `f` names our SFU, by its service URL, its `url` or both.
+    fn is_ours(&self, f: &LkFocus) -> bool {
+        let by_url = match (f.sfu_url.as_deref(), self.focus.sfu_url.as_deref()) {
+            (Some(theirs), Some(ours)) => same_sfu_url(theirs, ours),
+            _ => false,
+        };
+        let theirs = f.service_url.trim_end_matches('/');
+        by_url
+            || (!theirs.is_empty()
+                && std::iter::once(&self.focus.service_url)
+                    .chain(&self.service_aliases)
+                    .any(|u| u.trim_end_matches('/') == theirs))
+    }
+}
+
+/// An SFU `url` a client can be sent to (`wss` with a host), spelled one way.
+fn wss_url_key(url: &str) -> Option<String> {
+    match sfu_url_identity(url)? {
+        (true, host, port, path) if url.trim().to_ascii_lowercase().starts_with("wss:") => {
+            Some(format!("wss://{host}:{port}{path}"))
+        }
+        _ => None,
+    }
+}
+
+/// What names a remote SFU: its `url` where the homeserver gives the token,
+/// else its JWT service URL. `None` when there is no way to reach it.
+fn remote_key(f: &LkFocus, via_homeserver: bool) -> Option<String> {
+    via_homeserver
+        .then(|| f.sfu_url.as_deref().and_then(wss_url_key))
+        .flatten()
+        .or_else(|| usable_service_url(&f.service_url).then(|| f.service_url.clone()))
+}
+
+/// The name of the SFU `f` (from [`transport_of`]) as the connections and the
+/// participant filter know it.
+fn sfu_key(f: &LkFocus, own: Option<&LocalSfu>) -> String {
+    match own {
+        Some(own) if *f == own.focus => own.focus.key().to_owned(),
+        own => remote_key(f, own.is_some_and(|o| o.via_homeserver)).unwrap_or_default(),
+    }
+}
+
+/// How to reach one remote SFU.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RemoteSfu {
+    /// The SFU WebSocket URL, as a member published it: our homeserver gives
+    /// the token (spec mode).
+    pub url: Option<String>,
+    /// The servers the SFU may belong to, to ask for that token in turn: a
+    /// `server_name` a member named first, then the members' own servers.
+    pub server_names: Vec<String>,
+    /// A JWT service that gives a token otherwise.
+    pub service_url: Option<String>,
+}
+
+/// Most servers asked for a token of one SFU.
+const MAX_SERVER_NAMES: usize = 4;
 
 /// Which membership format a call member was read from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -524,87 +606,122 @@ fn members_from_call_member_inner(
         .collect()
 }
 
+/// The first of a member's transports that we can use: ours, or one we can
+/// reach (see [`remote_key`]). Our own SFU is returned as our focus, however
+/// the member names it.
+fn usable_focus(member: &CallMember, own: Option<&LocalSfu>) -> Option<LkFocus> {
+    let via_homeserver = own.is_some_and(|o| o.via_homeserver);
+    member.foci_preferred.iter().find_map(|f| match own {
+        Some(own) if own.is_ours(f) => Some(own.focus.clone()),
+        _ => remote_key(f, via_homeserver).map(|_| f.clone()),
+    })
+}
+
 /// The transport of the oldest membership, counting our own (`own`) too.
 /// Ties are broken by state key so every client agrees.
 fn oldest_transport(
     members: &[CallMember],
-    own: Option<(MilliSecondsSinceUnixEpoch, &LkFocus)>,
+    own: Option<(MilliSecondsSinceUnixEpoch, &LocalSfu)>,
 ) -> Option<LkFocus> {
-    let mut best: Option<(MilliSecondsSinceUnixEpoch, &str, &LkFocus)> =
-        own.map(|(ts, f)| (ts, "", f));
+    let mut best: Option<(MilliSecondsSinceUnixEpoch, &str, LkFocus)> =
+        own.map(|(ts, o)| (ts, "", o.focus.clone()));
     for m in members {
-        let Some(first) = m
-            .foci_preferred
-            .iter()
-            .find(|f| usable_service_url(&f.service_url))
-        else {
+        let Some(first) = usable_focus(m, own.map(|(_, o)| o)) else {
             continue;
         };
         let cand = (m.joined_at, m.state_key.as_str(), first);
-        if best.map_or(true, |b| (cand.0, cand.1) < (b.0, b.1)) {
+        if best
+            .as_ref()
+            .map_or(true, |b| (cand.0, cand.1) < (b.0, b.1))
+        {
             best = Some(cand);
         }
     }
-    best.map(|(_, _, f)| f.clone())
+    best.map(|(_, _, f)| f)
 }
 
 /// The SFU a member publishes its media on, or `None` if its selection method
-/// is unknown or it advertises no LiveKit focus we can use: one with a JWT
-/// service URL, or one naming the SFU WebSocket we are connected to ourselves.
+/// is unknown or it advertises no LiveKit focus we can use.
 pub fn transport_of(
     member: &CallMember,
     members: &[CallMember],
-    own: Option<(MilliSecondsSinceUnixEpoch, &LkFocus)>,
+    own: Option<(MilliSecondsSinceUnixEpoch, &LocalSfu)>,
 ) -> Option<LkFocus> {
     match member.focus_selection.as_str() {
-        SELECTION_MULTI_SFU => member
-            .foci_preferred
-            .iter()
-            .find(|f| usable_service_url(&f.service_url))
-            .cloned()
-            .or_else(|| {
-                // A transport with only an SFU URL is on our SFU if that is ours.
-                let (_, local) = own?;
-                let ours = local.sfu_url.as_deref()?;
-                member
-                    .foci_preferred
-                    .iter()
-                    .any(|f| f.sfu_url.as_deref().is_some_and(|u| same_sfu_url(u, ours)))
-                    .then(|| local.clone())
-            }),
+        SELECTION_MULTI_SFU => usable_focus(member, own.map(|(_, o)| o)),
         SELECTION_OLDEST => oldest_transport(members, own),
         _ => None,
     }
 }
 
-/// The remote SFUs we must be subscribed to: every member's transport except
-/// our own local SFU (which the primary connection already covers).
+/// The remote SFUs we must be subscribed to, by name: every member's transport
+/// except our own SFU (which the primary connection already covers).
 pub fn desired_sfus(
     members: &[CallMember],
-    own: Option<(MilliSecondsSinceUnixEpoch, &LkFocus)>,
-    local_service_url: &str,
-) -> BTreeSet<String> {
-    members
-        .iter()
-        .filter_map(|m| transport_of(m, members, own))
-        .map(|f| f.service_url)
-        .filter(|u| u != local_service_url && usable_service_url(u))
-        .collect()
+    own: Option<(MilliSecondsSinceUnixEpoch, &LocalSfu)>,
+    local_key: &str,
+) -> BTreeMap<String, RemoteSfu> {
+    let local = own.map(|(_, o)| o);
+    let via_homeserver = local.is_some_and(|o| o.via_homeserver);
+    let mut out: BTreeMap<String, RemoteSfu> = BTreeMap::new();
+    // Servers a member named outright, and the members' own, kept apart so that
+    // the named ones are asked first.
+    let mut servers: BTreeMap<String, (Vec<String>, Vec<String>)> = BTreeMap::new();
+    for m in members {
+        let Some(f) = transport_of(m, members, own) else {
+            continue;
+        };
+        let key = sfu_key(&f, local);
+        if key.is_empty() || key == local_key {
+            continue;
+        }
+        let sfu = out.entry(key.clone()).or_default();
+        if sfu.service_url.is_none() && usable_service_url(&f.service_url) {
+            sfu.service_url = Some(f.service_url.clone());
+        }
+        let Some(url) = f.sfu_url.as_ref().filter(|u| wss_url_key(u).is_some()) else {
+            continue;
+        };
+        if !via_homeserver {
+            continue;
+        }
+        sfu.url.get_or_insert_with(|| url.clone());
+        let named = servers.entry(key).or_default();
+        match &f.server_name {
+            Some(name) => named.0.push(name.clone()),
+            None => {
+                if let Ok(user) = UserId::parse(&m.user_id) {
+                    named.1.push(user.server_name().to_string());
+                }
+            }
+        }
+    }
+    for (key, (named, senders)) in servers {
+        if let Some(sfu) = out.get_mut(&key) {
+            for name in named.into_iter().chain(senders) {
+                if sfu.server_names.len() < MAX_SERVER_NAMES && !sfu.server_names.contains(&name) {
+                    sfu.server_names.push(name);
+                }
+            }
+        }
+    }
+    out
 }
 
-/// Which SFU each live member publishes on, keyed by `(user_id, device_id)`.
+/// Which SFU each member publishes on, keyed by `(user_id, device_id)`.
 /// Members whose transport can't be determined are left out and so are not
 /// held to any SFU, except a MatrixRTC member that did publish transports none
 /// of which we can use: it maps to the empty string, which matches no SFU, so
 /// no audio or video is attributed to it anywhere.
 pub fn transport_map(
     members: &[CallMember],
-    own: Option<(MilliSecondsSinceUnixEpoch, &LkFocus)>,
+    own: Option<(MilliSecondsSinceUnixEpoch, &LocalSfu)>,
 ) -> std::collections::HashMap<(String, String), String> {
+    let local = own.map(|(_, o)| o);
     members
         .iter()
         .filter_map(|m| match transport_of(m, members, own) {
-            Some(f) => Some((m.key(), f.service_url)),
+            Some(f) => Some((m.key(), sfu_key(&f, local))),
             None if m.source == MemberSource::MatrixRtc
                 && m.focus_selection == SELECTION_MULTI_SFU
                 && !m.foci_preferred.is_empty() =>
@@ -957,12 +1074,12 @@ mod tests {
             "@b:b.org",
             100,
         );
-        let own = LkFocus {
+        let own = LocalSfu::legacy(LkFocus {
             service_url: "https://sfu.a.org".into(),
             alias: "!r".into(),
             sfu_url: None,
             server_name: None,
-        };
+        });
         // we joined before b, so b (legacy) publishes on our SFU
         assert_eq!(
             transport_of(&all[0], &all, Some((ts(10), &own)))
@@ -1086,7 +1203,7 @@ mod tests {
         ));
         let want = desired_sfus(&all, None, "https://sfu.a.org");
         assert_eq!(
-            want.into_iter().collect::<Vec<_>>(),
+            want.into_keys().collect::<Vec<_>>(),
             vec!["https://sfu.b.org".to_owned()]
         );
     }
@@ -1154,7 +1271,7 @@ mod tests {
 
     #[test]
     fn a_url_only_transport_naming_our_own_sfu_is_on_our_sfu() {
-        let own = focus("https://sfu.a.org", Some("wss://sfu.a.org"));
+        let own = LocalSfu::legacy(focus("https://sfu.a.org", Some("wss://sfu.a.org")));
         let mine = rtc_member("@b:b.org", "D", vec![focus("", Some("wss://sfu.a.org"))]);
         let elsewhere = rtc_member("@c:b.org", "E", vec![focus("", Some("wss://sfu.c.org"))]);
         let all = vec![mine.clone(), elsewhere.clone()];
@@ -1213,7 +1330,7 @@ mod tests {
 
     #[test]
     fn a_url_only_transport_matches_our_sfu_in_any_spelling() {
-        let own = focus("https://jwt.a.org", Some("wss://sfu.a.org"));
+        let own = LocalSfu::legacy(focus("https://jwt.a.org", Some("wss://sfu.a.org")));
         for spelled in [
             "wss://sfu.a.org/",
             "wss://SFU.a.org:443",
@@ -1232,7 +1349,7 @@ mod tests {
 
     #[test]
     fn a_member_we_cannot_place_is_attributed_to_no_sfu() {
-        let own = focus("https://sfu.a.org", Some("wss://sfu.a.org"));
+        let own = LocalSfu::legacy(focus("https://sfu.a.org", Some("wss://sfu.a.org")));
         let useless = rtc_member("@c:b.org", "E", vec![focus("", Some("wss://sfu.c.org"))]);
         let none_published = rtc_member("@d:b.org", "F", Vec::new());
         let ok = rtc_member("@b:b.org", "D", vec![focus("https://sfu.b.org", None)]);
@@ -1285,6 +1402,117 @@ mod tests {
             "https://sfu.b.org"
         );
         assert!(!map.contains_key(&("@c:c.org".to_owned(), "D2".to_owned())));
+    }
+
+    const URL_A: &str = "wss://sfu.a.org";
+
+    /// Our SFU in a spec-mode call, known by its `url` and, from another
+    /// discovery, by a service URL.
+    fn spec_sfu() -> LocalSfu {
+        LocalSfu {
+            focus: focus("", Some(URL_A)),
+            service_aliases: vec!["https://jwt.a.org".to_owned()],
+            via_homeserver: true,
+        }
+    }
+
+    fn legacy_member(user: &str, device: &str, service: &str) -> CallMember {
+        CallMember {
+            source: MemberSource::Legacy,
+            ..rtc_member(user, device, vec![focus(service, None)])
+        }
+    }
+
+    #[test]
+    fn our_sfu_is_ours_by_url_service_url_or_both() {
+        let own = spec_sfu();
+        let all = [
+            rtc_member(
+                "@b:a.org",
+                "1",
+                vec![focus("", Some("wss://SFU.a.org:443/"))],
+            ),
+            legacy_member("@c:a.org", "2", "https://jwt.a.org/"),
+            rtc_member(
+                "@d:a.org",
+                "3",
+                vec![focus("https://jwt.a.org", Some(URL_A))],
+            ),
+            // Mixed: a remote entry first, ours second.
+            rtc_member(
+                "@e:b.org",
+                "4",
+                vec![focus("", Some("wss://sfu.b.org")), focus("", Some(URL_A))],
+            ),
+        ];
+        let map = transport_map(&all[..3], Some((ts(1), &own)));
+        for m in &all[..3] {
+            assert_eq!(map[&m.key()], URL_A, "{}", m.user_id);
+        }
+        assert!(desired_sfus(&all[..3], Some((ts(1), &own)), own.focus.key()).is_empty());
+        // The first usable one counts, as published.
+        assert_eq!(
+            transport_map(&all, Some((ts(1), &own)))[&all[3].key()],
+            "wss://sfu.b.org:443"
+        );
+    }
+
+    #[test]
+    fn a_url_only_remote_sfu_is_reached_through_our_homeserver() {
+        let own = spec_sfu();
+        let mut named = focus("", Some("wss://SFU.b.org/"));
+        named.server_name = Some("sfu-owner.org".to_owned());
+        let all = [
+            rtc_member("@b:b.org", "1", vec![focus("", Some("wss://sfu.b.org"))]),
+            rtc_member("@c:c.org", "2", vec![named]),
+            // Not a websocket we would connect to.
+            rtc_member("@d:d.org", "3", vec![focus("", Some("ws://sfu.d.org"))]),
+        ];
+        let want = desired_sfus(&all, Some((ts(1), &own)), own.focus.key());
+        assert_eq!(
+            want.into_iter().collect::<Vec<_>>(),
+            vec![(
+                "wss://sfu.b.org:443".to_owned(),
+                RemoteSfu {
+                    url: Some("wss://sfu.b.org".to_owned()),
+                    server_names: vec!["sfu-owner.org".to_owned(), "b.org".to_owned()],
+                    service_url: None,
+                }
+            )]
+        );
+        let map = transport_map(&all, Some((ts(1), &own)));
+        assert_eq!(map[&all[0].key()], "wss://sfu.b.org:443");
+        assert_eq!(map[&all[1].key()], "wss://sfu.b.org:443");
+        assert_eq!(map[&all[2].key()], "", "attributed to no SFU");
+        // A legacy-mode call cannot reach any of them.
+        let legacy = LocalSfu::legacy(focus("https://jwt.a.org", Some(URL_A)));
+        assert!(desired_sfus(&all, Some((ts(1), &legacy)), "https://jwt.a.org").is_empty());
+    }
+
+    #[test]
+    fn spec_and_legacy_members_on_one_remote_sfu_are_each_placed() {
+        let own = spec_sfu();
+        let spec = rtc_member(
+            "@b:b.org",
+            "1",
+            vec![focus("https://jwt.b.org", Some("wss://sfu.b.org"))],
+        );
+        let old = legacy_member("@c:b.org", "2", "https://jwt.b.org");
+        let all = [spec.clone(), old.clone()];
+        let want = desired_sfus(&all, Some((ts(1), &own)), own.focus.key());
+        let map = transport_map(&all, Some((ts(1), &own)));
+        // Each on the connection made the way its own client gets a token.
+        assert_eq!(map[&spec.key()], "wss://sfu.b.org:443");
+        assert_eq!(map[&old.key()], "https://jwt.b.org");
+        assert_eq!(
+            want.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["https://jwt.b.org", "wss://sfu.b.org:443"]
+        );
+        assert_eq!(want["https://jwt.b.org"].url, None);
+        assert_eq!(
+            want["wss://sfu.b.org:443"].service_url.as_deref(),
+            Some("https://jwt.b.org")
+        );
     }
 
     /// The "call in progress" participants of one event, through the same

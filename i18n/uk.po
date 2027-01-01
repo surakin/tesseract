@@ -9108,3 +9108,9 @@ msgstr "{0} збережено: не вдається прочитати збе�
 
 msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
 msgstr "Ваш особистий набір стікерів вимкнено. Увімкніть «Підтримувати старі набори зображень» у розділі Налаштування → Емодзі й стікери."
+
+msgid "Join calls using the new Matrix 2.0 format (experimental)"
+msgstr "Приєднуватися до викликів у новому форматі Matrix 2.0 (експериментально)"
+
+msgid "Leave this off unless the people you call use the new format too. With it on, Element X users may not see or hear you in encrypted rooms, and calls won't work if your server doesn't support it."
+msgstr "Не вмикайте, якщо люди, яким ви телефонуєте, не використовують новий формат. Якщо ввімкнено, користувачі Element X можуть не бачити й не чути вас у зашифрованих кімнатах, а виклики не працюватимуть, якщо ваш сервер його не підтримує."

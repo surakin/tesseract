@@ -6865,3 +6865,9 @@ msgstr "{0} ble beholdt: den lagrede påloggingen kan ikke leses. Lås opp nøkk
 
 msgid "Your personal sticker pack is turned off. Turn on “Support older image packs” in Settings → Emojis & Stickers."
 msgstr "Din personlige klistremerkepakke er slått av. Slå på «Støtt eldre bildepakker» under Innstillinger → Emojier og klistremerker."
+
+msgid "Join calls using the new Matrix 2.0 format (experimental)"
+msgstr "Bli med i samtaler med det nye Matrix 2.0-formatet (eksperimentelt)"
+
+msgid "Leave this off unless the people you call use the new format too. With it on, Element X users may not see or hear you in encrypted rooms, and calls won't work if your server doesn't support it."
+msgstr "La dette være av med mindre de du ringer også bruker det nye formatet. Når det er på, kan det hende at Element X-brukere ikke ser eller hører deg i krypterte rom, og samtaler fungerer ikke hvis serveren din ikke støtter det."

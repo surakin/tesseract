@@ -254,6 +254,7 @@ async fn build_server_info(
     invite_reason_slot: std::sync::Arc<std::sync::RwLock<bool>>,
     mutual_rooms_slot: std::sync::Arc<std::sync::atomic::AtomicU8>,
     preview_url_slot: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    spec_calls_slot: std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> ServerInfoFfi {
     let base = {
         let url = client.homeserver().to_string();
@@ -386,7 +387,11 @@ async fn build_server_info(
         preview_url_slot.store(preview_url_enabled, Ordering::Relaxed);
     }
 
-    let supports_calls = crate::client::rtc::transport::probe_livekit_support(&client, &http).await;
+    // A spec-only homeserver names no token service, so ask for both.
+    let spec_calls = crate::client::rtc::call_mode::server_supports_spec_calls(&client).await;
+    spec_calls_slot.store(spec_calls, Ordering::Relaxed);
+    let supports_calls =
+        spec_calls || crate::client::rtc::transport::probe_livekit_support(&client, &http).await;
 
     ServerInfoFfi {
         ok: true,
@@ -774,6 +779,7 @@ impl ClientFfi {
         let invite_reason_slot = self.supports_invite_reason.clone();
         let mutual_rooms_slot = self.mutual_rooms_mode.clone();
         let preview_url_slot = self.homeserver_preview_url_enabled.clone();
+        let spec_calls_slot = self.homeserver_spec_calls.clone();
 
         #[cfg(not(test))]
         let _in_flight = self.in_flight_guard("server-info");
@@ -784,6 +790,7 @@ impl ClientFfi {
             invite_reason_slot,
             mutual_rooms_slot,
             preview_url_slot,
+            spec_calls_slot,
         ))
     }
 
@@ -805,6 +812,7 @@ impl ClientFfi {
         let invite_reason_slot = self.supports_invite_reason.clone();
         let mutual_rooms_slot = self.mutual_rooms_mode.clone();
         let preview_url_slot = self.homeserver_preview_url_enabled.clone();
+        let spec_calls_slot = self.homeserver_spec_calls.clone();
         let in_flight = self.in_flight_ctx();
 
         self.rt.spawn(async move {
@@ -816,6 +824,7 @@ impl ClientFfi {
                 invite_reason_slot,
                 mutual_rooms_slot,
                 preview_url_slot,
+                spec_calls_slot,
             )
             .await;
 

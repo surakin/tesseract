@@ -203,6 +203,7 @@ void Settings::load_from_disk(const std::filesystem::path& config_dir)
         url_previews_in_encrypted_rooms = get_or(j, "url_previews_in_encrypted_rooms", false);
         exclude_insecure_devices = get_or(j, "exclude_insecure_devices", false);
         block_sends_on_unverified_devices = get_or(j, "block_sends_on_unverified_devices", true);
+        strict_call_spec = get_or(j, "strict_call_spec", false);
         {
             auto pm = get_or(j, "proxy_mode", std::string("system"));
             proxy_mode = pm == "none"     ? ProxyMode::None
@@ -598,6 +599,7 @@ void Settings::save_to_disk(const std::filesystem::path& config_dir) const
         {"url_previews_in_encrypted_rooms", url_previews_in_encrypted_rooms},
         {"exclude_insecure_devices", exclude_insecure_devices},
         {"block_sends_on_unverified_devices", block_sends_on_unverified_devices},
+        {"strict_call_spec", strict_call_spec},
         {"proxy_mode", proxy_mode == ProxyMode::None     ? "none"
                        : proxy_mode == ProxyMode::Manual ? "manual"
                                                          : "system"},

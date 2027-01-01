@@ -251,6 +251,10 @@ fn identity_owner_matches(
     user_id: &str,
     device_id: &str,
 ) -> bool {
+    // A peer's key set under our own identity would overwrite our frame key.
+    if identities.is_own(identity) {
+        return false;
+    }
     key_owner_matches(identity, user_id, device_id)
         || identities
             .resolve(identity)
@@ -332,10 +336,12 @@ impl MemberTransports {
     /// operator could invent or spoof participants. On the primary an unknown
     /// member is let through, since its membership may not have synced yet.
     fn allows(&self, sfu_url: &str, identity: &str, role: SfuRole) -> bool {
-        let (user, device) = self
-            .1
-            .resolve(identity)
-            .unwrap_or_else(|| split_identity(identity));
+        // Our hashed identity is never another participant; the local one is
+        // let through by `FilteredSink::local_identity`.
+        if self.1.is_own(identity) {
+            return false;
+        }
+        let (user, device) = identity_user_device(&self.1, identity);
         if device.is_empty() {
             return false;
         }
@@ -812,7 +818,7 @@ impl LiveKitRoom {
         if let Some(ref s) = sink {
             s.on_participant_joined(
                 session_id,
-                local_participant_info(&room.local_participant()),
+                local_participant_info(&room.local_participant(), &shared.identities),
             );
         }
 
@@ -978,7 +984,7 @@ impl LiveKitRoom {
         if let Some(ref s) = self.sink {
             s.on_participant_updated(
                 self.session_id,
-                local_participant_info(&self.room.local_participant()),
+                local_participant_info(&self.room.local_participant(), &self.shared_identities),
             );
         }
         Ok(())
@@ -999,7 +1005,7 @@ impl LiveKitRoom {
         if let Some(ref s) = self.sink {
             s.on_participant_updated(
                 self.session_id,
-                local_participant_info(&self.room.local_participant()),
+                local_participant_info(&self.room.local_participant(), &self.shared_identities),
             );
         }
     }
@@ -1597,7 +1603,10 @@ fn spawn_event_task(
                         {
                             s.on_participant_updated(
                                 session_id,
-                                local_participant_info(&room.local_participant()),
+                                local_participant_info(
+                                    &room.local_participant(),
+                                    &shared.identities,
+                                ),
                             );
                         }
                     }
@@ -1619,7 +1628,10 @@ fn spawn_event_task(
                         {
                             s.on_participant_updated(
                                 session_id,
-                                local_participant_info(&room.local_participant()),
+                                local_participant_info(
+                                    &room.local_participant(),
+                                    &shared.identities,
+                                ),
                             );
                         }
                     }
@@ -1705,9 +1717,7 @@ fn participant_info(
     // user_id is a Matrix ID (@localpart:server_name, where server_name may
     // carry a port).  `split_identity` finds the device boundary, which is not
     // simply the second ':'.
-    let (user_id, device_id) = identities
-        .resolve(&identity)
-        .unwrap_or_else(|| split_identity(&identity));
+    let (user_id, device_id) = identity_user_device(identities, &identity);
     RtcParticipantInfo {
         participant_id: identity,
         user_id,
@@ -1729,7 +1739,15 @@ fn is_camera(kind: TrackKind, source: TrackSource) -> bool {
     kind == TrackKind::Video && source != TrackSource::Screenshare
 }
 
-fn local_participant_info(p: &LocalParticipant) -> RtcParticipantInfo {
+/// The `(user_id, device_id)` behind a LiveKit identity: looked up when it is
+/// hashed, else parsed.
+fn identity_user_device(identities: &IdentityMap, identity: &str) -> (String, String) {
+    identities
+        .resolve(identity)
+        .unwrap_or_else(|| split_identity(identity))
+}
+
+fn local_participant_info(p: &LocalParticipant, identities: &IdentityMap) -> RtcParticipantInfo {
     let pubs = p.track_publications();
     let is_audio_muted = !pubs
         .values()
@@ -1741,7 +1759,7 @@ fn local_participant_info(p: &LocalParticipant) -> RtcParticipantInfo {
         .values()
         .any(|pub_| pub_.source() == TrackSource::Screenshare && !pub_.is_muted());
     let identity = p.identity().as_str().to_owned();
-    let (user_id, device_id) = split_identity(&identity);
+    let (user_id, device_id) = identity_user_device(identities, &identity);
     RtcParticipantInfo {
         participant_id: identity,
         user_id,
@@ -1983,6 +2001,32 @@ mod participant_filter_tests {
         assert!(!shared.owner_matches("otherid", "@b:x", "PHONE"));
         // Legacy identities keep working.
         assert!(shared.owner_matches("@b:x:PHONE", "@b:x", "PHONE"));
+    }
+
+    #[test]
+    fn our_hashed_identity_resolves_to_us_but_is_never_a_peer() {
+        let id = crate::client::rtc::identity::livekit_participant_identity("@me:x", "mid");
+        let m = members(&[("@me:x", "DEV", "https://sfu.a")]);
+        let identities = m.identities();
+        identities.set_own(id.clone(), "@me:x".to_owned(), "DEV".to_owned());
+        assert_eq!(
+            identity_user_device(&identities, &id),
+            ("@me:x".to_owned(), "DEV".to_owned())
+        );
+        // Legacy identities are still parsed.
+        assert_eq!(
+            identity_user_device(&identities, "@me:x:DEV"),
+            ("@me:x".to_owned(), "DEV".to_owned())
+        );
+        // On a remote SFU the operator picks the identities: ours gets no pass,
+        // even where our membership says we publish.
+        assert!(!m.allows("https://sfu.a", &id, SfuRole::Remote));
+        assert!(!m.allows("https://sfu.b", &id, SfuRole::Remote));
+        assert!(!m.allows("https://sfu.a", &id, SfuRole::Primary));
+        // No peer key lands on it, not even one naming no device.
+        let shared = SharedKeys::with_identities(identities);
+        assert!(!shared.owner_matches(&id, "@me:x", "DEV"));
+        assert!(!shared.owner_matches(&id, "@me:x", ""));
     }
 
     #[test]

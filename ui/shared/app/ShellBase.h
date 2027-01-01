@@ -514,6 +514,8 @@ protected:
     // already being in a call for that room (so they can still hang up if
     // their permission was revoked mid-call).
     void update_call_btn_visibility_(views::RoomHeader* header, const std::string& room_id);
+    // The above for the current room's header and every pop-out's.
+    void refresh_call_buttons_();
     // Blocks Join in room_id's open call lobby (with the reason) while the
     // user lacks the permission to enter the call; re-run on room-info
     // updates so a power-level change or a call starting lifts it live.

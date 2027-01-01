@@ -7,6 +7,28 @@ use std::sync::Arc;
 pub(crate) async fn serve(
     get: (u16, &'static str),
 ) -> (String, Arc<parking_lot::Mutex<Vec<String>>>) {
+    serve_post(get, (200, "{}")).await
+}
+
+/// [`serve`] with the answer to every other request chosen too.
+pub(crate) async fn serve_post(
+    get: (u16, &'static str),
+    post: (u16, &'static str),
+) -> (String, Arc<parking_lot::Mutex<Vec<String>>>) {
+    serve_with(move |request| {
+        if request.starts_with("GET ") {
+            get
+        } else {
+            post
+        }
+    })
+    .await
+}
+
+/// A loopback homeserver answering each request as `answer` says.
+pub(crate) async fn serve_with(
+    answer: impl Fn(&str) -> (u16, &'static str) + Send + 'static,
+) -> (String, Arc<parking_lot::Mutex<Vec<String>>>) {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -39,11 +61,7 @@ pub(crate) async fn serve(
                 }
             }
             let request = String::from_utf8_lossy(&buf[..got]).to_string();
-            let (status, body) = if request.starts_with("GET ") {
-                get
-            } else {
-                (200, "{}")
-            };
+            let (status, body) = answer(&request);
             log.lock().push(request);
             let resp = format!(
                 "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\n\
@@ -58,12 +76,19 @@ pub(crate) async fn serve(
 }
 
 pub(crate) async fn logged_in(base: &str) -> matrix_sdk::Client {
-    let client = matrix_sdk::Client::builder()
+    let builder = matrix_sdk::Client::builder()
         .homeserver_url(base)
-        .server_versions([matrix_sdk::ruma::api::MatrixVersion::V1_11])
-        .build()
-        .await
-        .unwrap();
+        .server_versions([matrix_sdk::ruma::api::MatrixVersion::V1_11]);
+    restored(builder).await
+}
+
+/// [`logged_in`], but asking the server for its versions and unstable features.
+pub(crate) async fn logged_in_asking_versions(base: &str) -> matrix_sdk::Client {
+    restored(matrix_sdk::Client::builder().homeserver_url(base)).await
+}
+
+async fn restored(builder: matrix_sdk::ClientBuilder) -> matrix_sdk::Client {
+    let client = builder.build().await.unwrap();
     client
         .restore_session(matrix_sdk::authentication::matrix::MatrixSession {
             meta: matrix_sdk::SessionMeta {

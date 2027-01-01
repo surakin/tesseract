@@ -62,6 +62,9 @@ pub fn classify_identity(
 /// each takes a [`Stamp`] before it reads and installs with it: the newest
 /// snapshot replaces the table, and an older one that arrives late can only add
 /// what is missing, never take back a member a newer one has.
+///
+/// Our own identity is held apart from those snapshots (see
+/// [`IdentityMap::set_own`]): they never remove it or give it to someone else.
 #[derive(Clone, Default)]
 pub struct IdentityMap(Arc<parking_lot::Mutex<Identities>>);
 
@@ -71,6 +74,8 @@ struct Identities {
     /// The stamp of the snapshot the table was last replaced with.
     applied: u64,
     map: HashMap<String, (String, String)>,
+    /// Our own hashed identity and its `(user_id, device_id)`.
+    own: Option<(String, (String, String))>,
 }
 
 /// The order a snapshot was started in; see [`IdentityMap::stamp`].
@@ -108,8 +113,23 @@ impl IdentityMap {
         self.replace_stamped(stamp, map);
     }
 
+    /// Set our own identity, which the member snapshots do not cover. It
+    /// wins over whatever a snapshot says about the same identity.
+    pub fn set_own(&self, identity: String, user_id: String, device_id: String) {
+        self.0.lock().own = Some((identity, (user_id, device_id)));
+    }
+
+    /// Whether `identity` is the one set with [`IdentityMap::set_own`].
+    pub fn is_own(&self, identity: &str) -> bool {
+        matches!(&self.0.lock().own, Some((own, _)) if own == identity)
+    }
+
     pub fn resolve(&self, identity: &str) -> Option<(String, String)> {
-        self.0.lock().map.get(identity).cloned()
+        let g = self.0.lock();
+        match &g.own {
+            Some((own, owner)) if own == identity => Some(owner.clone()),
+            _ => g.map.get(identity).cloned(),
+        }
     }
 }
 
@@ -182,6 +202,31 @@ mod tests {
         assert_eq!(m.resolve("x"), Some(("@a:x".to_owned(), "D".to_owned())));
         m.replace(HashMap::new());
         assert_eq!(m.resolve("x"), None);
+    }
+
+    #[test]
+    fn our_own_identity_survives_every_snapshot() {
+        let owner = |u: &str| (u.to_owned(), "D".to_owned());
+        let mine = livekit_participant_identity("@me:x", "mid");
+        let ours = Some(("@me:x".to_owned(), "MINE".to_owned()));
+        let m = IdentityMap::default();
+        assert!(!m.is_own(&mine));
+        let old = m.stamp();
+        m.set_own(mine.clone(), "@me:x".to_owned(), "MINE".to_owned());
+        assert!(m.is_own(&mine));
+        assert_eq!(m.resolve(&mine), ours);
+        m.replace(HashMap::new());
+        assert_eq!(m.resolve(&mine), ours);
+        // Another member cannot claim it, whether the snapshot is new or late.
+        let claim = || HashMap::from([(mine.clone(), owner("@mallory:x"))]);
+        m.replace(claim());
+        assert_eq!(m.resolve(&mine), ours);
+        let newer = m.stamp();
+        assert!(m.replace_stamped(newer, claim()));
+        assert_eq!(m.resolve(&mine), ours);
+        assert!(!m.replace_stamped(old, claim()));
+        assert_eq!(m.resolve(&mine), ours);
+        assert!(!m.is_own("other"));
     }
 
     #[test]

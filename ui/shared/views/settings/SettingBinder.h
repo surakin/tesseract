@@ -74,6 +74,7 @@ enum class SettingKey
     AutoReplaceEmoticons,
     ExcludeInsecure,
     BlockOnUnverified,
+    StrictCallSpec,
     BundledUrlPreviews,
     EncryptedUrlPreviews,
     IndexMessages,

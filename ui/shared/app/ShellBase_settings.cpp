@@ -814,6 +814,9 @@ void ShellBase::handle_setting_changed_(views::SettingKey key)
     case K::IndexMessages:
         apply_index_messages_();
         break;
+    case K::StrictCallSpec:
+        tesseract::Client::set_strict_call_spec(s.strict_call_spec);
+        break;
 #ifdef TESSERACT_CRASH_HANDLER_ENABLED
     case K::CrashReporting:
         tesseract::set_crash_reporting_enabled(s.crash_reporting_enabled);
@@ -983,6 +986,10 @@ void ShellBase::apply_setting_to_window_(views::SettingKey key)
         break;
     case K::Msc2545Compat:
         apply_msc2545_legacy_compat_();
+        break;
+    case K::StrictCallSpec:
+        // Which power levels permit a call depends on it.
+        refresh_call_buttons_();
         break;
     default:
         break; // persist-only, or handled once in handle_setting_changed_

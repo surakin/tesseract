@@ -14,19 +14,27 @@ use tokio::task::AbortHandle;
 use tracing::{info, warn};
 
 use super::{
+    call_mode::{
+        prepare_mode, require_hashed_identity, strict_call_spec, Announcement, CallMode,
+        ModeRequest, SpecUnavailable,
+    },
     e2ee::{
         decode_frame_key, recheck_device_id, ClientKeySender, KeyDelivery, ParkedKey, ParkedKeys,
         RateLimiter, Recheck, Secret, SecretString,
     },
-    identity::{classify_identity, IdentityShape},
+    identity::livekit_participant_identity,
     key_rotation::{ActivationGate, KeyRotator, RotationAction, Sessions},
     livekit_room::{LiveKitRoom, MemberTransports, PrimaryEnded, SharedKeys},
-    members::{desired_sfus, transport_map, JoinCheck, LkFocus},
+    members::{
+        desired_sfus, read_call_members, transport_map, CallMember, JoinCheck, LkFocus, LocalSfu,
+        MemberSource,
+    },
+    model::{CALL_SLOT_ID, INVITE_TYPE},
     mrtc_membership::{
-        can_send_member_event, can_send_slot, encryption_flipped_mid_call,
+        can_send_member_event, can_send_message_type, can_send_slot, encryption_flipped_mid_call,
         new_member_id as new_mrtc_member_id, open_slot as open_mrtc_slot, others_may_be_present,
-        plan_slot, send_invite, should_write_member_events, withdraw_invite, JoinParams, LeaveCode,
-        MrtcMembership, SlotPlan, SlotWatch,
+        plan_slot, room_sink, send_invite, should_invite, withdraw_invite, withdraw_stale_joins,
+        JoinParams, LeaveCode, MrtcMembership, SlotPlan, SlotWatch,
     },
     sfu_set::{SfuContext, SfuSet},
     signaling::{self, send_msc3401_member_join, send_msc3401_member_leave, DelayedRestart},
@@ -34,7 +42,7 @@ use super::{
         hashed_identities, read_all_live_members, read_all_live_members_checked, read_slot_state,
         read_slot_state_before_join, stale_own_members,
     },
-    transport::{fetch_livekit_jwt, fetch_livekit_service_url, livekit_room_alias},
+    transport::{decode_jwt_sub, fetch_livekit_service_url, livekit_room_alias},
 };
 
 static SESSION_ID_COUNTER: AtomicU64 = AtomicU64::new(1);
@@ -54,10 +62,6 @@ const INITIAL_MEMBERS_TIMEOUT: Duration = Duration::from_secs(8);
 /// While a new key waits to be put to use, sends that end are looked at at most
 /// this often.
 const GATE_RECHECK_COALESCE: Duration = Duration::from_millis(250);
-/// Off because clients that read both kinds show one device twice, and Element
-/// X's native calls cannot match a sticky member's media keys; see
-/// docs/CALLS-SPEC-NOTES.md.
-const ANNOUNCE_STICKY_MEMBER: bool = false;
 
 /// A fresh session id. Ids are process-wide and never 0, so the UI can tell a
 /// stale event of an earlier call from the current one.
@@ -541,14 +545,43 @@ impl Drop for SetupGuard {
 // Public API
 // ---------------------------------------------------------------------------
 
+/// This device's live legacy memberships in a room, as their state keys.
+fn own_legacy_state_keys(members: &[CallMember], user: &str, device: &str) -> Vec<String> {
+    members
+        .iter()
+        .filter(|m| m.source == MemberSource::Legacy && m.user_id == user && m.device_id == device)
+        .map(|m| m.state_key.clone())
+        .collect()
+}
+
+/// Take back legacy memberships this device left live, which a spec-mode call
+/// would otherwise stand next to as a second participant. Best effort.
+async fn withdraw_own_legacy(room: &Room, user: &str, device: &str) {
+    let members = read_call_members(room, None, JoinCheck::Cached).await;
+    for state_key in own_legacy_state_keys(&members, user, device) {
+        match room
+            .send_state_event_raw(
+                "org.matrix.msc3401.call.member",
+                &state_key,
+                serde_json::json!({}),
+            )
+            .await
+        {
+            Ok(_) => info!("rtc: withdrew a legacy membership of ours"),
+            Err(e) => warn!("rtc: could not withdraw a legacy membership of ours: {e}"),
+        }
+    }
+}
+
 /// Start a call in `room_id` under `slot_id` (typically `"call#default"`).
 /// `session_id` (from [`next_session_id`]) is the id every event of the call
 /// carries; the caller hands it to the UI before the call is up.
 ///
-/// Performs: discovery of our homeserver's SFU → JWT → membership join event
-/// (`multi_sfu`) → LiveKit connection on our SFU → E2EE key broadcast, then
-/// spawns the background tasks that keep the call in step with the room's
-/// other members (subscribing to their SFUs, key distribution, heartbeat).
+/// Performs: spec or legacy mode, as the setting says (see [`CallMode`]), with
+/// the token of our homeserver's SFU → that mode's one membership event →
+/// LiveKit connection on our SFU → E2EE key broadcast, then spawns the background
+/// tasks that keep the call in step with the room's other members (subscribing
+/// to their SFUs, key distribution, keeping our membership alive).
 ///
 /// `cancelled` says the call was hung up or replaced meanwhile: the setup then
 /// stops at its next step and takes back what it did. Every way out of this
@@ -558,7 +591,7 @@ pub async fn start_call(
     client: &matrix_sdk::Client,
     http: &reqwest::Client,
     room_id: &str,
-    slot_id: &str,
+    requested_slot: &str,
     audio_only: bool,
     session_id: u64,
     cancelled: &(dyn Fn() -> bool + Send + Sync),
@@ -569,14 +602,10 @@ pub async fn start_call(
     };
 
     let call_intent = if audio_only { "audio" } else { "video" };
-    // "call#default" and "" are Tesseract/C++ labels for the default room call.
-    // Element uses "m.call#ROOM" as the canonical slot_id sent to the JWT service.
-    // Normalize to match, so both parties get a JWT for the same LiveKit room.
-    let slot_id = match slot_id {
-        "" | "call#default" => "m.call#ROOM",
-        other => other,
-    };
-
+    // The room's one call slot, whatever label the UI used (`requested_slot`:
+    // "", "call#default", a caller's slot id). It names the LiveKit room: the
+    // token service hashes exactly this.
+    let slot_id = CALL_SLOT_ID;
     let t_start = Instant::now();
     // One id for this join: the /get_token request, the sticky `m.rtc.member`
     // and the key events all name it, so that the LiveKit identity the JWT
@@ -600,11 +629,8 @@ pub async fn start_call(
     let device_id = own_device.to_string();
     let user_id = uid.to_string();
 
-    // Our own homeserver's SFU: the one we publish on, whatever the other
-    // members use (multi-SFU).
-    let local_service_url = fetch_livekit_service_url(client, http).await?;
+    info!("rtc: starting a call in {room_id} (asked for slot {requested_slot:?})");
     let lk_alias = livekit_room_alias(room_id, slot_id);
-    info!("rtc: publishing on local SFU {local_service_url}");
 
     // A big room that was never fully loaded would fetch its member list here:
     // the call does not wait for it past the timeout, and goes on with what the
@@ -635,50 +661,6 @@ pub async fn start_call(
             .collect::<Vec<_>>()
     );
 
-    // Which SFU each member publishes on; lets the LiveKit layer ignore
-    // participants that are not real publishers on the SFU they appear on.
-    let member_transports = MemberTransports::default();
-    let mut local_focus = LkFocus {
-        service_url: local_service_url.clone(),
-        alias: lk_alias.clone(),
-        sfu_url: None,
-        server_name: None,
-    };
-    member_transports.set_known(initial_members.iter().map(|m| m.key()));
-    member_transports.replace(transport_map(
-        &initial_members,
-        Some((join_ts, &local_focus)),
-    ));
-    member_transports
-        .identities()
-        .replace(hashed_identities(&initial_members));
-
-    // OpenID token → JWT
-    let openid = get_openid_token(client).await?;
-    let lk_transport = fetch_livekit_jwt(
-        http,
-        &local_service_url,
-        room_id,
-        slot_id,
-        &openid.access_token,
-        openid.expires_in,
-        &openid.matrix_server_name,
-        &member_id,
-        &device_id,
-        &user_id,
-    )
-    .await?;
-    info!("rtc: focus discovery done at {:?}", t_start.elapsed());
-    check_not_cancelled(cancelled)?;
-    // Now that the SFU's WebSocket URL is known, a member that names only that
-    // URL as its transport can be recognised as being on our SFU.
-    local_focus.sfu_url = Some(lk_transport.server_url.clone());
-    member_transports.set_known(initial_members.iter().map(|m| m.key()));
-    member_transports.replace(transport_map(
-        &initial_members,
-        Some((join_ts, &local_focus)),
-    ));
-
     // ── E2EE negotiation ────────────────────────────────────────────────────
     // Only enable frame encryption when the Matrix room is encrypted.
     // In unencrypted rooms, peers don't send encryption-key events and
@@ -695,12 +677,116 @@ pub async fn start_call(
     };
     info!("rtc: room encrypted={use_e2ee}");
 
-    // The JWT service assigns the LiveKit participant identity in the `sub`
+    // ── Spec or legacy ──────────────────────────────────────────────────────
+    // The setting is read once: this call keeps its mode. The slot is read in
+    // both, as the DM invite goes out only into an open one.
+    let strict_spec = strict_call_spec();
+    let sticky_supported = client.supports_sticky_events().await.unwrap_or(false);
+    let (slot_state, slot_key) = read_slot_state_before_join(&room).await;
+    let slot_plan = plan_slot(
+        &slot_state,
+        use_e2ee,
+        can_send_slot(&room).await,
+        others_may_be_present(initial_members.len(), members_read_complete),
+    );
+    let mode = prepare_mode(
+        client,
+        http,
+        ModeRequest {
+            strict_spec,
+            sticky_supported,
+            slot_plan,
+            can_send_member: can_send_member_event(&room).await,
+            room_id: &room_oid,
+            member_id: &member_id,
+        },
+    )
+    .await?;
+    check_not_cancelled(cancelled)?;
+
+    // MSC4143: open the room's m.call slot, or fix one that does not fit the
+    // room (see `plan_slot`). Only a spec-mode call writes it.
+    let mut slot_written_at = None;
+    let mut slot_open = slot_plan == SlotPlan::Use;
+    if mode.is_spec() && slot_plan == SlotPlan::Write {
+        if let Err(e) = open_mrtc_slot(&room, slot_key).await {
+            warn!("rtc: could not write the m.rtc.slot: {e}");
+            return Err(SpecUnavailable::SlotUnusable.into());
+        }
+        info!("rtc: wrote the m.rtc.slot ({slot_state:?} before)");
+        slot_written_at = Some(Instant::now());
+        slot_open = true;
+    }
+    info!(
+        "rtc: focus discovery done at {:?} (spec={})",
+        t_start.elapsed(),
+        mode.is_spec()
+    );
+
+    // Our SFU, as other members may name it.
+    let local_sfu = match &mode {
+        CallMode::Spec { transport, .. } => {
+            // Legacy members name it by a token service the transport may not.
+            let service_aliases = fetch_livekit_service_url(client, http)
+                .await
+                .ok()
+                .into_iter()
+                .collect();
+            LocalSfu {
+                focus: LkFocus {
+                    service_url: transport.service_url.clone().unwrap_or_default(),
+                    alias: lk_alias.clone(),
+                    sfu_url: Some(transport.url.clone()),
+                    server_name: None,
+                },
+                service_aliases,
+                via_homeserver: true,
+            }
+        }
+        CallMode::Legacy {
+            service_url,
+            server_url,
+            ..
+        } => LocalSfu::legacy(LkFocus {
+            service_url: service_url.clone(),
+            alias: lk_alias.clone(),
+            sfu_url: Some(server_url.clone()),
+            server_name: None,
+        }),
+    };
+    let (sfu_url, jwt) = match &mode {
+        CallMode::Spec { transport, jwt } => (transport.url.clone(), jwt.clone()),
+        CallMode::Legacy {
+            server_url, jwt, ..
+        } => (server_url.clone(), jwt.clone()),
+    };
+    let local_key = local_sfu.focus.key().to_owned();
+    info!("rtc: publishing on local SFU {local_key}");
+
+    // Which SFU each member publishes on; lets the LiveKit layer ignore
+    // participants that are not real publishers on the SFU they appear on.
+    let member_transports = MemberTransports::default();
+    member_transports.set_known(initial_members.iter().map(|m| m.key()));
+    member_transports.replace(transport_map(&initial_members, Some((join_ts, &local_sfu))));
+    member_transports
+        .identities()
+        .replace(hashed_identities(&initial_members));
+    // Our own tile needs our identity resolved too, and the member reads leave
+    // us out. Set before connecting, which reports the local participant.
+    if matches!(mode, CallMode::Spec { .. }) {
+        member_transports.identities().set_own(
+            livekit_participant_identity(&user_id, &member_id),
+            user_id.clone(),
+            device_id.clone(),
+        );
+    }
+
+    // The token service assigns the LiveKit participant identity in the `sub`
     // claim. Decode it without verifying the signature so we can send Matrix
     // signaling BEFORE connecting to LiveKit: the receiving client (e.g. Element
-    // Android) then already has our state event when we appear in the SFU room
+    // Android) then already has our membership when we appear in the SFU room
     // and can associate our tracks with our Matrix identity.
-    let preflight_identity = super::transport::decode_jwt_sub(&lk_transport.jwt);
+    let preflight_identity = decode_jwt_sub(&jwt);
 
     // ── E2EE key handler ─────────────────────────────────────────────────
     // Register BEFORE signaling so we keep any key events the peer sends
@@ -750,112 +836,84 @@ pub async fn start_call(
     })));
     let mut guard = SetupGuard::new(Arc::clone(&announced));
     check_not_cancelled(cancelled)?;
-    if let Some(ref pid) = preflight_identity {
-        info!("rtc: pre-flight signaling with identity={pid}");
-        if signaling::should_open_call_slot(
-            signaling::call_slot_exists(&room, "").await,
-            !initial_members.is_empty(),
-        ) {
-            signaling::start_msc3401_call_slot(&room, "").await?;
-        }
-        // Recorded before the send: a join that timed out may still have landed.
-        announced.joined_legacy(pid);
-        if let Err(e) = send_msc3401_member_join(
-            &room,
-            "",
-            &device_id,
-            pid,
-            &local_service_url,
-            &lk_alias,
-            &user_id,
-            audio_only,
-            None,
-        )
-        .await
-        {
-            guard
-                .fail(LeaveCode::TransportError, "could not announce the call")
-                .await;
-            return Err(e);
-        }
-    }
-
-    // MSC4143: open the room's m.call slot for clients that read it, or fix one
-    // that does not fit the room (see `plan_slot`). Best effort: the legacy
-    // events above are what this call runs on.
-    let mut slot_written_at = None;
-    let slot_usable = {
-        let (state, slot_key) = read_slot_state_before_join(&room).await;
-        match plan_slot(
-            &state,
-            use_e2ee,
-            can_send_slot(&room).await,
-            others_may_be_present(initial_members.len(), members_read_complete),
-        ) {
-            SlotPlan::Use => true,
-            SlotPlan::Write => match open_mrtc_slot(&room, slot_key).await {
-                Ok(()) => {
-                    info!("rtc: wrote the m.rtc.slot ({state:?} before)");
-                    slot_written_at = Some(Instant::now());
-                    true
-                }
-                Err(e) => {
-                    warn!("rtc: could not write the m.rtc.slot (non-fatal): {e}");
-                    false
-                }
-            },
-            SlotPlan::Skip => {
-                info!("rtc: leaving the room's m.rtc.slot alone ({state:?}); this call is legacy-only");
-                false
+    // One membership, of the call's mode. `mrtc` is set in spec mode only.
+    let mrtc: Option<Arc<MrtcMembership>> = match &mode {
+        CallMode::Spec { transport, .. } => {
+            let membership = Arc::new(MrtcMembership::new(
+                room.clone(),
+                JoinParams {
+                    member_id: member_id.clone(),
+                    user_id: user_id.clone(),
+                    device_id: device_id.clone(),
+                    transport: transport.object.clone(),
+                    audio_only,
+                },
+            ));
+            // Recorded before the send: a join that timed out may still have landed.
+            announced.set_membership(Arc::clone(&membership));
+            if let Err(e) = membership.join().await {
+                guard
+                    .fail(LeaveCode::TransportError, "could not announce the call")
+                    .await;
+                return Err(e);
             }
+            // A session of ours that ended without leaving (a restart) is still
+            // joined for a while: withdraw it now that we are in, never before,
+            // so a failed join leaves it alone.
+            let stale = stale_own_members(
+                &super::sticky::live_entries(&room),
+                &user_id,
+                &device_id,
+                membership.member_id(),
+                super::sticky::now_ms(),
+            );
+            membership.withdraw_stale(&stale).await;
+            withdraw_own_legacy(&room, &user_id, &device_id).await;
+            Some(membership)
         }
-    };
-
-    // MatrixRTC membership next to the legacy one, like Element Call's
-    // compatibility mode: a sticky m.rtc.member while the slot is usable. Not
-    // sent while `ANNOUNCE_STICKY_MEMBER` is off: we announce the legacy one only.
-    // `mrtc` is the membership that joined; `announced` also keeps one whose
-    // join failed, since the send may still have gone through.
-    let mrtc: Option<Arc<MrtcMembership>> = if ANNOUNCE_STICKY_MEMBER
-        && should_write_member_events(
-            client.supports_sticky_events().await.unwrap_or(false),
-            slot_usable,
-            can_send_member_event(&room).await,
-        ) {
-        let membership = Arc::new(MrtcMembership::new(
-            room.clone(),
-            JoinParams {
-                member_id: member_id.clone(),
-                user_id: user_id.clone(),
-                device_id: device_id.clone(),
-                sfu_url: lk_transport.server_url.clone(),
-                service_url: local_service_url.clone(),
-                audio_only,
-            },
-        ));
-        announced.set_membership(Arc::clone(&membership));
-        match membership.join().await {
-            Ok(()) => {
-                // A session of ours that ended without leaving (a restart) is
-                // still joined for minutes under another member id: withdraw it
-                // now that we are in, never before, so a failed join leaves it alone.
+        CallMode::Legacy { service_url, .. } => {
+            if let Some(ref pid) = preflight_identity {
+                info!("rtc: pre-flight signaling with identity={pid}");
+                if signaling::should_open_call_slot(
+                    signaling::call_slot_exists(&room, "").await,
+                    !initial_members.is_empty(),
+                ) {
+                    signaling::start_msc3401_call_slot(&room, "").await?;
+                }
+                // Recorded before the send: a join that timed out may still have landed.
+                announced.joined_legacy(pid);
+                if let Err(e) = send_msc3401_member_join(
+                    &room,
+                    "",
+                    &device_id,
+                    pid,
+                    service_url,
+                    &lk_alias,
+                    &user_id,
+                    audio_only,
+                    None,
+                )
+                .await
+                {
+                    guard
+                        .fail(LeaveCode::TransportError, "could not announce the call")
+                        .await;
+                    return Err(e);
+                }
+            }
+            // Sticky joins an earlier spec-mode session of this device left.
+            if sticky_supported {
                 let stale = stale_own_members(
                     &super::sticky::live_entries(&room),
                     &user_id,
                     &device_id,
-                    membership.member_id(),
+                    "",
                     super::sticky::now_ms(),
                 );
-                membership.withdraw_stale(&stale).await;
-                Some(membership)
+                withdraw_stale_joins(&*room_sink(room.clone()), &stale).await;
             }
-            Err(e) => {
-                warn!("rtc: MatrixRTC join failed (non-fatal): {e}");
-                None
-            }
+            None
         }
-    } else {
-        None
     };
 
     // MSC4075: ring the room only if nobody else is in the call yet, and
@@ -871,14 +929,18 @@ pub async fn start_call(
             warn!("rtc: send_rtc_notification failed (non-fatal): {e}");
         }
     }
-    // The MatrixRTC invite (sticky) rings a DM for clients that read it.
-    if mrtc.is_some()
-        && signaling::should_ring_room(
+    // The MatrixRTC invite (sticky) rings a DM for clients that read it, in
+    // either mode.
+    if should_invite(
+        sticky_supported,
+        slot_open,
+        can_send_message_type(&room, INVITE_TYPE).await,
+        signaling::should_ring_room(
             others_may_be_present(initial_members.len(), members_read_complete),
             signaling::is_call_room(&room).await,
-        )
-        && room.is_direct().await.unwrap_or(false)
-    {
+        ),
+        room.is_direct().await.unwrap_or(false),
+    ) {
         // Recorded before the send: an invite that timed out may still have landed.
         announced.invited();
         if let Err(e) = send_invite(&room, super::sticky::now_ms()).await {
@@ -903,13 +965,13 @@ pub async fn start_call(
         Arc::new(move || primary_ended(&announced, &holder))
     };
     let lk = match LiveKitRoom::connect(
-        &lk_transport.server_url,
-        &lk_transport.jwt,
+        &sfu_url,
+        &jwt,
         session_id,
         sink.clone(),
         use_e2ee,
         shared.clone(),
-        &local_service_url,
+        &local_key,
         member_transports.clone(),
         on_primary_ended,
     )
@@ -932,61 +994,64 @@ pub async fn start_call(
     info!("rtc: livekit connect done at {:?}", t_start.elapsed());
     let lk_identity = lk.local_identity().to_owned();
     info!("rtc: lk connected, identity={lk_identity} (preflight={preflight_identity:?})");
-    // Peers find our tracks by the identity they derive from our member event.
-    match classify_identity(&lk_identity, &user_id, &device_id, &member_id) {
-        IdentityShape::Hashed => info!("rtc: LiveKit identity is the MSC4195 hash of our member id"),
-        IdentityShape::Legacy => {
-            info!("rtc: LiveKit identity is the legacy user:device form (older JWT service)");
-        }
-        IdentityShape::Unexpected => warn!(
-            "rtc: LiveKit identity {lk_identity} is neither the hash of our member id ({member_id}) nor \
-             user:device; MatrixRTC peers may not match our tracks to our member event"
-        ),
-    }
-
-    // ── Correct signaling if the actual identity differs from preflight ───
-    // Normally they match. A mismatch would indicate a JWT service change or
-    // decode error; re-send the correct events so Element can track us.
-    if preflight_identity.as_deref() != Some(lk_identity.as_str()) {
-        warn!(
-            "rtc: identity mismatch — preflight={preflight_identity:?} actual={lk_identity}; \
-             re-sending signaling"
-        );
-        // The re-sent join may land even when the send reports a failure.
-        announced.joined_legacy(&lk_identity);
-        let resent: anyhow::Result<()> = async {
-            if signaling::should_open_call_slot(
-                signaling::call_slot_exists(&room, "").await,
-                !initial_members.is_empty(),
-            ) {
-                signaling::start_msc3401_call_slot(&room, "").await?;
+    match &mode {
+        // Peers find our tracks by the identity they derive from our member event.
+        CallMode::Spec { .. } => {
+            if let Err(e) =
+                require_hashed_identity(Some(&lk_identity), &user_id, &device_id, &member_id)
+            {
+                guard
+                    .fail(LeaveCode::TransportError, "unexpected identity on the SFU")
+                    .await;
+                return Err(e);
             }
-            send_msc3401_member_join(
-                &room,
-                "",
-                &device_id,
-                &lk_identity,
-                &local_service_url,
-                &lk_alias,
-                &user_id,
-                audio_only,
-                None,
-            )
-            .await
         }
-        .await;
-        if let Err(e) = resent {
-            guard
-                .fail(
-                    LeaveCode::TransportError,
-                    "could not update the call membership",
-                )
+        // ── Correct signaling if the actual identity differs from preflight ──
+        // Normally they match. A mismatch would indicate a JWT service change or
+        // decode error; re-send the correct events so Element can track us.
+        CallMode::Legacy { service_url, .. } => {
+            if preflight_identity.as_deref() != Some(lk_identity.as_str()) {
+                warn!(
+                    "rtc: identity mismatch — preflight={preflight_identity:?} \
+                     actual={lk_identity}; re-sending signaling"
+                );
+                // The re-sent join may land even when the send reports a failure.
+                announced.joined_legacy(&lk_identity);
+                let resent: anyhow::Result<()> = async {
+                    if signaling::should_open_call_slot(
+                        signaling::call_slot_exists(&room, "").await,
+                        !initial_members.is_empty(),
+                    ) {
+                        signaling::start_msc3401_call_slot(&room, "").await?;
+                    }
+                    send_msc3401_member_join(
+                        &room,
+                        "",
+                        &device_id,
+                        &lk_identity,
+                        service_url,
+                        &lk_alias,
+                        &user_id,
+                        audio_only,
+                        None,
+                    )
+                    .await
+                }
                 .await;
-            return Err(e);
-        }
-        // The membership under the wrong identity would otherwise stay as a ghost.
-        if let Some(wrong) = preflight_identity.as_deref() {
-            announced.leave_legacy_identity(wrong).await;
+                if let Err(e) = resent {
+                    guard
+                        .fail(
+                            LeaveCode::TransportError,
+                            "could not update the call membership",
+                        )
+                        .await;
+                    return Err(e);
+                }
+                // The membership under the wrong identity would otherwise stay as a ghost.
+                if let Some(wrong) = preflight_identity.as_deref() {
+                    announced.leave_legacy_identity(wrong).await;
+                }
+            }
         }
     }
 
@@ -1002,6 +1067,7 @@ pub async fn start_call(
             sink,
             use_e2ee,
             members: member_transports.clone(),
+            own_url: sfu_url.clone(),
         },
         lk,
         shared,
@@ -1023,11 +1089,14 @@ pub async fn start_call(
     // from the reconcile loop.
     let delivery = KeyDelivery::new();
     if use_e2ee {
+        *delivery.sticky.lock() = sticky_recipients(&initial_members);
+        let (key_member, key_member_id) = mode.key_ids(&member_id, &lk_identity);
         announced.register_task(delivery.spawn(Arc::new(ClientKeySender::new(
             client.clone(),
             room_id.to_owned(),
-            lk_identity.clone(),
-            mrtc.as_ref().map(|m| m.member_id().to_owned()),
+            key_member,
+            key_member_id,
+            Arc::clone(&delivery.sticky),
         ))));
         let (idx, key_b64, raw) = e2ee.lock().initial();
         // Set our own key first so the FrameCryptor can start encrypting
@@ -1038,16 +1107,19 @@ pub async fn start_call(
     }
 
     // ── Background tasks ──────────────────────────────────────────────────
-    announced.register_task(spawn_membership_task(
-        room.clone(),
-        lk_identity.clone(),
-        local_service_url.clone(),
-        lk_alias.clone(),
-        device_id.clone(),
-        user_id.clone(),
-        audio_only,
-        Arc::clone(&announced),
-    ));
+    // A spec-mode call has no legacy membership to keep alive.
+    if mode.announcement() == Announcement::Legacy {
+        announced.register_task(spawn_membership_task(
+            room.clone(),
+            lk_identity.clone(),
+            local_sfu.focus.service_url.clone(),
+            lk_alias.clone(),
+            device_id.clone(),
+            user_id.clone(),
+            audio_only,
+            Arc::clone(&announced),
+        ));
+    }
 
     let member_tx_h = member_tx.clone();
     let member_handle = room.add_event_handler(
@@ -1101,7 +1173,7 @@ pub async fn start_call(
         client.clone(),
         uid.to_owned(),
         own_device,
-        local_focus,
+        local_sfu,
         member_transports,
         join_ts,
         Arc::clone(&sfus),
@@ -1976,6 +2048,15 @@ fn spawn_membership_task(
     .abort_handle()
 }
 
+/// The members whose membership is a sticky `m.rtc.member`.
+fn sticky_recipients(members: &[CallMember]) -> HashSet<(String, String)> {
+    members
+        .iter()
+        .filter(|m| m.source == MemberSource::MatrixRtc)
+        .map(|m| m.key())
+        .collect()
+}
+
 /// Hand the rotator's decisions on: keys to the delivery worker, activations to the gate.
 fn apply_key_actions(
     actions: Vec<RotationAction>,
@@ -2023,7 +2104,7 @@ async fn reconcile_loop(
     client: matrix_sdk::Client,
     own_user: matrix_sdk::ruma::OwnedUserId,
     own_device: matrix_sdk::ruma::OwnedDeviceId,
-    local_focus: LkFocus,
+    local_sfu: LocalSfu,
     member_transports: MemberTransports,
     join_ts: matrix_sdk::ruma::MilliSecondsSinceUnixEpoch,
     sfus: Arc<SfuSet>,
@@ -2102,12 +2183,7 @@ async fn reconcile_loop(
                 .await;
             return;
         }
-        // A leave the watch asked for that did not go out is asked for again on
-        // every pass (`has_left` is set by the attempt, not by the delivery).
-        if let Some(m) = mrtc
-            .as_ref()
-            .filter(|m| !m.has_left() || slot_watch.leave_due())
-        {
+        if let Some(m) = mrtc.as_ref().filter(|m| !m.has_left()) {
             let slot = read_slot_state(&room).await;
             if let Some((code, why)) = slot_watch.observe(
                 &slot,
@@ -2115,9 +2191,17 @@ async fn reconcile_loop(
                 room.encryption_state().is_encrypted(),
                 Instant::now(),
             ) {
-                if m.leave(code, Some(why)).await {
-                    slot_watch.delivered();
+                // The sticky member is all that has us in the call: leaving the
+                // slot ends it. As above, this loop is the caller.
+                warn!("rtc: {why}; ending the call");
+                announced.close();
+                sfus.stop_media();
+                if let Some(sink) = super::sink_for_client(&client) {
+                    sink.on_session_ended(session_id, code.as_str());
                 }
+                sfus.disconnect_all().await;
+                announced.withdraw(code, Some(why)).await;
+                return;
             }
         }
         let stamp = member_transports.identities().stamp();
@@ -2162,6 +2246,7 @@ async fn reconcile_loop(
             let now = Instant::now();
             let sessions: Sessions = members.iter().map(|m| (m.key(), m.session_tag())).collect();
             delivery.retain_recipients(&current);
+            *delivery.sticky.lock() = sticky_recipients(&members);
             let actions = {
                 let mut rotator = e2ee.lock();
                 let mut a = rotator.on_members_changed(&sessions, now);
@@ -2177,13 +2262,9 @@ async fn reconcile_loop(
         }
 
         member_transports.set_known(members.iter().map(|m| m.key()));
-        member_transports.replace(transport_map(&members, Some((join_ts, &local_focus))));
+        member_transports.replace(transport_map(&members, Some((join_ts, &local_sfu))));
         sfus.recheck_participants();
-        let desired = desired_sfus(
-            &members,
-            Some((join_ts, &local_focus)),
-            &local_focus.service_url,
-        );
+        let desired = desired_sfus(&members, Some((join_ts, &local_sfu)), local_sfu.focus.key());
         sfus.reconcile(&desired).await;
         previous = current;
     }
@@ -2215,6 +2296,11 @@ pub fn register_msc3401_invitation_handler(
                 let SyncStateEvent::Original(o) = &ev else {
                     return;
                 };
+                // Another device of ours answering with the legacy membership
+                // stops a MatrixRTC invite ringing here.
+                if o.sender == own_user {
+                    super::invites::notify_active(&room).await;
+                }
 
                 // A leave (empty content), a membership whose lifetime has passed
                 // and our own device are not live invitations. The expiry also
@@ -3008,6 +3094,39 @@ mod sender_membership_tests {
 }
 
 #[cfg(test)]
+mod stale_membership_tests {
+    use super::*;
+
+    #[test]
+    fn only_this_devices_legacy_memberships_are_withdrawn() {
+        let member = |user: &str, device: &str, key: &str, source| CallMember {
+            user_id: user.into(),
+            device_id: device.into(),
+            state_key: key.into(),
+            joined_at: matrix_sdk::ruma::MilliSecondsSinceUnixEpoch::now(),
+            focus_selection: String::new(),
+            foci_preferred: Vec::new(),
+            member_id: key.into(),
+            source,
+            intent: None,
+            capabilities: None,
+            claimed_at_ms: None,
+        };
+        let all = [
+            member("@me:x", "DEV", "mine", MemberSource::Legacy),
+            member("@me:x", "OTHER", "other-device", MemberSource::Legacy),
+            member("@a:x", "DEV", "someone", MemberSource::Legacy),
+            member("@me:x", "DEV", "sticky", MemberSource::MatrixRtc),
+        ];
+        assert_eq!(own_legacy_state_keys(&all, "@me:x", "DEV"), ["mine"]);
+        assert_eq!(
+            sticky_recipients(&all),
+            HashSet::from([("@me:x".to_owned(), "DEV".to_owned())])
+        );
+    }
+}
+
+#[cfg(test)]
 mod id_tests {
     use super::*;
 
@@ -3135,8 +3254,7 @@ mod announced_tests {
                 member_id: "m1".into(),
                 user_id: "@a:x".into(),
                 device_id: "D".into(),
-                sfu_url: "wss://s".into(),
-                service_url: "https://j".into(),
+                transport: serde_json::json!({"type": "m.livekit", "url": "wss://s"}),
                 audio_only: false,
             },
             true,

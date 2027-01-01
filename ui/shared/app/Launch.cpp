@@ -169,6 +169,7 @@ LaunchPlan prepare_launch(const std::vector<std::string>& args, const LaunchHook
     Client::set_exclude_insecure_devices(Settings::instance().exclude_insecure_devices);
     Client::set_block_sends_on_unverified_devices(
         Settings::instance().block_sends_on_unverified_devices);
+    Client::set_strict_call_spec(Settings::instance().strict_call_spec);
     // Also before any runtime threads: it edits the process environment.
     {
         const auto& s = Settings::instance();

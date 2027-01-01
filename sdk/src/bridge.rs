@@ -57,6 +57,12 @@ pub fn set_block_sends_on_unverified_devices(enabled: bool) {
     super::client::identity::set_block_sends_on_unverified_devices(enabled);
 }
 
+/// "Join calls using the new Matrix 2.0 format (experimental)" (default off). Process-wide;
+/// applies to the next call.
+pub fn set_strict_call_spec(enabled: bool) {
+    super::client::rtc::call_mode::set_strict_call_spec(enabled);
+}
+
 /// Process-wide HTTP proxy (0 = system, 1 = none, 2 = manual). Call before
 /// any client is built and before runtime threads start.
 pub fn set_proxy(mode: u8, url: &str) -> bool {
@@ -2392,6 +2398,10 @@ pub mod ffi {
         /// Refuse a send when a verified member's identity changed or they
         /// have an unsigned device. Process-wide, read when a client is built.
         fn set_block_sends_on_unverified_devices(enabled: bool);
+
+        /// Make every call a spec-mode (merged MSCs) one instead of a legacy
+        /// one. Process-wide, applies to the next call.
+        fn set_strict_call_spec(enabled: bool);
 
         // ----- Network proxy -----
 
