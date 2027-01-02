@@ -188,7 +188,8 @@ pub(crate) async fn within_size_cap<T>(
 }
 
 /// `Media::get_media_content`, cancelled once it passes `cap` bytes (`None`).
-#[cfg(not(test))]
+// The sign-in icon fetch (`sso_login.rs`) is compiled in test builds too.
+#[cfg(any(not(test), feature = "legacy_login"))]
 pub(crate) async fn get_media_capped(
     client: &matrix_sdk::Client,
     request: &matrix_sdk::media::MediaRequestParameters,

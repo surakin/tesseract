@@ -47,6 +47,9 @@ def main():
         "keyUsage=critical,digitalSignature,keyEncipherment\n"
         "extendedKeyUsage=serverAuth\n"
         "subjectAltName=DNS:localhost,IP:127.0.0.1\n"
+        # Python 3.13 and later reject a certificate without these two.
+        "subjectKeyIdentifier=hash\n"
+        "authorityKeyIdentifier=keyid\n"
     )
 
     run(openssl, "genrsa", "-out", str(out / "ca.key"), "2048")

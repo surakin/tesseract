@@ -10,6 +10,8 @@
 #include <sstream>
 #include <string>
 
+#include <unistd.h>
+
 namespace fs = std::filesystem;
 
 namespace
@@ -25,7 +27,10 @@ struct ScopedConfigHome
             had_old_ = true;
             old_ = old;
         }
-        root_ = fs::temp_directory_path() / "tesseract-autostart-test";
+        // One folder per process: ctest runs these tests side by side, and
+        // each one deletes its folder.
+        root_ =
+            fs::temp_directory_path() / ("tesseract-autostart-test-" + std::to_string(::getpid()));
         std::error_code ec;
         fs::remove_all(root_, ec);
         fs::create_directories(root_, ec);

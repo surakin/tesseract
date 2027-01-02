@@ -5,6 +5,9 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- ci(test): the Rust tests behind the optional login, server browser and request log features now build and run in CI. cargo test
+- fix(test): the autostart tests no longer fail at random when run in parallel. ctest
+- fix(ci): the smoke test's certificate is accepted by Python 3.13 and later. OpenSSL strict check
 - ci(smoke): the smoke test also uploads a file and an audio clip, saves a sticker and searches the room directory. Linux Qt6 smoke run, ctest
 - feat(calls): an experimental setting under Advanced joins calls using the new Matrix 2.0 format. cargo test
 - fix(calls): Element X no longer shows you twice in a call. cargo test

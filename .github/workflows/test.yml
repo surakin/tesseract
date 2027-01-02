@@ -74,6 +74,10 @@ jobs:
       - name: SDK unit tests
         run: cargo test -p tesseract-sdk-ffi --lib
 
+      # The tests behind these features are compiled out of the run above.
+      - name: SDK unit tests (optional features)
+        run: cargo test -p tesseract-sdk-ffi --lib --features legacy_login,server_browser,request_log
+
       - name: Translation catalogs complete
         run: python3 i18n/check_i18n.py .
 
