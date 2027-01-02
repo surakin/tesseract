@@ -353,10 +353,6 @@ void RoomWindow::apply_theme(const tk::Theme& t)
         surface_->set_theme(t);
         surface_->root()->apply_theme(t);
     }
-    if (popups_)
-    {
-        popups_->apply_theme(t);
-    }
 }
 
 void RoomWindow::apply_scale_change(float scale)
@@ -367,36 +363,11 @@ void RoomWindow::apply_scale_change(float scale)
     }
 }
 
-void RoomWindow::on_gif_results(std::uint64_t request_id, std::vector<tesseract::GifResult> results)
-{
-    if (popups_)
-    {
-        popups_->on_gif_results(request_id, std::move(results));
-    }
-}
-
-void RoomWindow::on_gif_search_failed(std::uint64_t request_id, const std::string& message)
-{
-    if (popups_)
-    {
-        popups_->on_gif_search_failed(request_id, message);
-    }
-}
-
 void RoomWindow::surface_repaint_()
 {
     if (surface_)
     {
         surface_->update();
-    }
-}
-
-void RoomWindow::repaint_anim_frame()
-{
-    RoomWindowBase::repaint_anim_frame();
-    if (popups_)
-    {
-        popups_->repaint_anim_frame();
     }
 }
 
@@ -429,14 +400,7 @@ void RoomWindow::resizeEvent(QResizeEvent* ev)
         // instead (see MainWindow::resizeEvent for the same fix in the
         // main window).
         surface_->host().dismiss_active_popup();
-        if (room_view_)
-        {
-            room_view_->dismiss_popups();
-        }
-        if (popups_)
-        {
-            popups_->hide_all();
-        }
+        dismiss_room_popups_();
     }
     note_geometry_();
 }

@@ -586,6 +586,13 @@ TEST_CASE("simple string and value callbacks are forwarded", "[event_handler_bas
                                                   "gif:3:2", "giffail:4:nope"});
 }
 
+TEST_CASE("a bot-command update is forwarded with its room", "[event_handler_base]")
+{
+    EhbFx f;
+    f.h.on_bot_commands_updated("!r:x");
+    CHECK(f.shell.log == std::vector<std::string>{"bot:!r:x"});
+}
+
 TEST_CASE("new GIF results clear the remembered strip failures", "[event_handler_base]")
 {
     EhbFx f;

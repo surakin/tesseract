@@ -39,7 +39,6 @@ public:
     void update_window_title_(const std::string& name) override;
     void apply_theme(const tk::Theme& t) override;
     void apply_scale_change(float scale) override;
-    void repaint_anim_frame() override;
 
 protected:
     void note_geometry_();
@@ -50,11 +49,6 @@ protected:
     void keyPressEvent(QKeyEvent* ev) override;
 
     void surface_repaint_() override;
-    // Fan-in for async GIF search results (forwarded by ShellBase to every
-    // pop-out; only the controller that issued the search matches).
-    void on_gif_results(std::uint64_t request_id,
-                        std::vector<tesseract::GifResult> results) override;
-    void on_gif_search_failed(std::uint64_t request_id, const std::string& message) override;
 
 private:
     tk::qt6::Surface* surface_ = nullptr; // owned by Qt (child widget)

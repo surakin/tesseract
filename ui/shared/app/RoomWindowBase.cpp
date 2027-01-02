@@ -1,4 +1,5 @@
 #include "app/RoomWindowBase.h"
+#include "app/ComposerPopups.h"
 #include "views/PopoutRoomWidget.h"
 #include "app/ShellBase.h"
 #include "views/MediaViewerOverlay.h"
@@ -111,13 +112,53 @@ void RoomWindowBase::finish_init_()
     pane_->finish_init();
 }
 
+void RoomWindowBase::on_gif_results(std::uint64_t request_id, std::vector<GifResult> results)
+{
+    if (auto* p = popups())
+    {
+        p->on_gif_results(request_id, std::move(results));
+    }
+}
+
+void RoomWindowBase::on_gif_search_failed(std::uint64_t request_id, const std::string& message)
+{
+    if (auto* p = popups())
+    {
+        p->on_gif_search_failed(request_id, message);
+    }
+}
+
+void RoomWindowBase::apply_theme_and_popups(const tk::Theme& t)
+{
+    apply_theme(t);
+    if (auto* p = popups())
+    {
+        p->apply_theme(t);
+    }
+}
+
+void RoomWindowBase::dismiss_room_popups_()
+{
+    if (room_view_)
+    {
+        room_view_->dismiss_popups();
+    }
+    if (auto* p = popups())
+    {
+        p->hide_all();
+    }
+}
+
 void RoomWindowBase::repaint_anim_frame()
 {
     // Repaint the room surface so inline animated media advances, and
     // invalidate the visible emoji/sticker pickers' image caches so animated
     // cells advance (the pickers paint inside this window's own surface).
-    // Subclasses override to also tick their composer popups.
     surface_repaint_();
+    if (auto* p = popups())
+    {
+        p->repaint_anim_frame();
+    }
     if (room_view_)
     {
         if (room_view_->emoji_picker_visible() && room_view_->emoji_picker())

@@ -537,10 +537,6 @@ void RoomWindow::apply_theme(const tk::Theme& t)
         surface_->set_theme(t);
         surface_->root()->apply_theme(t);
     }
-    if (popups_)
-    {
-        popups_->apply_theme(t);
-    }
 }
 
 void RoomWindow::apply_scale_change(float scale)
@@ -557,30 +553,7 @@ void RoomWindow::dismiss_popups_on_resize_()
     {
         surface_->host().dismiss_active_popup();
     }
-    if (room_view_)
-    {
-        room_view_->dismiss_popups();
-    }
-    if (popups_)
-    {
-        popups_->hide_all();
-    }
-}
-
-void RoomWindow::on_gif_results(std::uint64_t request_id, std::vector<tesseract::GifResult> results)
-{
-    if (popups_)
-    {
-        popups_->on_gif_results(request_id, std::move(results));
-    }
-}
-
-void RoomWindow::on_gif_search_failed(std::uint64_t request_id, const std::string& message)
-{
-    if (popups_)
-    {
-        popups_->on_gif_search_failed(request_id, message);
-    }
+    dismiss_room_popups_();
 }
 
 void RoomWindow::surface_repaint_()
@@ -589,15 +562,6 @@ void RoomWindow::surface_repaint_()
     {
         // widget() is the overlay, and queuing it redraws no child.
         surface_->host().request_repaint();
-    }
-}
-
-void RoomWindow::repaint_anim_frame()
-{
-    RoomWindowBase::repaint_anim_frame();
-    if (popups_)
-    {
-        popups_->repaint_anim_frame();
     }
 }
 

@@ -708,6 +708,17 @@ void EventHandlerBase::on_image_packs_updated()
         });
 }
 
+void EventHandlerBase::on_bot_commands_updated(const std::string& room_id)
+{
+    auto* const target = shell();
+    target->post_to_ui_(
+        [shell = target, uid = user_id_, rid = room_id]() mutable
+        {
+            ShellBase::EventAccountScope scope(*shell, uid);
+            shell->handle_bot_commands_updated_ui_(std::move(rid));
+        });
+}
+
 void EventHandlerBase::on_account_prefs_updated(const std::string& json)
 {
     auto* const target = shell();

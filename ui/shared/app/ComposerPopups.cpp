@@ -19,6 +19,8 @@ ComposerPopups::ComposerPopups(tk::Host& host, tk::TextArea* text_area, RoomPane
                                views::RoomView* room_view, Options options)
     : text_area_(text_area), pane_(pane), room_view_(room_view), options_(std::move(options))
 {
+    // The pane's owner reaches these popups through it.
+    pane_->attach_popups(this);
     // Compose text area -> popups, through the shared priority dispatch
     // (gif > sticker > slash > shortcode > mention).
     text_area_->set_on_changed(
@@ -336,11 +338,6 @@ ComposerPopups::ComposerPopups(tk::Host& host, tk::TextArea* text_area, RoomPane
         };
         sticker_controller_ =
             std::make_unique<views::StickerController>(sticker_popup_widget_, std::move(sh));
-        pane_->shell_set_sticker_strip_repaint_(this, pane_->guarded(
-                                                          [this]
-                                                          {
-                                                              on_sticker_image_loaded();
-                                                          }));
     }
 }
 
@@ -358,7 +355,7 @@ ComposerPopups::~ComposerPopups()
     }
     if (pane_)
     {
-        pane_->shell_set_sticker_strip_repaint_(this, nullptr);
+        pane_->detach_popups(this);
     }
     if (typing_active_)
     {

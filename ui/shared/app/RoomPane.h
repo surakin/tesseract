@@ -42,6 +42,7 @@ namespace tesseract
 {
 
 class ShellBase;
+class ComposerPopups;
 class Client;
 
 // RoomPane owns the per-room display state that both the main window's
@@ -328,6 +329,26 @@ public:
     // Cross-signing identities changed for `user_ids` (this pane's account):
     // re-read the profile panel's trust row if it shows one of them.
     void on_user_identities_changed(const std::vector<std::string>& user_ids);
+
+    // The composer popups built over this pane's text area, or null. They
+    // attach themselves in their constructor and detach in their destructor,
+    // so the owner of the pane (ShellBase, RoomWindowBase) can reach them
+    // without each shell forwarding every event by hand.
+    void attach_popups(ComposerPopups* popups)
+    {
+        popups_ = popups;
+    }
+    void detach_popups(const ComposerPopups* popups)
+    {
+        if (popups_ == popups)
+        {
+            popups_ = nullptr;
+        }
+    }
+    ComposerPopups* popups() const
+    {
+        return popups_;
+    }
 
     // Thread view delivery — called by the owner when SDK events arrive for
     // the thread this pane has open (thread_root() matches).
@@ -723,8 +744,6 @@ public:
     // (fetches on a miss), and the cache key it is stored under.
     const tk::Image* shell_sticker_strip_image_(const tesseract::ImagePackImage& sticker);
     tk::CacheKey shell_picker_sticker_key_(const std::string& url) const;
-    // Register / drop the repaint callback run when a sticker image lands.
-    void shell_set_sticker_strip_repaint_(const void* owner, std::function<void()> fn);
     // Source bytes the GIF strip cached on fetch.
     std::vector<std::uint8_t> shell_cached_gif_bytes_(const std::string& url);
 
@@ -829,6 +848,7 @@ public:
     void ensure_viewer_image_(const std::string& url);
 
 private:
+    ComposerPopups* popups_ = nullptr;
     void wire_room_view_();
     // Shared body for finish_init()/on_room_info_updated()/
     // refresh_pinned_for_current_room_(): push r's pinned_events to

@@ -971,17 +971,19 @@ void ShellBase::repaint_after_media_(MediaKind kind, const tk::CacheKey& key)
         {
             account_picker_popup_->request_relayout();
         }
-        if (compose_popups_)
-        {
-            compose_popups_->on_avatar_loaded();
-        }
+        for_each_composer_popups_(
+            [](ComposerPopups& p)
+            {
+                p.on_avatar_loaded();
+            });
         break;
     default:
         schedule_relayout_();
-        if (compose_popups_)
-        {
-            compose_popups_->on_image_loaded();
-        }
+        for_each_composer_popups_(
+            [](ComposerPopups& p)
+            {
+                p.on_image_loaded();
+            });
         repaint_settings_ui_();
         break;
     }

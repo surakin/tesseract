@@ -5,11 +5,15 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "app/ComposerPopups.h"
 #include "app/RoomPane.h"
 #include "app/RoomWindowBase.h"
 #include "app/ShellBase.h"
 #include "settings_guard.h"
 #include "shell_test_double.h"
+#include "tk/text_area.h"
+#include "tk_test_host.h"
+#include "tk_test_surface.h"
 #include "views/MessageListView.h"
 #include "views/RoomSettingsView.h"
 #include "views/RoomView.h"
@@ -57,6 +61,10 @@ struct PoWindow : RoomWindowBase
     void self_close()
     {
         schedule_self_close_();
+    }
+    void dismiss()
+    {
+        dismiss_room_popups_();
     }
     void request_relayout() override
     {
@@ -213,6 +221,7 @@ struct PoShell : tesseract::test::TestShellBase
     using ShellBase::tray_activate_;
     using ShellBase::tray_toggle_;
     using ShellBase::for_each_room_view_;
+    using ShellBase::handle_bot_commands_updated_ui_;
     using ShellBase::handle_message_inserted_ui_;
     using ShellBase::handle_message_removed_ui_;
     using ShellBase::handle_message_updated_ui_;
@@ -624,6 +633,63 @@ TEST_CASE("room views are enumerated and looked up across windows", "[shell][pop
     CHECK(f.s.room_view_for_room_("!a:x") == f.s.window("!a:x")->room_view());
     CHECK(f.s.room_view_for_room_("!none") == nullptr);
     CHECK(f.s.reply_pane_for_("!a:x") == nullptr); // active account: main pane (none here)
+}
+
+// Native composer stand-in whose caret follows the text.
+struct PoArea : StubTextArea
+{
+    int cursor_byte_pos() const override
+    {
+        return static_cast<int>(text_.size());
+    }
+};
+
+struct PoPopupHost : PopupCapableStubHost
+{
+    std::unique_ptr<tk::NativeTextArea> make_text_area() override
+    {
+        auto a = std::make_unique<PoArea>();
+        native = a.get();
+        return a;
+    }
+    PoArea* native = nullptr;
+};
+
+TEST_CASE("a pop-out reaches its composer popups through its pane", "[shell][popout]")
+{
+    PoFx f;
+    f.s.open_room_in_new_window("!a:x");
+    auto* w = f.s.window("!a:x");
+    REQUIRE(w != nullptr);
+    CHECK(w->popups() == nullptr);
+
+    auto surface = TestSurface::create(320, 200);
+    PoPopupHost host;
+    auto area = tk::create_root_widget<tk::TextArea>(&host, 40.0f);
+    tk::LayoutCtx lc{surface->factory(), tk::Theme::light()};
+    area->measure(lc, {200, 40});
+    area->arrange(lc, {0, 0, 200, 40});
+    REQUIRE(host.native != nullptr);
+    {
+        tesseract::ComposerPopups popups(host, area.get(), w->pane(), nullptr);
+        CHECK(w->popups() == &popups);
+
+        // The slash popup is the second surface the popups create.
+        host.native->text_ = "/po";
+        host.native->on_changed("/po");
+        REQUIRE(host.popups_created.at(1)->visible());
+
+        // A bot-command update for this room refreshes it and keeps it open;
+        // one for another room does not reach it at all.
+        f.s.handle_bot_commands_updated_ui_("!other:x");
+        f.s.handle_bot_commands_updated_ui_("!a:x");
+        CHECK(host.popups_created.at(1)->visible());
+
+        // The resize dismissal closes it without the shell forwarding anything.
+        w->dismiss();
+        CHECK_FALSE(host.popups_created.at(1)->visible());
+    }
+    CHECK(w->popups() == nullptr);
 }
 
 TEST_CASE("gif results fan out to every pop-out", "[shell][popout]")

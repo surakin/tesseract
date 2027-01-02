@@ -230,6 +230,14 @@ TEST_CASE("the text-change option replaces the built-in typing notice", "[compos
     CHECK(seen.back() == "/po");
 }
 
+TEST_CASE("the popups attach to their pane and detach when destroyed", "[composer_popups]")
+{
+    PopupsRig r;
+    CHECK(r.pane->popups() == r.popups.get());
+    r.popups.reset();
+    CHECK(r.pane->popups() == nullptr);
+}
+
 TEST_CASE("a bot-command change refreshes an open slash popup and is harmless otherwise",
           "[composer_popups]")
 {

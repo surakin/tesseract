@@ -5365,22 +5365,6 @@ tk::CacheKey RoomPane::shell_picker_sticker_key_(const std::string& url) const
     return shell_->picker_sticker_key_(url);
 }
 
-void RoomPane::shell_set_sticker_strip_repaint_(const void* owner, std::function<void()> fn)
-{
-    if (!shell_)
-    {
-        return;
-    }
-    if (fn)
-    {
-        shell_->sticker_strip_repaints_[owner] = std::move(fn);
-    }
-    else
-    {
-        shell_->sticker_strip_repaints_.erase(owner);
-    }
-}
-
 std::vector<std::uint8_t> RoomPane::shell_cached_gif_bytes_(const std::string& url)
 {
     return shell_->cached_gif_source_bytes_(url);

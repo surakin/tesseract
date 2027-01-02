@@ -468,15 +468,23 @@ void ShellBase::handle_image_packs_updated_ui_()
 }
 
 // Fired via IEventHandler::on_bot_commands_updated when the cached set
-// of MSC4391 bot commands for `room_id` changes. No-op unless `room_id` is the
-// active room, in which case the open slash popup is refreshed.
+// of MSC4391 bot commands for `room_id` changes. Refreshes the open slash
+// popup of every window that shows `room_id`.
 void ShellBase::handle_bot_commands_updated_ui_(std::string room_id)
 {
-    if (!main_window_shows_(room_id))
+    if (main_window_shows_(room_id))
     {
-        return;
+        on_active_room_bot_commands_changed_ui_();
     }
-    on_active_room_bot_commands_changed_ui_();
+    // A pop-out of the room has its own composer popups.
+    dispatch_to_secondary_windows_(room_id,
+                                   [](RoomWindowBase* w)
+                                   {
+                                       if (auto* p = w->popups())
+                                       {
+                                           p->on_bot_commands_changed();
+                                       }
+                                   });
 }
 
 std::string ShellBase::shortcode_for_mxc_(const std::string& mxc) const
@@ -1367,7 +1375,7 @@ void ShellBase::apply_theme_to_secondary_windows_(const tk::Theme& t)
     {
         if (w)
         {
-            w->apply_theme(t);
+            w->apply_theme_and_popups(t);
         }
     }
     if (call_window_)

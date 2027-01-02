@@ -387,7 +387,7 @@ void ShellBase::open_room_in_new_window(const std::string& room_id_in,
     {
         // A pop-out opened while in dark mode (with no later theme change)
         // would otherwise be stuck on its constructor's default theme.
-        w->apply_theme(current_theme_);
+        w->apply_theme_and_popups(current_theme_);
         owned_secondary_windows_.emplace_back(w);
 
         // Hide the call button immediately if a call is already in progress.
@@ -453,10 +453,11 @@ void ShellBase::notify_secondary_media_ready_(const std::string& cache_key, Medi
     if (kind == MediaKind::Sticker)
     {
         repaint_pickers_();
-        for (const auto& [owner, repaint] : sticker_strip_repaints_)
-        {
-            repaint();
-        }
+        for_each_composer_popups_(
+            [](ComposerPopups& p)
+            {
+                p.on_sticker_image_loaded();
+            });
     }
     for (const auto& [rid, w] : secondary_windows_)
     {
@@ -487,6 +488,21 @@ void ShellBase::notify_secondary_media_ready_(const std::string& cache_key, Medi
             // the shared cache on next paint.
             w->request_relayout();
             break;
+        }
+    }
+}
+
+void ShellBase::for_each_composer_popups_(const std::function<void(ComposerPopups&)>& fn)
+{
+    if (compose_popups_)
+    {
+        fn(*compose_popups_);
+    }
+    for (const auto& w : owned_secondary_windows_)
+    {
+        if (auto* p = w ? w->popups() : nullptr)
+        {
+            fn(*p);
         }
     }
 }

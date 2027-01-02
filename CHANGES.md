@@ -5,6 +5,8 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- fix(composer): an open slash-command list now updates when a bot's commands arrive or change. Linux build, ctest
+- fix(popout): mention and emoticon lists in pop-out windows redraw when their pictures finish loading. Linux build, ctest
 - ci(test): the Rust tests behind the optional login, server browser and request log features now build and run in CI. cargo test
 - fix(test): the autostart tests no longer fail at random when run in parallel. ctest
 - fix(ci): the smoke test's certificate is accepted by Python 3.13 and later. OpenSSL strict check

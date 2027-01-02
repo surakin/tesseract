@@ -57,7 +57,6 @@ public:
     void update_window_title_(const std::string& name) override;
     void apply_theme(const tk::Theme& t) override;
     void apply_scale_change(float scale) override;
-    void repaint_anim_frame() override;
 
     // Called by -windowWillClose: delegate method.
     void on_window_will_close()
@@ -97,14 +96,7 @@ public:
         {
             surface_->host().dismiss_active_popup();
         }
-        if (room_view_)
-        {
-            room_view_->dismiss_popups();
-        }
-        if (popups_)
-        {
-            popups_->hide_all();
-        }
+        dismiss_room_popups_();
     }
 
     // Called by -keyDown: when Escape is pressed.
@@ -124,11 +116,6 @@ public:
 
 protected:
     void surface_repaint_() override;
-    // Fan-in for async GIF search results (forwarded by ShellBase to every
-    // pop-out; only the controller that issued the search matches).
-    void on_gif_results(std::uint64_t request_id,
-                        std::vector<tesseract::GifResult> results) override;
-    void on_gif_search_failed(std::uint64_t request_id, const std::string& message) override;
 
 private:
     __strong RoomWindowController* controller_ = nil;
@@ -529,42 +516,12 @@ void MacRoomWindow::update_window_title_(const std::string& name)
     }
 }
 
-void MacRoomWindow::on_gif_results(std::uint64_t request_id,
-                                   std::vector<tesseract::GifResult> results)
-{
-    if (popups_)
-    {
-        popups_->on_gif_results(request_id, std::move(results));
-    }
-}
-
-void MacRoomWindow::on_gif_search_failed(std::uint64_t request_id, const std::string& message)
-{
-    if (popups_)
-    {
-        popups_->on_gif_search_failed(request_id, message);
-    }
-}
-
-void MacRoomWindow::repaint_anim_frame()
-{
-    RoomWindowBase::repaint_anim_frame();
-    if (popups_)
-    {
-        popups_->repaint_anim_frame();
-    }
-}
-
 void MacRoomWindow::apply_theme(const tk::Theme& t)
 {
     if (surface_)
     {
         surface_->set_theme(t);
         surface_->root()->apply_theme(t);
-    }
-    if (popups_)
-    {
-        popups_->apply_theme(t);
     }
     // Window chrome mirrors the main controller's -_applyTheme: policy: in
     // System mode leave it nil so it keeps tracking NSApp's (and thus the

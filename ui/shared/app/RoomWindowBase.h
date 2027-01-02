@@ -20,6 +20,7 @@ namespace tesseract
 {
 
 class ShellBase;
+class ComposerPopups;
 
 // Base class for secondary (pop-out) room windows. Each instance owns the
 // per-window chrome for one room: the native window/surface, geometry
@@ -153,16 +154,17 @@ public:
 
     // Fan-in for async GIF search results. ShellBase forwards every result to
     // every open pop-out (the GIF search request_id is process-global, so only
-    // the controller that issued it matches; the rest drop it). Default no-op
-    // for subclasses without a GIF strip; the Qt/GTK/Win32 pop-outs override to
-    // forward into their GifController. Not part of RoomPane — the GIF strip
-    // controller stays a per-platform member.
-    virtual void on_gif_results(std::uint64_t /*request_id*/, std::vector<GifResult> /*results*/)
+    // the controller that issued it matches; the rest drop it).
+    virtual void on_gif_results(std::uint64_t request_id, std::vector<GifResult> results);
+    virtual void on_gif_search_failed(std::uint64_t request_id, const std::string& message);
+
+    // This window's composer popups (the ones attached to its pane), or null.
+    ComposerPopups* popups() const
     {
+        return pane_ ? pane_->popups() : nullptr;
     }
-    virtual void on_gif_search_failed(std::uint64_t /*request_id*/, const std::string& /*message*/)
-    {
-    }
+    // apply_theme() plus the composer popups, which the base re-themes.
+    void apply_theme_and_popups(const tk::Theme& t);
 
     // Fan-in for async message-forward completions, mirroring on_gif_results
     // above: ShellBase::forward_event's request_id is process-global, so
@@ -181,9 +183,8 @@ public:
 
     // Called by ShellBase::tick_anim_ on every animation frame so this window's
     // animated images (inline media, and any open pickers) advance even when
-    // the pointer is still. The base repaints the room surface and refreshes
-    // visible emoji/sticker pickers; subclasses override to also tick their
-    // composer popups (ComposerPopups::repaint_anim_frame).
+    // the pointer is still. The base repaints the room surface, refreshes
+    // visible emoji/sticker pickers and ticks the composer popups.
     virtual void repaint_anim_frame();
     // Each shell's window calls this when it is minimised or restored.
     void set_window_minimized(bool minimized);
@@ -207,6 +208,10 @@ public:
     virtual void bring_to_front() = 0;
     virtual void close_window() = 0;
     virtual void request_relayout() = 0;
+    // For the platform resize handlers: a popup's position is fixed when it
+    // opens, so close the room view's popups and the composer popups. The
+    // platform dismisses its own host popup first.
+    void dismiss_room_popups_();
     // Escape helper for the platform key handlers: if the media viewer is
     // open, close it, hide it and relayout, returning true (key consumed).
     bool close_media_viewer_if_open_();
