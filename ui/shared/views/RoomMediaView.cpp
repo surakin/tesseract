@@ -49,7 +49,7 @@ std::vector<MessageRowData> expand_galleries(std::vector<MessageRowData> rows)
             MessageRowData cell;
             cell.kind = item.kind == Kind::Image ? MessageRowData::Kind::Image
                                                  : MessageRowData::Kind::Video;
-            char suffix[16];
+            char suffix[24];
             std::snprintf(suffix, sizeof(suffix), "#%03zu", i);
             cell.event_id = r.event_id + suffix;
             cell.sender = r.sender;
