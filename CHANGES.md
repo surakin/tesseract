@@ -5,6 +5,7 @@ Tagged releases summarize all changes since the previous tag.
 
 ## Unreleased
 
+- ci(smoke): the smoke test also uploads a file and an audio clip, saves a sticker and searches the room directory. Linux Qt6 smoke run, ctest
 - feat(calls): an experimental setting under Advanced joins calls using the new Matrix 2.0 format. cargo test
 - fix(calls): Element X no longer shows you twice in a call. cargo test
 - fix(calls): people who join from Element Call's web client now show up in the call. Windows, tested by hand

@@ -204,3 +204,35 @@ TEST_CASE("RoomDirectoryView: reopening during a search does not say nothing was
     stage.mount(*v, {0, 0, 600, 600});
     CHECK_FALSE(vt::has_name(*v, "No rooms found."));
 }
+
+TEST_CASE("RoomDirectoryView: set_search_text feeds the next search and lists_room reports hits",
+          "[roomdirectory]")
+{
+    // The search field only exists with a host to back it.
+    PopupCapableStubHost host;
+    auto surface = TestSurface::create(800, 600);
+    auto v = tk::create_root_widget<RoomDirectoryView>(&host);
+    {
+        tk::LayoutCtx lc{surface->factory(), tk::Theme::light()};
+        v->arrange(lc, {0, 0, 800, 600});
+    }
+
+    std::uint64_t id = 0;
+    std::string filter;
+    v->on_search_requested = [&](std::uint64_t rid, const std::string& f, const std::string&)
+    {
+        id = rid;
+        filter = f;
+    };
+    v->open();
+    CHECK(filter.empty());
+
+    v->set_search_text("smoke directory");
+    v->search_now();
+    CHECK(filter == "smoke directory");
+
+    CHECK_FALSE(v->lists_room("!a:s"));
+    v->set_results(id, {make_entry("!a:s")}, true);
+    CHECK(v->lists_room("!a:s"));
+    CHECK_FALSE(v->lists_room("!b:s"));
+}

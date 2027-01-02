@@ -3,6 +3,10 @@
 
 #include "app/ShellBase.h"
 #include "app/SmokeFeatures.h"
+#include "views/AddRoomView.h"
+#include "views/MainAppWidget.h"
+#include "views/RoomDirectoryView.h"
+#include "views/RoomListView.h"
 
 #include <chrono>
 #include <fstream>
@@ -153,8 +157,9 @@ void ShellBase::add_smoke_order_step_(std::vector<smoke::Step>& steps,
 
 // One action of the manifest, done through the same handlers a click reaches
 // (the compose bar, RoomView's on_send_edit / on_delete_requested /
-// on_reaction_toggled / on_send_reply / on_pin_requested / on_unpin_requested). Targets are the app's own settled
-// events found by body. Each poll first opens the room, then fires the action
+// on_reaction_toggled / on_send_reply / on_pin_requested / on_unpin_requested /
+// on_save_sticker_requested, and the room directory's search). Targets are the
+// app's own settled events found by body. Each poll first opens the room, then fires the action
 // once, then waits for its effect to show in the recorded timeline.
 void ShellBase::add_smoke_action_step_(std::vector<smoke::Step>& steps,
                                        const smoke::FeatureCheck& check)
@@ -186,6 +191,15 @@ void ShellBase::add_smoke_action_step_(std::vector<smoke::Step>& steps,
     const std::string room_name = arg("room_name");
     const std::string room_topic = arg("topic");
     const std::string dm_user = arg("user");
+    const std::string mxc = arg("mxc");
+    const std::string info = arg("info");
+    const std::string filter = arg("filter");
+    const std::string found_room_id = arg("found_room_id");
+    // What an `upload` must come back as.
+    const std::string msgtype = arg("msgtype");
+    const EventType upload_type = msgtype == "m.file"    ? EventType::File
+                                  : msgtype == "m.audio" ? EventType::Audio
+                                                         : EventType::Image;
 
     auto own_settled = [this](const std::string& wanted_body, bool contains) -> const Event*
     {
@@ -203,8 +217,38 @@ void ShellBase::add_smoke_action_step_(std::vector<smoke::Step>& steps,
     };
 
     auto step = [this, st, op, room_id, text, match, target_body, new_body, key, body, path,
-                 filename, mime, after_body, room_name, room_topic, dm_user, own_settled]() -> bool
+                 filename, mime, after_body, room_name, room_topic, dm_user, mxc, info, filter,
+                 found_room_id, upload_type, own_settled]() -> bool
     {
+        if (op == "directory_search")
+        {
+            // Needs no room: the add-room dialog sits over whatever is open.
+            auto* ar = main_app_ ? main_app_->add_room_view() : nullptr;
+            auto* dv = ar ? ar->directory_view() : nullptr;
+            auto* rl = main_app_ ? main_app_->room_list_view() : nullptr;
+            if (!dv || !rl || !rl->on_add_room_requested)
+            {
+                st->waiting_for = "the room directory view";
+                return false;
+            }
+            if (!st->fired)
+            {
+                // The room list's add-room button, then the Browse tab, then
+                // the search field and its Search button.
+                rl->on_add_room_requested();
+                ar->set_active_tab(views::AddRoomView::Tab::Directory);
+                dv->set_search_text(filter);
+                dv->search_now();
+                st->fired = true;
+            }
+            st->waiting_for = "the room directory to list '" + filter + "'";
+            if (!dv->lists_room(found_room_id))
+            {
+                return false;
+            }
+            ar->close();
+            return true;
+        }
         if (op == "create_room" && st->fired)
         {
             st->waiting_for = "the new room '" + room_name + "' in the room list";
@@ -315,6 +359,23 @@ void ShellBase::add_smoke_action_step_(std::vector<smoke::Step>& steps,
                    it->second.timestamp >= anchor->timestamp;
         }
 
+        if (op == "save_sticker")
+        {
+            if (!room_view_->on_save_sticker_requested || !room_view_->is_sticker_saved)
+            {
+                st->waiting_for = "the room's save-sticker handlers";
+                return false;
+            }
+            if (!st->fired)
+            {
+                // What the sticker's "Add to My Stickers" menu entry calls.
+                room_view_->on_save_sticker_requested(mxc, body, info);
+                st->fired = true;
+            }
+            st->waiting_for = "the sticker to show as saved in my pack";
+            return room_view_->is_sticker_saved(mxc, info);
+        }
+
         if (op == "upload")
         {
             if (!st->fired)
@@ -341,13 +402,18 @@ void ShellBase::add_smoke_action_step_(std::vector<smoke::Step>& steps,
                 // The paste handler queues the attachment; Send uploads it.
                 cb->on_file_paste(std::move(files));
                 cb->set_current_text(std::string{});
-                cb->trigger_send();
                 st->fired = true;
             }
-            st->waiting_for = "the image '" + filename + "' to echo back from the server";
+            // Send does nothing while an audio or video attachment is still
+            // being probed for its duration, so press it until it is taken.
+            if (auto* cb = room_view_->compose_bar(); cb && cb->pending_count() > 0)
+            {
+                cb->trigger_send();
+            }
+            st->waiting_for = "the attachment '" + filename + "' to echo back from the server";
             for (const auto& [id, ev] : smoke_events_)
             {
-                if (ev.sender == my_user_id_ && ev.type == EventType::Image &&
+                if (ev.sender == my_user_id_ && ev.type == upload_type &&
                     ev.body.find(filename) != std::string::npos && !ev.event_id.empty() &&
                     ev.pending_state.empty())
                 {

@@ -99,6 +99,12 @@ public:
     // has selected that is still in `servers` stays selected.
     void set_server_choices(std::vector<std::string> servers, std::string homeserver);
 
+    // Puts `text` in the search field, as typing it would. The caller then
+    // runs search_now().
+    void set_search_text(const std::string& text);
+    // True when the rows listed right now include `room_id`.
+    bool lists_room(const std::string& room_id) const;
+
     // ── Results delivery (called by the host from ShellBase) ──────────────
     // Appends `entries` to the currently displayed list if `request_id`
     // matches the last search/page request issued; stale ids are dropped.

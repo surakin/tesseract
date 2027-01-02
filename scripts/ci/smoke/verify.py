@@ -249,13 +249,14 @@ def _check_upload(server, state, events, check):
     if check.get("encrypted"):
         return _check_encrypted_upload(server, state, events, check)
     name = check["filename"]
+    msgtype = check.get("msgtype", "m.image")
     saw = False
     for ev in events:
         c = ev.get("content", {})
         if (
             ev.get("type") != "m.room.message"
             or ev.get("sender") != state["app_user"]
-            or c.get("msgtype") != "m.image"
+            or c.get("msgtype") != msgtype
             or name not in (c.get("body"), c.get("filename"))
         ):
             continue
@@ -276,8 +277,36 @@ def _check_upload(server, state, events, check):
             f"expected {check['size']}"
         )
     if not saw:
-        return f"upload: the server has no m.image from the app named {name!r}"
-    return f"upload: the m.image {name!r} has no usable mxc url"
+        return f"upload: the server has no {msgtype} from the app named {name!r}"
+    return f"upload: the {msgtype} {name!r} has no usable mxc url"
+
+
+def _check_save_sticker(server, state, events, check):
+    try:
+        pack = server.request(
+            "GET",
+            f"/_matrix/client/v3/user/{_quote(state['app_user'])}/account_data/im.ponies.user_emotes",
+            token=state["app_token"],
+        )
+    except RuntimeError as e:
+        return f"save_sticker: the app user has no sticker pack on the server ({e})"
+    images = pack.get("images", {})
+    if isinstance(images, dict):
+        for image in images.values():
+            if isinstance(image, dict) and image.get("url") == check["mxc"]:
+                return ""
+    return f"save_sticker: the app user's pack does not hold {check['mxc']}"
+
+
+def _check_directory_search(server, state, events, check):
+    # The search itself leaves nothing on the server. This proves the room the
+    # app had to list really is published, so a pass in the app means a real hit.
+    rooms = server.request(
+        "GET", "/_matrix/client/v3/publicRooms?limit=500", token=state["app_token"]
+    )
+    if any(r.get("room_id") == check["found_room_id"] for r in rooms.get("chunk", [])):
+        return ""
+    return f"directory_search: the server does not publish {check['found_room_id']}"
 
 
 def _check_dm(server, state, events, check):
@@ -456,6 +485,8 @@ _APP_ACTION_CHECKS = {
     "react": _check_react,
     "reply": _check_reply,
     "upload": _check_upload,
+    "save_sticker": _check_save_sticker,
+    "directory_search": _check_directory_search,
     "clear_cache": _check_clear_cache,
     "dm": _check_dm,
     "create_room": _check_create_room,

@@ -26,9 +26,12 @@ is new and has not yet run in CI.
   state event. Also unread and highlight counts, an invite, a favourite, a
   replaced room, and the sort order.
 - Actions sent from the app, each verified on the server: send, `/me`,
-  `/shrug`, `/spoiler`, edit, delete, reaction, reply, pin, unpin, file upload
-  (the media repo must serve it), read receipt, room creation with name and
-  topic, and `/dm` (the new DM must appear in `m.direct`).
+  `/shrug`, `/spoiler`, edit, delete, reaction, reply, pin, unpin, picture, file
+  and audio upload (the media repo must serve each), read receipt, room creation
+  with name and topic, and `/dm` (the new DM must appear in `m.direct`).
+- Saving a received sticker to the user's own pack. The server must hold it in
+  `im.ponies.user_emotes`.
+- Searching the room directory for a published room, which the app must list.
 
 ## How the harness works
 
@@ -46,8 +49,9 @@ This decides what is cheap to add.
   federation), creates one plain and one E2EE room, invites and joins the app
   user, and has the bot post a PING.
 - `features.py` seeds the `features` phase: `seed_features` (the timeline
-  events), `seed_room_list` (the room-list rooms) and `seed_app_actions` (the
-  actions the app performs). `run.py` writes the resulting manifest to
+  events), `seed_room_list` (the room-list rooms), `seed_directory_room` (a
+  published room to search for) and `seed_app_actions` (the actions the app
+  performs). `run.py` writes the resulting manifest to
   `<root>/features.json` and passes it as `TESSERACT_SMOKE_FEATURES_FILE`.
 - Each manifest check has a `kind`. `event` waits for the named event to show up
   in the app with the expected fields, or, with `absent`, to stay unseen for a
@@ -55,7 +59,8 @@ This decides what is cheap to add.
   favourite, replaced) without opening the room; with `invite` it waits for the
   invite. `order` requires the rooms in the given order. `action` runs one op
   (`send`, `edit`, `delete`, `react`, `reply`, `pin`, `unpin`, `upload`,
-  `read_receipt`, `create_room`, `dm`) through the same handlers a user reaches.
+  `save_sticker`, `read_receipt`, `create_room`, `directory_search`, `dm`)
+  through the same handlers a user reaches.
   The app-side matching is in `SmokeFeatures.cpp`, the steps in
   `ShellBase_smoke_features.cpp`.
 - `verify.py` checks the result on the server over REST. `verify_app_actions`
@@ -92,9 +97,11 @@ Needs new seed content or a few new harness hooks.
 - Search: query a seeded message through the local and the server-side index.
 - The unread-thread indicator and the thread list.
 - Push rule matching: keyword and mention highlight, and notification counts.
-- Image packs and stickers (MSC2545), and `/sticker`.
+- Image packs (MSC2545) beyond saving one sticker: sending a sticker, `/sticker`,
+  room packs and the pack editor.
 - MSC4095 bundled URL previews. Needs Synapse `url_preview_enabled`.
-- Room directory browsing, knocking (MSC2403), and joining by alias or link.
+- Joining from the room directory, knocking (MSC2403), and joining by alias or
+  link. Searching the directory is covered.
 - Reconnect: stop and restart Synapse, then check that the app resyncs and
   re-reads server details.
 - Soft logout: the server revokes the device and the app must show the login

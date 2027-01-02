@@ -51,7 +51,12 @@ import urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from features import seed_app_actions, seed_features, seed_room_list  # noqa: E402
+from features import (  # noqa: E402
+    seed_app_actions,
+    seed_directory_room,
+    seed_features,
+    seed_room_list,
+)
 from seed import seed  # noqa: E402
 from smokelib import Server  # noqa: E402
 from sso_browser import complete_sso  # noqa: E402
@@ -313,6 +318,8 @@ def run_phases(args, cmd, root, server, state, state_path, base_env, session_roo
             work_dir=str(root),
             bot_user=state["bot_user"],
             e2ee_room=state["e2ee_room_id"],
+            sticker=seeded["sticker"],
+            directory_room=seed_directory_room(server, state),
         )
         # Lists the app user's media, to check what an encrypted upload left there.
         _, state["admin_token"] = server.register(

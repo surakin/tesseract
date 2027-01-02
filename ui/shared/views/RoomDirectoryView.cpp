@@ -509,6 +509,27 @@ void RoomDirectoryView::search_now()
     }
 }
 
+void RoomDirectoryView::set_search_text(const std::string& text)
+{
+    if (search_field_)
+    {
+        search_field_->set_text(text);
+        fields_dirty_ = true;
+    }
+}
+
+bool RoomDirectoryView::lists_room(const std::string& room_id) const
+{
+    for (const auto& item : items_)
+    {
+        if (item.room_id == room_id)
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 void RoomDirectoryView::request_next_page_()
 {
     if (loading_ || reached_end_ || !has_searched_)

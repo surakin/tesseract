@@ -82,6 +82,9 @@ def write_config(data: Path, certs: Path, bind: str) -> Path:
         "suppress_key_server_warning: true\n"
         "trusted_key_servers: []\n"
         "federation_domain_whitelist: []\n"
+        # Synapse publishes no room in the directory unless a rule allows it.
+        "room_list_publication_rules:\n"
+        "  - action: allow\n"
         f"rc_message: {LIMIT}\n"
         f"rc_registration: {LIMIT}\n"
         f"rc_joins: {{ local: {LIMIT}, remote: {LIMIT} }}\n"

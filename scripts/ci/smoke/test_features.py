@@ -30,8 +30,12 @@ class FakeServer:
             return {"users": {BOT: 100}, "state_default": 50, "events_default": 0}
         if path.endswith("/createRoom"):
             return {"room_id": "!feat:localhost"}
+        if "/directory/list/room/" in path:
+            return {"visibility": self.visibility}
         self.n += 1
         return {"event_id": f"$ev{self.n}"}
+
+    visibility = "public"  # what the directory says about a created room
 
     def upload(self, token, data, content_type, filename):
         self.calls.append(("POST", "/upload", data, self.now))
@@ -58,6 +62,34 @@ def run(server=None, **kw):
     server = server or FakeServer()
     manifest = features.seed_features(server, dict(STATE), sleep=server.sleep, **kw)
     return server, manifest
+
+
+class SeedStickerAndDirectoryTest(unittest.TestCase):
+    def test_seed_features_returns_the_sticker_it_posted(self):
+        server, manifest = run()
+        sticker = manifest["sticker"]
+        (check,) = [c for c in manifest["checks"] if c["name"] == "sticker"]
+        self.assertEqual(sticker["event_id"], check["event_id"])
+        self.assertEqual(sticker["mxc"], "mxc://localhost/png")
+        posted = [c[2] for c in sends(server) if "/send/m.sticker/" in c[1]]
+        self.assertEqual(posted[0]["info"], sticker["info"])
+        self.assertEqual(posted[0]["body"], sticker["body"])
+
+    def test_directory_room_is_public_and_published(self):
+        server = FakeServer()
+        room = features.seed_directory_room(server, dict(STATE))
+        (create,) = [c for c in server.calls if c[1].endswith("/createRoom")]
+        self.assertEqual(create[2]["visibility"], "public")
+        self.assertEqual(create[2]["preset"], "public_chat")
+        self.assertEqual(create[2]["name"], room["name"])
+        self.assertEqual(room["room_id"], "!feat:localhost")
+        self.assertTrue(room["name"].startswith("smoke directory "))
+
+    def test_directory_room_the_server_kept_private_is_an_error(self):
+        server = FakeServer()
+        server.visibility = "private"
+        with self.assertRaises(RuntimeError):
+            features.seed_directory_room(server, dict(STATE))
 
 
 def sends(server):
@@ -326,8 +358,17 @@ class HistoryServer:
             raise RuntimeError(f"GET {path} -> 404: not found")
         return self.media[key]
 
+    user_emotes = None  # the app user's im.ponies.user_emotes content; None = unset
+    public_rooms = None  # the chunk the room directory lists
+
     def request(self, method, path, token=None, body=None, timeout=30):
         assert method == "GET"
+        if path.endswith("/account_data/im.ponies.user_emotes"):
+            if self.user_emotes is None:
+                raise RuntimeError(f"GET {path} -> 404: not found")
+            return self.user_emotes
+        if "/publicRooms" in path:
+            return {"chunk": self.public_rooms or []}
         if path.startswith("/_matrix/client/v3/sync?"):
             query = urllib.parse.parse_qs(path.split("?", 1)[1])
             flt = json.loads(query["filter"][0])
@@ -633,6 +674,35 @@ class VerifyAppActionsTest(unittest.TestCase):
         h.add(APP, msgtype="m.image", body="other.png", url="mxc://localhost/abc")
         self.assertIn("upload", self.verify_upload(h, check, media))  # other file
 
+    def test_upload_of_a_file_or_audio_needs_that_msgtype(self):
+        media = {"localhost/abc": b"1234"}
+        for msgtype in ("m.file", "m.audio"):
+            check = self.upload_check(filename="smoke-N.bin", msgtype=msgtype)
+            h = HistoryServer([])
+            h.add(APP, msgtype="m.image", body="smoke-N.bin", url="mxc://localhost/abc")
+            self.assertIn(msgtype, self.verify_upload(h, check, media))
+            h.add(APP, msgtype=msgtype, body="smoke-N.bin", url="mxc://localhost/abc")
+            self.assertEqual(self.verify_upload(h, check, media), "")
+
+    def test_save_sticker_needs_the_sticker_in_the_user_pack(self):
+        check = action_check("save_sticker", mxc="mxc://localhost/png", body="s", info="{}")
+        h = HistoryServer([])
+        self.assertIn("save_sticker", verify.verify_app_actions(h, dict(STATE), manifest_of(check)))
+        h.user_emotes = {"images": {"other": {"url": "mxc://localhost/other"}}}
+        self.assertIn("save_sticker", verify.verify_app_actions(h, dict(STATE), manifest_of(check)))
+        h.user_emotes = {"images": {"s": {"url": "mxc://localhost/png"}}}
+        self.assertEqual(verify.verify_app_actions(h, dict(STATE), manifest_of(check)), "")
+
+    def test_directory_search_needs_the_room_published(self):
+        check = action_check("directory_search", filter="smoke directory N", found_room_id="!pub:localhost")
+        h = HistoryServer([])
+        h.public_rooms = [{"room_id": "!else:localhost"}]
+        self.assertIn(
+            "directory_search", verify.verify_app_actions(h, dict(STATE), manifest_of(check))
+        )
+        h.public_rooms = [{"room_id": "!pub:localhost"}]
+        self.assertEqual(verify.verify_app_actions(h, dict(STATE), manifest_of(check)), "")
+
     def test_upload_downloads_through_the_authenticated_v1_path(self):
         calls = []
 
@@ -852,14 +922,19 @@ def post_action_history(checks, drop=()):
             h.media_list = [{"media_id": "secret", "media_length": c["size"]}]
             h.media = {**(h.media or {}), "localhost/secret": b"y" * c["size"]}
         elif op == "upload":
+            media_id = "up-" + c["msgtype"]
             h.add(
                 APP,
-                msgtype="m.image",
+                msgtype=c["msgtype"],
                 body=c["filename"],
-                url="mxc://localhost/up",
+                url="mxc://localhost/" + media_id,
                 info={"mimetype": c["mime"], "size": c["size"]},
             )
-            h.media = {**(h.media or {}), "localhost/up": b"x" * c["size"]}
+            h.media = {**(h.media or {}), "localhost/" + media_id: b"x" * c["size"]}
+        elif op == "save_sticker":
+            h.user_emotes = {"images": {"smoke": {"url": c["mxc"]}}}
+        elif op == "directory_search":
+            h.public_rooms = [{"room_id": c["found_room_id"]}]
         elif op == "dm":
             h.direct = {c["user"]: ["!dm:localhost"]}
             h.room_state = {
@@ -909,7 +984,12 @@ class WholeSeedTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.checks = features.seed_app_actions(
-            ROOM, "abcd", work_dir=self.tmp.name, bot_user=STATE["bot_user"]
+            ROOM,
+            "abcd",
+            work_dir=self.tmp.name,
+            bot_user=STATE["bot_user"],
+            sticker={"event_id": "$s", "mxc": "mxc://localhost/png", "body": "s", "info": {}},
+            directory_room={"room_id": "!pub:localhost", "name": "smoke directory abcd"},
         )
 
     def verify(self, drop=()):
@@ -920,7 +1000,20 @@ class WholeSeedTest(unittest.TestCase):
         self.assertEqual(self.verify(), "")
 
     def test_each_dropped_effect_is_named(self):
-        for op in ("edit", "delete", "react", "reply", "pin", "unpin", "upload", "dm", "read_receipt", "create_room"):
+        for op in (
+            "edit",
+            "delete",
+            "react",
+            "reply",
+            "pin",
+            "unpin",
+            "upload",
+            "dm",
+            "read_receipt",
+            "create_room",
+            "save_sticker",
+            "directory_search",
+        ):
             self.assertIn(op, self.verify(drop=(op,)), op)
 
     def test_redacting_some_other_own_message_is_not_a_pass(self):
@@ -1005,7 +1098,7 @@ class SeedAppActionsTest(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             checks = features.seed_app_actions(ROOM, "abcd", work_dir=tmp)
-            (up,) = [c for c in checks if c["op"] == "upload"]
+            (up,) = [c for c in checks if c["op"] == "upload" and c["msgtype"] == "m.image"]
             self.assertEqual(up["path"], os.path.join(tmp, "smoke-app-upload-abcd.png"))
             self.assertEqual(up["filename"], "smoke-app-upload-abcd.png")
             self.assertEqual(up["mime"], "image/png")
@@ -1013,6 +1106,43 @@ class SeedAppActionsTest(unittest.TestCase):
                 data = f.read()
             self.assertEqual(data, features._png_1x1())
             self.assertEqual(up["size"], len(data))
+
+    def test_file_and_audio_uploads_are_written_next_to_the_image(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            checks = features.seed_app_actions(ROOM, "abcd", work_dir=tmp)
+            ups = {c["msgtype"]: c for c in checks if c["op"] == "upload"}
+            self.assertEqual(sorted(ups), ["m.audio", "m.file", "m.image"])
+            self.assertEqual(ups["m.file"]["mime"], "text/plain")
+            self.assertEqual(ups["m.audio"]["mime"], "audio/wav")
+            for up in ups.values():
+                with open(up["path"], "rb") as f:
+                    self.assertEqual(len(f.read()), up["size"])
+            with open(ups["m.audio"]["path"], "rb") as f:
+                self.assertEqual(f.read(4), b"RIFF")
+
+    def test_save_sticker_carries_the_seeded_sticker(self):
+        sticker = {"event_id": "$s", "mxc": "mxc://localhost/png", "body": "smoke sticker", "info": {"w": 1}}
+        checks = features.seed_app_actions(ROOM, "abcd", sticker=sticker)
+        ops = [c["op"] for c in checks]
+        (save,) = [c for c in checks if c["op"] == "save_sticker"]
+        self.assertEqual(save["mxc"], "mxc://localhost/png")
+        self.assertEqual(save["body"], "smoke sticker")
+        self.assertEqual(json.loads(save["info"]), {"w": 1})
+        # The clear empties the pack cache; saving first keeps this step simple.
+        self.assertLess(ops.index("save_sticker"), ops.index("clear_cache"))
+        self.assertNotIn("save_sticker", [c["op"] for c in self.checks()])
+
+    def test_directory_search_names_the_published_room_and_precedes_dm(self):
+        room = {"room_id": "!pub:localhost", "name": "smoke directory abcd"}
+        checks = features.seed_app_actions(ROOM, "abcd", bot_user=BOT, directory_room=room)
+        ops = [c["op"] for c in checks]
+        (search,) = [c for c in checks if c["op"] == "directory_search"]
+        self.assertEqual(search["filter"], "smoke directory abcd")
+        self.assertEqual(search["found_room_id"], "!pub:localhost")
+        self.assertLess(ops.index("directory_search"), ops.index("dm"))
+        self.assertNotIn("directory_search", [c["op"] for c in self.checks()])
 
     def test_cache_is_cleared_before_a_send_and_a_room_creation(self):
         ops = [c["op"] for c in self.checks()]
@@ -1067,7 +1197,15 @@ class SeedAppActionsTest(unittest.TestCase):
             if c["op"] == "send":
                 sent.append(c["text"])
                 continue
-            if c["op"] in ("upload", "clear_cache", "dm", "read_receipt", "create_room"):
+            if c["op"] in (
+                "upload",
+                "clear_cache",
+                "dm",
+                "read_receipt",
+                "create_room",
+                "save_sticker",
+                "directory_search",
+            ):
                 continue  # act on no earlier message
             self.assertIn(c["target_body"], sent, f"{c['name']} (#{i}) has no earlier send")
 

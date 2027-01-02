@@ -7,6 +7,7 @@ manifest as JSON; the app reads it and compares each event against `expect`
 must not show in the timeline carries `{"absent": true}`.
 """
 
+import json
 import os
 import secrets
 import struct
@@ -29,6 +30,14 @@ def _png_1x1(rgb=b"\xff\x80\x00"):
     header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
     pixel = zlib.compress(b"\x00" + rgb)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", pixel) + chunk(b"IEND", b"")
+
+
+def _wav_silence(samples=800):
+    """A tenth of a second of 8 kHz, 16-bit mono silence."""
+    data = b"\x00\x00" * samples
+    fmt = struct.pack("<HHIIHH", 1, 1, 8000, 16000, 2, 16)
+    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(data)) + data
+    return b"RIFF" + struct.pack("<I", len(body)) + body
 
 
 class Poster:
@@ -235,13 +244,11 @@ def seed_features(server, state, shared_secret=None, sleep=time.sleep):
         },
     )
     add("file", file_ev, type="File", sender=bot_user)
+    sticker_body = f"smoke sticker {nonce}"
+    sticker_info = {"mimetype": "image/png", "w": 1, "h": 1, "size": len(png)}
     sticker = bot.send(
         room,
-        {
-            "body": f"smoke sticker {nonce}",
-            "url": mxc,
-            "info": {"mimetype": "image/png", "w": 1, "h": 1, "size": len(png)},
-        },
+        {"body": sticker_body, "url": mxc, "info": sticker_info},
         type="m.sticker",
     )
     add("sticker", sticker, type="Sticker", sender=bot_user)
@@ -366,7 +373,33 @@ def seed_features(server, state, shared_secret=None, sleep=time.sleep):
     )
     add("hidden rtc member", rtc_member, absent=True)
 
-    return {"features_room_id": room, "checks": checks}
+    return {
+        "features_room_id": room,
+        "checks": checks,
+        # What the app's "save sticker" action needs (seed_app_actions).
+        "sticker": {"event_id": sticker, "mxc": mxc, "body": sticker_body, "info": sticker_info},
+    }
+
+
+def seed_directory_room(server, state):
+    """Bot publishes a public room in the directory; returns its id and name.
+
+    The app only searches for it, so the app user is not invited.
+    """
+    name = f"smoke directory {secrets.token_hex(4)}"
+    room = server.request(
+        "POST",
+        "/_matrix/client/v3/createRoom",
+        token=state["bot_token"],
+        body={"preset": "public_chat", "visibility": "public", "name": name},
+    )["room_id"]
+    # Synapse creates the room even when its config refuses to publish it.
+    listed = server.request(
+        "GET", f"/_matrix/client/v3/directory/list/room/{_quote(room)}", token=state["bot_token"]
+    )
+    if listed.get("visibility") != "public":
+        raise RuntimeError(f"the server did not publish {room} in the room directory")
+    return {"room_id": room, "name": name}
 
 
 def _create_room(server, state, name, nonce, join=True, invite=True):
@@ -539,7 +572,15 @@ def seed_room_list(server, state, sleep=time.sleep):
 SHRUG = "\u00af\\_(\u30c4)_/\u00af"  # what /shrug appends (SlashCommands.cpp)
 
 
-def seed_app_actions(room, nonce, work_dir=None, bot_user=None, e2ee_room=None):
+def seed_app_actions(
+    room,
+    nonce,
+    work_dir=None,
+    bot_user=None,
+    e2ee_room=None,
+    sticker=None,
+    directory_room=None,
+):
     """Returns the `action` checks: things the app itself does in `room`.
 
     Each check is `{"name", "kind": "action", "op", "room_id", ...}`; the app
@@ -551,8 +592,13 @@ def seed_app_actions(room, nonce, work_dir=None, bot_user=None, e2ee_room=None):
     `target_body`, so every chain is a `send` followed by its action. A `send`
     with `verify: false` is not looked up by body; `delete` carries `after_body`
     and `before_body`, the own sends that bracket its target in the timeline.
-    `upload` is seeded only with a `work_dir`: it writes a 1x1 PNG there for the
-    app to attach and records the path, file name, mime type and byte size. `dm`
+    `upload` is seeded only with a `work_dir`: it writes a 1x1 PNG, a text file
+    and a short WAV there for the app to attach, one check each, and records the
+    path, file name, mime type, byte size and the `msgtype` the server must see.
+    `save_sticker` is seeded only with `sticker` (what seed_features returns):
+    the app saves the bot's sticker to its own pack. `directory_search` is seeded
+    only with `directory_room` (seed_directory_room): the app searches the room
+    directory for its name and must list it. `dm`
     is seeded only with a `bot_user`: it runs `/dm <bot_user>`, which creates a
     new direct room (nothing earlier in the run makes one). With `e2ee_room`
     and a `work_dir`, a second PNG is attached there (`encrypted`); the server
@@ -627,7 +673,38 @@ def seed_app_actions(room, nonce, work_dir=None, bot_user=None, e2ee_room=None):
                 path=path,
                 filename=filename,
                 mime="image/png",
+                msgtype="m.image",
                 size=len(png),
+            )
+        )
+        others = (
+            ("file", f"smoke-app-file-{nonce}.txt", "text/plain", "m.file", f"smoke app file {nonce}\n".encode()),
+            ("audio", f"smoke-app-audio-{nonce}.wav", "audio/wav", "m.audio", _wav_silence()),
+        )
+        for label, filename, mime, msgtype, data in others:
+            path = os.path.join(work_dir, filename)
+            with open(path, "wb") as f:
+                f.write(data)
+            checks.append(
+                action(
+                    f"upload ({label})",
+                    "upload",
+                    path=path,
+                    filename=filename,
+                    mime=mime,
+                    msgtype=msgtype,
+                    size=len(data),
+                )
+            )
+    if sticker:
+        # `info` travels as the JSON text the app hands to its pack code.
+        checks.append(
+            action(
+                "save sticker",
+                "save_sticker",
+                mxc=sticker["mxc"],
+                body=sticker["body"],
+                info=json.dumps(sticker["info"]),
             )
         )
     # The room is still open here: the app's own receipt logic has to have moved
@@ -665,6 +742,15 @@ def seed_app_actions(room, nonce, work_dir=None, bot_user=None, e2ee_room=None):
             topic=f"smoke app topic {nonce}",
         )
     )
+    if directory_room:
+        checks.append(
+            action(
+                "directory search",
+                "directory_search",
+                filter=directory_room["name"],
+                found_room_id=directory_room["room_id"],
+            )
+        )
     if bot_user:
         # Opens (creating it) the app's direct chat with the bot.
         checks.append(
